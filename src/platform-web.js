@@ -22,11 +22,12 @@ function localClub(preview){
 
 function audioBank(assets){
   // Relative mix is already in the assets so it survives fixed-volume mobile playback.
-  const gains={drizzle:.94,eaves:.81,jade:.82,sea:.9,dusk:.9,left0:.905,left1:.87,left2:.945,right0:.905,right1:.87,right2:.945,air:.9,air2:.82,tumble:.83,plant:.89,surge:.91,dip:.9,subdip:.72,muffleL:.93,muffleR:.93,exhale:.78,surface:.69,deep:.75};
-  const bank={},next={},loopKeys=['sea','deep','dusk','drizzle','eaves','jade'];
-  let submerged=0,ambient=false,music=false,suspended=false,rain=false,travel=false;
-  const wanted=k=>(k==='dusk'||k==='jade'?music:ambient)&&
-    (travel||k==='deep'||rain===(k==='drizzle'||k==='eaves'||k==='jade'));
+  const gains={atrium:.73,rill:.48,lazuli:.88,scales:.94,arc:1,swell:.88,drizzle:.94,eaves:.81,jade:.82,sea:.9,dusk:.9,left0:.905,left1:.87,left2:.945,right0:.905,right1:.87,right2:.945,air:.9,air2:.82,tumble:.83,plant:.89,surge:.91,dip:.9,subdip:.72,muffleL:.93,muffleR:.93,exhale:.78,surface:.69,deep:.75};
+  const beds={sunset:['sea','dusk'],rain:['drizzle','eaves','jade'],baths:['atrium','rill','lazuli']};
+  const bank={},next={},loopKeys=['deep',...beds.sunset,...beds.rain,...beds.baths];
+  let submerged=0,ambient=false,music=false,suspended=false,room='sunset',travel=null;
+  const wanted=k=>(k==='dusk'||k==='jade'||k==='lazuli'?music:ambient)&&
+    (k==='deep'||beds[room].includes(k)||(travel&&beds[travel].includes(k)));
   for(const key of Object.keys(gains)){
     bank[key]=[];next[key]=0;
     for(let i=0;i<(loopKeys.includes(key)?1:2);i++){
@@ -34,7 +35,9 @@ function audioBank(assets){
       bank[key].push(a);a.load();
     }
   }
-  function depth(mix,glint=0,stillness=0,garden=rain?1:0){
+  function depth(mix,glint=0,stillness=0,from=room,to=null,t=0){
+    const weight=id=>from===id?1-t:to===id?t:0;
+    const garden=weight('rain'),baths=weight('baths'),sea=weight('sunset');
     submerged=mix;
     const air=1-.937*mix;
     function gain(key,level){
@@ -42,22 +45,28 @@ function audioBank(assets){
       track.volume=Math.min(1,gains[key]*level);
       track.muted=level<.012;
     }
-    gain('sea',air*(1+.11*glint)*(1-garden));
+    gain('sea',air*(1+.11*glint)*sea);
     gain('deep',mix);
     gain('drizzle',air*garden*(1-.21*stillness));
     gain('eaves',air*garden*(.175+.825*stillness));
-    gain('dusk',1-garden);gain('jade',garden*(1-.29*stillness));
+    gain('atrium',baths*air);
+    gain('rill',baths*air*.56);
+    gain('lazuli',baths*(1-.23*mix));
+    gain('dusk',sea);gain('jade',garden*(1-.29*stillness));
   }
   function play(key,factor=1,rate=1){
     if(suspended)return;
+    if(room==='baths'&&ambient&&(key==='surface'||key==='dip')){
+      play(key==='surface'?'arc':'swell',factor*1.27,rate);
+    }
     const list=bank[key],a=list[next[key]++%list.length];
     if(!a.loop&&a.readyState)a.currentTime=0;
     if(a.playbackRate!==rate)a.playbackRate=rate;
     a.volume=Math.min(1,gains[key]*factor);
     const start=a.play();if(start)start.catch(()=>{});
   }
-  function layers(water,song,nextRain=rain,both=false){
-    ambient=water;music=song;rain=nextRain;travel=both;
+  function layers(water,song,venue=room,target=null){
+    ambient=water;music=song;room=venue;travel=target;
     depth(submerged);
     for(const key of loopKeys){
       const track=bank[key][0];
@@ -69,7 +78,7 @@ function audioBank(assets){
   }
   function pause(){suspended=true;for(const k in bank)for(const a of bank[k])a.pause();}
   function stop(){ambient=music=false;for(const k in bank)for(const a of bank[k]){a.pause();if(a.readyState)a.currentTime=0;}}
-  function resume(){suspended=false;layers(ambient,music,rain,travel);}
+  function resume(){suspended=false;layers(ambient,music,room,travel);}
   function unlock(){
     // External lifecycle events can precede the first approved browser gesture.
     if(loopKeys.some(k=>wanted(k)&&bank[k][0].paused))resume();
@@ -91,7 +100,7 @@ async function mount(assets,preview=false){
   function factory(w,h){const a=document.createElement('canvas');a.width=w;a.height=h;return a;}
   async function load(src){const im=new Image();im.src=src;await im.decode();const t=new T.Texture(im);t.needsUpdate=true;return t;}
   const textures={};
-  await Promise.all(['loggia','wave','bay','court','grove','dermis','pores','marble_01','teak_veneer','finish'].map(async key=>{
+  await Promise.all(['loggia','wave','bay','court','grove','vault','dermis','pores','marble_01','teak_veneer','finish'].map(async key=>{
     textures[key]=await load(assets[key]);
   }));
   function world(venue){

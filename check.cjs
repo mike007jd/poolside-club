@@ -130,7 +130,7 @@ for(const hz of [60,90,120]){
 
 // Check the shipped GLB against the loader, including the offset of lane one.
 const {makeWorld,canopy}=require('./src/world.js');
-const {createClub,BAY,GARDEN}=require('./src/club.js');
+const {createClub,BAY,GARDEN,BATHS}=require('./src/club.js');
 const WALL=BAY.length/2,LANE=BAY.origin;
 const binary=require('fs').readFileSync(require('path').join(__dirname,'assets/sunset.glb'));
 const world=makeWorld(binary.buffer.slice(binary.byteOffset,binary.byteOffset+binary.byteLength));
@@ -184,7 +184,7 @@ let date='first',late=false,save={};
 const host={load:()=>save,save:value=>{save=value;},date:()=>date,late:()=>late};
 const club=createClub(host);
 const sounds=[],breaths=[];
-const tour=createGame(null,null,{control:(x,y)=>y<.1?'menu':y>.9?'switch':''},
+const tour=createGame(null,null,{control:(x,y)=>y<.1?'menu':y>.9?(trip.venue===GARDEN?BAY:GARDEN):''},
   {stop(){},layers(){},play(name,gain,rate){
     sounds.push(name);
     if(name==='air'||name==='air2')breaths.push([gain,rate]);
@@ -212,9 +212,9 @@ function transfer(destination){
 }
 transfer(BAY);
 swimTo(()=>trip.distance>49);
-assert(!club.admitted);
+assert(!club.admitted(GARDEN));
 swimTo(()=>trip.distance>51&&trip.mode==='swim');
-assert(trip.offer&&club.built&&club.admitted);
+assert(trip.offer&&!club.needed(GARDEN)&&club.admitted(GARDEN));
 transfer(GARDEN);
 swimTo(()=>trip.advance>=5);
 waitFrames(200);
@@ -224,19 +224,19 @@ const held=trip.distance;
 waitFrames(150);
 assert(trip.menu&&trip.distance===held);
 const reload=createClub(host);
-assert(reload.built&&reload.admitted&&reload.ledger.rain);
-assert(Math.abs(reload.remaining-(60-held))<.00001);
+assert(!reload.needed(GARDEN)&&reload.admitted(GARDEN)&&reload.ledger.rain);
+assert(Math.abs(reload.remaining(GARDEN)-(60-held))<.00001);
 press(.1,.05);sounds.length=0;
 swimTo(()=>trip.landed);
 assert(trip.menu&&trip.speed===0&&trip.distance===60);
 assert.strictEqual(sounds.filter(k=>k==='plant').length,3);
 assert.strictEqual(sounds.filter(k=>k==='surge').length,3);
-assert(!club.admitted&&club.remaining<.00001);
+assert(!club.admitted(GARDEN)&&club.remaining(GARDEN)<.00001);
 transfer(BAY);
 transfer(BAY);
-assert(!createClub(host).admitted);
+assert(!createClub(host).admitted(GARDEN));
 swimTo(()=>club.pass&&trip.mode==='swim');
-assert(!trip.offer&&club.admitted&&trip.passNotice>0);
+assert(!trip.offer&&club.admitted(GARDEN)&&club.admitted(BATHS)&&trip.passNotice>0);
 assert(breaths.every(([gain,rate])=>gain>0&&gain<=1.05&&rate>.9&&rate<1.1));
 assert(breaths.some(([gain,rate])=>gain<.8&&rate>1));
 assert(breaths.some(([gain,rate])=>gain>.9&&rate<1));
@@ -250,12 +250,75 @@ assert(!trip.landed);
 date='second';club.refresh();
 assert(club.carry&&club.unlimited&&!club.pass&&club.ledger.today===0);
 transfer(BAY);
-assert(!club.admitted&&club.built);
+assert(!club.admitted(GARDEN)&&!club.needed(GARDEN));
 late=true;club.refresh();
-assert(club.admitted&&club.unlimited);
+assert(club.admitted(GARDEN)&&club.unlimited);
 const persisted=JSON.stringify(save);
-const practice=createClub(host,true);
-practice.record(true,72);practice.collect('rain');practice.flush();
+const practice=createClub(host,"rain");
+practice.visit(GARDEN);practice.record(72);practice.collect('rain');practice.flush();
 assert.strictEqual(JSON.stringify(save),persisted);
-assert.strictEqual(practice.remaining,60);
+assert.strictEqual(practice.remaining(GARDEN),60);
 console.log('Rain Garden',court.idx.length/3,'triangles. Trial, re-entry, daily pass and midnight verified.');
+
+// Either expansion can be the first one. The first choice persists, and the
+// other 200 m unlock is permanent without consuming the unvisited trial.
+const vault=require('fs').readFileSync(require('path').join(__dirname,'assets/baths.glb'));
+const hall=makeWorld(vault.buffer.slice(vault.byteOffset,vault.byteOffset+vault.byteLength),BATHS);
+assert(hall.idx.length%3===0&&hall.idx.every(i=>i<hall.kind.length));
+assert(hall.norm.every(Number.isFinite)&&hall.xyz.every(Number.isFinite));
+assert(hall.lm.every(v=>v>=0&&v<=1));
+assert(hall.kind.includes(23)&&hall.kind.includes(24));
+assert.strictEqual(hall.kind.filter(id=>id===1).length,20);
+hall.kind.forEach((id,i)=>{
+  if(id===1)assert(Math.abs(hall.xyz[i*3])===9&&Math.abs(hall.xyz[i*3+2])===17.5);
+});
+let newSave={date:'a',today:50,total:50};
+const site={date:()=>newSave.date,load:()=>newSave,save:v=>{newSave=v;}};
+const c=createClub(site);
+assert(c.admitted(GARDEN)&&c.admitted(BATHS));
+const effects=[];
+const h=createGame(null,null,{control:(x,y)=>y>.8?BATHS:y<.12?BAY:''},
+  {stop(){},layers(){},play(name){effects.push(name);}},c);
+const r=h.s;
+function playFrames(count,stroke){
+  for(let i=0;i<count;i++){
+    if(stroke&&i%47===0&&!r.menu){
+      const x=stroke===1||i%94===0?.25:.75;
+      h.input('down',x,.35,1);h.input('up',x,.63,1);
+    }
+    h.tick(1/60);
+  }
+}
+function jump(y){h.input('down',.5,y,1);h.input('up',.5,y,1);playFrames(100);}
+jump(.98);
+assert.strictEqual(r.venue,BATHS);
+assert(!createClub(site).admitted(GARDEN)&&c.needed(GARDEN)===150);
+playFrames(770,1);
+assert(r.advance>9&&r.advance<22&&!r.shoal&&!c.ledger.fish);
+playFrames(165,2);
+assert(r.shoal&&c.ledger.fish&&effects.includes('scales'));
+const fishMeshes=[];
+const animate=require('./src/baths.js').makeShoal(T,geo=>{
+  const mesh=new T.Mesh(geo);fishMeshes.push(mesh);return mesh;
+});
+animate(r);
+assert(fishMeshes[0].visible&&fishMeshes[0].geometry.attributes.position.array.every(Number.isFinite));
+playFrames(2700,2);
+assert(r.landed&&r.menu&&r.distance===70);
+assert.strictEqual(effects.filter(v=>v==='surge').length,1);
+assert.strictEqual(effects.filter(v=>v==='scales').length,2);
+assert(!c.admitted(BATHS)&&!c.admitted(GARDEN)&&c.remaining(BATHS)===0);
+jump(.03);
+assert.strictEqual(r.venue,BAY);
+c.record(80);
+assert(c.admitted(GARDEN)&&!c.admitted(BATHS)&&c.remaining(GARDEN)===60);
+c.visit(GARDEN);c.record(50);
+assert(c.pass&&c.admitted(BATHS)&&c.remaining(GARDEN)===10);
+const undecided=createClub({load:()=>({total:200})});
+assert(undecided.admitted(BATHS)&&undecided.admitted(GARDEN));
+const testSave=JSON.stringify(newSave);
+const free=createClub(site,'baths');
+free.visit(BATHS);free.record(125);free.collect('fish');free.flush();
+assert.strictEqual(JSON.stringify(newSave),testSave);
+assert(free.unlimited&&free.remaining(BATHS)===70);
+console.log('Azure Baths',hall.idx.length/3,'triangles. Choice, submerged catches, fish, turn and 70 m trial verified.');

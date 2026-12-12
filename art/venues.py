@@ -153,7 +153,9 @@ def lathe(x, y, profile, m, grp="Fixtures", segments=48, flutes=0):
             q = k + 1 if i + 1 < segments else k - segments + 1
             if j:
                 f.append((k, q, q + segments, k + segments))
-    return mesh(m.name, v, f, m, grp, True)
+    shaft = mesh(m.name, v, f, m, grp, True)
+    shaft["sides"] = segments
+    return shaft
 
 
 def camera(eye, aim, lens=25, shift=0):
@@ -603,7 +605,9 @@ def arch_band(x, y, z, ri, ro, dy, m, segments=72, start=0, end=pi, grp="Vaults"
                 f.append((p, q, q + 4, p + 4))
     if end - start < tau - 0.0001:
         f.extend([(0, 3, 2, 1), tuple(range(len(v) - 4, len(v)))])
-    return mesh("Moulding", v, f, m, grp, bevel=bev)
+    band = mesh("Moulding", v, f, m, grp, bevel=bev)
+    band["arc"] = segments
+    return band
 
 
 def moon_gate(y, z, r, half, wall, trim):
@@ -789,7 +793,7 @@ def baths():
         box(s * 8.56, 17.5, -1.463, 0.28, 35, 0.009, teal, 0.002, "Pool")
     box(0, 40, 0, 31, 10, 0.19, marble)
     box(0, 39, 4.05, 32, 1.2, 8.1, marble)
-    box(0, 38.21, 7.8, 32, 0.72, 0.32, marble)
+    box(0, 38.21, 7.94, 32, 0.72, 0.44, marble)
     arch_band(0, 38.1, 8.14, 8.78, 11.6, 0.96, marble)
     arch_band(0, 37.56, 8.14, 8.61, 8.96, 0.35, bronze)
     for i in range(-7, 8):
@@ -799,10 +803,17 @@ def baths():
         arch_band(0, 38, 8.14, r, r + 0.12, 0.14, dark)
     for i in (-1, 0, 1):
         x = i * 6.08
-        box(x, 38.1, 2.1, 4.04, 0.26, 4.23, teal)
+        # A single face up to the crown prevents coplanar seams in the glazed alcove.
+        profile = [(x + 2.026 * cos(pi * n / 48), 4.16 + 2.026 * sin(pi * n / 48)) for n in range(49)]
+        pts, faces = [], []
+        for j, (u, h) in enumerate(profile):
+            pts.extend(((u, 37.96, 0), (u, 37.96, h)))
+            n = j * 2
+            if j:
+                faces.append((n, n - 2, n - 1, n + 1))
+        mesh("Glazed alcove", pts, faces, teal)
         for a in [-1, 1]:
             lathe(x + a * 2.25, 37.93, [(0, 0.341), (4.21, 0.32)], marble)
-        arch_band(x, 38.097, 4.16, 0.02, 2.02, 0.26, teal, bev=0)
         arch_band(x, 37.93, 4.16, 2.02, 2.54, 0.57, marble)
         box(x, 37.94, 1.6, 0.12, 0.18, 3.2, bronze)
     lamp("Sun through window", (28, 4, 6.1), (0, 0, 0), 17, 0.74, (1, 0.742, 0.43), "SUN")

@@ -16,7 +16,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   const baseMap=pack(1),mirrorMap=pack(1),mainMap=pack(1,1,false),soft=pack(1,1,false),glow=pack(1,1,false);
   const haloA=pack(1,1,false),halation=pack(1,1,false);
   for(const sky of [textures.bay,textures.grove]){sky.flipY=false;sky.wrapS=T.RepeatWrapping;}
-  for(const bake of [textures.loggia,textures.court]){
+  for(const bake of [textures.loggia,textures.court,textures.vault]){
     bake.flipY=bake.generateMipmaps=false;bake.minFilter=T.LinearFilter;
   }
   const waveMap=textures.wave;waveMap.flipY=false;
@@ -35,7 +35,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     mirror:0,solar:solar.texture,baseMap:baseMap.texture,mirrorMap:mirrorMap.texture,mainMap:mainMap.texture,
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,hud:overlay.texture,halation:halation.texture,px:new T.Vector2(),
     droplets:Array.from({length:16},()=>new T.Vector4()),motion:new T.Vector4(),
-    waterMap,fieldInfo:vec(),wash:0,glint:0,garden:0,stillness:0,veil:0,opened:0,
+    waterMap,fieldInfo:vec(),wash:0,glint:0,garden:0,baths:0,fishCue:vec(),stillness:0,veil:0,opened:0,
     stepUV:new T.Vector2(),first:1,source:mainMap.texture
   };
   const unis={};
@@ -52,6 +52,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   fsGeom.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
   const tri=new T.Mesh(fsGeom,sky);tri.frustumCulled=false;screen.add(tri);
   const add=geo=>{const obj=new T.Mesh(geo,tiles);scene.add(obj);return obj;};
+  const shoal=require('./baths.js').makeShoal(T,add);
   let venue=null,architecture=[];
   function useVenue(s){
     if(venue===s.venue)return;
@@ -61,13 +62,15 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     for(const [name,a,n] of [['position',world.xyz,3],['normal',world.norm,3],['uv',world.uv,2],['kind',world.kind,1],['bakeUV',world.lm,2]])
       g.setAttribute(name,new T.Float32BufferAttribute(a,n));
     g.setIndex(Array.from(world.idx));
-    architecture=[add(g),add(canopy(T,world.shoots,venue))];
+    architecture=[add(g)];
+    if(world.shoots.length)architecture.push(add(canopy(T,world.shoots,venue)));
     for(const mesh of architecture)mesh.frustumCulled=false;
     unis.garden.value=s.rain?1:0;
-    unis.bounce.value=s.rain?textures.court:textures.loggia;
+    unis.baths.value=s.baths?1:0;
+    unis.bounce.value=s.baths?textures.vault:s.rain?textures.court:textures.loggia;
     unis.horizon.value=s.rain?textures.grove:textures.bay;
-    data.sun.set(...(s.rain?[-.29,.54,-.82]:SUN)).normalize();
-    bakeShadow();
+    data.sun.set(...(s.baths?[1,.218,-.143]:s.rain?[-.29,.54,-.82]:SUN)).normalize();
+    if(!s.baths)bakeShadow();
   }
   function bakeShadow(){
     scene.overrideMaterial=shadow;
@@ -138,7 +141,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   let W=0,H=0,baseFov=84,arrival=1;
   function focalLength(burst){
     const portrait=camera.aspect<.92;
-    const gallery=2*Math.atan((portrait?18/(unis.garden.value?19:16.4):18/(unis.garden.value?24:22.7)*Math.min(1.,1./camera.aspect)))*180/Math.PI;
+    const gallery=2*Math.atan((portrait?18/(unis.baths.value?15.5:unis.garden.value?19:16.4):18/(unis.baths.value?18.2:unis.garden.value?24:22.7)*Math.min(1.,1./camera.aspect)))*180/Math.PI;
     const next=baseFov+4.32*burst+(gallery-baseFov)*arrival;
     if(camera.fov===next&&data.lens.x===camera.aspect*data.lens.y)return;
     camera.fov=next;
@@ -167,10 +170,11 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     const h=refl?-1:1;
     unis.mirror.value=refl?1:0;
     const portrait=camera.aspect<.92;
-    const pitch=(cameraPitch(state)*(1-arrival)+arrival*(state.rain?(portrait?-.082:.030):(portrait?-.129:-.059)))*h;
-    const yaw=state.yaw*(1-arrival)+arrival*(state.rain?(portrait?.024:.064):(portrait?.0095:.074));
+    const pitch=(cameraPitch(state)*(1-arrival)+arrival*(state.baths?(portrait?.058:.165):state.rain?(portrait?-.082:.030):(portrait?-.129:-.059)))*h;
+    const yaw=state.yaw*(1-arrival)+arrival*(state.baths?(portrait?.089:.114):state.rain?(portrait?.024:.064):(portrait?.0095:.074));
     const at=(a,b)=>a+(b-a)*arrival;
-    if(state.rain)camera.position.set(at(state.x,portrait?-.46:-.85),h*at(state.y,portrait?.73:.76),at(state.z,portrait?6.13:6.45));
+    if(state.baths)camera.position.set(at(state.x,portrait?-2.87:-3.54),h*at(state.y,portrait?1.17:1.06),at(state.z,portrait?16.88:16.1));
+    else if(state.rain)camera.position.set(at(state.x,portrait?-.46:-.85),h*at(state.y,portrait?.73:.76),at(state.z,portrait?6.13:6.45));
     else camera.position.set(at(state.x,venue.origin-(portrait?2.35:2.18)),h*at(state.y,portrait?1.08:1.16),at(state.z,portrait?11.4:11.5));
     camera.rotation.set(pitch,-yaw,(state.roll+state.twist)*h,'YXZ'); camera.updateMatrixWorld();
     data.eye.copy(camera.position);
@@ -182,7 +186,9 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   }
   function draw(s){
     const time=s.time;unis.now.value=time;
+    shoal(s);
     useVenue(s);
+    data.fishCue.set(s.time-s.fishAt,s.shoal?s.shoal.z:0,s.shoal?s.shoal.heading:0);
     unis.opened.value=Math.min(1,s.club.ledger.total/OPEN);
     unis.stillness.value=s.stillness;
     const cover=s.club.ledger.calm&&s.turn?Math.min(1,s.turn/.51,Math.max(0,(3.2-s.turn)/.45)):0;

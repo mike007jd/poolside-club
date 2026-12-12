@@ -5,7 +5,7 @@ const ease=t=>t*t*(3-2*t);
 const approach=(v,d,k,t)=>v+(d-v)*(1-Math.exp(-k*t));
 const pulse=u=>u>0&&u<1?sin(PI*u)**2:0;
 // Leave room for the torso and heels between the eye and the end wall.
-const {BAY,GARDEN,createClub}=require('./club.js');
+const {BAY,GARDEN,BATHS,VENUES,OPEN,SECOND,createClub}=require('./club.js');
 const {makeWater}=require('./ripples.js');
 const turn=require('./turn.js');
 function createGame(world,view,hud,sound,club=createClub()){
@@ -33,7 +33,7 @@ function createGame(world,view,hud,sound,club=createClub()){
   let passage=null;
   function standby(){
     passage=null;club.refresh();
-    const venue=club.preview?GARDEN:BAY;
+    const venue=VENUES.find(v=>v.id===club.preview)||BAY;
     club.visit(venue);enter(venue);
     sound.stop();
   }
@@ -41,7 +41,7 @@ function createGame(world,view,hud,sound,club=createClub()){
     const end=venue.length/2-.82;
     pointers.clear();seed=28242;
     Object.assign(s,{
-      venue,rain:venue===GARDEN,menu:false,landed:false,offer:false,passNotice:0,travel:0,stillness:0,quietAt:-10,
+      venue,rain:venue===GARDEN,baths:venue===BATHS,shoal:null,fishAt:-20,fishNotice:-20,fishHand:0,fishLength:-1,menu:false,landed:false,offer:false,passNotice:0,travel:0,stillness:0,quietAt:-10,
       mode:'idle',time:0,x:0,y:.214,z:end,yaw:0,body:0,roll:0,pitch:-.137,
       distance:0,lengths:0,speed:0,advance:0,turn:0,heading:1,
       started:-1,glintAt:-10,glintLength:-1,glint:0,
@@ -58,7 +58,7 @@ function createGame(world,view,hud,sound,club=createClub()){
   function startRound(){
     if(s.mode!=='idle')return;
     s.mode='swim';s.started=s.time;
-    sound.layers(s.ambient,s.music,s.rain);
+    sound.layers(s.ambient,s.music,s.venue.id);
   }
   function launch(i,power){
     const a=s.arms[i];
@@ -84,15 +84,14 @@ function createGame(world,view,hud,sound,club=createClub()){
     else emit((i===0?'left':'right')+a.variant,.83+.11*random());
 
   }
-  function depart(){
-    if(!s.rain&&!club.admitted)return;
-    const next=s.rain?BAY:GARDEN;
+  function depart(next){
+    if(next===s.venue||!club.admitted(next))return;
     cancel();s.menu=false;s.offer=false;
     club.visit(next);
-    passage={to:next,t:0,changed:false};
+    passage={from:s.venue,to:next,t:0,changed:false};
     club.flush();
     // Start both beds in the gesture so mobile playback can crossfade.
-    sound.layers(s.ambient,s.music,s.rain,true);
+    sound.layers(s.ambient,s.music,s.venue.id,next.id);
   }
   function input(type,x,y,id){
     if(passage)return;
@@ -101,11 +100,11 @@ function createGame(world,view,hud,sound,club=createClub()){
       const control=hud.control(x,y,s);
       if(control==='ambient'||control==='music'){
         s[control]=!s[control];
-        sound.layers(s.ambient,s.music,s.rain);
+        sound.layers(s.ambient,s.music,s.venue.id);
         return;
       }
       if(s.mode==='turn')return;
-      if(control==='switch'){depart();return;}
+      if(VENUES.includes(control)){depart(control);return;}
       if(control==='calm'){
         club.ledger.calm=!club.ledger.calm;club.flush();return;
       }
@@ -147,16 +146,16 @@ function createGame(world,view,hud,sound,club=createClub()){
       if(u>=.5&&!passage.changed){passage.changed=true;enter(passage.to);}
       s.travel=ease(1.-Math.abs(2*u-1));
       s.time+=dt;
-      if(sound.depth)sound.depth(s.travel,0,0,passage.to===GARDEN?ease(u):1-ease(u));
+      if(sound.depth)sound.depth(s.travel,0,0,passage.from.id,passage.to.id,ease(u));
       if(u===1){
         passage=null;s.travel=0;
-        sound.layers(s.ambient,s.music,s.rain);
+        sound.layers(s.ambient,s.music,s.venue.id);
       }
       return;
     }
     if(s.menu)return;
     const length=s.venue.length,wall=length/2,end=wall-.82;
-    const oldDistance=s.distance,open=club.built,hadPass=club.pass;
+    const oldDistance=s.distance,total=club.ledger.total,hadPass=club.pass;
     s.time+=dt;
     const t=s.time;
     let drive=0,lean=0,bob=0;
@@ -189,7 +188,7 @@ function createGame(world,view,hud,sound,club=createClub()){
       b.x=b.initial+sin(21*u+b.seed*9)*.0044*u+s.roll*u*.28;
       b.a=.93*(1-ease(clamp((u-.41)/.59)));
     }
-    const lastTrialLength=s.rain&&!club.unlimited&&club.remaining<=length-s.advance+1e-5;
+    const lastTrialLength=s.venue!==BAY&&!club.unlimited&&club.remaining(s.venue)<=length-s.advance+1e-5;
     if(s.mode==='swim'){
       const resist=.365*s.speed+.34*s.speed*s.speed+.052;
       s.speed=clamp(s.speed+dt*(drive-resist),0,2.24);
@@ -202,8 +201,10 @@ function createGame(world,view,hud,sound,club=createClub()){
       }
     }
     if(s.mode==='turn')turn.stepTurn(s,dt,emit);
-    club.record(s.rain,s.distance-oldDistance);
-    if(!open&&club.built){s.offer=true;s.offerUntil=s.distance+10;}
+    club.record(s.distance-oldDistance);
+    if(!club.preview&&[OPEN,SECOND].some(m=>total<m-1e-6&&club.ledger.total>=m-1e-6)){
+      s.offer=true;s.offerUntil=s.distance+10;
+    }
     if(s.offer&&s.distance>=s.offerUntil)s.offer=false;
     // Keep the confirmation until the swimmer is back above water.
     if(!hadPass&&club.pass&&!club.preview)s.passNotice=3.1;
@@ -230,7 +231,8 @@ function createGame(world,view,hud,sound,club=createClub()){
       (swim&&(breath>.927||(level>.08&&t-s.sunk<.363)));
     level=clamp(level+dt*(down?1.97:-2.04));
     s.dive=ease(level);
-    s.pitch=approach(s.pitch,-.137-.193*s.dive+.054*Math.abs(inhale)+.0065*sin(t*1.33)+.32*bob-.019*cadence,8,dt);
+    s.pitch=approach(s.pitch,-.137-.193*s.dive+.054*Math.abs(inhale)
+      +(s.baths?.207*(1-s.dive)-.067*s.dive:0)+.0065*sin(t*1.33)+.32*bob-.019*cadence,8,dt);
     s.y=.213+.0088*sin(1.46*t)+.0021*cos(2.51*t)+.038*Math.abs(inhale)+bob-.018*cadence-.329*s.dive;
     s.x=approach(s.x,(.021*sin(t*.765)+.093*s.bank+.028*inhale)*s.heading,4.4,dt);
     turn.head(s);
@@ -242,7 +244,7 @@ function createGame(world,view,hud,sound,club=createClub()){
     if(s.wet&&s.y>.015){
       s.wet=false;s.emerged=t;
       // A breath breaks the sun path once on each seaward length.
-      if(!s.rain&&s.mode==='swim'&&s.heading>0&&s.advance>=8&&s.advance<=18&&s.glintLength!==s.lengths){
+      if(s.venue===BAY&&s.mode==='swim'&&s.heading>0&&s.advance>=8&&s.advance<=18&&s.glintLength!==s.lengths){
         s.glintLength=s.lengths;s.glintAt=t;club.collect('light');
       }
       beads(0,13,true);
@@ -252,8 +254,25 @@ function createGame(world,view,hud,sound,club=createClub()){
       const short=load<.22||(load<.85&&breathCount%2===0);
       breathCount++;
       emit('surface',.61+.14*cadence);
-      emit(short?'air':'air2',.59+.44*effort,1.065-.132*effort+.013*breathSide);
+      emit(short?'air':'air2',(.59+.44*effort)*(s.baths?.78+.15*load:1),1.065-.132*effort+.013*breathSide);
     }
+    // Count actual submerged pulls, not pointer taps. A breathing pause between
+    // the left and right catch is fine. Each length can wake the mosaic once.
+    if(s.baths&&s.mode==='swim'&&s.fishLength!==s.lengths&&s.advance>=9&&s.advance<=26){
+      for(const a of s.arms){
+        if(!s.wet||!a.active||a.phase<.16||a.phase>.55||a.catchSerial===a.serial)continue;
+        a.catchSerial=a.serial;
+        if(s.fishHand===-a.side&&t-s.catchAt<2.35){
+          s.fishLength=s.lengths;s.fishAt=t;s.fishHand=0;
+          s.shoal={z:s.z,heading:s.heading};
+          club.collect('fish');emit('scales',.86);
+          break;
+        }
+        s.fishHand=a.side;s.catchAt=t;
+      }
+    }
+    if(s.shoal&&s.y>.083&&t-s.fishAt>1.2&&s.fishNotice<s.fishAt)s.fishNotice=t;
+    if(s.shoal&&t-s.fishAt>7.6)s.shoal=null;
     const lightAge=t-s.glintAt;
     s.glint=s.wet?0:ease(clamp(lightAge/.34))*(1-ease(clamp((lightAge-.84)/1.78)))*ease(clamp(s.y/.09));
     // Float in the falling water. A stroke breaks the rings immediately.
@@ -264,7 +283,7 @@ function createGame(world,view,hud,sound,club=createClub()){
       club.collect('rain');s.quietAt=t;
     }
     if(!atEaves)s.quietAt=-10;
-    if(sound.depth)sound.depth(ease(clamp((.077-s.y)/.151)),s.glint,s.stillness,s.rain?1:0);
+    if(sound.depth)sound.depth(ease(clamp((.077-s.y)/.151)),s.glint,s.stillness,s.venue.id);
     s.water.tick(s,dt);
     for(const a of s.arms)if(a.hit){
       a.hit=false;

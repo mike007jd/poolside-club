@@ -1,4 +1,5 @@
 'use strict';
+const {windows,mosaic}=require('./baths.js');
 const {rings,rainVert,rainFrag}=require('./rain.js');
 const {lightFrame,contactVert,materials}=require('./materials.js');
 const triVert=`
@@ -21,7 +22,7 @@ vec3 getRay(vec2 tex) {
 }
 uniform sampler2D waterMap;
 uniform vec3 fieldInfo;
-uniform float wash,glint,garden,stillness,veil,opened;
+uniform float wash,glint,garden,baths,stillness,veil,opened;
 vec4 waveAt(vec2 xz){
   vec2 uv=(xz-vec2(0.,fieldInfo.x))*fieldInfo.y+.5+fieldInfo.z;
   vec4 h=texture2D(waterMap,uv);
@@ -43,6 +44,7 @@ float noise(vec2 p){
   vec2 i=floor(p),t=fract(p); t=t*t*(3.-2.*t);
   return mix(mix(hash(i),hash(i+vec2(1,0)),t.x),mix(hash(i+vec2(0,1)),hash(i+1.),t.x),t.y);
 }
+${windows}
 vec2 lightUV(vec3 p){return (p.xy-p.z*sun.xy/sun.z+vec2(15.,3.7))/vec2(30.,15.);}
 float lightZ(vec2 t){return dot(texture2D(solar,t).rg,vec2(1.,1./255.))*38.-19.;}
 float shadow(vec3 p) {
@@ -100,6 +102,15 @@ varying vec2 st;
 uniform float mirror;
 void main(){
   vec3 ray=getRay(st);
+  if(baths>.5){
+    float elev=smoothstep(.03,.89,ray.y);
+    vec3 col=mix(vec3(.76,.954,1.06),vec3(.13,.257,.483),elev);
+    float milk=noise(vec2(ray.x*4.+.004*now,ray.y*14.+ray.z*9.));
+    col+=mix(vec3(.046,.083,.128),vec3(.91,.67,.4),smoothstep(.38,1.,ray.x))*(.24+.59*milk);
+    col+=vec3(2.1,1.64,1.12)*pow(sat(dot(ray,sun)),26.);
+    float glazing=mix(.26,.45,smoothstep(.29,.76,abs(ray.x)));
+    gl_FragColor=vec4(hdr(col*glazing),mirror>.5?.0:1.);return;
+  }
   // Reproject the grove behind the moon gate from the baked probe position.
   // The distant sky and the return view stay at infinity.
   vec3 probe=ray;
@@ -172,6 +183,7 @@ varying vec2 T,L;
 varying float K,restY;
 
 vec3 skyHit(vec3 P,vec3 R){
+  if(baths>.5)return mix(vec3(.074,.122,.142),vec3(.85,.94,1.03),smoothstep(-.02,.55,R.y))+.51*pow(sat(abs(R.x)),6.);
   vec3 cool=mix(vec3(.002,.145,.16),vec3(.64,.795,1.1),smoothstep(-.17,.64,R.y));
   vec3 outside=radiance(textureLod(horizon,panorama(R),4.1).rgb);
   cool=mix(cool,outside,.62*smoothstep(-.08,.15,R.y));
@@ -197,7 +209,7 @@ vec3 metal(vec3 p,vec3 n,vec3 v,vec3 R,float s,float nl){
   env+=4.6*pow(max(0.,dot(R,sun)),92.)*s;
   return max(vec3(.01),env)*vec3(.57,.532,.5)*(.56+.23*s+nl*.069);
 }
-`+materials+`
+`+materials+mosaic+`
 void main(){
   vec3 p=P,n=normalize(N);
   if(mirror>.5){
@@ -209,8 +221,8 @@ void main(){
   vec3 sd=normalize(sun);
 
   float nl=max(0.,dot(n,sd));
-  float sunVis=k>=15.||k==13.?1.:shadow(p+n*.026);
-  vec3 key=garden>.5?vec3(.68,.878,.85):vec3(5.26,2.64,.961);
+  float sunVis=baths>.5?eastWindow(p):k>=15.||k==13.?1.:shadow(p+n*.026);
+  vec3 key=baths>.5?vec3(1.73,1.36,.91):garden>.5?vec3(.68,.878,.85):vec3(5.26,2.64,.961);
   vec3 c;
   if(k==1.){
     vec3 gi=vec3(.53,.65,.689);
@@ -223,7 +235,7 @@ void main(){
     {
       // Glazed ceramics. The chamfer is filtered in screen space separately
       // from the recessed joints so it remains a hairline at grazing angles.
-      vec2 u=T/.102;
+      vec2 u=T/(baths>.5?.042:.102);
       vec2 ij=floor(u),f=fract(u);
       vec2 side=sign(.5-f),d=.5-abs(f-.5),foot=max(fwidth(u),vec2(.0001));
       float pixel=max(foot.x,foot.y);
@@ -267,6 +279,11 @@ void main(){
       crack=mix(.064,gap,fade);
       base=mix(base,vec3(.22,.333,.32)*(.87+(glaze.r-.4)*.67),crack*.63);
       base*=1.-.11*crack-.071*dot(abs(bevel),vec2(1.))*fade;
+      if(baths>.5){
+        marking=0.;
+        gi=vec3(.38,.53,.575);
+        base=tesserae(p,oldNormal,r,crack)*mix(.89,1.05,body);
+      }
       rough=mix(.165+.214*q*fade,.845,crack);
     }
     R=reflect(-V,n);nl=sat(dot(n,sd));
@@ -295,11 +312,15 @@ void main(){
       c*=1.-marking*.81;
       c*=1.-(1.-abs(oldNormal.y))*.38*smoothstep(.04,.26,eye.y);
       c+=vec3(.017,.115,.153)*max(0.,web-.513)*(.18+.69*marking)*(1.-crack*.68);
-      float edge=garden>.5?min(7.5-abs(p.z),3.-abs(p.x)):min(12.5-abs(p.z),5.-abs(p.x-2.8169));
+      float edge=baths>.5?min(17.5-abs(p.z),9.-abs(p.x)):garden>.5?min(7.5-abs(p.z),3.-abs(p.x)):min(12.5-abs(p.z),5.-abs(p.x-2.8169));
+      if(baths>.5){
+        c*=vec3(1.61,.92,.88);
+        c+=max(vec3(0.),base-vec3(1.,.58,.91))*vec3(.96,.48,.024)*(.63+ca);
+      }
       float corner=mix(max(0.,p.y+1.5),edge,abs(oldNormal.y));
       c*=1.-.476*exp(-corner*6.8);
     }
-  }else if(k==0.||k==3.||k==4.||k==20.){
+  }else if(k==0.||k==3.||k==4.||k==20.||k==23.){
     // Direct shadow and bounced sunset illumination from the authored surfaces.
     vec3 lit=radiance(texture2D(bounce,L).rgb);
     float facing=sat(abs(dot(n,V)));
@@ -315,6 +336,7 @@ void main(){
     float wet=1.-smoothstep(.07,.27,p.y);
     float rough=k==3.?.42:(.52+finish.r*.22-.29*wet);
     vec3 tint=k==3.?vec3(.963,.88,.766):vec3(1.53,1.56,2.12);
+    if(baths>.5)tint=k==23.?vec3(.974,1.09,1.1):vec3(1.19,1.17,1.155);
     if(garden>.5)tint=k==3.?vec3(1.06,.95,.84):vec3(.973,.965,.94);
     c=lit*tint*(1.+(k==3.?.36*(wood.x-.46):.36*(grain.x-.62)));
     c+=vec3(.004,.006,.009)*(.7+.3*n.y);
@@ -325,6 +347,19 @@ void main(){
       float lamp=exp(-1.81*length(vec3(abs(p.x)-3.69,p.y-2.39,abs(p.z+.543)-2.86)));
       c+=vec3(.49,.213,.054)*lamp;
       c+=skyHit(p,R)*(.006+.041*wet*pow(1.-facing,2.));
+    }else if(baths>.5){
+      // Concave grooves on the 32-flute shafts. Filter the shadow
+      // on the flanks where many flutes project into a single pixel.
+      vec2 axis=vec2(abs(p.x)-10.63,mod(p.z+3.,7.)-3.5);
+      if(p.y>1.35&&p.y<6.84&&length(axis)<.72){
+        float flute=atan(axis.y,axis.x)*32.;
+        float weight=1.-smoothstep(1.1,3.4,fwidth(flute));
+        c*=(1.+.134*weight*(cos(flute)+.47*sin(2.*flute)));
+      }
+      float floorLight=exp(-p.y*.66);
+      c+=vec3(.018,.067,.071)*floorLight*caustic(vec2(p.x+p.z,p.y)*.59);
+      if(k==23.)c=mix(c,vec3(.10,.144,.168),.23)+vec3(.012,.013,.018);
+      c+=vec3(.025,.021,.016)*(.52+.48*sat(n.y));
     }else if(p.z>15.)c+=vec3(.82,.382,.129)*opened*exp(-7.2*abs(length(p.xy-vec2(2.8169,2.53))-2.19));
   }else if(k==5.) c=vec3(.024,.017,.01);
   else if(k==6.){
@@ -332,6 +367,14 @@ void main(){
     float lamp=p.z>15.&&abs(p.x-2.8169)<2.3?mix(.012,1.,smoothstep(sweep-.008,sweep+.008,opened)):1.;
     c=vec3(5.7,3.33,1.47)*lamp;
   }
+  else if(k==24.){
+    float gleam=pow(.5+.5*sin(p.z*2.05+n.x*6.+n.y*7.3+R.z*6.6),4.);
+    c=vec3(.356,.169,.033)*(.39+.65*abs(n.y)+.31*nl);
+    c+=vec3(.86,.542,.168)*(.15+.58*gleam+.62*pow(1.-abs(dot(n,V)),4.));
+    c+=vec3(1.8,1.19,.44)*pow(sat(dot(R,sd)),39.);
+    c=c*.43+vec3(.036,.026,.019);
+  }
+  else if(k>=25.&&k<=27.)c=goldfish(p,n,V,k,T);
   else if(k==21.)c=vec3(.057,.074,.081)*(.38+1.7*nl+.62*max(n.y,0.))+.031*skyHit(p,R);
   else if(k==22.){
     float rib=pow(.5+.5*cos(p.y*247.),4.);
@@ -380,6 +423,10 @@ void main(){
     }else c=skin(p,n,V,k,T,L);
   }
   c=haze(c,dist);
+  if(baths>.5){
+    if(k>=15.&&k<=19.)c*=vec3(.852,.946,1.);
+    c=mix(c,vec3(.414,.425,.45),1.-exp(-.0042*dist));
+  }
   if(garden>.5){
     if(k>=15.&&k<=19.)c=mix(c,c.gbr,.071)*vec3(.84,.939,.986);
     c=mix(c,vec3(.329,.407,.449),.21*smoothstep(6.,29.,dist));
@@ -409,6 +456,7 @@ vec3 water(vec3 dir,vec4 raw){
   grad+=small*C*motion.x*.028;
   grad+=A*.017*small*sin(now*3.14+depth*14.);
 
+  if(baths>.5)grad*=.658;
   vec4 sweep=waveAt(q);
   // Approximate the displaced ray intersection, then break long wave fronts
   // into finer capillary ripples without disturbing the open pool.
@@ -449,7 +497,7 @@ vec3 water(vec3 dir,vec4 raw){
   float thick=max(.003,-eye.y-dir.y*decodeDepth(below.a));
   float dist=thick/max(.3,-dir.y);
   vec3 absorption=exp(-vec3(.806,.305,.256)*dist);
-  float visible=1.-smoothstep(-p.z+.07,-p.z+.28,lightZ(lightUV(p)));
+  float visible=baths>.5?eastWindow(p):1.-smoothstep(-p.z+.07,-p.z+.28,lightZ(lightUV(p)));
   float lit=mix(.54,1.,visible);
   vec3 scatter=vec3(.02,.093,.108)*lit*(.96+.32*A.x+.16*B.y);
   vec3 transmitted=expand(below.rgb)*absorption+scatter*(1.-absorption);
@@ -464,13 +512,20 @@ vec3 water(vec3 dir,vec4 raw){
     vec2 lampDelta=vec2(abs(p.x)-3.69,abs(p.z+.543)-2.86);
     transmitted+=vec3(.692,.361,.116)*exp(-1.39*length(lampDelta));
   }
+  if(baths>.5){
+    F=min(.975,F*1.14+.09);
+    transmitted*=vec3(.577,.911,1.093);
+    transmitted+=vec3(.017,.044,.061);
+    sky*=vec3(.86,.963,1.02);
+    transmitted+=vec3(.082,.107,.076)*visible*(.32+nearCa);
+  }
   vec3 c=mix(transmitted,sky*.89,F);
   c+=vec3(.74,.94,1.06)*foam;
   float rim=pow(sat(length(push)*1.64),1.86);
   c+=vec3(.056,.201,.22)*rim*(.45+.79*B.y+.73*C.x+.51*capillary.x);
   c+=vec3(.53,.856,.91)*pow(sat(dot(refl,normalize(vec3(.08,.8,-.62)))),25.)*force*.79;
   c+=vec3(.36,.72,.79)*force*pow(sat(dot(refl,normalize(vec3(-.21,.41,.78)))),31.);
-  if(garden<.5){
+  if(garden<.5&&baths<.5){
   float solarDisk=pow(sat(dot(refl,sun)),2130.);
   float solarBloom=pow(sat(dot(refl,sun)),167.);
   c+=vec3(1.,.691,.389)*(solarDisk*2.56+solarBloom*.081)*visible;
@@ -526,7 +581,9 @@ vec3 belowWater(vec3 dir,vec4 raw){
   d=min(d,25.);
   vec3 transmission=exp(-vec3(.559,.149,.104)*d);
   float gold=(1.-garden)*pow(sat(dot(dir,sun)),9.);
+  if(baths>.5)transmission=exp(-vec3(.387,.154,.147)*d);
   vec3 scatter=mix(vec3(.003,.082,.165),vec3(.007,.295,.33),smoothstep(-.5,.39,dir.y));
+  if(baths>.5)scatter=mix(vec3(.003,.086,.145),vec3(.008,.262,.312),smoothstep(-.52,.28,dir.y));
   scatter+=vec3(.13,.32,.293)*gold;
   c=c*transmission+scatter*(1.-transmission);
   // Integrate shafts of sunlight along the water path using projected caustics.
@@ -536,7 +593,8 @@ vec3 belowWater(vec3 dir,vec4 raw){
     vec3 p=eye+dir*(lengthInWater*(float(j)+.38)/6.);
     vec2 pt=p.xz+p.y*sun.xz*1.12;
     vec3 q=texture2D(waveMap,pt*vec2(.371,.136)+vec2(now*.011,-now*.017)).rgb;
-    beams+=.56*q.b*q.b+.69*sq(max(0.,q.g-.279));
+    float window=baths>.5?eastWindow(p+vec3(-p.y*.64,-p.y,-p.y*.24)):1.;
+    beams+=(.56*q.b*q.b+.69*sq(max(0.,q.g-.279)))*window;
   }
   c+=vec3(.229,.611,.57)*beams*lengthInWater*(.012+.053*gold);
   c+=vec3(.019,.083,.106)*gold*min(1.,d*.45);
@@ -592,7 +650,7 @@ void main(){
     for(int i=0;i<13;i++){
       float t=(float(i)+hash(st*1064.))*.076923;
       vec3 p=eye+dir*dist*t;
-      float lit=smoothstep(-.084,.075,-p.z-lightZ(lightUV(p)));
+      float lit=baths>.5?eastWindow(p):smoothstep(-.084,.075,-p.z-lightZ(lightUV(p)));
       weight+=lit*smoothstep(.0,.27,p.y)*(1.-smoothstep(4.,6.,p.y));
     }
     sum+=vec3(.87,.529,.254)*weight*.00128*dist*smoothstep(0.,.172,eye.y)*(.22+1.44*pow(sat(dot(dir,sun)),16.));
@@ -661,7 +719,7 @@ void main(){
   float facing=dot(look,sun);
   vec2 solarPos=.5*vec2(dot(rightV,sun),dot(upV,sun))/max(facing,.09)/lens;
   vec2 delta=(st-.5-solarPos)*ratio;
-  float angular=(1.-garden)*smoothstep(.72,.963,facing)*smoothstep(.0,.122,eye.y);
+  float angular=(1.-garden-baths)*smoothstep(.72,.963,facing)*smoothstep(.0,.122,eye.y);
   float flare=smoothstep(1.,4.7,dot(expand(texture2D(glow,solarPos+.5).rgb),vec3(.412,.447,.141)))*angular;
   linear+=vec3(1.,.437,.147)*flare*(.125*exp(-7.*length(delta))+.056*exp(-145.*abs(delta.y)-6.*abs(delta.x)));
   linear+=vec3(.037,.076,.068)*flare*exp(-29.*length((st-.5+solarPos*.83)*ratio));

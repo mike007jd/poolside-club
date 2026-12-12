@@ -1,4 +1,4 @@
-"""Bake Sunset Bay or Rain Garden for the interactive renderer with the same model and lighting as the gallery.
+"""Bake Sunset Bay, Rain Garden or Azure Baths for the interactive renderer with the same model and lighting as the gallery.
 ~/.local/bin/h5-blender --input art --output out/sunset -- -b --factory-startup --python-exit-code 1 -P art/realtime.py -- sunset --out out/sunset --spp 216
 """
 
@@ -17,14 +17,49 @@ import venues as v
 out = v.output_dir
 venue = v.args.venues[0]
 garden = venue == "rain"
-if venue not in {"sunset", "rain"}:
-    raise ValueError(venue)
-end, edge = (7.5, 3.0) if garden else (12.5, 5.0)
+baths = venue == "baths"
+end, edge = {"sunset": (12.5, 5.0), "rain": (7.5, 3.0), "baths": (17.5, 9.0)}[venue]
 v.init(venue)
-(v.rain if garden else v.sunset)()
+{"sunset": v.sunset, "rain": v.rain, "baths": v.baths}[venue]()
 s = v.scene
 
-if garden:
+if baths:
+    marble, blue, bronze, grey = [
+        bpy.data.materials[x] for x in ["Roman travertine", "Mineral blue", "Gold leaf", "Honed warm grey"]
+    ]
+    # The return wall is centred on a sunburst rose and a reflecting niche.
+    v.box(0, -3.3, -0.03, 29, 4.02, 0.24, marble)
+    v.box(0, -5.12, 4.09, 30, 0.6, 8.3, marble)
+    v.box(0, -4.6, 8.12, 29, 0.56, 0.31, marble)
+    v.arch_band(0, -4.68, 8.14, 8.78, 11.6, 0.85, marble)
+    v.arch_band(0, -4.21, 8.14, 8.62, 8.94, 0.26, bronze)
+    for r in (1.55, 5.22, 7.4):
+        v.arch_band(0, -4.45, 8.14, r, r + 0.105, 0.16, v.dark)
+    for i in range(1, 20):
+        a = math.pi * i / 20
+        v.tube([(0, -4.44, 8.14), (8.72 * math.cos(a), -4.44, 8.14 + 8.72 * math.sin(a))], 0.046, v.dark)
+    v.box(0, -4.79, 3.95, 18.2, 0.11, 7.82, blue)
+    for r, w, mat in [(2.93, 0.34, marble), (2.83, 0.07, bronze), (2.59, 0.042, bronze), (1.12, 0.083, bronze)]:
+        v.arch_band(0, -4.57, 3.97, r, r + w, 0.29, mat, 96, end=math.tau)
+    for i in range(32):
+        a = math.tau * i / 32
+        v.tube([(r * math.cos(a), -4.55, 3.97 + r * math.sin(a))
+                for r in [1.18, 2.57 if i % 2 else 1.97]], 0.016, bronze)
+    for side in (-1, 1):
+        for x in (4.36, 5.28, 8.65):
+            v.box(side * x, -4.35, 3.91, 0.44, 0.65, 7.74, marble)
+        for z in (1.36, 6.48):
+            v.box(side * 6.9, -4.67, z, 3.25, 0.2, 0.103, bronze)
+        v.lamp("Gate wash", (side * 3.95, -3.67, 0.32), (side * 4.36, -4.55, 4), 265, 0.48, (1, 0.7, 0.44))
+    v.lamp("Oculus", (0, -2.6, 0.46), (0, -4.9, 4), 650, 1.85, (0.48, 0.85, 1))
+    v.lamp("West bounce", (1, -1, 7.7), (0, -4, 3), 1620, 5.8, (1, 0.8, 0.54))
+    v.flush()
+    for ob in list(s.objects):
+        if ob.type == "CURVE":
+            ob.data.bevel_resolution = 1
+        if ob.type == "MESH" and ob.users_collection[0].name == "Light & lens":
+            bpy.data.objects.remove(ob, do_unlink=True)
+elif garden:
     clay, slate, plaster, cedar = [
         bpy.data.materials[x] for x in ["Blue-grey clay", "Wet slate", "Slaked lime", "Smoked elm"]
     ]
@@ -117,16 +152,21 @@ def horizon():
     s.cycles.samples = v.args.spp or 64
 
 
-horizon()
+if not baths:
+    horizon()
 
 # Large stationary surfaces receive a Cycles diffuse bake. Chrome, foliage, the
 # swimmer and water keep view-dependent lighting in the runtime.
 size = 2048
 materials = [plaster, cedar, slate, clay, v.timber] if garden else [v.limestone, v.timber, v.enamel]
 kinds_baked = [0, 3, 4, 20, 3] if garden else [0, 3, 4]
+if baths:
+    materials = [marble, grey, v.limestone, blue]
+    kinds_baked = [0, 0, 0, 23]
 verts, faces, ids, charts = [], [], [], []
+strips = {}
 for ob in list(s.objects):
-    if ob.type != "MESH" or ob.data.materials[0] not in materials or ob.name.startswith("Moulding"):
+    if ob.type != "MESH" or ob.data.materials[0] not in materials or (not baths and ob.name.startswith("Moulding")):
         continue
     if garden and max(ob.dimensions) > 48:
         # Only the terrace visible through the round gate needs texels.
@@ -134,6 +174,12 @@ for ob in list(s.objects):
             pt.co.x = max(-8, min(8, pt.co.x))
             pt.co.y = min(30, pt.co.y)
     m = ob.data
+    if baths and ob.users_collection[0].name == "Pool":
+        continue
+    # Unroll each curved band onto a continuous chart. Adjacent voussoirs
+    # share texels at their seam, leaving room for the shadows on the flutes.
+    arc, sides = (ob.get("arc", 0), ob.get("sides", 0)) if baths else (0, 0)
+    start = len(faces)
     for face in m.polygons:
         p = [ob.matrix_world @ m.vertices[i].co for i in face.vertices]
         if len(p) != 4:
@@ -146,7 +192,17 @@ for ob in list(s.objects):
         verts.extend(p)
         faces.append((n, n + 1, n + 2, n + 3))
         ids.append(materials.index(m.materials[0]))
-        charts.append((w, h, len(faces) - 1))
+        i = face.index
+        if arc and i < arc * 4:
+            if i < 4:
+                strips[start + i] = (arc, 4, 1)
+                charts.append((w, h * arc, start + i))
+        elif sides:
+            if i % sides == 0:
+                strips[start + i] = (sides, 1, 0)
+                charts.append((w * sides, h, start + i))
+        else:
+            charts.append((w, h, len(faces) - 1))
     bpy.data.objects.remove(ob, do_unlink=True)
 atlas = v.mesh("Baked stone and timber", verts, faces, materials[0])
 m = atlas.data
@@ -172,6 +228,17 @@ def pack(density):
         a, b = x + 3.5, y + 3.5
         u, t = a + sx - 1, b + sy - 1
         coord[j] = [(a, b), (a, t), (u, t), (u, b)] if rotate else [(a, b), (u, b), (u, t), (a, t)]
+        if j in strips:
+            count, stride, axis = strips[j]
+            corners = coord[j].copy()
+            v0 = corners[0]
+            for step in range(count):
+                t = step / count
+                span = corners[3 if axis else 1] - v0
+                a0 = v0 + span * t
+                across = corners[1 if axis else 3] - v0
+                du, dv = (across, span / count) if axis else (span / count, across)
+                coord[j + stride * step] = (a0, a0 + du, a0 + du + dv, a0 + dv)
         x += sx + 6
         height = max(height, sy + 6)
     return coord / size
@@ -225,7 +292,7 @@ for dx in range(-2, 3):
 pixels[:, :, :3] = np.square(total / weight[:, :, None])
 image.pixels.foreach_set(pixels.ravel())
 image.update()
-image.save_render(str(out / ("court.png" if garden else "loggia.png")), scene=s)
+image.save_render(str(out / ("vault.png" if baths else "court.png" if garden else "loggia.png")), scene=s)
 print("Saved diffuse", flush=True)
 
 
@@ -251,11 +318,28 @@ def vertex(p, n, uv, kind):
     return len(K) - 1
 
 
+# Share the two vertices on each curved chart boundary. Sharp corners,
+# open seams and the fluted contour keep their own normals.
+smooth = {}
+for j, (count, stride, axis) in strips.items():
+    for k in range(count):
+        i = j + stride * k
+        cur = m.polygons[i].normal
+        left = (cur + m.polygons[i-stride].normal).normalized() if k else cur
+        right = (cur + m.polygons[i+stride].normal).normalized() if k+1 < count else cur
+        smooth[i] = (left, left, right, right) if axis else (left, right, right, left)
+cache = {}
 for i, face in enumerate(m.polygons):
-    a = len(K)
+    quad = []
     for k, vid in enumerate(face.vertices):
-        vertex(m.vertices[vid].co, face.normal, (uv[i, k, 0], 1 - uv[i, k, 1]), kinds_baked[ids[i]])
-    I.extend([a, a + 1, a + 2, a, a + 2, a + 3])
+        p = m.vertices[vid].co
+        chart = (uv[i, k, 0], 1 - uv[i, k, 1])
+        n = smooth[i][k] if i in smooth else face.normal
+        key = (*p, *chart, *n, ids[i])
+        if key not in cache:
+            cache[key] = vertex(p, n, chart, kinds_baked[ids[i]])
+        quad.append(cache[key])
+    I.extend(quad[i] for i in [0, 1, 2, 0, 2, 3])
 graph = bpy.context.evaluated_depsgraph_get()
 for ob in s.objects:
     if ob == atlas or ob.get("distant") or ob.type not in {"MESH", "CURVE"}:
@@ -267,6 +351,7 @@ for ob in s.objects:
     name = mat.name.split(".")[0]
     kinds = {
         "Blue-grey clay": 21,
+        "Gold leaf": 24,
         "Smoked elm": 9,
         "Rice paper": 22,
         "Bark": 14,
@@ -298,7 +383,11 @@ for ob in s.objects:
         for vid in tri.vertices:
             vtx = data.vertices[vid]
             n = vtx.normal if poly.use_smooth else poly.normal
-            key = (vid, None if poly.use_smooth else tuple(n))
+            # A thin bead of bronze is round in the gallery, so use a smooth
+            # cross-section for its moving highlight instead of baking the bevel.
+            if baths and ob.get("arc") and name == "Gold leaf":
+                n = vtx.normal
+            key = (vid, tuple(n))
             if key not in seen:
                 seen[key] = vertex(vtx.co, n, (0, 0), kinds[name])
             I.append(seen[key])
@@ -365,7 +454,7 @@ gltf = {
     "asset": {"version": "2.0", "generator": "Poolside Club / Cycles"},
     "scene": 0,
     "scenes": [{"nodes": [0]}],
-    "nodes": [{"mesh": 0, "name": "Rain Garden" if garden else "Sunset Bay"}],
+    "nodes": [{"mesh": 0, "name": "Azure Baths" if baths else "Rain Garden" if garden else "Sunset Bay"}],
     "buffers": [{"byteLength": len(blob)}],
     "bufferViews": views,
     "accessors": accessors,

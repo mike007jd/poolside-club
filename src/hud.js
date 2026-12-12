@@ -1,4 +1,5 @@
 'use strict';
+const {BAY,GARDEN,VENUES,OPEN,SECOND}=require('./club.js');
 function makeHud(T,makeCanvas){
   const sheet=makeCanvas(720,1280),c=sheet.getContext('2d'),texture=new T.CanvasTexture(sheet);
   texture.generateMipmaps=false;texture.minFilter=T.LinearFilter;
@@ -13,24 +14,24 @@ function makeHud(T,makeCanvas){
     left=portrait?50:58;right=W-72;top=portrait?Math.max(87,H*.078):69;
     key='';
   }
+  const others=s=>VENUES.filter(v=>v!==s.venue);
   function offer(s){
-    return !s.menu&&!s.rain&&s.club.admitted&&s.mode!=='turn'&&
-      (s.mode==='idle'||s.offer);
+    if(s.menu||s.mode==='turn'||s.club.preview||!(s.mode==='idle'&&s.venue===BAY||s.offer))return false;
+    return others(s).some(v=>v!==BAY&&s.club.admitted(v));
   }
   function control(x,y,s){
     const dx=x*W-W/2,py=y*H;
     if(s.menu){
-      if(s.landed)return Math.abs(dx)<195&&Math.abs(py-H*.718)<63?'switch':'';
-      if(Math.abs(py-H*.718)<54){
-        if(!(s.rain||s.club.admitted))return Math.abs(dx)<175?'close':'';
-        if(dx>=-240&&dx<76)return 'switch';
-        if(dx>84&&dx<250)return 'close';
+      if(Math.abs(py-H*.562)<H*.066&&Math.abs(dx)<302){
+        const v=others(s)[dx>0?1:0];
+        return s.club.admitted(v)?v:'';
       }
-      if(Math.abs(py-H*.855)<51&&Math.abs(dx)<194)return 'calm';
-      if(py<.49*H)return 'close';
+      if(Math.abs(py-H*.736)<49&&Math.abs(dx)<166)return s.landed?BAY:'close';
+      if(!s.landed&&Math.abs(py-H*.867)<46&&Math.abs(dx)<194)return 'calm';
+      if(py<.45*H&&!s.landed)return 'close';
       return '';
     }
-    if(offer(s)&&Math.abs(dx)<165&&Math.abs(py-.555*H)<49)return 'switch';
+    if(offer(s)&&Math.abs(dx)<165&&Math.abs(py-.555*H)<49)return 'menu';
     if(py<top+49&&py>top-54&&x*W<left+285)return 'menu';
     if(Math.abs(y*H-top)>43)return '';
     if(Math.abs(x*W-right)<42)return 'ambient';
@@ -85,38 +86,46 @@ function makeHud(T,makeCanvas){
     c.fillStyle=tint;c.fillRect(0,0,W,H);
     c.fillStyle=c.strokeStyle=white;
     const number=Math.floor(p.total+.00001);
-    const entry=s.rain||club.admitted;
-    const trial=Math.ceil(club.remaining-1e-6);
-    let subtitle=club.pass?'今日畅游  ·  两馆不限次数':club.built?'听雨庭试游剩余 '+trial+' m':'再游 '+club.needed+' m，开放听雨庭';
-    if(club.built&&!club.admitted)subtitle='落日湾再游 '+club.needed+' m，今天两馆畅游';
-    if(club.late&&club.built)subtitle='晚间畅游  ·  午夜前可自由入馆';
-    if(club.carry&&!club.pass)subtitle='跨日畅游  ·  本次可游至离馆';
+    let subtitle='今天再游 '+club.toPass+' m，领取畅游券';
+    if(club.pass)subtitle='今日畅游  ·  已开放场馆不限次数';
+    else if(club.late)subtitle='晚间畅游  ·  午夜前可自由入馆';
+    else if(club.carry)subtitle='跨日畅游  ·  本次可游至离馆';
+    else if(p.total<OPEN)subtitle='再游 '+club.needed(GARDEN)+' m，任选一馆开放';
+    else if(!p.first&&p.total<SECOND)subtitle='首次扩建  ·  任选一馆，200 m 时再开一馆';
+    else if(s.venue!==BAY&&!s.landed)subtitle='试游剩余 '+Math.ceil(club.remaining(s.venue))+' m   ·   '+subtitle;
     if(club.preview)subtitle='独立预览  ·  里程不计入存档';
-    text('累计  '+number+' m     /     今日  '+Math.floor(p.today+.00001)+' m',x,H*.342,400,26);
-    serif(s.landed?'试游完成':s.venue.name,x,H*.432,62);
-    text(subtitle,x,H*.519,500,28);
-    if(!club.unlimited&&club.built&&club.admitted)
-      text('今天再游 '+club.needed+' m，领取畅游券',x,H*.581,400,23);
-    if(s.landed)button(x,H*.718,344,'返回落日湾   →');
-    else if(entry){
-      button(x-77,H*.718,307,s.rain?'返回落日湾   →':'去听雨庭   →');
-      serif('继续游',x+178,H*.718,30);
-    }else button(x,H*.718,302,'继续游');
-    if(!s.landed)text('轻动效    '+(p.calm?'开':'关'),x,H*.855,400,26);
-    if(!s.landed&&(p.light||p.rain)){
+    text('累计  '+number+' m     /     今日  '+Math.floor(p.today+.00001)+' m',x,H*.217,400,24);
+    serif(s.landed?'试游完成':s.venue.name,x,H*.307,57);
+    text(subtitle,x,H*.406,400,25);
+    others(s).forEach((v,i)=>{
+      const cx=x+(i?154:-154),enabled=club.admitted(v);
+      const need=club.needed(v);
+      let status=need?'还差 '+need+' m':'今日券可入馆';
+      if(enabled)status=(v===BAY||club.preview||club.pass||club.late)?'畅游':'试游 '+Math.ceil(club.remaining(v)-1e-6)+' m';
+      c.fillStyle=enabled?'#ffe7b4':'#c2cccc';
+      serif(v.name+(enabled?'  →':''),cx,H*.535,36);
+      text(v.length+' m   ·   '+status,cx,H*.61,400,22);
+    });
+    c.strokeStyle='rgba(248,228,190,.36)';
+    line([x,H*.502,x,H*.623],1.5);
+    c.fillStyle=white;
+    button(x,H*.736,312,s.landed?'返回主池':'继续游');
+    if(!s.landed)text('轻动效    '+(p.calm?'开':'关'),x,H*.867,400,25);
+    if(p.light||p.rain||p.fish){
       c.fillStyle='#f1d8a4';
-      text('已遇见    '+[p.light?'拾光':'',p.rain?'檐下':''].filter(Boolean).join('   ·   '),x,H*.925,400,22);
+      text('已遇见    '+[p.light?'拾光':'',p.rain?'檐下':'',p.fish?'金鳞':''].filter(Boolean).join('   ·   '),x,H*.952,400,21);
     }
   }
   function paint(s){
     const message=s.mode==='idle',distance=Math.floor(s.distance+.0001);
     const note=message?1:Math.max(0,1-(s.time-s.started)/.29);
     const turning=s.mode==='turn'&&s.turn>1.74;
-    const p=s.club.ledger,lit=s.rain?p.rain:p.light;
+    const p=s.club.ledger,lit=s.baths?p.fish:s.rain?p.rain:p.light;
+    const shoal=s.baths&&s.time-s.fishNotice<1.36&&s.y>.055;
     const invite=offer(s),quiet=s.rain&&s.time-s.quietAt<2.3&&s.stillness>.4;
     const earned=s.passNotice>0&&s.y>.045&&s.mode!=='turn'&&s.club.pass;
     const complete=s.mode==='turn'&&s.turn>1.74&&s.lengths%2===0;
-    const sig=[s.rain,invite,earned,quiet,s.menu,s.landed,p.calm,s.club.needed,s.club.pass,s.club.late,s.club.carry,Math.ceil(s.club.remaining),message,Math.round(note*14),lit,turning,s.music,s.ambient,distance,W,H].join('-');
+    const sig=[s.venue.id,shoal,invite,earned,quiet,s.menu,s.landed,p.calm,s.club.toPass,s.club.pass,s.club.late,s.club.carry,message,Math.round(note*14),lit,turning,s.music,s.ambient,distance,W,H].join('-');
     if(key===sig)return;
     key=sig;
     c.clearRect(0,0,sheet.width,sheet.height);
@@ -128,7 +137,12 @@ function makeHud(T,makeCanvas){
     c.shadowColor='rgba(8,24,33,.73)';c.shadowBlur=5*unit;c.shadowOffsetY=1.9*unit;
     c.save();c.translate(left,top-20);c.scale(.76,.76);
     if(lit)c.strokeStyle='#ffda92';
-    if(s.rain){
+    if(s.baths){
+      for(const r of [33,26,11])arc(39,38,r,PI,2*PI,2.3);
+      for(let j=0;j<9;j++)line([39,38,39+33*Math.cos(PI*j/8),38-33*Math.sin(PI*j/8)],2.1);
+      line([4,44,74,44],2.7);
+      line([17,51,61,51],2.4);
+    }else if(s.rain){
       line([2,24,21,19,40,6,59,19,78,24],3);
       line([10,29,70,29],2.35);
       for(const x of [18,39,60])line([x,38,x-4,49+(x===39?7:0)],2.95);
@@ -145,8 +159,8 @@ function makeHud(T,makeCanvas){
     if(message){
       c.textBaseline='middle';c.textAlign='left';
       c.font='600 38px "Songti SC","STSong","Noto Serif SC",serif';
-      c.fillText(s.rain?'听 雨 庭':'落 日 湾',left+77,top+1);
-      const x=left+97+c.measureText(s.rain?'听 雨 庭':'落 日 湾').width;
+      c.fillText(s.venue.name.split('').join(' '),left+77,top+1);
+      const x=left+97+c.measureText(s.venue.name.split('').join(' ')).width;
       line([x,top-4,x+8,top+4,x+16,top-4],2.35);
     }else{
       text(String(distance),left+76,top,500,39,'left');
@@ -156,19 +170,21 @@ function makeHud(T,makeCanvas){
       line([x,top-4,x+8,top+4,x+16,top-4],2.35);
     }
     speaker(s.ambient);music(s.music);
-    if(invite)button(W/2,H*.555,305,s.offer?'听雨庭已开   →':'去听雨庭   →');
+    if(invite)button(W/2,H*.555,305,s.offer?'新馆开放   →':'选馆下水   →');
     if(s.menu)panel(s);
-    else if(note>0||turning||quiet||earned){
-      const y=H*(portrait?.583:turning?.56:.655);
+    else if(note>0||turning||quiet||shoal||earned){
+      const y=H*(portrait?.632:turning?.56:s.baths?.745:.655);
       c.shadowBlur=8*unit;c.shadowColor='rgba(0,24,36,.95)';
-      c.globalAlpha=turning||quiet||earned?.92:note;
+      c.globalAlpha=turning||quiet||shoal||earned?.92:note;
       let label='左右交替轻点，或向下划水';
-      if(s.rain&&message)label='游到庭中，松手听雨';
+      if(s.rain)label='游到庭中，松手听雨';
+      if(s.baths)label='潜过中拱，左右划水唤醒金鳞';
+      if(shoal)label='金 鳞   ·   蓝穹浴场';
       if(quiet)label='檐 下   ·   听雨庭';
-      if(earned)label='已获今日畅游券   ·   两馆随时可游';
+      if(earned)label='已获今日畅游券   ·   已开放场馆随时可游';
       if(turning)label=complete?'完成往返   ·   '+s.lengths*s.venue.length+' m':'蹬壁滑行   ·   返程';
-      if(turning&&!s.rain&&s.offer)label='听雨庭已开放';
-      if(turning&&!s.rain&&!s.club.built)label='再游 '+s.club.needed+' m，开放听雨庭';
+      if(turning&&s.offer)label='新馆已开放';
+      if(turning&&s.venue===BAY&&p.total<OPEN-1e-6)label='再游 '+s.club.needed(GARDEN)+' m，任选一馆开放';
       if(!invite||!message)text(label,W/2,y,500,portrait?30:26);
     }
     c.restore();texture.needsUpdate=true;

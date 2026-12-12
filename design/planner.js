@@ -98,8 +98,8 @@ function select(next) {
   });
   put('number', String(index + 1).padStart(2, '0'));
   put('name', venue.name);
-  $('swim').hidden = !['sunset', 'rain'].includes(venue.key);
-  $('swim').firstChild.nodeValue = venue.key === 'rain' ? '独立试玩' : '下水试玩';
+  $('swim').hidden = !['sunset', 'rain', 'baths'].includes(venue.key);
+  $('swim').firstChild.nodeValue = venue.key !== 'sunset' ? '独立试玩' : '下水试玩';
   put('english', venue.en);
   put('style', venue.style);
   put('size', venue.loop ? '100 m / 圈' : venue.length + ' × ' + venue.width + ' m');
@@ -287,7 +287,7 @@ tabs.forEach((tab,i) => {
   };
 });
 
-$('swim').onclick = () => { location.href = venues[index].key === 'rain' ? '../out/听雨庭.html' : '../out/落日湾.html'; };
+$('swim').onclick = () => { location.href = '../out/' + venues[index].name + '.html'; };
 $('details').onclick = () => { showDetails(); detail.showModal(); };
 $('tools').onclick = () => { planner.showModal(); planner.scrollTop = 0; };
 $('nextDetail').onclick = () => select(index+1);
