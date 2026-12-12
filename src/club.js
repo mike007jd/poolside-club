@@ -1,58 +1,124 @@
 'use strict';
-const BAY={name:'落日湾',id:'sunset',length:25,edge:5,origin:10/3.55,trial:0};
-const GARDEN={name:'听雨庭',id:'rain',length:15,edge:3,origin:0,trial:60};
-const BATHS={name:'蓝穹浴场',id:'baths',length:35,edge:9,origin:0,trial:70};
-const VENUES=[BAY,GARDEN,BATHS];
-const OPEN=50,SECOND=200,PASS=250;
-const metres=n=>Number.isFinite(n)?Math.max(0,n):0;
-
-// Trial distance belongs to a venue. The day pass belongs to the swimmer.
+const VENUES=[
+  ['sunset','落日湾','SUNSET BAY',25,5,'迎着夕阳换气，拾起海面碎金'],
+  ['rain','听雨庭','RAIN GARDEN',15,3,'游到庭中，松手听一场檐雨'],
+  ['baths','蓝穹浴场','AZURE BATHS',35,9,'在中拱交替划水，点亮穹顶星纹'],
+  ['station','悬海站','PELAGIC STATION',50,6,'蹬壁后滑行，让灯带追上你'],
+  ['aurora','极光环湖','AURORA LAKE',100,4,'随水道绕岛，三次换气点亮极光'],
+  ['canyon','赤岩温泉','AMBER SPRINGS',40,5,'连划八次，让霞光穿过峡谷']
+].map(([id,name,en,length,edge,hint],index)=>({id,name,en,length,edge,hint,index,origin:index===0?10/3.55:0,loop:index===4}));
+const [BAY,GARDEN,BATHS,STATION,LAKE,CANYON]=VENUES;
+const VIP=50,PACK=3;
+const GEAR=[
+ ['深海织带',0,'#283d4c','#c5d9de'],['珊瑚红绳',25,'#d4352c','#ffd176'],
+ ['碧玉金环',55,'#159e86','#ffdb83'],['潮汐银链',95,'#ccddea','#4483a9'],
+ ['日冕腕甲',155,'#dc8b24','#ffeda7'],['极光星轨',240,'#493f96','#5bf9ea']
+];
+const BADGES=[
+ ['total','逐浪', [25,100,500,1500,5000,15000],'m'],
+ ['seconds','水中时光',[60,300,900,1800,3600,10800],'s'],
+ ['longest','一气呵成',[30,90,180,360,600,1200],'s'],
+ ['chain','左右开弓',[8,16,32,64,128,256],'划'],
+ ['turns','破浪折返',[1,5,12,30,60,150],'次'],
+ ['places','巡游六境',[1,2,3,4,5,6],'馆'],
+ ['moments','水光收藏',[1,2,3,4,5,6],'景'],
+ ['laps','越过星门',[1,2,4,8,16,32],'圈'],
+ ['styles','腕间藏家',[1,2,3,4,5],'件']
+];
+const NOTES=['拾光','檐下','穹顶星芒','深海脉冲','极昼','流霞'];
+const num=n=>Number.isFinite(n)?Math.max(0,n):0;
+const count=m=>m.toString(2).split('1').length-1;
 function createClub(host={},preview=false){
-  const saved=preview?{}:host.load?host.load():{};
-  const day=()=>host.date?host.date():'session';
+  const saved=preview?{}:host.load&&host.load()||{};
+  const earned=PACK*Math.floor(num(saved.packs))+PACK;
   const ledger={
-    total:metres(saved.total),today:metres(saved.today),used:Math.min(GARDEN.trial,metres(saved.used)),
-    bathsUsed:Math.min(BATHS.trial,metres(saved.bathsUsed)),first:saved.first||(saved.used||saved.rain?'rain':''),
-    date:saved.date,light:!!saved.light,rain:!!saved.rain,fish:!!saved.fish,calm:!!saved.calm
+    packs:(earned-PACK)/PACK,spent:Math.min(earned,Math.floor(num(saved.spent))),
+    total:num(saved.total),seconds:num(saved.seconds),longest:num(saved.longest),chain:num(saved.chain),
+    turns:num(saved.turns),laps:num(saved.laps),venues:saved.venues&63,scenes:saved.scenes&63,
+    coins:Math.floor(num(saved.coins)),owned:(saved.owned&63)|1,gear:saved.gear|0,
+    medals:BADGES.map(([k,,steps],i)=>Math.min(steps.length,num((saved.medals||[])[i])|0)),
+    calm:!!saved.calm,music:saved.music!==false,ambient:saved.ambient!==false,active:saved.active||''
   };
-  function flush(){if(!preview&&host.save)host.save({...ledger});}
-  let current=BAY,carry=false,late=false;
-  function visit(venue){
-    current=venue;carry=false;
-    if(venue!==BAY&&!ledger.first){ledger.first=venue.id;flush();}
+  if(!GEAR[ledger.gear]||!(ledger.owned&(1<<ledger.gear)))ledger.gear=0;
+  if(!VENUES.some(v=>v.id===ledger.active))ledger.active='';
+  const notifications=[];
+  let uninterrupted=0,rest=0;
+  function flush(){if(!preview&&host.save)host.save({...ledger,medals:ledger.medals.slice()});}
+  function progress(i){
+    const key=BADGES[i][0];
+    return key==='places'?count(ledger.venues):key==='moments'?count(ledger.scenes):
+      key==='styles'?count(ledger.owned)-1:ledger[key];
   }
-  function refresh(){
-    const d=day();
-    late=!!(host.late&&host.late());
-    if(ledger.date!==d){
-      carry=current!==BAY;ledger.date=d;ledger.today=0;flush();
+  function settle(){
+    let bonus=0;
+    for(let i=0;i<BADGES.length;i++){
+      const [,name,goals]=BADGES[i];
+      while(progress(i)+1e-7>=goals[ledger.medals[i]]){
+        const tier=++ledger.medals[i],prize=4+tier*2;
+        bonus+=prize;
+        notifications.push(name+'  '+['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ'][tier-1]+'    +'+prize+' 金币');
+      }
+    }
+    ledger.coins+=bonus;
+    if(bonus)flush();
+  }
+  function admit(v){
+    if(!VENUES.includes(v)||ledger.active)return false;
+    if(!club.vip&&!preview){
+      if(!club.tickets)return false;
+      ledger.spent++;
+    }
+    ledger.active=v.id;
+    uninterrupted=rest=0;
+    flush();return true;
+  }
+  function leave(){ledger.active='';uninterrupted=rest=0;flush();}
+  function record(v,delta,dt,moving,chain,turn){
+    if(ledger.active!==v.id)return;
+    const before=ledger.total,sec=ledger.seconds,venues=ledger.venues,best=ledger.longest;
+    ledger.total+=num(delta);
+    const crossed=Math.floor((ledger.total+1e-7)/5)-Math.floor((before+1e-7)/5);
+    ledger.coins+=crossed;
+    if(moving){
+      ledger.seconds+=dt;uninterrupted+=dt;rest=0;
+      ledger.longest=Math.max(uninterrupted,ledger.longest);
+      ledger.venues|=1<<v.index;
+    }else if((rest+=dt)>3)uninterrupted=0;
+    if(turn)ledger[v.loop?'laps':'turns']++;
+    if(turn||venues!==ledger.venues||Math.floor(best)!==Math.floor(ledger.longest)||chain>ledger.chain||Math.floor(ledger.total)!==Math.floor(before)||Math.floor(sec)!==Math.floor(ledger.seconds)||crossed){
+      ledger.chain=Math.max(ledger.chain,chain);settle();
+      if(turn||crossed||Math.floor(sec/5)!==Math.floor(ledger.seconds/5))flush();
     }
   }
-  refresh();
-  function record(delta){
-    if(!(delta>0))return;
-    const previous=Math.floor(ledger.total);
-    if(current!==BAY&&!club.unlimited){
-      const key=current===GARDEN?'used':'bathsUsed';
-      ledger[key]=Math.min(current.trial,ledger[key]+delta);
+  function collect(v){
+    if(ledger.active!==v.id||ledger.scenes&(1<<v.index))return;
+    ledger.scenes|=1<<v.index;settle();flush();
+  }
+  function equip(i){
+    if(!GEAR[i])return false;
+    if(!(ledger.owned&(1<<i))){
+      const price=GEAR[i][1];
+      if(price>ledger.coins)return false;
+      ledger.coins-=price;ledger.owned|=1<<i;
     }
-    ledger.total+=delta;ledger.today+=delta;
-    if(previous!==Math.floor(ledger.total))flush();
+    ledger.gear=i;settle();flush();return true;
   }
-  function collect(key){if(!ledger[key]){ledger[key]=true;flush();}}
-  function unlockAt(v){return !ledger.first||v.id===ledger.first?OPEN:SECOND;}
-  function needed(v){return Math.max(0,Math.ceil(unlockAt(v)-ledger.total-1e-6));}
-  function remaining(v){return Math.max(0,v.trial-(v===GARDEN?ledger.used:ledger.bathsUsed));}
-  function admitted(v){
-    return v===BAY||!!preview||(!needed(v)&&(late||club.pass||remaining(v)>1e-6));
+  let pending=false;
+  async function reward(){
+    if(pending||ledger.active||club.vip||club.tickets||preview||!host.showAd)return false;
+    pending=true;
+    try{
+      if(await host.showAd()!==true)return false;
+      ledger.packs++;flush();return true;
+    }catch(_){return false;}finally{pending=false;}
   }
-  const club={ledger,preview,record,collect,refresh,flush,visit,admitted,remaining,needed,
-    get carry(){return carry;},
-    get late(){return late;},
-    get unlimited(){return !!preview||club.pass||late||carry;},
-    get pass(){return ledger.today>=PASS-1e-6;},
-    get toPass(){return Math.max(0,Math.ceil(PASS-ledger.today-1e-6));}
+  const club={ledger,preview,flush,admit,leave,record,collect,equip,reward,progress,notifications,
+    get earned(){return PACK*(1+ledger.packs);},
+    get tickets(){return club.earned-ledger.spent;},
+    get vip(){return club.earned>=VIP;},
+    get continuous(){return uninterrupted;},
+    get busy(){return pending;}
   };
   return club;
 }
-module.exports={createClub,BAY,GARDEN,BATHS,VENUES,OPEN,SECOND,PASS};
+module.exports={createClub,VENUES,BAY,GARDEN,BATHS,STATION,LAKE,CANYON,VIP,PACK,GEAR,BADGES,NOTES};

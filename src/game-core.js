@@ -5,11 +5,11 @@ const ease=t=>t*t*(3-2*t);
 const approach=(v,d,k,t)=>v+(d-v)*(1-Math.exp(-k*t));
 const pulse=u=>u>0&&u<1?sin(PI*u)**2:0;
 // Leave room for the torso and heels between the eye and the end wall.
-const {BAY,GARDEN,BATHS,VENUES,OPEN,SECOND,createClub}=require('./club.js');
+const {BAY,GARDEN,BATHS,STATION,LAKE,CANYON,VENUES,NOTES,GEAR,createClub}=require('./club.js');
 const {makeWater}=require('./ripples.js');
 const turn=require('./turn.js');
 function createGame(world,view,hud,sound,club=createClub()){
-  const s={club,music:true,ambient:true,water:makeWater()},pointers=new Map();
+  const s={club,music:club.ledger.music,ambient:club.ledger.ambient,water:makeWater(),clock:0,toast:'',toastEnd:0,page:0,selected:club.ledger.gear},pointers=new Map();
   let lastHand,previous,breath,strokeCounter,breathSide,swivel,cadence,dropIndex,seed,linked,level,breathCount;
   function random(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
   function emit(key,gain=1,rate=1){if(s.ambient)sound.play(key,gain,rate);}
@@ -30,19 +30,22 @@ function createGame(world,view,hud,sound,club=createClub()){
     pointers.clear();
     for(const arm of s.arms)arm.queued=0;
   }
-  let passage=null;
   function standby(){
-    passage=null;club.refresh();
-    const venue=VENUES.find(v=>v.id===club.preview)||BAY;
-    club.visit(venue);enter(venue);
+    const active=club.ledger.active;
+    const venue=VENUES.find(v=>v.id===(active||club.preview))||BAY;
+    enter(venue);
+    if(club.preview&&!active)club.admit(venue);
+    if(!club.preview)s.menu=active?'resume':'lobby';
     sound.stop();
   }
   function enter(venue){
     const end=venue.length/2-.82;
     pointers.clear();seed=28242;
     Object.assign(s,{
-      venue,rain:venue===GARDEN,baths:venue===BATHS,shoal:null,fishAt:-20,fishNotice:-20,fishHand:0,fishLength:-1,menu:false,landed:false,offer:false,passNotice:0,travel:0,stillness:0,quietAt:-10,
-      mode:'idle',time:0,x:0,y:.214,z:end,yaw:0,body:0,roll:0,pitch:-.137,
+      venue,rain:venue===GARDEN,baths:venue===BATHS,station:venue===STATION,lake:venue===LAKE,canyon:venue===CANYON,
+      chain:0,breaths:0,flash:-12,sceneAt:-12,sceneLength:-1,visitCoins:club.ledger.coins,
+      menu:'',stillness:0,quietAt:-10,age:0,streakAt:-10,
+      mode:'idle',time:0,x:0,baseY:.186,y:.186,z:venue.loop?0:end,yaw:0,body:0,roll:0,pitch:-.085,
       distance:0,lengths:0,speed:0,advance:0,turn:0,heading:1,
       started:-1,glintAt:-10,glintLength:-1,glint:0,
       bank:0,burst:0,somersault:0,twist:0,tuck:0,streamline:0,entry:null,
@@ -56,13 +59,17 @@ function createGame(world,view,hud,sound,club=createClub()){
     s.water.reset(s);
   }
   function startRound(){
-    if(s.mode!=='idle')return;
+    if(s.mode!=='idle'||s.menu||club.ledger.active!==s.venue.id)return;
     s.mode='swim';s.started=s.time;
     sound.layers(s.ambient,s.music,s.venue.id);
   }
   function launch(i,power){
     const a=s.arms[i];
-    if(s.mode!=='swim'||s.advance>s.venue.length-1.04)return;
+    if(s.mode!=='swim'||(!s.lake&&s.advance>s.venue.length-1.04))return;
+    const other=s.arms[1-i];
+    if(!a.active&&other.active&&other.phase<.34){
+      a.queued=Math.max(power,a.queued);return;
+    }
     if(a.active){
       if(a.phase>=.51)a.queued=Math.max(power,a.queued);
       return;
@@ -74,45 +81,91 @@ function createGame(world,view,hud,sound,club=createClub()){
     if(interval>.195){
       if(interval>1.59){strokeCounter=0;linked=false;}
       else linked=true;
+      s.chain=alternating&&interval<1.6?s.chain+1:1;
+      if(s.chain%8===0){s.streakAt=s.time;if(s.canyon)discover();}
       strokeCounter++;lastHand=a.side;previous=s.time;
       if(strokeCounter%3===0&&breath>1.62&&(level>.72||level<.067)){
         breath=0;breathSide=a.side;
       }
     }
     a.variant=(a.variant+1+Math.floor(random()*2))%3;
-    if(s.wet)emit(i?'muffleR':'muffleL',.86+.11*random());
+    if(s.wet)emit(i?'muffleR':'muffleL',.62+.11*random());
     else emit((i===0?'left':'right')+a.variant,.83+.11*random());
 
   }
-  function depart(next){
-    if(next===s.venue||!club.admitted(next))return;
-    cancel();s.menu=false;s.offer=false;
-    club.visit(next);
-    passage={from:s.venue,to:next,t:0,changed:false};
-    club.flush();
-    // Start both beds in the gesture so mobile playback can crossfade.
-    sound.layers(s.ambient,s.music,s.venue.id,next.id);
+  function discover(){
+    if(s.sceneLength===s.lengths)return;
+    s.sceneLength=s.lengths;s.sceneAt=s.time;
+    club.collect(s.venue);
+    if(s.station||s.lake)emit('relay',.8);
+  }
+  function say(label,duration=2.1){s.toast=label;s.toastEnd=s.clock+duration;}
+  function browse(step){
+    const next=VENUES[(s.venue.index+step+VENUES.length)%VENUES.length];
+    cancel();enter(next);s.menu='lobby';
+    sound.layers(s.ambient,s.music,next.id);
+  }
+  function play(){
+    if(club.ledger.active&&club.ledger.active!==s.venue.id)return;
+    if(!club.ledger.active&&!club.admit(s.venue)){s.menu='tickets';s.parent='lobby';s.toastEnd=0;return;}
+    if(s.menu==='lobby'||s.menu==='resume')s.age=0;
+    cancel();s.menu='';s.parent='';s.toastEnd=0;
+    sound.layers(s.ambient,s.music,s.venue.id);
+  }
+  function action(key){
+    const p=club.ledger;
+    if(key==='ambient'||key==='music'){
+      p[key]=s[key]=!s[key];club.flush();
+      sound.layers(s.ambient,s.music,s.venue.id);return;
+    }
+    if(key==='calm'){p.calm=!p.calm;club.flush();return;}
+    if(key==='pause'){s.toastEnd=0;cancel();s.menu='pause';club.flush();return;}
+    if(key==='join'||key==='continue'){play();return;}
+    if(key==='leave'){
+      const v=s.venue,score=Math.floor(s.distance),coins=p.coins-s.visitCoins;
+      if(sound.depth)sound.depth(0);
+      club.leave();club.notifications.length=0;cancel();enter(v);s.menu='lobby';
+      if(score||coins>0)say('本次游程  '+score+' m'+(coins>0?'    +'+coins+' 金币':''));
+      return;
+    }
+    if(key==='back'){
+      s.menu=s.parent||'lobby';s.parent='';s.toastEnd=0;return;
+    }
+    if(['tickets','shop','medals','settings'].includes(key)){
+      s.parent=s.menu;s.menu=key;s.selected=p.gear;s.page=0;s.toastEnd=0;return;
+    }
+    if(key==='more'){s.page=(s.page+1)%3;return;}
+    if(key==='buy'){
+      const item=GEAR[s.selected],owned=p.owned&(1<<s.selected),queued=club.notifications.length;
+      if(!club.equip(s.selected)){say('再游 '+Math.ceil((item[1]-p.coins)*5)+' m 可攒够金币');return;}
+      if(!owned)s.visitCoins-=item[1];
+      say('已佩戴  ·  '+item[0]+(club.notifications.length>queued?'    '+club.notifications.pop():''));emit('award',.64);return;
+    }
+    if(key==='ad'){
+      s.toastEnd=0;
+      club.reward().then(ok=>{
+        if(!ok){say('广告未完成或暂不可用，泳券未变动',3);return;}
+        s.menu='lobby';s.parent='';
+        say(club.vip?'VIP 达成  ·  六馆永久畅游':'获得 3 张游泳券',3);emit('award',.85);
+      });
+      return;
+    }
+    if(typeof key==='number'){s.toastEnd=0;
+      if(s.menu==='shop'){s.selected=key;s.toastEnd=0;}
+      else if(s.menu==='lobby')browse(key-s.venue.index);
+    }
   }
   function input(type,x,y,id){
-    if(passage)return;
+    if(club.busy||s.portrait)return;
     if(type==='down'){
       if(pointers.has(id))return;
       const control=hud.control(x,y,s);
-      if(control==='ambient'||control==='music'){
-        s[control]=!s[control];
-        sound.layers(s.ambient,s.music,s.venue.id);
+      if(control!==''&&control!=null){action(control);return;}
+      if(s.menu){
+        if(s.menu==='lobby')pointers.set(id,{x,lobby:true});
         return;
       }
       if(s.mode==='turn')return;
-      if(VENUES.includes(control)){depart(control);return;}
-      if(control==='calm'){
-        club.ledger.calm=!club.ledger.calm;club.flush();return;
-      }
-      if(control==='menu'||control==='close'){
-        if(!s.landed)s.menu=!s.menu;
-        cancel();club.flush();return;
-      }
-      if(s.menu)return;
       startRound();
       const i=x>.5?1:0;
       launch(i,.69);
@@ -121,6 +174,13 @@ function createGame(world,view,hud,sound,club=createClub()){
     }
     const h=pointers.get(id);if(!h)return;
     if(type==='cancel'){pointers.delete(id);return;}
+    if(h.lobby){
+      if(type==='up'){
+        pointers.delete(id);
+        if(s.menu==='lobby'&&Math.abs(x-h.x)>.08)browse(x<h.x?1:-1);
+      }
+      return;
+    }
     if(type==='move'||type==='up'){
       let dx=x-h.x,dy=y-h.y;
       // A continuous left-right sweep works from one pointer, as do two alternating thumbs.
@@ -140,23 +200,18 @@ function createGame(world,view,hud,sound,club=createClub()){
     if(type==='up')pointers.delete(id);
   }
   function tick(dt){
-    if(passage){
-      passage.t+=dt;
-      const u=clamp(passage.t/1.48);
-      if(u>=.5&&!passage.changed){passage.changed=true;enter(passage.to);}
-      s.travel=ease(1.-Math.abs(2*u-1));
-      s.time+=dt;
-      if(sound.depth)sound.depth(s.travel,0,0,passage.from.id,passage.to.id,ease(u));
-      if(u===1){
-        passage=null;s.travel=0;
-        sound.layers(s.ambient,s.music,s.venue.id);
-      }
+    if(s.portrait||club.busy)return;
+    s.clock+=dt;
+    if(s.menu){
+      if(s.menu==='lobby')s.time+=dt;
       return;
     }
-    if(s.menu)return;
+    if(s.clock>=s.toastEnd&&club.notifications.length){
+      say(club.notifications.shift(),1.67);emit('award',.54);
+    }
     const length=s.venue.length,wall=length/2,end=wall-.82;
-    const oldDistance=s.distance,total=club.ledger.total,hadPass=club.pass;
-    s.time+=dt;
+    const oldDistance=s.distance,oldLengths=s.lengths;
+    s.time+=dt;s.age+=dt;
     const t=s.time;
     let drive=0,lean=0,bob=0;
     breath+=dt;
@@ -164,11 +219,11 @@ function createGame(world,view,hud,sound,club=createClub()){
     s.breathe=inhale;
     for(let i=0;i<2;i++){
       const a=s.arms[i];
+      if(!a.active&&a.queued&&(!s.arms[1-i].active||s.arms[1-i].phase>=.43))launch(i,a.queued);
       if(!a.active)continue;
-      const phase=a.phase;
       const duration=1.306-.125*a.power;
       a.track=approach(a.track,a.steer,12,dt);a.draw=approach(a.draw,a.drag,13,dt);
-      a.phase=Math.min(1,phase+dt/duration);
+      a.phase=Math.min(1,a.phase+dt/duration);
       const k=a.phase;
       drive+=a.boost*a.power*pulse((k-.064)/.46)*4.67/duration;
       bob+=.009*pulse((k-.12)/.63)-.006*pulse((k-.7)/.31);
@@ -188,30 +243,31 @@ function createGame(world,view,hud,sound,club=createClub()){
       b.x=b.initial+sin(21*u+b.seed*9)*.0044*u+s.roll*u*.28;
       b.a=.93*(1-ease(clamp((u-.41)/.59)));
     }
-    const lastTrialLength=s.venue!==BAY&&!club.unlimited&&club.remaining(s.venue)<=length-s.advance+1e-5;
     if(s.mode==='swim'){
       const resist=.365*s.speed+.34*s.speed*s.speed+.052;
       s.speed=clamp(s.speed+dt*(drive-resist),0,2.24);
-      if(s.advance>length-1.16)s.speed=Math.max(s.speed,.54);
-      s.advance=Math.min(length,s.advance+s.speed*dt);
-      s.distance=length*s.lengths+s.advance;
-      s.z=s.heading*end*(1.-s.advance/wall);
-      if(!lastTrialLength&&s.advance>=length-.75){
-        turn.enter(s);cancel();linked=false;strokeCounter=0;previous=-5;
+      if(!s.lake&&s.advance>length-1.16)s.speed=Math.max(s.speed,.54);
+      if(s.lake){
+        // The camera stays tangent. Rotate the circular scenery around it.
+        s.distance+=s.speed*dt;s.z=-s.distance;
+        s.lengths=Math.floor(s.distance/length);s.advance=s.distance-s.lengths*length;
+        if(s.lengths!==oldLengths){
+          s.breaths=0;say('环湖一圈   ·   '+s.lengths*100+' m');
+        }
+      }else{
+        if(s.station&&s.lengths>0&&t-previous>1.78&&s.advance<5)discover();
+        s.advance=Math.min(length,s.advance+s.speed*dt);
+        s.distance=length*s.lengths+s.advance;
+        s.z=s.heading*end*(1.-s.advance/wall);
+        if(s.advance>=length-.75){
+          turn.enter(s);cancel();linked=false;strokeCounter=0;previous=-5;
+        }
       }
     }
     if(s.mode==='turn')turn.stepTurn(s,dt,emit);
-    club.record(s.distance-oldDistance);
-    if(!club.preview&&[OPEN,SECOND].some(m=>total<m-1e-6&&club.ledger.total>=m-1e-6)){
-      s.offer=true;s.offerUntil=s.distance+10;
-    }
-    if(s.offer&&s.distance>=s.offerUntil)s.offer=false;
-    // Keep the confirmation until the swimmer is back above water.
-    if(!hadPass&&club.pass&&!club.preview)s.passNotice=3.1;
-    if(s.passNotice>0&&s.y>.045&&s.mode!=='turn')s.passNotice=Math.max(0,s.passNotice-dt);
-    if(lastTrialLength&&s.advance>=length&&!club.unlimited){
-      s.landed=true;s.menu=true;s.speed=0;cancel();club.flush();
-    }
+    if(t-previous>1.6)s.chain=0;
+    const moving=s.speed>.23||s.mode==='turn';
+    club.record(s.venue,s.distance-oldDistance,dt,moving,s.chain,s.lengths!==oldLengths);
     const move=clamp(s.speed*.59);
     cadence=approach(cadence,move,3.,dt);
     const bank=clamp(lean,-.379,.379);
@@ -221,33 +277,38 @@ function createGame(world,view,hud,sound,club=createClub()){
     s.roll=clamp(swivel+.0022*sin(t*1.05),-.0698,.0698);
     const calm=club.ledger.calm;
     if(calm)s.roll*=.32;
-    const sidePan=(inhale*.108+s.bank*.079)*(calm?.45:1);
-    s.yaw=approach(s.yaw,s.body+sidePan+.0031*sin(t*.72),s.mode==='turn'?8:7,dt);
-    // A single exploratory tap stays in the sunshine. Link the strokes to
-    // submerge, lift on the breathing side and settle on the surface at rest.
-    const swim=s.mode==='swim'&&linked&&t-previous<1.46&&s.advance<length-1.14;
-    const approachingTurn=s.mode==='swim'&&s.advance>=length-1.16&&!lastTrialLength;
-    const down=approachingTurn||(s.mode==='turn'&&s.turn<3.04)||
-      (swim&&(breath>.927||(level>.08&&t-s.sunk<.363)));
-    level=clamp(level+dt*(down?1.97:-2.04));
-    s.dive=ease(level);
-    s.pitch=approach(s.pitch,-.137-.193*s.dive+.054*Math.abs(inhale)
-      +(s.baths?.207*(1-s.dive)-.067*s.dive:0)+.0065*sin(t*1.33)+.32*bob-.019*cadence,8,dt);
-    s.y=.213+.0088*sin(1.46*t)+.0021*cos(2.51*t)+.038*Math.abs(inhale)+bob-.018*cadence-.329*s.dive;
+    const sidePan=(inhale*.189+s.bank*.086)*(calm?.45:1);
+    s.yaw=approach(s.yaw,s.body+sidePan-(s.lake?.256:0)+.0031*sin(t*.72),s.mode==='turn'?8:7,dt);
+    // The eyes skim the surface. The cheek rolls clear every third pull.
+    // Only a tumble turn puts the camera fully under the water.
+    const movingHead=s.mode==='swim'&&linked&&t-previous<1.53;
+    const fold=!s.lake&&((s.mode==='swim'&&s.advance>=length-1.16)||(s.mode==='turn'&&s.turn<3.04));
+    level=clamp(level+dt*(fold?2.14:-2.1));
+    const breathLift=pulse((breath-.013)/1.12);
+    const face=movingHead?1-breathLift:0;
+    s.dive=approach(s.dive,fold?1:face,fold?10:9,dt);
+    const base=s.baths||s.station||s.lake||s.canyon?.091:s.rain?.015:-.055;
+    s.pitch=approach(s.pitch,base*(1-s.dive)-.114*s.dive+.033*Math.abs(inhale)+.005*sin(t*1.33)+bob*.35-.202*level,9,dt);
+    const idle=.186+.006*sin(t*1.46);
+    const line=-.012+.008*sin(t*6.3)+.021*Math.abs(s.bank)+bob*.55;
+    const target=movingHead?line+.128*breathLift:idle;
+    s.baseY+=clamp(approach(s.baseY,target,8.8,dt)-s.baseY,-1.18*dt,1.18*dt);
+    s.y=s.baseY*(1-level)-.101*level;
     s.x=approach(s.x,(.021*sin(t*.765)+.093*s.bank+.028*inhale)*s.heading,4.4,dt);
     turn.head(s);
-    if(!s.wet&&s.y<-.016){
+    if(!s.wet&&s.y<.012){
       s.wet=true;s.sunk=t;
       for(const b of s.beads)b.a=0,b.life=4;
       emit('exhale',.63+.19*cadence,1.05-.11*cadence);
     }
-    if(s.wet&&s.y>.015){
+    if(s.wet&&s.y>.042){
       s.wet=false;s.emerged=t;
       // A breath breaks the sun path once on each seaward length.
       if(s.venue===BAY&&s.mode==='swim'&&s.heading>0&&s.advance>=8&&s.advance<=18&&s.glintLength!==s.lengths){
-        s.glintLength=s.lengths;s.glintAt=t;club.collect('light');
+        s.glintLength=s.lengths;s.glintAt=t;discover();
       }
-      beads(0,13,true);
+      if(s.lake&&++s.breaths===3)discover();
+      beads(0,t-s.sunk>2.4?12:6,true);
       // A brief side breath is softer and quicker than the first intake after a turn.
       const load=clamp((t-s.sunk-.5)/2.75);
       const effort=clamp(.68*load+.32*cadence);
@@ -256,23 +317,7 @@ function createGame(world,view,hud,sound,club=createClub()){
       emit('surface',.61+.14*cadence);
       emit(short?'air':'air2',(.59+.44*effort)*(s.baths?.78+.15*load:1),1.065-.132*effort+.013*breathSide);
     }
-    // Count actual submerged pulls, not pointer taps. A breathing pause between
-    // the left and right catch is fine. Each length can wake the mosaic once.
-    if(s.baths&&s.mode==='swim'&&s.fishLength!==s.lengths&&s.advance>=9&&s.advance<=26){
-      for(const a of s.arms){
-        if(!s.wet||!a.active||a.phase<.16||a.phase>.55||a.catchSerial===a.serial)continue;
-        a.catchSerial=a.serial;
-        if(s.fishHand===-a.side&&t-s.catchAt<2.35){
-          s.fishLength=s.lengths;s.fishAt=t;s.fishHand=0;
-          s.shoal={z:s.z,heading:s.heading};
-          club.collect('fish');emit('scales',.86);
-          break;
-        }
-        s.fishHand=a.side;s.catchAt=t;
-      }
-    }
-    if(s.shoal&&s.y>.083&&t-s.fishAt>1.2&&s.fishNotice<s.fishAt)s.fishNotice=t;
-    if(s.shoal&&t-s.fishAt>7.6)s.shoal=null;
+    if(s.baths&&s.mode==='swim'&&s.chain>=2&&s.advance>=10&&s.advance<26)discover();
     const lightAge=t-s.glintAt;
     s.glint=s.wet?0:ease(clamp(lightAge/.34))*(1-ease(clamp((lightAge-.84)/1.78)))*ease(clamp(s.y/.09));
     // Float in the falling water. A stroke breaks the rings immediately.
@@ -280,15 +325,16 @@ function createGame(world,view,hud,sound,club=createClub()){
     const resting=atEaves&&t-previous>.95&&pointers.size===0;
     s.stillness=approach(s.stillness,resting?1:0,resting?2.2:7,dt);
     if(s.stillness>.64&&s.quietAt<0){
-      club.collect('rain');s.quietAt=t;
+      discover();s.quietAt=t;
     }
     if(!atEaves)s.quietAt=-10;
-    if(sound.depth)sound.depth(ease(clamp((.077-s.y)/.151)),s.glint,s.stillness,s.venue.id);
+    if(sound.depth)sound.depth(ease(clamp((.087-s.y)/.142)),s.glint,s.stillness);
     s.water.tick(s,dt);
     for(const a of s.arms)if(a.hit){
       a.hit=false;
-      if(s.wet)emit('subdip',.58+.14*a.power);
-      else{emit('dip',.66+.18*a.power);beads(a.side,2,false);}
+      if(s.wet)emit('subdip',.32+.14*a.power);
+      emit('dip',.52+.24*a.power,.958+.074*a.power);
+      if(!s.wet)beads(a.side,2,false);
     }
   }
   standby();

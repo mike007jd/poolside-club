@@ -1,191 +1,311 @@
 'use strict';
-const {BAY,GARDEN,VENUES,OPEN,SECOND}=require('./club.js');
+const {VENUES,VIP,PACK,BADGES,GEAR,NOTES}=require('./club.js');
+const gold='#ffda8f',milk='#fff9e6',muted='#b2d3d8',ink='#072939',mint='#87ffe1',PI=Math.PI;
+const roman=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ'];
+const pad=x=>String(Math.floor(x)).padStart(2,'0');
+const duration=t=>Math.floor(t/60)+':'+pad(t%60);
 function makeHud(T,makeCanvas){
-  const sheet=makeCanvas(720,1280),c=sheet.getContext('2d'),texture=new T.CanvasTexture(sheet);
+  const sheet=makeCanvas(1200,800),c=sheet.getContext('2d'),texture=new T.CanvasTexture(sheet);
   texture.generateMipmaps=false;texture.minFilter=T.LinearFilter;
-  const white='#fffdf4',PI=Math.PI;
-  let W,H,unit,portrait,left,right,top,key='';
+  let W,H,U,zones=[],key='',last='';
   function resize(w,h,dpr){
-    portrait=w/h<.92;
-    const px=portrait?Math.min(w/720,h/940):Math.min(w/1080,Math.max(h/1000,Math.min(.52,h/720)));
-    W=w/px;H=h/px;unit=Math.min(1.74,Math.max(.88,px*dpr),Math.sqrt(2050000/(W*H)));
-    const width=Math.round(W*unit),height=Math.round(H*unit);
-    if(sheet.width!==width||sheet.height!==height){texture.dispose();sheet.width=width;sheet.height=height;}
-    left=portrait?50:58;right=W-72;top=portrait?Math.max(87,H*.078):69;
+    const scale=Math.min(w/1200,h/800);
+    W=w/scale;H=h/scale;U=Math.min(2,Math.max(.75,scale*dpr),Math.sqrt(2250000/(W*H)));
+    const x=Math.round(U*W),y=Math.round(U*H);
+    if(x!==sheet.width||y!==sheet.height){texture.dispose();sheet.width=x;sheet.height=y;}
     key='';
   }
-  const others=s=>VENUES.filter(v=>v!==s.venue);
-  function offer(s){
-    if(s.menu||s.mode==='turn'||s.club.preview||!(s.mode==='idle'&&s.venue===BAY||s.offer))return false;
-    return others(s).some(v=>v!==BAY&&s.club.admitted(v));
-  }
+  function hit(id,x,y,w,h){zones.push({id,x,y,w,h});}
   function control(x,y,s){
-    const dx=x*W-W/2,py=y*H;
-    if(s.menu){
-      if(Math.abs(py-H*.562)<H*.066&&Math.abs(dx)<302){
-        const v=others(s)[dx>0?1:0];
-        return s.club.admitted(v)?v:'';
-      }
-      if(Math.abs(py-H*.736)<49&&Math.abs(dx)<166)return s.landed?BAY:'close';
-      if(!s.landed&&Math.abs(py-H*.867)<46&&Math.abs(dx)<194)return 'calm';
-      if(py<.45*H&&!s.landed)return 'close';
-      return '';
+    if(last!==s.menu)paint(s);
+    for(let i=zones.length-1;i>=0;i--){
+      const r=zones[i];
+      if(Math.abs(r.x-x*W)<r.w/2&&Math.abs(r.y-y*H)<r.h/2)return r.id;
     }
-    if(offer(s)&&Math.abs(dx)<165&&Math.abs(py-.555*H)<49)return 'menu';
-    if(py<top+49&&py>top-54&&x*W<left+285)return 'menu';
-    if(Math.abs(y*H-top)>43)return '';
-    if(Math.abs(x*W-right)<42)return 'ambient';
-    if(Math.abs(x*W-right+92)<43)return 'music';
     return '';
   }
-  function line(points,size,fill=false){
-    c.lineWidth=size;c.beginPath();c.moveTo(points[0],points[1]);
-    for(let i=2;i<points.length;i+=2)c.lineTo(points[i],points[i+1]);
-    if(fill){c.closePath();c.fill();}else c.stroke();
+  function fill(color){c.fillStyle=color;c.fill();}
+  function stroke(color,w){c.strokeStyle=color;c.lineWidth=w;c.stroke();}
+  function box(x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h);}
+  function text(label,x,y,sz,col=milk,align='center',weight=600,serif=false){
+    c.font=weight+' '+sz+'px '+(serif?'"Songti SC",STSong,"Noto Serif CJK SC",serif':'"Avenir Next","PingFang SC","Microsoft YaHei",sans-serif');
+    c.fillStyle=col;c.textAlign=align;c.textBaseline='middle';c.fillText(label,x,y);
   }
-  function arc(x,y,r,start,end,size){
-    c.lineWidth=size||1;c.beginPath();c.arc(x,y,r,start,end);if(size)c.stroke();else c.fill();
+  function grad(y,h,...colors){
+    const g=c.createLinearGradient(0,y,0,y+h);
+    colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g;
   }
-  function text(str,x,y,weight,size,align='center'){
-    c.font=weight+' '+size+'px sans-serif';c.textAlign=align;c.textBaseline='middle';c.fillText(str,x,y);
+  function ring(x,y,r,col,w=0,a=0,b=2*PI){
+    c.beginPath();c.arc(x,y,r,a,b);if(w)stroke(col,w);else fill(col);
   }
-  function speaker(on){
-    c.save();c.translate(right,top);c.scale(.83,.83);
-    line([-20,-6,-12,-6,-2,-16,-2,16,-12,6,-20,6,-20,-6],3.5);
-    if(on){arc(-4,0,13,-.803,.803,3.75);arc(-4,0,23,-.815,.815,3.75);}
-    else{line([7,-7,20,7],3.64);line([20,-7,7,7],3.64);}
+  function path(points,col,w=0){
+    c.beginPath();c.moveTo(points[0],points[1]);
+    for(let j=2;j<points.length;j+=2)c.lineTo(points[j],points[j+1]);
+    if(w)stroke(col,w);else{c.closePath();fill(col);}
+  }
+  function diamond(x,y,r,col){path([x,y-r,x+r*.72,y,x,y+r,x-r*.72,y],col);}
+  function plaque(x,y,w,h,col,edge,cut=12){
+    const l=x-w/2,r=x+w/2,t=y-h/2,b=y+h/2;
+    path([l+cut,t,r-cut,t,r,t+cut,r,b-cut,r-cut,b,l+cut,b,l,b-cut,l,t+cut],col);
+    if(edge)stroke(edge,1.7);
+  }
+  function bar(x,y,w,u){
+    box(x,y,w,6,'#031824');box(x,y,w*Math.min(1,u),6,grad(y,6,'#c5fff1','#4ddabc'));
+    diamond(x+w*Math.min(1,u),y+3,6,milk);
+  }
+  function coin(x,y,r=16){
+    ring(x,y+3,r,'#9a5324');ring(x,y,r,grad(y-r,2*r,'#fffabc','#ffb335'));
+    ring(x,y,r-3,'#d47719',1.6);diamond(x,y,r*.61,'#d67c20');diamond(x-1,y-2,r*.36,'#fff2a0');
+  }
+  function ticket(x,y,scale=1){
+    c.save();c.translate(x,y);c.rotate(-.25);c.scale(scale,scale);
+    plaque(0,0,43,27,grad(-14,28,'#dffff1','#49d7b9'),milk,5);
+    ring(-21,0,5,ink);ring(21,0,5,ink);diamond(-4,0,9,'#0c8179');
+    for(let i=-9;i<12;i+=6)box(10,i,2,3,'#13887d');
     c.restore();
   }
-  function music(on){
-    c.save();c.translate(right-92,top);c.scale(.81,.81);
-    if(!on)c.globalAlpha=.65;
-    line([-8,11,-8,-11,15,-17,15,6],3.8);
-    line([-8,-5,15,-11],3.1);
-    arc(-13,12,6.43,0,2*PI);arc(10,7,6.43,0,2*PI);
-    if(!on){c.globalAlpha=1;line([-19,-18,20,19],3.35);}
+  function crest(x,y,r,color){
+    ring(x,y-r*.13,r*.6,color,3,PI,2*PI);
+    for(let i=-2;i<=2;i++){
+      const a=i*.53;
+      path([x+Math.sin(a)*.78*r,y-r*(.13+Math.cos(a)*.78),x+Math.sin(a)*.97*r,y-r*(.13+Math.cos(a)*.97)],color,2.8);
+    }
+    for(let i=0;i<3;i++){
+      const line=[],w=r*(1-.15*i);
+      for(let j=-16;j<=16;j++)line.push(x+w*j/16,y+(i*.23+.04-.08*Math.sin(j*.29+i*.76))*r);
+      path(line,color,3);
+    }
+  }
+  function button(id,label,x,y,w,main=false){
+    const h=main?80:70;
+    plaque(x,y+5,w,h,main?'#864423':'#031725',ink,16);
+    plaque(x,y,w,h,main?grad(y-40,80,'#fff3b0','#ffd572','#f4a845'):grad(y-35,70,'#255566','#0c3543'),main?'#fff5c7':'#7caaaa',16);
+    if(main){
+      plaque(x,y,w-10,h-10,'rgba(0,0,0,0)','#c68738',13);
+      diamond(x-w/2+25,y,6,'#ab6626');diamond(x+w/2-25,y,6,'#ab6626');
+    }
+    text(label,x,y,main?31:26,main?'#492813':milk,'center',700);
+    hit(id,x,y,w+4,h+12);
+  }
+  function round(id,x,y,r,label){
+    ring(x,y+3,r+3,'#051e2abb');ring(x,y,r,grad(y-r,r*2,'#2e6770','#0b3241','#092434'));
+    ring(x,y,r,gold,2);ring(x,y,r-5,'#ffffff42',1);
+    const k=gold;
+    if(id==='settings'){
+      for(let i=0;i<8;i++){
+        const a=i*PI/4;path([x+11*Math.cos(a),y+11*Math.sin(a),x+16*Math.cos(a),y+16*Math.sin(a)],k,5);
+      }
+      ring(x,y,10,k,4);
+    }else if(id==='shop'){
+      c.save();c.translate(x,y);c.rotate(-.48);c.scale(1,.68);
+      ring(0,3,21,'#9b532c',9);ring(0,-2,21,k,8);ring(0,-4,21,milk,2);c.restore();
+      diamond(x+8,y+11,11,milk);diamond(x+8,y+11,8,'#29d2bc');
+    }else if(id==='medals'){
+      path([x-19,y-21,x-6,y-21,x+5,y-4,x-6,y+3],'#f28c59');
+      path([x+19,y-21,x+6,y-21,x-5,y-4,x+6,y+3],'#68d8ce');
+      ring(x,y+7,17,k);ring(x,y+7,13,'#995f2e',1.8);diamond(x,y+7,10,'#b2752c');
+    }else if(id==='pause'){
+      for(const j of [-1,1])box(x+j*7-3.5,y-12,7,24,milk);
+    }else path([x+6,y-13,x-7,y,x+6,y+13],milk,4);
+    if(label)text(label,x,y+r+21,23);
+    hit(id,x,y+(label?10:0),2*r+20,2*r+(label?45:20));
+  }
+  // Each enamel pin has the silhouette and sky of its own venue.
+  function pin(v,x,y,chosen){
+    c.save();c.translate(x,y);const r=chosen?45:38;
+    const [a,b]=[['#b76a65','#ffcb6e'],['#17414c','#81bdb1'],['#16497b','#88dbfc'],['#062144','#1681a8'],['#17134b','#29daa6'],['#ce5241','#ffde89']][v.index];
+    ring(0,3,r+3,'#031521c9');ring(0,0,r+1,chosen?gold:'#87b5b9',chosen?4:2);
+    ring(0,0,r-3,grad(-r,r*2,a,b));
+    c.scale((r-3)/36,(r-3)/36);
+    const col='#082d3d';
+    if(v.index===0){ring(0,0,16,'#fff6bb');path([-34,-7,-29,-5,-10,12,-33,12],col);}
+    if(v.index===1){
+      for(const j of [-15,15])box(j-2,-11,5,28,col);
+      path([-31,-13,-16,-15,0,-26,16,-15,31,-13,18,-7,-18,-7],col);box(-21,-5,42,3,col);
+      for(const j of [-10,0,10])box(j-1,0,2,9,gold);
+    }
+    if(v.index===2){
+      ring(0,-3,21,col);box(-25,-3,50,19,col);diamond(0,-27,6,milk);
+      for(const j of [-15,0,15]){ring(j,4,5,gold);box(j-5,4,10,9,gold);}
+    }
+    if(v.index===3){
+      for(let j=0;j<3;j++)ring(0,7,13+10*j,'#91fff6',2.6,PI,2*PI);
+      box(-26,0,52,2,mint);diamond(0,-6,8,milk);
+    }
+    if(v.index>=4){
+      path(v.index===4?[-33,12,-24,-13,-15,-7,1,-22,17,0,27,-9,33,12]:[-34,-10,-23,-24,-17,-22,-12,6,6,9,15,-12,28,-16,34,-10,33,12,-33,12],col);
+      if(v.index===4)path([-11,-11,1,-22,10,-10,0,-14,-3,-10],milk);
+      else ring(1,-12,7,milk);
+    }
+    ring(0,0,36,'#125268',0,.31,PI-.31);box(-33,11,66,2,'#fff9d1');box(-12,18,28,2,b);box(-8,24,14,2,b);
     c.restore();
+    if(chosen)diamond(x,y-r-6,9,milk);
+    hit(v.index,x,y,100,110);
   }
-  function serif(str,x,y,size){
-    c.textAlign='center';c.textBaseline='middle';
-    c.font='600 '+size+'px "Songti SC","STSong","Noto Serif SC",serif';
-    c.fillText(str,x,y);
+  function purse(s){
+    const p=s.club.ledger;
+    const x=W-373;
+    plaque(x,64,145,48,'#082737db','#c8a765');coin(x-48,63);
+    text(p.coins,x+17,64,p.coins>9999?19:25);
+    hit('shop',x,64,148,82);
+    plaque(W-208,64,141,48,'#082737db',s.club.vip?gold:'#60d3bf');
+    ticket(W-245,64,.92);text(s.club.vip?'VIP':s.club.tickets,W-190,64,26,s.club.vip?gold:milk);
+    if(!s.club.vip){
+      bar(W-270,93,124,s.club.earned/VIP);
+      c.save();c.shadowBlur=6*U;c.shadowColor='#051624';
+      text('VIP  '+s.club.earned+' / '+VIP,W-208,119,19,milk);
+      c.restore();
+    }
+    hit('tickets',W-208,75,151,110);
+    round('settings',W-75,64,31);
   }
-  function button(x,y,w,label){
-    c.save();c.shadowColor='transparent';
-    c.fillStyle='#fff1cd';
-    c.beginPath();c.arc(x+w/2-40,y,40,-.5*PI,.5*PI);
-    c.arc(x-w/2+40,y,40,.5*PI,1.5*PI);c.closePath();c.fill();
-    c.fillStyle='#102d31';serif(label,x,y+1,30);c.restore();
+  function lobby(s){
+    const v=s.venue,i=v.index;
+    box(0,0,W,188,grad(0,188,'#031623ba','#03162300'));
+    box(0,H-430,W,430,grad(H-430,430,'#03152400','#0315248f','#031524f7'));
+    crest(84,71,30,gold);text('晴 湾 泳 社',132,59,29,milk,'left',700,true);
+    text('P O O L S I D E   C L U B',133,88,13,gold,'left',700);
+    purse(s);
+    c.save();c.shadowBlur=8*U;c.shadowColor='#041724';
+    round('medals',W-83,H*.38,40,'成就');
+    round('shop',W-83,H*.38+142,40,'腕饰');
+    const x=59;
+    text('0'+(i+1)+'    /    '+v.en.split('').join(' '),x+3,H-322,20,gold,'left',700);
+    text(v.name,x,H-257,77,milk,'left',800,true);
+    const end=x+v.name.length*77+20;
+    text((v.loop?'环湖  ':'')+v.length+' m',end,H-247,29,gold,'left');
+    text(v.hint,x+3,H-186,24,milk,'left',500);
+    c.restore();
+    const step=Math.min(126,(W-484)/5.7);
+    for(const a of VENUES)pin(a,100+a.index*step,H-90,v===a);
+    const j=W-212;
+    const free=s.club.vip,ready=free||s.club.tickets;
+    button('join',ready?'入 水 畅 游':'补 充 泳 券',j,H-100,310,true);
+    text(free?'V I P    ·    六馆永久畅游':ready?(!s.club.ledger.spent?'赠券 3 张   ·   入馆消耗 1 张':'入馆消耗  1  张游泳券'):'看完广告领取  3  张游泳券',j,H-169,22,free?gold:milk);
+  }
+  function bracelet(i,x,y,r){
+    const [,,base,trim]=GEAR[i];
+    c.save();c.translate(x,y);c.rotate(-.36);c.scale(r/60,r/88);
+    ring(0,15,52,ink,26);ring(0,7,52,grad(-60,123,trim,base,base,trim),24);
+    ring(0,15,64,trim,3);ring(0,-4,55,trim,2);
+    for(let j=0;j<48;j++){
+      const a=j*PI/24;
+      path([54*Math.cos(a),8+54*Math.sin(a),62*Math.cos(a),8+62*Math.sin(a)],'#06192365',2.1);
+    }
+    diamond(0,63,25,trim);diamond(0,63,16,base);diamond(0,57,6,milk);
+    c.restore();
   }
   function panel(s){
-    const x=W/2,club=s.club,p=club.ledger;
-    const tint=c.createLinearGradient(0,0,0,H);
-    tint.addColorStop(0,'rgba(3,18,22,.06)');
-    tint.addColorStop(.63,'rgba(4,24,28,.79)');
-    tint.addColorStop(1,'rgba(2,22,25,.92)');
-    c.fillStyle=tint;c.fillRect(0,0,W,H);
-    c.fillStyle=c.strokeStyle=white;
-    const number=Math.floor(p.total+.00001);
-    let subtitle='今天再游 '+club.toPass+' m，领取畅游券';
-    if(club.pass)subtitle='今日畅游  ·  已开放场馆不限次数';
-    else if(club.late)subtitle='晚间畅游  ·  午夜前可自由入馆';
-    else if(club.carry)subtitle='跨日畅游  ·  本次可游至离馆';
-    else if(p.total<OPEN)subtitle='再游 '+club.needed(GARDEN)+' m，任选一馆开放';
-    else if(!p.first&&p.total<SECOND)subtitle='首次扩建  ·  任选一馆，200 m 时再开一馆';
-    else if(s.venue!==BAY&&!s.landed)subtitle='试游剩余 '+Math.ceil(club.remaining(s.venue))+' m   ·   '+subtitle;
-    if(club.preview)subtitle='独立预览  ·  里程不计入存档';
-    text('累计  '+number+' m     /     今日  '+Math.floor(p.today+.00001)+' m',x,H*.217,400,24);
-    serif(s.landed?'试游完成':s.venue.name,x,H*.307,57);
-    text(subtitle,x,H*.406,400,25);
-    others(s).forEach((v,i)=>{
-      const cx=x+(i?154:-154),enabled=club.admitted(v);
-      const need=club.needed(v);
-      let status=need?'还差 '+need+' m':'今日券可入馆';
-      if(enabled)status=(v===BAY||club.preview||club.pass||club.late)?'畅游':'试游 '+Math.ceil(club.remaining(v)-1e-6)+' m';
-      c.fillStyle=enabled?'#ffe7b4':'#c2cccc';
-      serif(v.name+(enabled?'  →':''),cx,H*.535,36);
-      text(v.length+' m   ·   '+status,cx,H*.61,400,22);
-    });
-    c.strokeStyle='rgba(248,228,190,.36)';
-    line([x,H*.502,x,H*.623],1.5);
-    c.fillStyle=white;
-    button(x,H*.736,312,s.landed?'返回主池':'继续游');
-    if(!s.landed)text('轻动效    '+(p.calm?'开':'关'),x,H*.867,400,25);
-    if(p.light||p.rain||p.fish){
-      c.fillStyle='#f1d8a4';
-      text('已遇见    '+[p.light?'拾光':'',p.rain?'檐下':'',p.fish?'金鳞':''].filter(Boolean).join('   ·   '),x,H*.952,400,21);
+    const x=W/2,y=H/2,p=s.club.ledger,menu=s.menu;
+    box(0,0,W,H,grad(0,H,'#031622ba','#062433ec','#031722ef'));
+    const titles={pause:s.venue.name,resume:'上次的游程',medals:'潮汐勋章',shop:'腕饰工坊',settings:'泳社设置',tickets:'畅游通行证'};
+    const back=menu!=='pause'&&menu!=='resume';
+    if(back)round('back',80,72,36);
+    else round('settings',W-80,72,36);
+    text(titles[menu],x,y-282,53,milk,'center',700,true);
+    for(const z of [-1,1]){box(x+(z>0?158:-335),y-282,177,1,'#e2bc7788');diamond(x+158*z,y-282,7,gold);}
+    if(menu==='pause'||menu==='resume'){
+      const resume=menu==='resume';
+      text(resume?s.venue.name+'    ·    已持入场券，继续不扣券':s.venue.en.split('').join(' '),x,y-213,21,gold);
+      const vals=resume?[Math.floor(p.total)+' m',duration(p.seconds),p.coins]:[Math.floor(s.distance)+' m',s.lengths,'+'+Math.max(0,p.coins-s.visitCoins)];
+      vals.forEach((a,i)=>{
+        text(a,x+(i-1)*268,y-97,53,milk);
+        text((resume?['累计里程','累计游时','金币']:['本次游程',s.lake?'完成环湖':'蹬壁转身','本次金币'])[i],x+(i-1)*268,y-32,23,muted);
+      });
+      text(s.venue.hint,x,y+49,24,gold);
+      button('medals','成 就',x-150,y+151,260);button('shop','腕 饰',x+150,y+151,260);
+      if(!s.club.preview)button('leave','结束并离馆',x-172,y+275,304);
+      button('continue','继 续 游 泳',s.club.preview?x:x+172,y+275,306,true);
+    }else if(menu==='tickets'){
+      const vip=s.club.vip,qty=s.club.tickets;
+      ticket(x,y-148,2.5);
+      text(vip?'VIP   ·   六馆永久畅游':'剩余  '+qty+'  张游泳券',x,y-40,41,gold);
+      text(vip?'可自由进出首批全部六馆':'一张券可任选一馆，单次入馆不限时长',x,y+27,25);
+      text('累计获得  '+s.club.earned+' / '+VIP+'  张    ·    '+(vip?'VIP 已达成':'满 '+VIP+' 张永久解锁六馆'),x,y+110,24);
+      bar(x-336,y+155,672,s.club.earned/VIP);
+      if(vip||qty)button('back',vip?'自由畅游':'返 回 选 馆',x,y+272,332,true);
+      else button('ad',s.club.busy?'加载中…':'看广告   +'+PACK+' 张券',x,y+272,418,true);
+    }else if(menu==='settings'){
+      const labels=[['ambient','水声与环境音'],['music','场馆配乐'],['calm','舒缓镜头']];
+      labels.forEach(([id,label],i)=>{
+        const j=y-140+i*120,enabled=p[id];
+        text(label,x-274,j,30,milk,'left');button(id,enabled?'开 启':'关 闭',x+168,j,206,enabled);
+      });
+      text('舒缓镜头会减弱转头和翻滚时的画面晃动',x,y+208,23,muted);
+      button('back','返 回',x,y+303,245);
+    }else if(menu==='shop'){
+      coin(W-203,72,20);text(p.coins,W-164,72,30,milk,'left');
+      const i=s.selected,[name,price]=GEAR[i],owned=p.owned&(1<<i);
+      bracelet(i,x-143,y-125,109);
+      text(name,x+15,y-150,38,milk,'left');
+      text(p.gear===i?'佩戴中':owned?'已收藏':price+'  金币',x+16,y-94,26,gold,'left');
+      GEAR.forEach((g,k)=>{
+        const j=x+(k-2.5)*151;
+        ring(j,y+59,60,k===i?'#245563':'#041d2c');ring(j,y+59,60,k===i?gold:'#54828c',k===i?4:1.4);
+        bracelet(k,j,y+55,39);
+        text(p.gear===k?'佩戴中':p.owned&(1<<k)?'已拥有':g[1],j,y+150,22,k===p.gear?mint:gold);
+        hit(k,j,y+74,145,165);
+      });
+      text('每游 5 m 获得 1 金币，达成勋章可额外获得金币',x,y+216,22,muted);
+      if(i===p.gear)button('back','完 成',x,y+302,322,true);
+      else button('buy',owned?'佩 戴':price<=p.coins?'购买并佩戴':'还差 '+(price-p.coins)+' 金币',x,y+302,328,true);
+    }else if(menu==='medals'){
+      const done=p.medals.reduce((a,b)=>a+b,0);
+      text('已获得  '+done+' / '+BADGES.reduce((a,b)=>a+b[2].length,0)+'   ·   '+['游程','挑战','收藏'][s.page],x,y-211,23,gold);
+      for(let k=0;k<3;k++){
+        const i=s.page*3+k,[,name,goals,unit]=BADGES[i],tier=p.medals[i];
+        const j=x+(k-1)*340,goal=goals[Math.min(tier,goals.length-1)],value=s.club.progress(i);
+        const label=a=>unit==='s'?duration(a):Math.floor(a)+unit;
+        ring(j,y-86,64,tier?'#1e666d':ink);ring(j,y-86,64,tier?gold:'#5d8790',3);
+        ring(j,y-86,56,tier?gold:'#5d8790',1.5);
+        if(tier)text(roman[tier-1],j,y-85,43,gold,'center',700,true);
+        else crest(j,y-80,27,'#508493');
+        text(name,j,y+18,32,milk);
+        const metric=['累计游程','累计游时','最长连续游时','最佳交替连划','蹬壁转身','游过的场馆','发现的水景','环湖圈数','购入腕饰'];
+        text(metric[i],j,y+62,21,muted);
+        text(label(value)+'  /  '+label(goal),j,y+104,24,milk);
+        bar(j-125,y+138,250,value/goal);
+        text(tier===goals.length?'已集齐':('下一枚  +'+(6+tier*2)+' 金币'),j,y+189,22,gold);
+      }
+      button('more','下一页    '+(s.page+1)+' / 3',x,y+302,320);
+    }
+  }
+  function swim(s){
+    box(0,0,W,155,grad(0,155,'#021c2d88','#021c2d00'));
+    round('pause',74,65,33);
+    text(s.venue.name,132,50,23,milk,'left');
+    text(Math.floor(s.distance)+' m',132,85,29,milk,'left');
+    bar(132,109,157,s.advance/s.venue.length);
+    if(!s.club.preview){
+      coin(W-154,62,16);text(s.club.ledger.coins,W-119,64,26,milk,'left');
+    }
+    if(s.chain>=3)text(s.chain+' 连划',W/2,62,27,s.chain>=8?gold:milk);
+    if(s.mode==='idle'||s.mode==='turn'&&s.turn>2){
+      const idle=s.mode==='idle';
+      plaque(W/2,H-75,idle?452:264,56,'#031d2db0');
+      text(idle?'左右交替轻点，或向下划水':'蹬壁滑行',W/2,H-74,25);
     }
   }
   function paint(s){
-    const message=s.mode==='idle',distance=Math.floor(s.distance+.0001);
-    const note=message?1:Math.max(0,1-(s.time-s.started)/.29);
-    const turning=s.mode==='turn'&&s.turn>1.74;
-    const p=s.club.ledger,lit=s.baths?p.fish:s.rain?p.rain:p.light;
-    const shoal=s.baths&&s.time-s.fishNotice<1.36&&s.y>.055;
-    const invite=offer(s),quiet=s.rain&&s.time-s.quietAt<2.3&&s.stillness>.4;
-    const earned=s.passNotice>0&&s.y>.045&&s.mode!=='turn'&&s.club.pass;
-    const complete=s.mode==='turn'&&s.turn>1.74&&s.lengths%2===0;
-    const sig=[s.venue.id,shoal,invite,earned,quiet,s.menu,s.landed,p.calm,s.club.toPass,s.club.pass,s.club.late,s.club.carry,message,Math.round(note*14),lit,turning,s.music,s.ambient,distance,W,H].join('-');
-    if(key===sig)return;
-    key=sig;
-    c.clearRect(0,0,sheet.width,sheet.height);
-    c.save();c.scale(unit,unit);
-    const topShade=c.createLinearGradient(0,0,0,top+132);
-    topShade.addColorStop(0,'rgba(0,21,37,.265)');topShade.addColorStop(1,'rgba(0,21,37,0)');
-    c.fillStyle=topShade;c.fillRect(0,0,W,top+132);
-    c.fillStyle=c.strokeStyle=white;c.lineCap='round';c.lineJoin='round';
-    c.shadowColor='rgba(8,24,33,.73)';c.shadowBlur=5*unit;c.shadowOffsetY=1.9*unit;
-    c.save();c.translate(left,top-20);c.scale(.76,.76);
-    if(lit)c.strokeStyle='#ffda92';
-    if(s.baths){
-      for(const r of [33,26,11])arc(39,38,r,PI,2*PI,2.3);
-      for(let j=0;j<9;j++)line([39,38,39+33*Math.cos(PI*j/8),38-33*Math.sin(PI*j/8)],2.1);
-      line([4,44,74,44],2.7);
-      line([17,51,61,51],2.4);
-    }else if(s.rain){
-      line([2,24,21,19,40,6,59,19,78,24],3);
-      line([10,29,70,29],2.35);
-      for(const x of [18,39,60])line([x,38,x-4,49+(x===39?7:0)],2.95);
+    const p=s.club.ledger,notice=s.clock<s.toastEnd?s.toast:!s.menu&&s.time-s.sceneAt<2.25?'发现  ·  '+NOTES[s.venue.index]:'';
+    const id=[s.portrait,s.menu,s.venue.index,p.gear,p.owned,p.coins,p.music,p.ambient,p.calm,p.packs,p.spent,s.selected,s.page,s.club.busy,notice,s.mode,s.chain,Math.floor(s.distance*4),s.turn>2].join('/');
+    if(id===key)return;
+    key=id;zones=[];last=s.menu;
+    c.save();c.scale(U,U);c.clearRect(0,0,W+2,H+2);c.lineCap='round';c.lineJoin='round';
+    if(s.portrait){
+      box(0,0,W,H+2,ink);crest(W/2,H/2-135,78,gold);
+      text('请旋转设备至横屏',W/2,H/2+29,60,milk,'center',700,true);
+      text('横屏后自动继续',W/2,H/2+135,34,muted);
     }else{
-      arc(40,38,20.5,PI+.185,2*PI-.185,2.7);
-      for(const p of [[40,2,40,11],[18,8,23,16],[4,24,12,27],[62,8,57,16],[76,24,68,27]])line(p,2.7);
-      for(let j=0;j<2;j++){
-        const pts=[];
-        for(let i=0;i<=(j?51:76);i++)pts.push(2+i+3*j,40+j*10-3*Math.sin(i*.085));
-        line(pts,2.7);
+      if(!s.menu)swim(s);
+      else if(s.menu==='lobby')lobby(s);
+      else panel(s);
+      if(notice){
+        const y=s.menu&&s.menu!=='lobby'?H-34:s.menu?158:134;
+        const w=Math.max(304,notice.length*25+68);
+        plaque(W/2,y,w,54,'#041e2cef','#efca81',14);
+        text(notice,W/2,y,23,gold);
       }
-    }
-    c.restore();
-    if(message){
-      c.textBaseline='middle';c.textAlign='left';
-      c.font='600 38px "Songti SC","STSong","Noto Serif SC",serif';
-      c.fillText(s.venue.name.split('').join(' '),left+77,top+1);
-      const x=left+97+c.measureText(s.venue.name.split('').join(' ')).width;
-      line([x,top-4,x+8,top+4,x+16,top-4],2.35);
-    }else{
-      text(String(distance),left+76,top,500,39,'left');
-      const size=c.measureText(String(distance)).width;
-      text('m',left+size+84,top+4,400,27,'left');
-      const x=left+size+131;
-      line([x,top-4,x+8,top+4,x+16,top-4],2.35);
-    }
-    speaker(s.ambient);music(s.music);
-    if(invite)button(W/2,H*.555,305,s.offer?'新馆开放   →':'选馆下水   →');
-    if(s.menu)panel(s);
-    else if(note>0||turning||quiet||shoal||earned){
-      const y=H*(portrait?.632:turning?.56:s.baths?.745:.655);
-      c.shadowBlur=8*unit;c.shadowColor='rgba(0,24,36,.95)';
-      c.globalAlpha=turning||quiet||shoal||earned?.92:note;
-      let label='左右交替轻点，或向下划水';
-      if(s.rain)label='游到庭中，松手听雨';
-      if(s.baths)label='潜过中拱，左右划水唤醒金鳞';
-      if(shoal)label='金 鳞   ·   蓝穹浴场';
-      if(quiet)label='檐 下   ·   听雨庭';
-      if(earned)label='已获今日畅游券   ·   已开放场馆随时可游';
-      if(turning)label=complete?'完成往返   ·   '+s.lengths*s.venue.length+' m':'蹬壁滑行   ·   返程';
-      if(turning&&s.offer)label='新馆已开放';
-      if(turning&&s.venue===BAY&&p.total<OPEN-1e-6)label='再游 '+s.club.needed(GARDEN)+' m，任选一馆开放';
-      if(!invite||!message)text(label,W/2,y,500,portrait?30:26);
     }
     c.restore();texture.needsUpdate=true;
   }

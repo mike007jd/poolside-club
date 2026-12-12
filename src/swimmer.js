@@ -110,6 +110,8 @@ function makeHand(T,side){
   for(const n of shapeData.faces)idx.push(n+offset);
   if(side<0){
     loft([[-53,0,0,29,22],[-51.6,0,0,32,25.9],[-50,0,0,32.65,26.49],[-32,0,0,31.8,24.8],[-31,0,0,30.9,23.95],[-30,0,0,26.3,20]],12,32,17);
+    // Faceted clasp over the back of the wrist. It follows the forearm transform.
+    loft([[-52,0,24,1,.5],[-46,0,25,8,4.2],[-41,0,25,12,5.7],[-36,0,25,8,4.2],[-30,0,23,1,.5]],8,8,25);
     loft([[-48.2,0,0,32.55,26.17],[-47.6,0,0,32.82,26.85],[-46.3,0,0,32.94,26.68],[-45.7,0,0,32.,26.04]],4,32,18);
   }
   if(side<0)for(let i=0;i<idx.length;i+=3){const a=idx[i];idx[i]=idx[i+1];idx[i+1]=a;}
@@ -165,7 +167,8 @@ function makeHand(T,side){
   const frames=Array.from({length:5},()=>Array.from({length:4},()=>new T.Matrix4()));
   const forearm=Array.from({length:33},()=>new T.Matrix4());
 
-  function move(x,y,z,flare,down,tilt,elX,elY,elZ,bones){
+  function move(x,y,z,flare,down,tilt,elX,elY,elZ,bones,style){
+    const width=[1,.68,.9,1.07,1.65,1.23][style];
     body.set(x*side,y,-z);
     elbow.set(elX*side,elY,-elZ);
     axis.copy(elbow).sub(body).normalize();
@@ -190,7 +193,15 @@ function makeHand(T,side){
     for(let j=0;j<weight.length;j++){
       const i=j*3,w=blend[j],k=joints[j],chain=frames[digit[j]];
       const m=(weight[j]?forearm[Math.round(32*weight[j])]:chain[k]).elements;
-      const X=pos[i],Y=pos[i+1],Z=pos[i+2],nx=original[i],ny=original[i+1],nz=original[i+2];
+      const nx=original[i],ny=original[i+1],nz=original[i+2];
+      let X=pos[i],Y=pos[i+1],Z=pos[i+2];
+      if(kind[j]>=17){
+        const offset=Z-.041;
+        Z=.041+offset*width;
+        const scale=1+(width-1)*offset*2.7;
+        X*=scale;Y*=scale;
+        if(kind[j]===25&&!style)Y*=.62;
+      }
       for(let l=0;l<3;l++){
         let a=m[l],b=m[l+4],c=m[l+8],d=m[l+12];
         if(w){
@@ -214,7 +225,7 @@ function makeSwimmer(T,add){
     for(let i=0;i<2;i++){
       const {hand,mesh}=limbs[i];
       const a=s.arms[i],p=a.pose;
-      hand.move(p[0],p[1]-s.y,p[2],p[3],p[4],p[5],p[6],p[7]-s.y,p[8],a.bones);
+      hand.move(p[0],p[1]-s.y,p[2],p[3],p[4],p[5],p[6],p[7]-s.y,p[8],a.bones,s.club.ledger.gear);
       mesh.position.set(s.x,s.y,s.z);
       mesh.rotation.set(-PI*s.somersault,-s.body,s.twist,'YXZ');
     }

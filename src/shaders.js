@@ -1,4 +1,5 @@
 'use strict';
+const {sky,sculpture,band}=require('./atmosphere.js');
 const {windows,mosaic}=require('./baths.js');
 const {rings,rainVert,rainFrag}=require('./rain.js');
 const {lightFrame,contactVert,materials}=require('./materials.js');
@@ -23,6 +24,7 @@ vec3 getRay(vec2 tex) {
 uniform sampler2D waterMap;
 uniform vec3 fieldInfo;
 uniform float wash,glint,garden,baths,stillness,veil,opened;
+uniform float station,lake,canyon,orbit,eventGlow,eventAge,lights,gear;
 vec4 waveAt(vec2 xz){
   vec2 uv=(xz-vec2(0.,fieldInfo.x))*fieldInfo.y+.5+fieldInfo.z;
   vec4 h=texture2D(waterMap,uv);
@@ -97,11 +99,14 @@ varying float y;
 void main(){vec2 rg=fract(vec2(1.,255.)*y);rg.x-=rg.y/255.; gl_FragColor=vec4(rg,0.,1.);}
 `;
 
-const skyFrag=root+`
+const skyFrag=root+sky+`
 varying vec2 st;
 uniform float mirror;
 void main(){
   vec3 ray=getRay(st);
+  if(lake+station+canyon>.5){
+    gl_FragColor=vec4(hdr(openSky(ray)),mirror>.5?.0:1.);return;
+  }
   if(baths>.5){
     float elev=smoothstep(.03,.89,ray.y);
     vec3 col=mix(vec3(.76,.954,1.06),vec3(.13,.257,.483),elev);
@@ -183,6 +188,9 @@ varying vec2 T,L;
 varying float K,restY;
 
 vec3 skyHit(vec3 P,vec3 R){
+  if(station>.5)return vec3(.069,.414,.681)*(.36+.61*sat(R.y));
+  if(lake>.5)return vec3(.073,.319,.359)*(.24+.8*sat(R.y));
+  if(canyon>.5)return vec3(.873,.441,.206)*(.41+.49*sat(R.y));
   if(baths>.5)return mix(vec3(.074,.122,.142),vec3(.85,.94,1.03),smoothstep(-.02,.55,R.y))+.51*pow(sat(abs(R.x)),6.);
   vec3 cool=mix(vec3(.002,.145,.16),vec3(.64,.795,1.1),smoothstep(-.17,.64,R.y));
   vec3 outside=radiance(textureLod(horizon,panorama(R),4.1).rgb);
@@ -209,7 +217,7 @@ vec3 metal(vec3 p,vec3 n,vec3 v,vec3 R,float s,float nl){
   env+=4.6*pow(max(0.,dot(R,sun)),92.)*s;
   return max(vec3(.01),env)*vec3(.57,.532,.5)*(.56+.23*s+nl*.069);
 }
-`+materials+mosaic+`
+`+materials+mosaic+sculpture+band+`
 void main(){
   vec3 p=P,n=normalize(N);
   if(mirror>.5){
@@ -221,10 +229,15 @@ void main(){
   vec3 sd=normalize(sun);
 
   float nl=max(0.,dot(n,sd));
-  float sunVis=baths>.5?eastWindow(p):k>=15.||k==13.?1.:shadow(p+n*.026);
-  vec3 key=baths>.5?vec3(1.73,1.36,.91):garden>.5?vec3(.68,.878,.85):vec3(5.26,2.64,.961);
+  float sunVis=station+lake>.5?.44:baths>.5?eastWindow(p):k>=15.||k==13.?1.:shadow(p+n*.026);
+  vec3 key=station>.5?vec3(.21,.75,.91):lake>.5?vec3(.31,.56,.65):canyon>.5?vec3(2.63,1.68,.89):baths>.5?vec3(1.73,1.36,.91):garden>.5?vec3(.68,.878,.85):vec3(5.26,2.64,.961);
   vec3 c;
-  if(k==1.){
+  if(k==37.){
+    if(length(vec2(p.x+15.91549,p.z-eye.z))<20.18)discard;
+    float rip=texture2D(waveMap,p.xz*.048+.005*now).b;
+    c=vec3(.014,.049,.083)+vec3(.031,.134,.164)*rip;
+  }else if(k>=30.)c=finishRoom(p,n,V,R,k,dist);
+  else if(k==1.){
     vec3 gi=vec3(.53,.65,.689);
     float wet=1.-smoothstep(.08,.204,p.y);
     vec3 base;
@@ -279,7 +292,15 @@ void main(){
       crack=mix(.064,gap,fade);
       base=mix(base,vec3(.22,.333,.32)*(.87+(glaze.r-.4)*.67),crack*.63);
       base*=1.-.11*crack-.071*dot(abs(bevel),vec2(1.))*fade;
-      if(baths>.5){
+      if(station>.5){
+        marking=(1.-smoothstep(.085,.107,abs(abs(p.x)-2.32)))*abs(oldNormal.y);
+        base*=vec3(.24,.62,.76);gi*=.49;
+      }else if(canyon>.5){
+        marking=.47*(1.-smoothstep(.023,.051,abs(abs(p.x)-4.55)));
+        base*=vec3(.86,.79,.596);
+      }else if(lake>.5){
+        marking=0.;base*=vec3(.14,.35,.43);gi*=.29;
+      }else if(baths>.5){
         marking=0.;
         gi=vec3(.38,.53,.575);
         base=tesserae(p,oldNormal,r,crack)*mix(.89,1.05,body);
@@ -312,11 +333,23 @@ void main(){
       c*=1.-marking*.81;
       c*=1.-(1.-abs(oldNormal.y))*.38*smoothstep(.04,.26,eye.y);
       c+=vec3(.017,.115,.153)*max(0.,web-.513)*(.18+.69*marking)*(1.-crack*.68);
-      float edge=baths>.5?min(17.5-abs(p.z),9.-abs(p.x)):garden>.5?min(7.5-abs(p.z),3.-abs(p.x)):min(12.5-abs(p.z),5.-abs(p.x-2.8169));
+      float edge=station>.5?min(25.-abs(p.z),6.-abs(p.x)):lake>.5?3.9:canyon>.5?min(20.-abs(p.z),5.-abs(p.x)):baths>.5?min(17.5-abs(p.z),9.-abs(p.x)):garden>.5?min(7.5-abs(p.z),3.-abs(p.x)):min(12.5-abs(p.z),5.-abs(p.x-2.8169));
       if(baths>.5){
         c*=vec3(1.61,.92,.88);
         c+=max(vec3(0.),base-vec3(1.,.58,.91))*vec3(.96,.48,.024)*(.63+ca);
       }
+      if(station>.5){
+        vec2 q=abs(p.xz);
+        float rim=1.-smoothstep(.025,.06,abs(q.x-1.36));
+        if(q.x<1.36&&abs(oldNormal.y)>.9&&q.y<23.4){
+          float frame=abs(fract(p.z*.25)-.5);
+          float beam=smoothstep(.431,.48,frame);
+          c=mix(vec3(.002,.028,.049)+vec3(.005,.102,.16)*web,vec3(.012,.052,.087),beam);
+          c+=vec3(.016,.34,.68)*exp(-sq((frame-.422)*158.));
+        }
+        c+=vec3(.034,.51,.83)*rim;
+      }
+      if(lake>.5)c*=vec3(.36,.59,.74);
       float corner=mix(max(0.,p.y+1.5),edge,abs(oldNormal.y));
       c*=1.-.476*exp(-corner*6.8);
     }
@@ -356,6 +389,9 @@ void main(){
         float weight=1.-smoothstep(1.1,3.4,fwidth(flute));
         c*=(1.+.134*weight*(cos(flute)+.47*sin(2.*flute)));
       }
+      // Echo the mosaic along the eight bays of the barrel vault.
+      float halo=exp(-sq((abs(p.z)-eventAge*3.2)*.62))*eventGlow;
+      c+=halo*vec3(1.22,.67,.158)*smoothstep(1.,5.5,p.y);
       float floorLight=exp(-p.y*.66);
       c+=vec3(.018,.067,.071)*floorLight*caustic(vec2(p.x+p.z,p.y)*.59);
       if(k==23.)c=mix(c,vec3(.10,.144,.168),.23)+vec3(.012,.013,.018);
@@ -374,7 +410,6 @@ void main(){
     c+=vec3(1.8,1.19,.44)*pow(sat(dot(R,sd)),39.);
     c=c*.43+vec3(.036,.026,.019);
   }
-  else if(k>=25.&&k<=27.)c=goldfish(p,n,V,k,T);
   else if(k==21.)c=vec3(.057,.074,.081)*(.38+1.7*nl+.62*max(n.y,0.))+.031*skyHit(p,R);
   else if(k==22.){
     float rib=pow(.5+.5*cos(p.y*247.),4.);
@@ -412,7 +447,9 @@ void main(){
       c=vec3(.046,.021,.011)*(.42+.56*bark)*pow(cork/.52,2.)*(key*nl*sunVis+.18);
     }
   }else {
-    if(k==17.||k==18.){
+    if(k==25.&&gear<.5)discard;
+    if((k==17.||k==18.||k==25.)&&gear>.5)c=wristwear(p,n,V,R,T,k);
+    else if(k==17.||k==18.){
       float ridge=sin(1846.*T.y+.44*sin(T.x*290.))*sin(1541.*T.x);
       ridge*=1.-smoothstep(.001,.0031,length(fwidth(T)));
       float grain=noise(vec2(T.x*474.,T.y*1102.))-.5;
@@ -422,13 +459,17 @@ void main(){
       if(k==18.)c=metal(p,n,V,R,.66,nl)*vec3(.66,.721,.751)*(.795+.124*grain);
     }else c=skin(p,n,V,k,T,L);
   }
-  c=haze(c,dist);
+  if(k<30.)c=haze(c,dist);
+  if((k>=15.&&k<=19.)||k==25.){
+    if(station>.5)c*=vec3(.554,.844,1.08);
+    if(lake>.5)c=c*vec3(.405,.61,.811)+vec3(.0,.032,.037);
+  }
   if(baths>.5){
-    if(k>=15.&&k<=19.)c*=vec3(.852,.946,1.);
+    if((k>=15.&&k<=19.)||k==25.)c*=vec3(.852,.946,1.);
     c=mix(c,vec3(.414,.425,.45),1.-exp(-.0042*dist));
   }
   if(garden>.5){
-    if(k>=15.&&k<=19.)c=mix(c,c.gbr,.071)*vec3(.84,.939,.986);
+    if((k>=15.&&k<=19.)||k==25.)c=mix(c,c.gbr,.071)*vec3(.84,.939,.986);
     c=mix(c,vec3(.329,.407,.449),.21*smoothstep(6.,29.,dist));
   }
   float alpha=encodeDepth(p.y,dist);
@@ -497,7 +538,7 @@ vec3 water(vec3 dir,vec4 raw){
   float thick=max(.003,-eye.y-dir.y*decodeDepth(below.a));
   float dist=thick/max(.3,-dir.y);
   vec3 absorption=exp(-vec3(.806,.305,.256)*dist);
-  float visible=baths>.5?eastWindow(p):1.-smoothstep(-p.z+.07,-p.z+.28,lightZ(lightUV(p)));
+  float visible=station+lake>.5?.48:baths>.5?eastWindow(p):1.-smoothstep(-p.z+.07,-p.z+.28,lightZ(lightUV(p)));
   float lit=mix(.54,1.,visible);
   vec3 scatter=vec3(.02,.093,.108)*lit*(.96+.32*A.x+.16*B.y);
   vec3 transmitted=expand(below.rgb)*absorption+scatter*(1.-absorption);
@@ -519,13 +560,16 @@ vec3 water(vec3 dir,vec4 raw){
     sky*=vec3(.86,.963,1.02);
     transmitted+=vec3(.082,.107,.076)*visible*(.32+nearCa);
   }
+  if(station>.5){transmitted=transmitted*vec3(.43,.92,1.1)+vec3(.001,.017,.032);F=min(.99,F*1.23+.117);}
+  if(lake>.5){transmitted*=vec3(.11,.25,.39);F=min(.991,F*1.19+.257);}
+  if(canyon>.5){transmitted*=vec3(.71,1.12,.854);F=min(.98,F*1.1+.073);}
   vec3 c=mix(transmitted,sky*.89,F);
   c+=vec3(.74,.94,1.06)*foam;
   float rim=pow(sat(length(push)*1.64),1.86);
   c+=vec3(.056,.201,.22)*rim*(.45+.79*B.y+.73*C.x+.51*capillary.x);
   c+=vec3(.53,.856,.91)*pow(sat(dot(refl,normalize(vec3(.08,.8,-.62)))),25.)*force*.79;
   c+=vec3(.36,.72,.79)*force*pow(sat(dot(refl,normalize(vec3(-.21,.41,.78)))),31.);
-  if(garden<.5&&baths<.5){
+  if(garden+baths+station+lake<.5){
   float solarDisk=pow(sat(dot(refl,sun)),2130.);
   float solarBloom=pow(sat(dot(refl,sun)),167.);
   c+=vec3(1.,.691,.389)*(solarDisk*2.56+solarBloom*.081)*visible;
@@ -580,10 +624,11 @@ vec3 belowWater(vec3 dir,vec4 raw){
   }
   d=min(d,25.);
   vec3 transmission=exp(-vec3(.559,.149,.104)*d);
-  float gold=(1.-garden)*pow(sat(dot(dir,sun)),9.);
+  float gold=(1.-garden-lake-station)*pow(sat(dot(dir,sun)),9.);
   if(baths>.5)transmission=exp(-vec3(.387,.154,.147)*d);
   vec3 scatter=mix(vec3(.003,.082,.165),vec3(.007,.295,.33),smoothstep(-.5,.39,dir.y));
   if(baths>.5)scatter=mix(vec3(.003,.086,.145),vec3(.008,.262,.312),smoothstep(-.52,.28,dir.y));
+  if(station+lake>.5)scatter*=vec3(.44,.61,.86);
   scatter+=vec3(.13,.32,.293)*gold;
   c=c*transmission+scatter*(1.-transmission);
   // Integrate shafts of sunlight along the water path using projected caustics.
@@ -604,7 +649,7 @@ void main(){
   vec3 dir=getRay(st);
   vec4 raw=texture2D(baseMap,st);
   vec3 c;
-  float line=eye.y+dir.y*.137;
+  float line=eye.y+dir.y*.168;
   if(abs(eye.y)<.181){
     vec2 nearPoint=eye.xz+dir.xz*.151;
     vec4 wave=waveAt(nearPoint);
@@ -612,7 +657,7 @@ void main(){
     line+=.012*ripple-.52*wave.z+.0021*sin(st.x*16.+now*4.8)+.0024*sin(st.x*7.3-now*6.2);
   }
   if(line<0.)c=belowWater(dir,raw)*mix(vec3(1.),vec3(.69,.794,.635),garden);
-  else if(dir.y<-.0001&&raw.a<.5)c=water(dir,raw);
+  else if(eye.y>.0&&dir.y<-.0001&&raw.a<.5)c=water(dir,raw);
   else c=expand(raw.rgb);
   if(abs(line)<.018){
     float q=line/.0093;
@@ -642,7 +687,7 @@ void main(){
     float t=float(i);
     sum+=(gatherBright(st+t*stepUV)+gatherBright(st-t*stepUV))*(.201*exp(-t*t*.113));
   }
-  if(first>.5&&eye.y>0.){
+  if(first>.5&&eye.y>0.&&station+lake<.5){
     vec3 dir=getRay(st);
     float z=texture2D(baseMap,st).a;
     float farEnd=z>.5?(z-.504)*90.:eye.y/max(.01,-dir.y);
@@ -719,7 +764,7 @@ void main(){
   float facing=dot(look,sun);
   vec2 solarPos=.5*vec2(dot(rightV,sun),dot(upV,sun))/max(facing,.09)/lens;
   vec2 delta=(st-.5-solarPos)*ratio;
-  float angular=(1.-garden-baths)*smoothstep(.72,.963,facing)*smoothstep(.0,.122,eye.y);
+  float angular=(1.-garden-baths-station-lake)*smoothstep(.72,.963,facing)*smoothstep(.0,.122,eye.y);
   float flare=smoothstep(1.,4.7,dot(expand(texture2D(glow,solarPos+.5).rgb),vec3(.412,.447,.141)))*angular;
   linear+=vec3(1.,.437,.147)*flare*(.125*exp(-7.*length(delta))+.056*exp(-145.*abs(delta.y)-6.*abs(delta.x)));
   linear+=vec3(.037,.076,.068)*flare*exp(-29.*length((st-.5+solarPos*.83)*ratio));
@@ -730,15 +775,16 @@ void main(){
   vec3 c=pow(film(linear*vec3(.885,.892,.899)),vec3(.457));
   c=(c-.5)*1.032+.5+vec3(.004,.006,.009)*(1.-c.g);
   c+=.009*(hash(st*8289.+mod(floor(now*15.),71.))-.5);
-  vec4 ui=texture2D(hud,st);
-  c=mix(c,ui.rgb,ui.a);
+  if(station>.5)c*=vec3(.92,1.,1.03);
+  if(canyon>.5)c+=vec3(.089,.035,.008)*eventGlow;
   if(veil>.001){
     vec2 w=texture2D(waveMap,st*ratio*.51+vec2(0.,now*.047)).rg-.5;
     float level=veil*1.48-.23+sin(st.x*13.+now*.48)*.035+.098*w.y-st.y;
     vec3 deep=vec3(.053,.256,.286)+.073*w.x+.08*st.y;
     c=mix(c,deep,smoothstep(-.124,.064,level))+.269*exp(-sq((level+.056)*32.));
   }
-  gl_FragColor=vec4(c,1.);
+  vec4 ui=texture2D(hud,st);
+  gl_FragColor=vec4(mix(c,ui.rgb,ui.a),1.);
 }
 `;
 const sprayVert=`

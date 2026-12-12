@@ -66,12 +66,12 @@ function makeWater(){
         const power=Math.min(1.5,.74+.45*a.power),push=Math.min(2.45,speed)*near;
         const fx=dx/(speed+.01),fz=dz/(speed+.01);
         const drag=(a.active?.00091:.000297)*push*near*power,entry=impact&&p.y<.01&&prior.y>=.01;
-        const force=entry?.009*power:drag;
+        const force=entry?.012*power:drag;
         if(near>.0){
-          impulse(p.x,p.z,.089+push*.017,force,entry?.48:push*near*(impact?.041:a.active?.007:.0007),fx,fz);
+          impulse(p.x,p.z,.089+push*.017,force,entry?.61:push*near*(impact?.041:a.active?.007:.0007),fx,fz);
         }
         if(entry){
-          spray(t,p,power,28,false,dx*.26,dz*.23);spray(t,p,power,23,true,dx*.13,dz*.1);
+          spray(t,p,power,36,false,dx*.26,dz*.23);spray(t,p,power,23,true,dx*.13,dz*.1);
           if(!a.entered){a.entered=true;a.hit=true;}
         }
         drive+=push;

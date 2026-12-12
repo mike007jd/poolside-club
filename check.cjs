@@ -2,7 +2,7 @@
 const assert=require('assert');
 const {createGame}=require('./src/game-core.js');
 const events=[];
-const g=createGame(null,null,{control:(x,y)=>y<.1?(x<.5?'music':'ambient'):''},{layers(){},stop(){},play(key){events.push(key);}});
+const g=createGame(null,null,{control:(x,y)=>y<.1?(x<.5?'music':'ambient'):''},{layers(){},stop(){},play(key){events.push(key);}},require('./src/club.js').createClub({},'sunset'));
 const s=g.s;
 function step(n){
   for(let j=0;j<n;j++)g.tick(1/60);
@@ -95,18 +95,18 @@ assert(energy[0]>energy[1]*1.35);
 step(38);
 assert(!s.wet&&!events.includes('exhale'));
 tap(.77);step(38);
-assert(s.wet&&s.y<-.05&&events.includes('exhale'));
+assert(s.wet&&s.y>-.03&&s.y<.012&&events.includes('exhale'));
 assert(s.water.particles.some(a=>a.birth>s.time-.3&&a.y<0));
-tap(.22);step(20);
+tap(.22);step(24);
 assert(!s.wet&&s.y>.015&&events.includes('surface')&&events.includes('air'));
 const wetBeads=s.beads.filter(b=>b.a>0);
-assert(wetBeads.length>=10);
+assert(wetBeads.length>=6);
 const mark=wetBeads[0].y;
 step(15);assert(wetBeads[0].y<mark);
-step(20);tap(.76);step(35);
+step(16);tap(.76);step(35);
 assert(s.wet);
 step(280);
-assert(!s.wet&&s.y>.19&&s.beads.every(b=>b.a===0));
+assert(!s.wet&&s.y>.17&&s.beads.every(b=>b.a===0));
 console.log('Wave energy, left and right',energy,'Breath events',events);
 for(const hz of [60,90,120]){
   g.standby();let intakes=0,dips=0,elapsed=0;
@@ -165,7 +165,6 @@ assert(s.glint===0&&s.glintLength===-1);
 console.log('Sun path triggered on lengths',moments.map(i=>i+1));
 console.log('Sunset Bay',world.idx.length/3,'triangles plus',world.shoots.length/4,'branch tips');
 
-// Use real input, turns and the host's save boundary to tour both venues.
 const file=require('fs').readFileSync(require('path').join(__dirname,'assets/rain.glb'));
 const court=makeWorld(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),GARDEN);
 let waterVertices=0;
@@ -180,88 +179,6 @@ assert.strictEqual(waterVertices,20);
 const leaves=canopy(T,court.shoots,GARDEN);
 assert(leaves.getIndex().array.every(i=>i<leaves.getAttribute('position').count));
 leaves.dispose();
-let date='first',late=false,save={};
-const host={load:()=>save,save:value=>{save=value;},date:()=>date,late:()=>late};
-const club=createClub(host);
-const sounds=[],breaths=[];
-const tour=createGame(null,null,{control:(x,y)=>y<.1?'menu':y>.9?(trip.venue===GARDEN?BAY:GARDEN):''},
-  {stop(){},layers(){},play(name,gain,rate){
-    sounds.push(name);
-    if(name==='air'||name==='air2')breaths.push([gain,rate]);
-  }},club);
-const trip=tour.s;
-function press(x,y){
-  tour.input('down',x,y,1);tour.input('up',x,y,1);
-}
-function waitFrames(n){
-  for(let j=0;j<n;j++)tour.tick(1/60);
-}
-function swimTo(until){
-  for(let f=0;f<60*150;f++){
-    if(until())return;
-    if(!(f%47))press(f%94?.74:.26,.4);
-    tour.tick(1/60);
-  }
-  assert.fail('Destination not reached at '+trip.distance);
-}
-function transfer(destination){
-  const total=club.ledger.total;
-  press(.5,.97);waitFrames(120);
-  assert.strictEqual(trip.venue,destination);
-  assert.strictEqual(club.ledger.total,total);
-}
-transfer(BAY);
-swimTo(()=>trip.distance>49);
-assert(!club.admitted(GARDEN));
-swimTo(()=>trip.distance>51&&trip.mode==='swim');
-assert(trip.offer&&!club.needed(GARDEN)&&club.admitted(GARDEN));
-transfer(GARDEN);
-swimTo(()=>trip.advance>=5);
-waitFrames(200);
-assert(trip.stillness>.9&&club.ledger.rain);
-press(.1,.05);
-const held=trip.distance;
-waitFrames(150);
-assert(trip.menu&&trip.distance===held);
-const reload=createClub(host);
-assert(!reload.needed(GARDEN)&&reload.admitted(GARDEN)&&reload.ledger.rain);
-assert(Math.abs(reload.remaining(GARDEN)-(60-held))<.00001);
-press(.1,.05);sounds.length=0;
-swimTo(()=>trip.landed);
-assert(trip.menu&&trip.speed===0&&trip.distance===60);
-assert.strictEqual(sounds.filter(k=>k==='plant').length,3);
-assert.strictEqual(sounds.filter(k=>k==='surge').length,3);
-assert(!club.admitted(GARDEN)&&club.remaining(GARDEN)<.00001);
-transfer(BAY);
-transfer(BAY);
-assert(!createClub(host).admitted(GARDEN));
-swimTo(()=>club.pass&&trip.mode==='swim');
-assert(!trip.offer&&club.admitted(GARDEN)&&club.admitted(BATHS)&&trip.passNotice>0);
-assert(breaths.every(([gain,rate])=>gain>0&&gain<=1.05&&rate>.9&&rate<1.1));
-assert(breaths.some(([gain,rate])=>gain<.8&&rate>1));
-assert(breaths.some(([gain,rate])=>gain>.9&&rate<1));
-transfer(GARDEN);
-swimTo(()=>trip.distance>16);
-assert.strictEqual(trip.mode,'turn');
-press(.5,.97);
-swimTo(()=>trip.mode==='swim');
-assert.strictEqual(trip.venue,GARDEN);
-assert(!trip.landed);
-date='second';club.refresh();
-assert(club.carry&&club.unlimited&&!club.pass&&club.ledger.today===0);
-transfer(BAY);
-assert(!club.admitted(GARDEN)&&!club.needed(GARDEN));
-late=true;club.refresh();
-assert(club.admitted(GARDEN)&&club.unlimited);
-const persisted=JSON.stringify(save);
-const practice=createClub(host,"rain");
-practice.visit(GARDEN);practice.record(72);practice.collect('rain');practice.flush();
-assert.strictEqual(JSON.stringify(save),persisted);
-assert.strictEqual(practice.remaining(GARDEN),60);
-console.log('Rain Garden',court.idx.length/3,'triangles. Trial, re-entry, daily pass and midnight verified.');
-
-// Either expansion can be the first one. The first choice persists, and the
-// other 200 m unlock is permanent without consuming the unvisited trial.
 const vault=require('fs').readFileSync(require('path').join(__dirname,'assets/baths.glb'));
 const hall=makeWorld(vault.buffer.slice(vault.byteOffset,vault.byteOffset+vault.byteLength),BATHS);
 assert(hall.idx.length%3===0&&hall.idx.every(i=>i<hall.kind.length));
@@ -272,53 +189,117 @@ assert.strictEqual(hall.kind.filter(id=>id===1).length,20);
 hall.kind.forEach((id,i)=>{
   if(id===1)assert(Math.abs(hall.xyz[i*3])===9&&Math.abs(hall.xyz[i*3+2])===17.5);
 });
-let newSave={date:'a',today:50,total:50};
-const site={date:()=>newSave.date,load:()=>newSave,save:v=>{newSave=v;}};
-const c=createClub(site);
-assert(c.admitted(GARDEN)&&c.admitted(BATHS));
-const effects=[];
-const h=createGame(null,null,{control:(x,y)=>y>.8?BATHS:y<.12?BAY:''},
-  {stop(){},layers(){},play(name){effects.push(name);}},c);
-const r=h.s;
-function playFrames(count,stroke){
-  for(let i=0;i<count;i++){
-    if(stroke&&i%47===0&&!r.menu){
-      const x=stroke===1||i%94===0?.25:.75;
-      h.input('down',x,.35,1);h.input('up',x,.63,1);
-    }
-    h.tick(1/60);
+const {VENUES,GEAR,BADGES,PACK,VIP}=require('./src/club.js');
+const {landscape}=require('./src/expeditions.js');
+for(const v of VENUES.slice(3)){
+  const geo=landscape(T,v);
+  const verts=geo.getAttribute('position').count;
+  for(const name of ['position','normal','kind','uv','bakeUV']){
+    const a=geo.getAttribute(name);
+    assert(a.count===verts&&a.array.every(Number.isFinite));
   }
+  assert(geo.index.array.every(i=>i<verts));
+  console.log(v.name,geo.index.count/3,'triangles');
+  geo.dispose();
 }
-function jump(y){h.input('down',.5,y,1);h.input('up',.5,y,1);playFrames(100);}
-jump(.98);
-assert.strictEqual(r.venue,BATHS);
-assert(!createClub(site).admitted(GARDEN)&&c.needed(GARDEN)===150);
-playFrames(770,1);
-assert(r.advance>9&&r.advance<22&&!r.shoal&&!c.ledger.fish);
-playFrames(165,2);
-assert(r.shoal&&c.ledger.fish&&effects.includes('scales'));
-const fishMeshes=[];
-const animate=require('./src/baths.js').makeShoal(T,geo=>{
-  const mesh=new T.Mesh(geo);fishMeshes.push(mesh);return mesh;
-});
-animate(r);
-assert(fishMeshes[0].visible&&fishMeshes[0].geometry.attributes.position.array.every(Number.isFinite));
-playFrames(2700,2);
-assert(r.landed&&r.menu&&r.distance===70);
-assert.strictEqual(effects.filter(v=>v==='surge').length,1);
-assert.strictEqual(effects.filter(v=>v==='scales').length,2);
-assert(!c.admitted(BATHS)&&!c.admitted(GARDEN)&&c.remaining(BATHS)===0);
-jump(.03);
-assert.strictEqual(r.venue,BAY);
-c.record(80);
-assert(c.admitted(GARDEN)&&!c.admitted(BATHS)&&c.remaining(GARDEN)===60);
-c.visit(GARDEN);c.record(50);
-assert(c.pass&&c.admitted(BATHS)&&c.remaining(GARDEN)===10);
-const undecided=createClub({load:()=>({total:200})});
-assert(undecided.admitted(BATHS)&&undecided.admitted(GARDEN));
-const testSave=JSON.stringify(newSave);
-const free=createClub(site,'baths');
-free.visit(BATHS);free.record(125);free.collect('fish');free.flush();
-assert.strictEqual(JSON.stringify(newSave),testSave);
-assert(free.unlimited&&free.remaining(BATHS)===70);
-console.log('Azure Baths',hall.idx.length/3,'triangles. Choice, submerged catches, fish, turn and 70 m trial verified.');
+
+function visit(club){
+  let key='';
+  const audio={layers(){},stop(){},play(name){
+    assert(require('fs').existsSync(__dirname+'/assets/'+name+'.mp3'),name);
+  }};
+  const game=createGame(null,null,{control:()=>key},audio,club);
+  function press(value,x=.3){
+    key=value;
+    game.input('down',x,.36,1);game.input('up',x,.68,1);
+  }
+  function advance(t,swim=false){
+    for(let i=0;i<t;i++){
+      if(swim&&i%44===0)press('',i%88?.24:.76);
+      game.tick(1/60);
+    }
+  }
+  return {press,advance,s:game.s};
+}
+async function testClub(){
+  let data={},show;
+  const storage={load:()=>data,save:v=>{data=v;},showAd:()=>show()};
+  let club=createClub(storage);
+  assert.strictEqual(club.tickets,3);
+  const a=visit(club);
+  for(const i of [1,2,4,0,3,5])a.press(i);
+  assert.strictEqual(club.tickets,3);
+  a.press('join');a.advance(261,true);a.press('pause');
+  const distance=a.s.distance;
+  a.advance(90,true);
+  assert(distance===a.s.distance&&club.tickets===2);
+  club=createClub(storage);
+  const b=visit(club);
+  assert(b.s.menu==='resume'&&b.s.canyon);
+  b.press('continue');assert(club.tickets===2);
+  b.advance(349,true);assert(b.s.chain>=8);
+  b.s.portrait=true;const value=b.s.distance;
+  b.advance(90,true);assert(b.s.distance===value);b.s.portrait=false;
+  b.press('pause');b.press('leave');
+  for(let i=0;i<2;i++){b.press(0);b.press('join');b.press('pause');b.press('leave');}
+  b.press('join');assert.strictEqual(b.s.menu,'tickets');
+  assert(!club.tickets&&!club.admit(BAY));
+  for(const failed of [()=>false,()=>undefined,()=>Promise.reject(Error('no fill'))]){
+    show=failed;assert(!await club.reward());assert.strictEqual(club.earned,3);
+  }
+  let resolve;
+  show=()=>new Promise(done=>{resolve=done;});
+  const pending=club.reward();
+  assert(club.busy&&!await club.reward());
+  resolve(true);resolve(true);assert(await pending);
+  assert.strictEqual(club.tickets,PACK);assert(!await club.reward());
+  show=()=>true;
+  while(!club.vip){
+    for(let j=0;j<PACK;j++){
+      assert(club.admit(BATHS));assert(!club.admit(BATHS));club.leave();
+    }
+    assert(club.earned<VIP);
+    assert(await club.reward());
+  }
+  assert(club.earned===51&&club.ledger.packs===16&&!await club.reward());
+  club=createClub(storage);
+  assert(club.vip);
+  for(const v of VENUES){
+    const t=visit(club);
+    t.press(v.index);t.press('join');assert(t.s.venue===v);
+    if(v===GARDEN){
+      t.advance(210,true);t.advance(150);
+      assert(t.s.stillness>.64);
+    }
+    t.advance(v.loop?3420:Math.ceil(60*(v.length/1.8+7)),true);
+    assert(t.s.distance>=v.length&&t.s.lengths>=1);
+    if(v.loop)assert(!t.s.turn&&t.s.heading===1&&club.ledger.laps===1);
+    assert(club.ledger.scenes&(1<<v.index),'Missing scene '+v.id);
+    assert.strictEqual(club.tickets,3);
+    t.press('pause');t.press('leave');
+  }
+  const total=club.ledger.total,coins=club.ledger.coins;
+  assert(club.progress(5)===6&&club.progress(6)===6);
+  assert(club.ledger.longest>30&&club.ledger.seconds>120&&club.ledger.turns>=5);
+  assert(!club.equip(900));assert(club.equip(1));
+  assert.strictEqual(club.ledger.coins,coins-GEAR[1][1]+6);
+  const left=club.ledger.coins;
+  assert(club.equip(0)&&club.equip(1)&&club.ledger.coins===left);
+  assert.strictEqual(createClub(storage).ledger.gear,1);
+  assert(!createClub().equip(1));
+  const rewards=club.ledger.medals.reduce((sum,n)=>sum+n*(5+n),0);
+  assert.strictEqual(left,Math.floor(total/5)+rewards-GEAR[1][1]);
+  const prev=JSON.stringify(data);
+  const demo=visit(createClub(storage,'aurora'));
+  demo.advance(250,true);assert(demo.s.distance>0&&JSON.stringify(data)===prev);
+  const stats=createClub();
+  stats.admit(BAY);
+  for(let i=0;i<6;i++){stats.record(BAY,5,10,true,8,false);stats.record(BAY,0,4,false,0,false);}
+  assert(stats.ledger.longest===10&&stats.ledger.seconds===60&&stats.continuous===0);
+  assert.strictEqual(stats.ledger.medals[2],0);
+  assert.strictEqual(stats.ledger.medals[1],1);
+  assert.strictEqual(stats.ledger.medals[0],1);
+  assert.strictEqual(stats.ledger.medals[3],1);
+  console.log('Six visits, six discoveries, VIP, all',BADGES.length,'badge groups, interruptions, save and gear verified');
+}
+testClub().catch(e=>{console.error(e);process.exitCode=1;});

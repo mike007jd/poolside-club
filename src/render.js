@@ -1,14 +1,14 @@
 'use strict';
 const S=require('./shaders.js');
 const {COUNT}=require('./ripples.js');
-const {OPEN}=require('./club.js');
+const {R,landscape}=require('./expeditions.js');
 const {cameraPitch}=require('./turn.js');
 const {SUN,canopy}=require('./world.js');
 
 function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   const vec=(...p)=>new T.Vector3(...p);
   const pack=(width,height=width,depthBuffer=true)=>new T.WebGLRenderTarget(width,height,{depthBuffer,stencilBuffer:false});
-  const scene=new T.Scene(),spray=new T.Scene(),arms=new T.Scene(),screen=new T.Scene(),camera=new T.PerspectiveCamera(74,1,.035,55),flat=new T.Camera();
+  const scene=new T.Scene(),spray=new T.Scene(),arms=new T.Scene(),screen=new T.Scene(),camera=new T.PerspectiveCamera(74,1,.035,174),flat=new T.Camera();
   renderer.autoClear=false;
   renderer.setClearColor(0,0);
   const solar=pack(2048),contact=pack(640);
@@ -35,7 +35,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     mirror:0,solar:solar.texture,baseMap:baseMap.texture,mirrorMap:mirrorMap.texture,mainMap:mainMap.texture,
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,hud:overlay.texture,halation:halation.texture,px:new T.Vector2(),
     droplets:Array.from({length:16},()=>new T.Vector4()),motion:new T.Vector4(),
-    waterMap,fieldInfo:vec(),wash:0,glint:0,garden:0,baths:0,fishCue:vec(),stillness:0,veil:0,opened:0,
+    waterMap,fieldInfo:vec(),wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,opened:0,
     stepUV:new T.Vector2(),first:1,source:mainMap.texture
   };
   const unis={};
@@ -52,25 +52,28 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   fsGeom.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
   const tri=new T.Mesh(fsGeom,sky);tri.frustumCulled=false;screen.add(tri);
   const add=geo=>{const obj=new T.Mesh(geo,tiles);scene.add(obj);return obj;};
-  const shoal=require('./baths.js').makeShoal(T,add);
   let venue=null,architecture=[];
   function useVenue(s){
     if(venue===s.venue)return;
     for(const mesh of architecture){scene.remove(mesh);mesh.geometry.dispose();}
     venue=s.venue;
-    const world=loadWorld(venue),g=new T.BufferGeometry();
-    for(const [name,a,n] of [['position',world.xyz,3],['normal',world.norm,3],['uv',world.uv,2],['kind',world.kind,1],['bakeUV',world.lm,2]])
-      g.setAttribute(name,new T.Float32BufferAttribute(a,n));
-    g.setIndex(Array.from(world.idx));
-    architecture=[add(g)];
-    if(world.shoots.length)architecture.push(add(canopy(T,world.shoots,venue)));
+    for(const id of ['station','lake','canyon'])unis[id].value=s[id]?1:0;
+    if(venue.index>=3)architecture=[add(landscape(T,venue))];
+    else{
+      const world=loadWorld(venue),g=new T.BufferGeometry();
+      for(const [name,a,n] of [['position',world.xyz,3],['normal',world.norm,3],['uv',world.uv,2],['kind',world.kind,1],['bakeUV',world.lm,2]])
+        g.setAttribute(name,new T.Float32BufferAttribute(a,n));
+      g.setIndex(Array.from(world.idx));
+      architecture=[add(g)];
+      if(world.shoots.length)architecture.push(add(canopy(T,world.shoots,venue)));
+    }
     for(const mesh of architecture)mesh.frustumCulled=false;
     unis.garden.value=s.rain?1:0;
     unis.baths.value=s.baths?1:0;
     unis.bounce.value=s.baths?textures.vault:s.rain?textures.court:textures.loggia;
     unis.horizon.value=s.rain?textures.grove:textures.bay;
-    data.sun.set(...(s.baths?[1,.218,-.143]:s.rain?[-.29,.54,-.82]:SUN)).normalize();
-    if(!s.baths)bakeShadow();
+    data.sun.set(...(s.station?[.24,.81,-.52]:s.lake?[.48,.67,-.53]:s.canyon?[.098,.255,-.96]:s.baths?[1,.218,-.143]:s.rain?[-.29,.54,-.82]:SUN)).normalize();
+    if(!s.baths&&!s.lake&&!s.station)bakeShadow();
   }
   function bakeShadow(){
     scene.overrideMaterial=shadow;
@@ -140,8 +143,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   const rain=shower();
   let W=0,H=0,baseFov=84,arrival=1;
   function focalLength(burst){
-    const portrait=camera.aspect<.92;
-    const gallery=2*Math.atan((portrait?18/(unis.baths.value?15.5:unis.garden.value?19:16.4):18/(unis.baths.value?18.2:unis.garden.value?24:22.7)*Math.min(1.,1./camera.aspect)))*180/Math.PI;
+    const gallery=2*Math.atan(18/[22.7,24,18.2,20.9,20.7,20.1][venue?venue.index:0]/camera.aspect)*180/Math.PI;
     const next=baseFov+4.32*burst+(gallery-baseFov)*arrival;
     if(camera.fov===next&&data.lens.x===camera.aspect*data.lens.y)return;
     camera.fov=next;
@@ -169,13 +171,19 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   function view(state,refl){
     const h=refl?-1:1;
     unis.mirror.value=refl?1:0;
-    const portrait=camera.aspect<.92;
-    const pitch=(cameraPitch(state)*(1-arrival)+arrival*(state.baths?(portrait?.058:.165):state.rain?(portrait?-.082:.030):(portrait?-.129:-.059)))*h;
-    const yaw=state.yaw*(1-arrival)+arrival*(state.baths?(portrait?.089:.114):state.rain?(portrait?.024:.064):(portrait?.0095:.074));
     const at=(a,b)=>a+(b-a)*arrival;
-    if(state.baths)camera.position.set(at(state.x,portrait?-2.87:-3.54),h*at(state.y,portrait?1.17:1.06),at(state.z,portrait?16.88:16.1));
-    else if(state.rain)camera.position.set(at(state.x,portrait?-.46:-.85),h*at(state.y,portrait?.73:.76),at(state.z,portrait?6.13:6.45));
-    else camera.position.set(at(state.x,venue.origin-(portrait?2.35:2.18)),h*at(state.y,portrait?1.08:1.16),at(state.z,portrait?11.4:11.5));
+    const frame=[
+      [venue.origin-2.18,1.16,11.5,-.059,.074],
+      [-.85,.76,6.45,.030,.064],
+      [-3.54,1.06,16.1,.165,.114],
+      [-.82,.93,23.4,.147,.025],
+      [.15,1.19,state.z,.087,-.432],
+      [-1.32,.87,18.84,.117,.036]
+    ][venue.index];
+    const sway=state.menu==='lobby'?.011*Math.sin(.32*state.time):0;
+    const pitch=at(cameraPitch(state),frame[3])*h;
+    const yaw=at(state.yaw,frame[4]+sway);
+    camera.position.set(at(state.x,frame[0]),h*at(state.y,frame[1]),at(state.z,frame[2]));
     camera.rotation.set(pitch,-yaw,(state.roll+state.twist)*h,'YXZ'); camera.updateMatrixWorld();
     data.eye.copy(camera.position);
     data.look.setFromMatrixColumn(camera.matrixWorld,2).negate();
@@ -186,19 +194,25 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   }
   function draw(s){
     const time=s.time;unis.now.value=time;
-    shoal(s);
     useVenue(s);
-    data.fishCue.set(s.time-s.fishAt,s.shoal?s.shoal.z:0,s.shoal?s.shoal.heading:0);
-    unis.opened.value=Math.min(1,s.club.ledger.total/OPEN);
+    unis.opened.value=1;
+    unis.gear.value=s.club.ledger.gear;
+    unis.eventAge.value=s.time-s.sceneAt;
+    unis.eventGlow.value=Math.max(0,Math.min(1,(s.time-s.sceneAt)*2,(s.sceneAt+5-s.time)*.55));
+    unis.orbit.value=s.lake?s.advance/R:0;unis.lights.value=Math.min(3,s.breaths);
+    if(s.lake){
+      architecture[0].position.set(-R,0,s.z);
+      architecture[0].rotation.y=-s.advance/R;
+    }
     unis.stillness.value=s.stillness;
     const cover=s.club.ledger.calm&&s.turn?Math.min(1,s.turn/.51,Math.max(0,(3.2-s.turn)/.45)):0;
-    unis.veil.value=Math.max(s.travel,cover);
+    unis.veil.value=cover;
     rain.visible=s.rain&&s.y>.018;
     // Settle from the gallery camera into the actual swimmer's eyes. Input
     // can interrupt the approach and propels the body on the same frame.
-    const u=Math.max(0,Math.min(1,(s.time-.62)/3.08));
+    const u=s.menu==='lobby'?0:Math.max(0,Math.min(1,(s.age-.32)/1.91));
     arrival=1-u*u*(3-2*u);
-    if(s.mode!=='idle')arrival*=Math.max(0,1-(s.time-s.started)/.44)**2;
+    if(s.mode!=='idle')arrival*=Math.max(0,1-(s.time-s.started)/.61)**2;
     focalLength(s.burst);
     const field=s.water;
     if(waterMap.image.data!==field.pixels)waterMap.image={width:field.N,height:field.N,data:field.pixels};
