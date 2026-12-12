@@ -1,16 +1,18 @@
 'use strict';
 // In the swim frame +Y is up, the sea is at -Z, and the left lane is x=0.
-const LANE = 10/3.55, WALL = 12.5;
+const {BAY}=require('./club.js');
 const R = Math.PI/180;
 const SUN=[Math.sin(17*R),Math.tan(4.3*R),-Math.cos(17*R)];
 
-function makeWorld(buffer){
+function makeWorld(buffer,venue=BAY){
   // The in-repo exporter writes a single primitive with aligned, uncompressed accessors.
   const h=new DataView(buffer);
   if(h.getUint32(0,true)!==0x46546c67||h.getUint32(8,true)!==buffer.byteLength)
     throw Error('场馆模型不完整');
   const length=h.getUint32(12,true);
-  const doc=JSON.parse(String.fromCharCode(...new Uint8Array(buffer,20,length)));
+  let header='';
+  for(let j=0;j<length;j+=8192)header+=String.fromCharCode(...new Uint8Array(buffer,20+j,Math.min(8192,length-j)));
+  const doc=JSON.parse(header);
   const mesh=doc.meshes[0],p=mesh.primitives[0];
   function read(id,n,Type=Float32Array){
     const a=doc.accessors[id],v=doc.bufferViews[a.bufferView];
@@ -25,16 +27,16 @@ function makeWorld(buffer){
     const nx=Math.abs(norm[a]),ny=Math.abs(norm[a+1]);
     uv[i*2]=nx>.707?z:x;
     uv[i*2+1]=ny>.707?z:y;
-    xyz[a]+=LANE;
+    xyz[a]+=venue.origin;
   }
-  return {xyz,norm,lm,uv,kind,idx:read(p.indices,1,Uint32Array),shoots:mesh.extras.shoots};
+  return {venue,xyz,norm,lm,uv,kind,idx:read(p.indices,1,Uint32Array),shoots:mesh.extras.shoots};
 }
 
 // Rebuild the individual sprays of needles at their authored branch tips.
-function canopy(T,shoots){
+function canopy(T,shoots,venue=BAY){
   let seed=1137;
   function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
-  const perBranch=82,count=shoots.length/4*perBranch;
+  const perBranch=venue===BAY?82:26,count=shoots.length/4*perBranch;
   const pos=new Float32Array(count*12),normal=new Float32Array(count*12);
   const uv=new Float32Array(count*8),kind=new Float32Array(count*4).fill(13);
   const index=new Uint32Array(count*6);
@@ -44,12 +46,13 @@ function canopy(T,shoots){
     for(let k=0;k<perBranch;k++,i++){
       let a=rand()*Math.PI*2;
       const t=Math.sqrt(rand());
-      const x=shoots[j]+LANE+.46*r*t*Math.cos(a);
+      const x=shoots[j]+venue.origin+.46*r*t*Math.cos(a);
       const y=shoots[j+1]+.14*r*(2*rand()-1)*Math.sqrt(1-t*t);
       const z=shoots[j+2]+.41*r*t*Math.sin(a);
       a+=2.6*rand()-1.3;
       const dx=.148*r*Math.cos(a),dy=(rand()*.163-.045)*r,dz=.148*r*Math.sin(a);
-      const wx=-.027*r*Math.sin(a),wy=.031*r*(2*rand()-1),wz=.027*r*Math.cos(a);
+      const width=venue===BAY?.027:.045;
+      const wx=-width*r*Math.sin(a),wy=(width+.004)*r*(2*rand()-1),wz=width*r*Math.cos(a);
       const b=4*i;
       pos.set([x,y,z,x+.57*dx+wx,y+.57*dy+wy,z+.57*dz+wz,x+dx,y+dy,z+dz,
                x+.57*dx-wx,y+.57*dy-wy,z+.57*dz-wz],12*i);
@@ -67,4 +70,4 @@ function canopy(T,shoots){
   tree.setIndex(Array.from(index));
   return tree;
 }
-module.exports={makeWorld,canopy,LANE,SUN,WALL};
+module.exports={makeWorld,canopy,SUN};

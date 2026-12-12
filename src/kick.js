@@ -1,5 +1,4 @@
 'use strict';
-const {WALL}=require('./world.js');
 const {gate,kick,dock}=require('./turn.js');
 const {curve}=require('./stroke.js');
 const {PI,sin,cos,hypot,sqrt}=Math;
@@ -20,7 +19,7 @@ const fold=[
  [dock,-.664,-.492,1.932,2.115]
 ];
 function joints(s,side){
-  const t=s.turn,dist=WALL+s.z*s.heading;
+  const t=s.turn,dist=s.venue.length/2+s.z*s.heading;
   let [offset,y,a,b]=curve(fold,Math.min(dock,t));
   const dx=.1*side,scissor=sin(gate(.45,1.51,t)*PI)*side;
   const opening=gate(1.22,dock,t);
@@ -73,7 +72,7 @@ function makeKick(T,add){
     return {side,upper,shorts,lower,foot};
   });
   function place(s,obj,a,b){
-    obj.position.set(s.x+s.heading*a[0],a[1],(a[2]-WALL)*s.heading);
+    obj.position.set(s.x+s.heading*a[0],a[1],(a[2]-s.venue.length/2)*s.heading);
     v.set((b[0]-a[0])*s.heading,b[1]-a[1],(b[2]-a[2])*s.heading);
     obj.scale.z=v.length();obj.quaternion.setFromUnitVectors(bone,v.normalize());
   }

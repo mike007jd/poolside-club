@@ -1,5 +1,4 @@
 'use strict';
-const {WALL}=require('./world.js');
 const {PI,sin,cos}=Math;
 const gate=(a,b,t)=>{
   const q=Math.min(1,Math.max(0,(t-a)/(b-a)));
@@ -15,6 +14,7 @@ function enter(s){
 // Body and head share the somersault, with the chin leading into the tuck.
 // The swimmer lands supine, then rolls into prone during the underwater glide.
 function stepTurn(s,dt,emit){
+  const wall=s.venue.length/2;
   const old=s.turn,t=s.turn+=dt,h=s.heading,e=s.entry;
   s.burst=gate(kick,kick+.262,t)*(1-gate(kick+.262,kick+1.19,t));
   s.somersault=gate(.21,1.69,t);
@@ -28,16 +28,16 @@ function stepTurn(s,dt,emit){
   }
   if(t<dock){
     const f=gate(0,dock,t);
-    s.advance=e.advance+(25-e.advance)*f;
+    s.advance=e.advance+(s.venue.length-e.advance)*f;
     const u=Math.min(1,t/.79);
-    s.z=(e.z+(.958-WALL-e.z)*(1-(1-u)*(1-u))+.206*gate(.83,1.52,t))*h;
+    s.z=(e.z+(.958-wall-e.z)*(1-(1-u)*(1-u))+.206*gate(.83,1.52,t))*h;
     s.speed=e.speed*(1.-gate(.04,.89,t));
   }else{
     const elapsed=Math.max(0,t-kick);
     if(old<kick&&t>=kick){
       emit('surge',1.);
-      s.water.impulse(0,(.11-WALL)*h,.321,.033,.54,0,h);
-      for(const side of [-1,1])s.water.impulse(.15*side,(.16-WALL)*h,.23,.028,.71,side*.48,h);
+      s.water.impulse(0,(.11-wall)*h,.321,.033,.54,0,h);
+      for(const side of [-1,1])s.water.impulse(.15*side,(.16-wall)*h,.23,.028,.71,side*.48,h);
     }
     // A quarter second of leg extension followed by quadratic drag.
     const lock=.264,peak=2.86,drag=.73;
@@ -54,9 +54,9 @@ function stepTurn(s,dt,emit){
     // Restore the head-to-wall offset in the distance counter as the body extends.
     const extend=.344*gate(.052,.92,elapsed);
     s.advance+=extend;
-    s.z=h*(1.164-WALL+s.advance*(1.-.82/WALL)-extend);
+    s.z=h*(1.164-wall+s.advance*(1.-.82/wall)-extend);
   }
-  s.distance=s.lengths*25+s.advance;
+  s.distance=s.lengths*s.venue.length+s.advance;
   if(t>=finish){
     s.heading=-h;s.body=s.heading<0?PI:0;s.yaw+=PI*h;
     s.turn=0;s.mode='swim';s.twist=s.somersault=s.tuck=s.streamline=0;

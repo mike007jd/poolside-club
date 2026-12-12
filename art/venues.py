@@ -622,7 +622,9 @@ def moon_gate(y, z, r, half, wall, trim):
                 for k in range(4):
                     p, q = 4 * (j - 1) + k, 4 * (j - 1) + (k + 1) % 4
                     f.append((p, q, q + 4, p + 4))
-        mesh("Moon opening", v, f, wall, "Courtyard")
+        # The upper spandrel runs in the opposite vertical direction. Keep
+        # both outer faces pointing out of the wall for diffuse light baking.
+        mesh("Moon opening", v, [face[::-1] for face in f] if i else f, wall, "Courtyard")
     arch_band(0, y, z, r - 0.035, r + 0.091, 0.48, trim, 128, end=tau)
     arch_band(0, y - 0.24, z, r + 0.064, r + 0.088, 0.054, brass, 128, end=tau, bev=0.002)
 

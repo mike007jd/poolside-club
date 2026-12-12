@@ -5,15 +5,14 @@ const ease=t=>t*t*(3-2*t);
 const approach=(v,d,k,t)=>v+(d-v)*(1-Math.exp(-k*t));
 const pulse=u=>u>0&&u<1?sin(PI*u)**2:0;
 // Leave room for the torso and heels between the eye and the end wall.
-const {WALL}=require('./world.js');
-const end=WALL-.82;
+const {BAY,GARDEN,createClub}=require('./club.js');
 const {makeWater}=require('./ripples.js');
 const turn=require('./turn.js');
-function createGame(world,view,hud,sound){
-  const s={music:true,ambient:true,water:makeWater()},pointers=new Map();
+function createGame(world,view,hud,sound,club=createClub()){
+  const s={club,music:true,ambient:true,water:makeWater()},pointers=new Map();
   let lastHand,previous,breath,strokeCounter,breathSide,swivel,cadence,dropIndex,seed,linked,level,breathCount;
   function random(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
-  function emit(key,gain=1){if(s.ambient)sound.play(key,gain);}
+  function emit(key,gain=1,rate=1){if(s.ambient)sound.play(key,gain,rate);}
   function beads(side,count,emerging){
     for(let i=0;i<count;i++){
       const d=s.beads[dropIndex++%s.beads.length];
@@ -31,9 +30,18 @@ function createGame(world,view,hud,sound){
     pointers.clear();
     for(const arm of s.arms)arm.queued=0;
   }
+  let passage=null;
   function standby(){
+    passage=null;club.refresh();
+    const venue=club.preview?GARDEN:BAY;
+    club.visit(venue);enter(venue);
+    sound.stop();
+  }
+  function enter(venue){
+    const end=venue.length/2-.82;
     pointers.clear();seed=28242;
     Object.assign(s,{
+      venue,rain:venue===GARDEN,menu:false,landed:false,offer:false,passNotice:0,travel:0,stillness:0,quietAt:-10,
       mode:'idle',time:0,x:0,y:.214,z:end,yaw:0,body:0,roll:0,pitch:-.137,
       distance:0,lengths:0,speed:0,advance:0,turn:0,heading:1,
       started:-1,glintAt:-10,glintLength:-1,glint:0,
@@ -45,17 +53,16 @@ function createGame(world,view,hud,sound){
     lastHand=0;previous=-5;breath=4;strokeCounter=0;breathSide=1;
     cadence=0;swivel=0;dropIndex=0;
     linked=false;level=0;breathCount=0;
-    s.water.reset(s);if(sound.depth)sound.depth(0);
-    sound.stop();
+    s.water.reset(s);
   }
   function startRound(){
     if(s.mode!=='idle')return;
     s.mode='swim';s.started=s.time;
-    sound.layers(s.ambient,s.music);
+    sound.layers(s.ambient,s.music,s.rain);
   }
   function launch(i,power){
     const a=s.arms[i];
-    if(s.mode!=='swim'||s.advance>23.96)return;
+    if(s.mode!=='swim'||s.advance>s.venue.length-1.04)return;
     if(a.active){
       if(a.phase>=.51)a.queued=Math.max(power,a.queued);
       return;
@@ -77,15 +84,36 @@ function createGame(world,view,hud,sound){
     else emit((i===0?'left':'right')+a.variant,.83+.11*random());
 
   }
+  function depart(){
+    if(!s.rain&&!club.admitted)return;
+    const next=s.rain?BAY:GARDEN;
+    cancel();s.menu=false;s.offer=false;
+    club.visit(next);
+    passage={to:next,t:0,changed:false};
+    club.flush();
+    // Start both beds in the gesture so mobile playback can crossfade.
+    sound.layers(s.ambient,s.music,s.rain,true);
+  }
   function input(type,x,y,id){
+    if(passage)return;
     if(type==='down'){
       if(pointers.has(id))return;
-      const control=hud.control(x,y);
-      if(control){
+      const control=hud.control(x,y,s);
+      if(control==='ambient'||control==='music'){
         s[control]=!s[control];
-        sound.layers(s.ambient,s.music);
+        sound.layers(s.ambient,s.music,s.rain);
         return;
       }
+      if(s.mode==='turn')return;
+      if(control==='switch'){depart();return;}
+      if(control==='calm'){
+        club.ledger.calm=!club.ledger.calm;club.flush();return;
+      }
+      if(control==='menu'||control==='close'){
+        if(!s.landed)s.menu=!s.menu;
+        cancel();club.flush();return;
+      }
+      if(s.menu)return;
       startRound();
       const i=x>.5?1:0;
       launch(i,.69);
@@ -113,6 +141,22 @@ function createGame(world,view,hud,sound){
     if(type==='up')pointers.delete(id);
   }
   function tick(dt){
+    if(passage){
+      passage.t+=dt;
+      const u=clamp(passage.t/1.48);
+      if(u>=.5&&!passage.changed){passage.changed=true;enter(passage.to);}
+      s.travel=ease(1.-Math.abs(2*u-1));
+      s.time+=dt;
+      if(sound.depth)sound.depth(s.travel,0,0,passage.to===GARDEN?ease(u):1-ease(u));
+      if(u===1){
+        passage=null;s.travel=0;
+        sound.layers(s.ambient,s.music,s.rain);
+      }
+      return;
+    }
+    if(s.menu)return;
+    const length=s.venue.length,wall=length/2,end=wall-.82;
+    const oldDistance=s.distance,open=club.built,hadPass=club.pass;
     s.time+=dt;
     const t=s.time;
     let drive=0,lean=0,bob=0;
@@ -145,18 +189,28 @@ function createGame(world,view,hud,sound){
       b.x=b.initial+sin(21*u+b.seed*9)*.0044*u+s.roll*u*.28;
       b.a=.93*(1-ease(clamp((u-.41)/.59)));
     }
+    const lastTrialLength=s.rain&&!club.unlimited&&club.remaining<=length-s.advance+1e-5;
     if(s.mode==='swim'){
       const resist=.365*s.speed+.34*s.speed*s.speed+.052;
       s.speed=clamp(s.speed+dt*(drive-resist),0,2.24);
-      if(s.advance>23.84)s.speed=Math.max(s.speed,.54);
-      s.advance+=s.speed*dt;
-      s.distance=25*s.lengths+s.advance;
-      s.z=s.heading*end*(1.-s.advance/WALL);
-      if(s.advance>=24.25){
+      if(s.advance>length-1.16)s.speed=Math.max(s.speed,.54);
+      s.advance=Math.min(length,s.advance+s.speed*dt);
+      s.distance=length*s.lengths+s.advance;
+      s.z=s.heading*end*(1.-s.advance/wall);
+      if(!lastTrialLength&&s.advance>=length-.75){
         turn.enter(s);cancel();linked=false;strokeCounter=0;previous=-5;
       }
     }
     if(s.mode==='turn')turn.stepTurn(s,dt,emit);
+    club.record(s.rain,s.distance-oldDistance);
+    if(!open&&club.built){s.offer=true;s.offerUntil=s.distance+10;}
+    if(s.offer&&s.distance>=s.offerUntil)s.offer=false;
+    // Keep the confirmation until the swimmer is back above water.
+    if(!hadPass&&club.pass&&!club.preview)s.passNotice=3.1;
+    if(s.passNotice>0&&s.y>.045&&s.mode!=='turn')s.passNotice=Math.max(0,s.passNotice-dt);
+    if(lastTrialLength&&s.advance>=length&&!club.unlimited){
+      s.landed=true;s.menu=true;s.speed=0;cancel();club.flush();
+    }
     const move=clamp(s.speed*.59);
     cadence=approach(cadence,move,3.,dt);
     const bank=clamp(lean,-.379,.379);
@@ -164,12 +218,16 @@ function createGame(world,view,hud,sound){
     // The neck stabilises the horizon independently of the chest.
     swivel=approach(swivel,.144*s.bank+.037*inhale,10.65,dt);
     s.roll=clamp(swivel+.0022*sin(t*1.05),-.0698,.0698);
-    const sidePan=inhale*.108+s.bank*.079;
+    const calm=club.ledger.calm;
+    if(calm)s.roll*=.32;
+    const sidePan=(inhale*.108+s.bank*.079)*(calm?.45:1);
     s.yaw=approach(s.yaw,s.body+sidePan+.0031*sin(t*.72),s.mode==='turn'?8:7,dt);
     // A single exploratory tap stays in the sunshine. Link the strokes to
     // submerge, lift on the breathing side and settle on the surface at rest.
-    const swim=s.mode==='swim'&&linked&&t-previous<1.46&&s.advance<23.86;
-    const down=(s.mode==='swim'&&s.advance>=23.84)||(s.mode==='turn'&&s.turn<3.04)||swim&&(breath>.927||(level>.08&&t-s.sunk<.363));
+    const swim=s.mode==='swim'&&linked&&t-previous<1.46&&s.advance<length-1.14;
+    const approachingTurn=s.mode==='swim'&&s.advance>=length-1.16&&!lastTrialLength;
+    const down=approachingTurn||(s.mode==='turn'&&s.turn<3.04)||
+      (swim&&(breath>.927||(level>.08&&t-s.sunk<.363)));
     level=clamp(level+dt*(down?1.97:-2.04));
     s.dive=ease(level);
     s.pitch=approach(s.pitch,-.137-.193*s.dive+.054*Math.abs(inhale)+.0065*sin(t*1.33)+.32*bob-.019*cadence,8,dt);
@@ -179,21 +237,34 @@ function createGame(world,view,hud,sound){
     if(!s.wet&&s.y<-.016){
       s.wet=true;s.sunk=t;
       for(const b of s.beads)b.a=0,b.life=4;
-      emit('exhale',.81);
+      emit('exhale',.63+.19*cadence,1.05-.11*cadence);
     }
     if(s.wet&&s.y>.015){
       s.wet=false;s.emerged=t;
       // A breath breaks the sun path once on each seaward length.
-      if(s.mode==='swim'&&s.heading>0&&s.advance>=8&&s.advance<=18&&s.glintLength!==s.lengths){
-        s.glintLength=s.lengths;s.glintAt=t;
+      if(!s.rain&&s.mode==='swim'&&s.heading>0&&s.advance>=8&&s.advance<=18&&s.glintLength!==s.lengths){
+        s.glintLength=s.lengths;s.glintAt=t;club.collect('light');
       }
       beads(0,13,true);
-      emit('surface',.71);breathCount++;
-      emit(breathCount%2?'air':'air2',.93);
+      // A brief side breath is softer and quicker than the first intake after a turn.
+      const load=clamp((t-s.sunk-.5)/2.75);
+      const effort=clamp(.68*load+.32*cadence);
+      const short=load<.22||(load<.85&&breathCount%2===0);
+      breathCount++;
+      emit('surface',.61+.14*cadence);
+      emit(short?'air':'air2',.59+.44*effort,1.065-.132*effort+.013*breathSide);
     }
     const lightAge=t-s.glintAt;
     s.glint=s.wet?0:ease(clamp(lightAge/.34))*(1-ease(clamp((lightAge-.84)/1.78)))*ease(clamp(s.y/.09));
-    if(sound.depth)sound.depth(ease(clamp((.077-s.y)/.151)),s.glint);
+    // Float in the falling water. A stroke breaks the rings immediately.
+    const atEaves=s.rain&&s.mode==='swim'&&s.advance>=5&&s.advance<=10&&s.y>.07;
+    const resting=atEaves&&t-previous>.95&&pointers.size===0;
+    s.stillness=approach(s.stillness,resting?1:0,resting?2.2:7,dt);
+    if(s.stillness>.64&&s.quietAt<0){
+      club.collect('rain');s.quietAt=t;
+    }
+    if(!atEaves)s.quietAt=-10;
+    if(sound.depth)sound.depth(ease(clamp((.077-s.y)/.151)),s.glint,s.stillness,s.rain?1:0);
     s.water.tick(s,dt);
     for(const a of s.arms)if(a.hit){
       a.hit=false;

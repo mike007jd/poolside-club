@@ -1,4 +1,5 @@
 'use strict';
+const {rings,rainVert,rainFrag}=require('./rain.js');
 const {lightFrame,contactVert,materials}=require('./materials.js');
 const triVert=`
 precision highp float;
@@ -20,7 +21,7 @@ vec3 getRay(vec2 tex) {
 }
 uniform sampler2D waterMap;
 uniform vec3 fieldInfo;
-uniform float wash,glint;
+uniform float wash,glint,garden,stillness,veil,opened;
 vec4 waveAt(vec2 xz){
   vec2 uv=(xz-vec2(0.,fieldInfo.x))*fieldInfo.y+.5+fieldInfo.z;
   vec4 h=texture2D(waterMap,uv);
@@ -99,9 +100,23 @@ varying vec2 st;
 uniform float mirror;
 void main(){
   vec3 ray=getRay(st);
-  vec2 tc=panorama(ray);
+  // Reproject the grove behind the moon gate from the baked probe position.
+  // The distant sky and the return view stay at infinity.
+  vec3 probe=ray;
+  if(garden>.5&&ray.z<-.25){
+    vec3 trees=eye+ray*((eye.z+17.5)/-ray.z)-vec3(-.85,.76,6.45);
+    float nearGrove=smoothstep(.25,.79,-ray.z)*(1.-smoothstep(.37,.85,ray.y));
+    probe=normalize(mix(ray,normalize(trees),nearGrove));
+  }
+  vec2 tc=panorama(probe);
   vec2 dx=dFdx(tc),dy=dFdy(tc);
   dx.x-=floor(dx.x+.5);dy.x-=floor(dy.x+.5);
+  if(garden>.5){
+    vec3 col=textureGrad(horizon,tc,dx,dy).rgb;
+    col*=1.-.081*smoothstep(.27,.79,ray.y);
+    gl_FragColor=vec4(hdr(radiance(col)),mirror>.5?.0:1.);
+    return;
+  }
   // The sea and air share the same light probe as the pool. Only the
   // distant water gets a travelling, vertically compressed ripple.
   float sea=1.-smoothstep(-.011,-.001,ray.y);
@@ -160,6 +175,7 @@ vec3 skyHit(vec3 P,vec3 R){
   vec3 cool=mix(vec3(.002,.145,.16),vec3(.64,.795,1.1),smoothstep(-.17,.64,R.y));
   vec3 outside=radiance(textureLod(horizon,panorama(R),4.1).rgb);
   cool=mix(cool,outside,.62*smoothstep(-.08,.15,R.y));
+  if(garden>.5)return cool*.46;
   return mix(cool,vec3(2.9,1.75,.84),pow(sat(dot(R,sun)),21.));
 }
 float caustic(vec2 uv){
@@ -194,7 +210,7 @@ void main(){
 
   float nl=max(0.,dot(n,sd));
   float sunVis=k>=15.||k==13.?1.:shadow(p+n*.026);
-  vec3 key=vec3(5.26,2.64,.961);
+  vec3 key=garden>.5?vec3(.68,.878,.85):vec3(5.26,2.64,.961);
   vec3 c;
   if(k==1.){
     vec3 gi=vec3(.53,.65,.689);
@@ -238,6 +254,15 @@ void main(){
       }
       if(abs(oldNormal.x)>.95)stroke=1.-smoothstep(.032,.045,abs(p.y+.059));
       marking=max(stroke,bar);
+      if(garden>.5){
+        // A submerged jade border and a brass threshold replace lane stripes.
+        float inset=abs(abs(p.z)-6.31);
+        float border=abs(abs(p.x)-2.61);
+        float trim=1.-smoothstep(.021,.032,min(inset,border));
+        marking=.36*trim*abs(oldNormal.y);
+        base*=vec3(.48,.758,.716);
+        if(abs(oldNormal.z)>.95)base*=vec3(.68,.803,.761);
+      }
       base=mix(base,vec3(.003,.014,.029)*(.93+.63*fade*(q-.42)+.49*cloud),marking);
       crack=mix(.064,gap,fade);
       base=mix(base,vec3(.22,.333,.32)*(.87+(glaze.r-.4)*.67),crack*.63);
@@ -270,11 +295,11 @@ void main(){
       c*=1.-marking*.81;
       c*=1.-(1.-abs(oldNormal.y))*.38*smoothstep(.04,.26,eye.y);
       c+=vec3(.017,.115,.153)*max(0.,web-.513)*(.18+.69*marking)*(1.-crack*.68);
-      float edge=min(12.5-abs(p.z),5.-abs(p.x-2.8169));
+      float edge=garden>.5?min(7.5-abs(p.z),3.-abs(p.x)):min(12.5-abs(p.z),5.-abs(p.x-2.8169));
       float corner=mix(max(0.,p.y+1.5),edge,abs(oldNormal.y));
       c*=1.-.476*exp(-corner*6.8);
     }
-  }else if(k==0.||k==3.||k==4.){
+  }else if(k==0.||k==3.||k==4.||k==20.){
     // Direct shadow and bounced sunset illumination from the authored surfaces.
     vec3 lit=radiance(texture2D(bounce,L).rgb);
     float facing=sat(abs(dot(n,V)));
@@ -290,14 +315,28 @@ void main(){
     float wet=1.-smoothstep(.07,.27,p.y);
     float rough=k==3.?.42:(.52+finish.r*.22-.29*wet);
     vec3 tint=k==3.?vec3(.963,.88,.766):vec3(1.53,1.56,2.12);
+    if(garden>.5)tint=k==3.?vec3(1.06,.95,.84):vec3(.973,.965,.94);
     c=lit*tint*(1.+(k==3.?.36*(wood.x-.46):.36*(grain.x-.62)));
     c+=vec3(.004,.006,.009)*(.7+.3*n.y);
     c+=skyHit(p,R)*(.006+.11*pow(1.-facing,4.5))*(.29+.71*wet);
     c+=vec3(1.27,.81,.486)*sunVis*min(1.4,glossPeak(n,V,sun,rough*rough));
     c+=vec3(.028,.108,.125)*caustic(T+vec2(.39*p.y,.26*p.z))*exp(-abs(p.y-.28)*2.3)*(.48+.52*wet);
-    if(p.z>15.)c+=vec3(.82,.382,.129)*exp(-7.2*abs(length(p.xy-vec2(2.8169,2.53))-2.19));
+    if(garden>.5){
+      float lamp=exp(-1.81*length(vec3(abs(p.x)-3.69,p.y-2.39,abs(p.z+.543)-2.86)));
+      c+=vec3(.49,.213,.054)*lamp;
+      c+=skyHit(p,R)*(.006+.041*wet*pow(1.-facing,2.));
+    }else if(p.z>15.)c+=vec3(.82,.382,.129)*opened*exp(-7.2*abs(length(p.xy-vec2(2.8169,2.53))-2.19));
   }else if(k==5.) c=vec3(.024,.017,.01);
-  else if(k==6.) c=vec3(5.7,3.33,1.47);
+  else if(k==6.){
+    float sweep=fract(atan(p.x-2.8169,p.y-2.53)/6.2831853+1.);
+    float lamp=p.z>15.&&abs(p.x-2.8169)<2.3?mix(.012,1.,smoothstep(sweep-.008,sweep+.008,opened)):1.;
+    c=vec3(5.7,3.33,1.47)*lamp;
+  }
+  else if(k==21.)c=vec3(.057,.074,.081)*(.38+1.7*nl+.62*max(n.y,0.))+.031*skyHit(p,R);
+  else if(k==22.){
+    float rib=pow(.5+.5*cos(p.y*247.),4.);
+    c=vec3(3.87,1.816,.641)*(1.-.145*rib)*(.57+.43*abs(dot(n,V)));
+  }
   else if(k==7.){
     c=metal(p,n,V,R,sunVis,nl);
     if(n.y>.95&&p.y<.096&&p.y>.08){
@@ -323,7 +362,7 @@ void main(){
     float midrib=exp(-abs(fract(T.y)-.5)*34.);
     c*=.747+.287*noise(p.xz*5.5)+.22*midrib+.107*sin(T.y*79.);
     c+=vec3(.091,.136,.021)*back*sat(T.x)*.51;
-    c*=vec3(.204,.219,.207);
+    c*=garden>.5?vec3(.31,.53,.308):vec3(.204,.219,.207);
     if(k==14.){
       float cork=texture2D(teakMap,vec2(p.x+p.z,p.y*.87)).r;
       float bark=fract(p.y*7.4+s*.21+.11*cork);
@@ -341,11 +380,15 @@ void main(){
     }else c=skin(p,n,V,k,T,L);
   }
   c=haze(c,dist);
+  if(garden>.5){
+    if(k>=15.&&k<=19.)c=mix(c,c.gbr,.071)*vec3(.84,.939,.986);
+    c=mix(c,vec3(.329,.407,.449),.21*smoothstep(6.,29.,dist));
+  }
   float alpha=encodeDepth(p.y,dist);
   gl_FragColor=vec4(hdr(c),clamp(alpha,.0,1.));
 }
 `;
-const waterFrag=root+`
+const waterFrag=root+rings+`
 uniform sampler2D baseMap,mirrorMap,pores;
 
 varying vec2 st;
@@ -383,6 +426,11 @@ vec3 water(vec3 dir,vec4 raw){
   foam=local.w*(.014+.8*smoothstep(.41,.731,bubbles.x)*smoothstep(.31,.67,flecks.r)+.46*smoothstep(.49,.62,flecks.g)*smoothstep(.47,.64,bubbles.y));
   float cells=texture2D(pores,q*5.71+now*vec2(.071,.148)+.253*C+.05*push).b;
   foam+=local.w*1.41*exp(-sq((cells-.215)*10.))*smoothstep(.012,.42,bubbles.r);
+  if(garden>.5){
+    vec2 rain=impacts(q,0.)+impacts(q,1.);
+    grad*=.46+.54*force;
+    grad+=rain*.124*(1.-force)*(.98-.77*stillness);
+  }
   vec3 n=normalize(vec3(grad.x,1.,grad.y));
   float F=.021+.979*pow(1.-sat(-dot(n,dir)),4.67);
   vec3 refl=reflect(dir,n),rr=refl*vec3(1.,-1.,1.);
@@ -410,12 +458,19 @@ vec3 water(vec3 dir,vec4 raw){
   F*=1.-.31*shallow;
   float nearCa=texture2D(waveMap,(p.xz+dir.xz*.82)*.295+vec2(.031,-.009)*now+.09*B).b;
   transmitted+=vec3(.146,.228,.254)*shallow*smoothstep(.36,.8,nearCa)*smoothstep(.046,.135,transmitted.g);
+  if(garden>.5){
+    F=min(.96,F*1.15+.056);
+    transmitted*=vec3(.605,.783,.763);
+    vec2 lampDelta=vec2(abs(p.x)-3.69,abs(p.z+.543)-2.86);
+    transmitted+=vec3(.692,.361,.116)*exp(-1.39*length(lampDelta));
+  }
   vec3 c=mix(transmitted,sky*.89,F);
   c+=vec3(.74,.94,1.06)*foam;
   float rim=pow(sat(length(push)*1.64),1.86);
   c+=vec3(.056,.201,.22)*rim*(.45+.79*B.y+.73*C.x+.51*capillary.x);
   c+=vec3(.53,.856,.91)*pow(sat(dot(refl,normalize(vec3(.08,.8,-.62)))),25.)*force*.79;
   c+=vec3(.36,.72,.79)*force*pow(sat(dot(refl,normalize(vec3(-.21,.41,.78)))),31.);
+  if(garden<.5){
   float solarDisk=pow(sat(dot(refl,sun)),2130.);
   float solarBloom=pow(sat(dot(refl,sun)),167.);
   c+=vec3(1.,.691,.389)*(solarDisk*2.56+solarBloom*.081)*visible;
@@ -433,6 +488,7 @@ vec3 water(vec3 dir,vec4 raw){
     float horizon=smoothstep(.69,.96,dot(dir.xz,sun.xz));
     float streak=lobe*smoothstep(-.046,.14,crest.y+.23*capillary.x);
     c+=glint*visible*horizon*vec3(1.,.51,.154)*(.34*solarBloom+.19*lobe+4.9*streak);
+  }
   }
   c+=vec3(.2,.63,.667)*pow(1.-sat(n.y),.85)*.32;
   c=mix(expand(raw.rgb),c,smoothstep(.002,.012,original));
@@ -469,7 +525,7 @@ vec3 belowWater(vec3 dir,vec4 raw){
   }
   d=min(d,25.);
   vec3 transmission=exp(-vec3(.559,.149,.104)*d);
-  float gold=pow(sat(dot(dir,sun)),9.);
+  float gold=(1.-garden)*pow(sat(dot(dir,sun)),9.);
   vec3 scatter=mix(vec3(.003,.082,.165),vec3(.007,.295,.33),smoothstep(-.5,.39,dir.y));
   scatter+=vec3(.13,.32,.293)*gold;
   c=c*transmission+scatter*(1.-transmission);
@@ -497,7 +553,7 @@ void main(){
     float ripple=texture2D(waveMap,nearPoint*.56+now*vec2(.052,-.056)).r-.5;
     line+=.012*ripple-.52*wave.z+.0021*sin(st.x*16.+now*4.8)+.0024*sin(st.x*7.3-now*6.2);
   }
-  if(line<0.)c=belowWater(dir,raw);
+  if(line<0.)c=belowWater(dir,raw)*mix(vec3(1.),vec3(.69,.794,.635),garden);
   else if(dir.y<-.0001&&raw.a<.5)c=water(dir,raw);
   else c=expand(raw.rgb);
   if(abs(line)<.018){
@@ -605,7 +661,7 @@ void main(){
   float facing=dot(look,sun);
   vec2 solarPos=.5*vec2(dot(rightV,sun),dot(upV,sun))/max(facing,.09)/lens;
   vec2 delta=(st-.5-solarPos)*ratio;
-  float angular=smoothstep(.72,.963,facing)*smoothstep(.0,.122,eye.y);
+  float angular=(1.-garden)*smoothstep(.72,.963,facing)*smoothstep(.0,.122,eye.y);
   float flare=smoothstep(1.,4.7,dot(expand(texture2D(glow,solarPos+.5).rgb),vec3(.412,.447,.141)))*angular;
   linear+=vec3(1.,.437,.147)*flare*(.125*exp(-7.*length(delta))+.056*exp(-145.*abs(delta.y)-6.*abs(delta.x)));
   linear+=vec3(.037,.076,.068)*flare*exp(-29.*length((st-.5+solarPos*.83)*ratio));
@@ -617,7 +673,14 @@ void main(){
   c=(c-.5)*1.032+.5+vec3(.004,.006,.009)*(1.-c.g);
   c+=.009*(hash(st*8289.+mod(floor(now*15.),71.))-.5);
   vec4 ui=texture2D(hud,st);
-  gl_FragColor=vec4(mix(c,ui.rgb,ui.a),1.);
+  c=mix(c,ui.rgb,ui.a);
+  if(veil>.001){
+    vec2 w=texture2D(waveMap,st*ratio*.51+vec2(0.,now*.047)).rg-.5;
+    float level=veil*1.48-.23+sin(st.x*13.+now*.48)*.035+.098*w.y-st.y;
+    vec3 deep=vec3(.053,.256,.286)+.073*w.x+.08*st.y;
+    c=mix(c,deep,smoothstep(-.124,.064,level))+.269*exp(-sq((level+.056)*32.));
+  }
+  gl_FragColor=vec4(c,1.);
 }
 `;
 const sprayVert=`
@@ -713,4 +776,4 @@ void main(){
   gl_FragColor=vec4(hdr(c),1.);
 }
 `;
-module.exports={copyFrag,contactVert,sprayVert,sprayFrag,triVert,roomVert,roomFrag,shadowVert,shadowFrag,skyFrag,waterFrag,softFrag,postFrag};
+module.exports={rainVert,rainFrag,copyFrag,contactVert,sprayVert,sprayFrag,triVert,roomVert,roomFrag,shadowVert,shadowFrag,skyFrag,waterFrag,softFrag,postFrag};
