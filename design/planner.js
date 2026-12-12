@@ -29,31 +29,35 @@ const venues = [
     key: 'aurora', name: '极光环湖', en: 'Aurora Lake', style: '梦幻浮岛', length: 100, width: 8, loop: true,
     title: '游一圈，天亮一次', admission: '首次试游 1 圈，共 100 米',
     description: '沿着 8 米宽的环道绕岛游。三次换气依次点亮三道极光，过水门时天光和倒影接成一环。',
-    alt: '极光照亮雪山与湖面，弧形泳道绕过雪松岛', focus: '70% 48%'
+    alt: '极光照亮雪山与湖面，弧形泳道绕过雪松岛'
   }
 ];
 const $ = id => document.getElementById(id);
 const put = (id, text) => { $(id).textContent = text; };
 const val = id => Number($(id).value);
 const countText = n => Math.round(n).toLocaleString('zh-CN');
-const picture = venue => 'venues/' + venue.key + '.webp';
+let original = false;
+const picture = key => (original ? 'venues/base/' : 'venues/') + key + '.webp';
 const gallery = $('gallery');
 const detail = $('detail');
 const planner = $('planner');
 let index = 0;
 let exactSample = false;
 
+const first = $('scenery').firstElementChild;
 const scenes = venues.map((venue, i) => {
-  const frame = i === 0 ? $('scenery').firstElementChild : document.createElement('picture');
+  const frame = i === 0 ? first : document.createElement('picture');
+  const portrait = i === 0 ? frame.querySelector('source') : document.createElement('source');
+  const photo = i === 0 ? frame.querySelector('img') : new Image();
   if (i) {
-    const photo = new Image();
-    photo.src = picture(venue);
-    photo.alt = venue.alt;
     frame.className = 'scene';
-    frame.append(photo);
+    frame.append(portrait, photo);
+    portrait.media = first.querySelector('source').media;
+    portrait.srcset = picture(venue.key + '-portrait');
+    photo.src = picture(venue.key);
+    photo.alt = venue.alt;
     $('scenery').append(frame);
   }
-  if (venue.focus) frame.style.setProperty('--focus', venue.focus);
 
   const button = document.createElement('button');
   button.className = 'thumb';
@@ -61,13 +65,28 @@ const scenes = venues.map((venue, i) => {
   const media = document.createElement('span');
   const thumb = new Image();
   thumb.alt = '';
-  thumb.src = picture(venue);
+  thumb.src = picture('thumbs/' + venue.key);
   media.append(thumb);
   button.append(media, venue.name);
   button.onclick = () => select(i);
   $('thumbs').append(button);
-  return { frame, button };
+  return { frame, button, thumb, portrait, photo };
 });
+
+function showOriginal(on) {
+  if (on === original) return;
+  original = on;
+  $('original').setAttribute('aria-pressed', String(on));
+  $('polished').setAttribute('aria-pressed', String(!on));
+  scenes.forEach(({portrait, photo, thumb}, i) => {
+    const key = venues[i].key;
+    portrait.srcset = picture(key + '-portrait');
+    photo.src = picture(key);
+    thumb.src = picture('thumbs/' + key);
+  });
+}
+$('original').onclick = () => showOriginal(true);
+$('polished').onclick = () => showOriginal(false);
 
 function select(next) {
   index = (next + venues.length) % venues.length;
@@ -114,7 +133,7 @@ function showDetails() {
   const venue = venues[index];
   put('detailName', venue.name);
   put('detailEnglish', venue.en);
-  $('photo').src = picture(venue);
+  $('photo').src = picture(venue.key);
   $('photo').alt = venue.alt;
   put('moment', venue.title);
   put('action', venue.description);
@@ -164,7 +183,7 @@ function drawPlan(venue) {
       <pattern id="water" x="-175" y="-132" width="350" height="264" patternUnits="userSpaceOnUse">
         <rect width="350" height="264" fill="#006065"/>
         <svg viewBox="30 675 1460 316" width="350" height="264" preserveAspectRatio="xMidYMid slice">
-          <image href="${picture(venue)}" width="1586" height="992" opacity=".64"/>
+          <image href="${picture(venue.key)}" width="1586" height="992" opacity=".64"/>
         </svg>
       </pattern>
       <g id="shrub" fill="#a4af84" stroke="#66704d" stroke-width=".6">
@@ -279,11 +298,13 @@ for (const dialog of [detail,planner]) {
 function immersive(on) {
   gallery.classList.toggle('clear', on);
   for (const item of gallery.querySelectorAll('.bottom,#tools')) item.inert = on;
+  $('versions').hidden = !on;
   const button = $('immerse');
   button.setAttribute('aria-pressed',String(on));
-  button.title = on ? '显示选馆界面' : '隐藏界面，欣赏场馆';
+  button.title = on ? '显示选馆界面' : '欣赏场馆，对比 3D 原图和轻修版';
   button.setAttribute('aria-label',button.title);
   button.querySelector('use').setAttribute('href',on ? '#shrink' : '#expand');
+  if (!on) button.focus({preventScroll:true});
 }
 
 $('immerse').onclick = () => immersive(!gallery.classList.contains('clear'));

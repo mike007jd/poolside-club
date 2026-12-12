@@ -35,9 +35,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid currentColor; out
 .scenery { z-index: -2; background: #0b383a }
 .scene { opacity: 0; transition: opacity 0s .48s }
 .scene.visible { opacity: 1; z-index: 1; transition: opacity .48s ease-in-out }
-.scene img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--focus,50% 48%) }
+.scene img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 48% }
 .shade {
-  z-index: -1; background: linear-gradient(to bottom,rgba(0,12,21,.23),transparent 17%),
+  z-index: -1; background: linear-gradient(to bottom,rgba(0,12,21,.39),transparent 17%),
     linear-gradient(to top,rgba(0,15,17,.78),rgba(0,19,22,.35) 25%,transparent 42%),
     radial-gradient(ellipse 42% 36% at left 87%,rgba(0,17,19,.55),transparent)
 }
@@ -55,9 +55,19 @@ header, .bottom { text-shadow: 0 1px 10px #031e2873,0 1px 2px #031e2840 }
 #tools { gap: .72em; font-weight: 600 }
 .divider { background: currentColor; width: 1px; height: 1.46em }
 #immerse { margin-right: -5px; transition: opacity .22s }
+#versions {
+  position: absolute; left: max(var(--edge),env(safe-area-inset-left)); display: flex; align-items: center;
+  font: 500 clamp(13px,1vw,17px)/1 var(--sans); letter-spacing: .035em;
+  border-radius: 30px; color: white; background: #071c25a8; text-shadow: none
+}
+#versions button { padding: 0 1.15em; position: relative; isolation: isolate }
+#versions button[aria-pressed="true"] { color: var(--ink) }
+#versions button[aria-pressed="true"]::before {
+  content: ""; position: absolute; inset: 4px; border-radius: 22px; background: var(--paper); z-index: -1
+}
 .clear .bottom, .clear .signature, .clear .shade, .clear #tools, .clear .divider { opacity: 0; pointer-events: none }
 .clear .bottom { transform: translateY(10px) }
-.clear #immerse { opacity: .65; mix-blend-mode: normal; filter: drop-shadow(0 0 5px #122f38) }
+.clear #immerse { opacity: .88; mix-blend-mode: normal; filter: drop-shadow(0 1px 3px #122f38) }
 .clear #immerse:hover, .clear #immerse:focus-visible { opacity: 1 }
 .bottom { align-items: flex-end; gap: 2vw }
 .intro { flex: 1; min-width: 0 }

@@ -27,7 +27,7 @@
   <main id="gallery" aria-label="晴湾泳社五馆预览" aria-roledescription="轮播">
     <div class="scenery" id="scenery">
       <picture class="scene visible">
-        <source media="(max-aspect-ratio: 3/4)" srcset="venues/portrait.webp">
+        <source media="(max-aspect-ratio: 3/4)" srcset="venues/sunset-portrait.webp">
         <img src="venues/sunset.webp" alt="海滨无边泳池，落日倒映在波峰上" fetchpriority="high">
       </picture>
     </div>
@@ -42,9 +42,13 @@
       <div class="actions">
         <button id="tools" aria-haspopup="dialog"><svg class="icon"><use href="#tune"/></svg>策划试算</button>
         <span class="divider"></span>
-        <button id="immerse" aria-label="隐藏界面，欣赏场馆" title="隐藏界面，欣赏场馆" aria-pressed="false">
+        <button id="immerse" aria-label="欣赏场馆，对比 3D 原图和轻修版" title="欣赏场馆，对比 3D 原图和轻修版" aria-pressed="false">
           <svg class="icon"><use href="#expand"/></svg>
         </button>
+        <div id="versions" role="group" aria-label="画面版本" hidden>
+          <button id="original" aria-pressed="false">3D 原图</button>
+          <button id="polished" aria-pressed="true">AI 轻修</button>
+        </div>
       </div>
     </header>
 
