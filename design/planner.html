@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>晴湾泳社 · 场馆与发行试算</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--ink:#f2f0e7;--low:#acc5ca;--deep:#091e26;--line:#284650;--cyan:#8edccb;--gold:#ffc88e;--pool:#ffc68d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--deep);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1152px,92%);margin:auto;padding:0 0 38px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{line-height:1.35;font-weight:550}
+h1{font-size:clamp(27px,3.2vw,42px);letter-spacing:.025em}
+h2{font-size:23px}
+h3{font-size:19px}
+p,small{color:var(--low)}
+small{font-size:13px}
+header,nav,.row,.headline,.controls,.foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:18px 0;border-bottom:1px solid var(--line);margin-bottom:29px}
+.brand{font-size:21px;letter-spacing:3px;font-weight:600;white-space:nowrap}
+.brand span,.label, .index{font:500 12px/1.6 -apple-system,BlinkMacSystemFont,sans-serif;text-transform:uppercase;color:var(--cyan);letter-spacing:.17em}
+.brand span{margin-left:12px;color:var(--low)}
+nav{gap:24px}
+a{color:var(--low);text-decoration:none}
+button{font:inherit;cursor:pointer;background:transparent;color:inherit;border:0;padding:0;line-height:1.35}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+.pill{border:1px solid #42616b;color:var(--ink);padding:8px 14px;border-radius:20px;font-size:13px}
+.pill:hover,a:hover{color:var(--cyan);border-color:var(--cyan)}
+.headline{align-items:flex-end;margin:0 0 22px}
+.headline p{font-size:14px}
+.gallery{display:grid;gap:clamp(10px,1.4vw,19px);grid-template-columns:repeat(5,minmax(0,1fr))}
+.venue{text-align:left;transition:color .15s;position:relative;border-bottom:2px solid var(--line);padding-bottom:13px}
+.art{display:block;aspect-ratio:288 / 420;background-image:url('venues.png');background-size:555.555556% auto;background-position:var(--x) 35%;border-radius:10px;overflow:hidden;transition:filter .18s;filter:saturate(.84) brightness(.86)}
+.venue[aria-pressed=true] .art,.venue:hover .art{filter:none}
+.venue[aria-pressed=true]{border-color:var(--accent)}
+.venue[aria-pressed=true] .vname{color:var(--accent)}
+.vtitle{display:flex;justify-content:space-between;align-items:baseline;gap:4px;margin-top:12px}
+.vname{font-size:clamp(16px,1.6vw,21px);font-weight:550;white-space:nowrap}
+.measure{font-size:14px;color:var(--accent)}
+.detail{display:grid;grid-template-columns:1.2fr 1.05fr .75fr;gap:38px;align-items:center;border-bottom:1px solid var(--line);padding:24px 0}
+.detail h2{margin:5px 0 10px}
+.detail .label{color:var(--pool)}
+.detail p{font-size:14px}
+#plan{display:block;width:100%;max-height:177px;color:var(--pool)}
+.output{color:var(--pool);font-size:34px;line-height:1.25;display:block}
+.speed p{margin-top:4px}
+input[type=range]{margin:8px 0 0;width:100%;accent-color:var(--cyan);cursor:pointer;height:21px;display:block}
+#speed{accent-color:var(--pool)}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px;line-height:1.5;font-size:14px}
+output{color:var(--ink);font-weight:550}
+.speed label{margin-top:13px}
+.milestones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0 32px}
+.milestones div{border-left:1px solid #54767f;padding-left:14px}
+.milestones b{display:block;font-size:19px;font-weight:500}
+.milestones span{display:block;color:var(--low);font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:stretch}
+article{background:#102c36;border:1px solid var(--line);border-radius:14px;padding:clamp(18px,2.5vw,30px);min-width:0}
+article h2{margin:5px 0}
+article p{font-size:14px}
+.figure{margin:16px 0;font-size:38px;line-height:1.2;letter-spacing:-.012em}
+.figure strong{color:var(--cyan);font-weight:500}
+.figure small{font-size:15px}
+.track{display:flex;background:#274853;height:11px;border-radius:10px;overflow:hidden;margin:15px 0 8px}
+.track span{display:block;flex-shrink:0}
+#base{background:#93b4c3;width:17.214064%}
+#reserve{background:#edc48f;width:8%}
+#extra{background:var(--cyan)}
+.over #extra{background:#ff937c}
+.over #mb,.over #space{color:#ffac90}
+.field{margin-top:15px}
+.controls{justify-content:start;gap:7px;flex-wrap:wrap;margin-top:16px}
+.controls button{font-size:13px}
+.controls button[aria-pressed=true]{background:#234b50;color:#bff1e1;border-color:#5d958e}
+.note{border-top:1px solid #31505a;margin-top:22px;padding-top:14px}
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.flow small{display:block}
+.flow output{font-size:20px}
+.foot{margin-top:22px}
+@media(max-width:950px){
+.vtitle{display:block}.measure{display:block;margin-top:4px}
+.detail{gap:22px;grid-template-columns:1.2fr 1fr .94fr}
+}
+@media(max-width:760px){
+.grid{grid-template-columns:1fr}.brand span,.link{display:none}
+header{padding:12px 0;margin-bottom:21px}
+.headline{display:block;margin-bottom:16px}.headline p{margin-top:4px}
+.detail{grid-template-columns:1fr 1fr;gap:16px;padding:18px 0}.description{grid-column:1/-1}
+.milestones{grid-template-columns:1fr 1fr;gap:14px;margin-bottom:24px}
+#plan{width:100%;align-self:center}.output{font-size:26px}
+.gallery{margin:0 -4.35%;padding:0 4.35% 6px;display:flex;gap:12px;overflow:auto;scroll-snap-type:x mandatory;scroll-padding-left:4%;scrollbar-width:thin;scrollbar-color:#3f646e transparent}
+.venue{width:33%;min-width:142px;flex:none;scroll-snap-align:start;padding-bottom:8px}
+.vtitle{margin-top:9px}.art{border-radius:7px}
+.foot{align-items:start;flex-direction:column}.figure{font-size:33px}
+}
+@media(max-width:400px){.gallery{gap:9px}.vname{font-size:17px}.detail{gap:11px}.speed label,.speed p{font-size:13px}.speed label{flex-wrap:wrap;gap:0}.controls .pill{padding:8px 10px}}
+</style></head>
+<body>
+<main>
+<header><div class="brand">晴湾泳社<span>Poolside Club</span></div><nav><a class="link" href="#capacity">包体预算</a><a class="link" href="#pass">日票测算</a><button type="button" id="reset" class="pill">重置参数</button></nav></header>
+<section aria-label="五馆节奏">
+  <div class="headline"><h1>五座馆，五种游法</h1><p>点选场馆看等比例池形，调节配速看开放时间。</p></div>
+  <div class="gallery" id="gallery"></div>
+  <div class="detail">
+    <div class="description" aria-live="polite"><span class="label" id="style"></span><h2 id="moment"></h2><p id="action"></p></div>
+    <svg id="plan" viewBox="0 0 320 184" role="img" aria-label="水体同尺度俯视图"></svg>
+    <div class="speed"><small id="length"></small><output for="speed" class="output" id="time"></output><p id="trial"></p>
+      <label for="speed">有效均速 <output for="speed" id="pace"></output></label><input id="speed" type="range" min="0.5" max="2" step="0.05" value="1.25">
+    </div>
+  </div>
+  <div class="milestones" id="milestones"></div>
+</section>
+<div class="grid">
+<article id="capacity">
+  <span class="index">01　/　容量</span><h2>50 MB 能装几座馆</h2>
+  <p>按全部发布文件估算。公共资源和首馆仅算一次。</p>
+  <div class="figure"><strong id="mb"></strong> <small>MB　/　50 MB</small></div>
+  <div class="track" aria-hidden="true"><span id="base"></span><span id="reserve"></span><span id="extra"></span></div>
+  <div class="row"><p id="space" aria-live="polite"></p><small id="maximum"></small></div>
+  <div class="field"><label for="count">场馆总数 <output id="n" for="count"></output></label><input id="count" type="range" min="2" max="16" step="1" value="5"></div>
+  <div class="field"><label for="cost">每座新增馆平均增量 <output id="avg" for="cost"></output></label><input id="cost" type="range" min="1.5" max="7" step="0.01" value="3.3"></div>
+  <div class="controls"><button id="target" class="pill" type="button">目标均值 3.30</button><button id="sample" class="pill" type="button">按首馆独有量</button><button id="twelve" class="pill" type="button">试算 12 馆</button></div>
+  <p class="note" id="formula"></p>
+</article>
+<article id="pass">
+  <span class="index">02　/　广告</span><h2>每天能发多少张广告券</h2>
+  <p>假设每人每天只试一次。完成一次，当天全馆畅游。</p>
+  <div class="figure"><strong id="rewards"></strong> <small>张　/　天</small></div>
+  <div class="flow"><div><small>看到选项</small><output id="eligible"></output></div><div><small>主动请求</small><output id="requests"></output></div><div><small>开始播放</small><output id="plays"></output></div></div>
+  <div class="field"><label for="dau">日活跃玩家 <output id="users" for="dau"></output></label><input id="dau" type="range" min="1000" max="100000" step="1000" value="10000"></div>
+  <div class="field"><label for="reach">看到日票选项的比例 <output id="reachOut" for="reach"></output></label><input id="reach" type="range" min="0" max="100" value="60"></div>
+  <div class="field"><label for="optIn">看到后主动请求的比例 <output id="optInOut" for="optIn"></output></label><input id="optIn" type="range" min="0" max="100" value="40"></div>
+  <p class="note">示例按 90% 开播率和 90% 完成率计算。确认完成后发券，游满当日 250 米取得的免费券另计。收入须以实际计费展示与 eCPM 为准。</p>
+</article>
+</div>
+<div class="foot"><small>场馆示意与策划试算。时间按连续游泳计算，容量与广告数据均为估算。</small><small>晴湾泳社　/　Poolside Club</small></div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const set=(id,t)=>$(id).textContent=t;
+const val=id=>Number($(id).value);
+const comma=n=>Math.round(n).toLocaleString('zh-CN');
+const venues=[
+  ['落日湾','现代',25,10,'#ffc68d','把夕阳划碎','沿着海平线游，在 8–18 米间侧头吸气。夕阳顺着手指划开的波峰，一直落到眼前。','主池永久免费'],
+  ['听雨庭','东方',15,6,'#acd6bd','停在雨幕下','青瓦低檐围住小池。游到 5 米松手，顺着惯性浮出雨帘，听檐水从两侧落进池里。','首次送 4 趟，共 60 米'],
+  ['蓝穹浴场','西方',35,18,'#f7d69a','把马赛克游活','在 19 米高的穹顶下潜过中拱，左右交替划两次。金鱼从池底的镶嵌画里游了出来。','首次送 2 趟，共 70 米'],
+  ['悬海站','科幻',50,12,'#86e6ff','和鳐并肩','前滚翻蹬离端墙后，叠手滑行两秒。巨鳐从透明池底下方掠过，在另一侧的深海窗前追上你。','首次送 2 趟，共 100 米'],
+  ['极光环湖','梦幻',100,8,'#d6beff','游一圈，天亮一次','沿着 8 米宽的水道环游浮岛。三次自然换气依次点亮三道极光，过水门时天光和倒影接成一环。','首次送 1 圈，共 100 米']
+];
+let selected=0,exact=false;
+const duration=t=>{const s=Math.round(t);return (s>=60?Math.floor(s/60)+' 分 ':'')+(s%60||s===0?s%60+' 秒':'')};
+venues.forEach(([name,style,len,w,c],i)=>{
+  const b=document.createElement('button');b.type='button';b.className='venue';
+  b.style.setProperty('--x',(40+i*308)/1312*100+'%');
+  b.style.setProperty('--accent',c);
+  b.setAttribute('aria-label',style+' · '+name);
+  b.innerHTML='<span class="art" aria-hidden="true"></span><span class="vtitle"><span class="vname">'+name+'</span><span class="measure">'+(i===4?'100 m / 圈':len+' × '+w+' m')+'</span></span>';
+  b.onclick=()=>{select(i);if($('gallery').scrollWidth>$('gallery').clientWidth)b.scrollIntoView({block:'nearest',inline:'center'})};
+  $('gallery').appendChild(b);
+});
+function select(i){
+  selected=i;
+  const [name,style,len,w,c,title,desc,trial]=venues[i];
+  [...$('gallery').children].forEach((btn,k)=>btn.setAttribute('aria-pressed',String(i===k)));
+  document.documentElement.style.setProperty('--pool',c);
+  set('style','0'+(i+1)+'　/　'+style+' · '+name);
+  set('moment',title);set('action',desc);set('trial',trial);
+  set('length',i===4?'连续环游 100 米':'单程 '+len+' 米');
+  // 每米四个图形单位，环道按中心线半径绘制。
+  let shape;
+  if(i===4){
+    const r=200/Math.PI;
+    shape='<circle r="'+r+'" fill="none" stroke="currentColor" stroke-width="32" opacity=".24"/><circle r="'+(r+16)+'" fill="none" stroke="currentColor"/><circle r="'+(r-16)+'" fill="none" stroke="currentColor"/><circle r="'+r+'" fill="none" stroke="currentColor" stroke-dasharray="5 4"/><path d="M -5 -69 L 6 -64 L -5 -59 Z" fill="currentColor"/>';
+  }else{
+    const a=2*len,b=2*w;
+    shape='<rect x="-'+a+'" y="-'+b+'" width="'+a*2+'" height="'+b*2+'" rx="2" fill="currentColor" fill-opacity=".22" stroke="currentColor"/><path d="M-'+(a-4)+' 0 H'+(a-6)+'" stroke="currentColor" stroke-dasharray="5 4"/><path d="M'+(a-10)+' -5 l8 5 -8 5 Z" fill="currentColor"/>';
+    if(i===1)shape+='<rect x="-10" y="-12" width="20" height="24" fill="currentColor" fill-opacity=".25"/>';
+    if(i===2)shape+='<path d="M-31 -36V36M31 -36V36" stroke="currentColor" stroke-width="4" opacity=".4"/>';
+    if(i===3)shape+='<path d="M0 -24V24" stroke="currentColor" stroke-width="3" opacity=".6"/>';
+  }
+  $('plan').setAttribute('aria-label',name+'俯视图，'+(i===4?'外径约四十米':'长'+len+'米，宽'+w+'米'));
+  $('plan').innerHTML='<defs><pattern id="dots" x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r=".9" fill="#54777e"/></pattern></defs><rect x="0" y="0" width="320" height="184" fill="url(#dots)"/><g transform="translate(160 86)">'+shape+'</g><path d="M4 163v6h40v-6" fill="none" stroke="#bad8d8"/><text x="5" y="158" font-size="13" fill="#bad8d8">10 m</text>';
+  speed();
+}
+function speed(){
+  const v=val('speed');
+  set('pace',v.toFixed(2)+' 米/秒');set('time',duration(venues[selected][2]/v));
+  $('milestones').innerHTML=[[50,'庭院或浴场'],[200,'另一座馆'],[500,'悬海站'],[1000,'极光环湖']].map(([m,name])=>'<div><span>'+m+' 米 · '+name+'</span><b>'+duration(m/v)+'</b></div>').join('');
+}
+function budget(){
+  const n=val('count'),cost=exact?4386519:Math.round(1e6*val('cost'));
+  const extra=(n-1)*cost,total=12607032+extra,space=50000000-total,mb=v=>(v/1e6).toFixed(2);
+  set('n',n+' 座');set('avg',(exact?'4.386519':mb(cost))+' MB');
+  set('mb',mb(total));set('space',space===0?'已触及上限':(space>0?'余量 ':'超出 ')+mb(Math.abs(space))+' MB');
+  set('maximum','最多 '+(1+Math.floor(37392967/cost))+' 座');
+  $('extra').style.width=extra/500000+'%';
+  $('capacity').classList.toggle('over',space<=0);
+  $('target').setAttribute('aria-pressed',String(cost===3300000));
+  $('sample').setAttribute('aria-pressed',String(exact));
+  $('twelve').setAttribute('aria-pressed',String(n===12));
+  set('formula','公共与首馆 8.61 MB，加一次性预留 4 MB，再加 '+(n-1)+' 座新馆共 '+mb(extra)+' MB。按字节计算，整包须小于 50 MB。');
+}
+function income(){
+  const dau=val('dau'),eligible=dau*val('reach')/100,requests=eligible*val('optIn')/100,plays=requests*.90;
+  set('users',comma(dau));set('reachOut',val('reach')+'%');set('optInOut',val('optIn')+'%');
+  for(const [key,num] of Object.entries({eligible,requests,plays,rewards:plays*.90}))set(key,comma(num));
+}
+$('target').onclick=()=>{exact=false;$('cost').value='3.3';budget()};
+$('sample').onclick=()=>{exact=true;$('cost').value='4.39';budget()};
+$('twelve').onclick=()=>{$('count').value='12';budget()};
+$('cost').oninput=()=>{exact=false;budget()};
+$('count').oninput=budget;$('speed').oninput=speed;
+for(const id of ['dau','reach','optIn'])$(id).oninput=income;
+function reset(){
+  document.querySelectorAll('input').forEach(input=>input.value=input.defaultValue);
+  exact=false;select(0);$('gallery').scrollLeft=0;budget();income();
+}
+$('reset').onclick=reset;reset();
+</script>
+</body></html>
