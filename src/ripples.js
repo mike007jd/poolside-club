@@ -9,7 +9,7 @@ function makeWater(){
   const height=new Float32Array(N*N),velocity=new Float32Array(N*N);
   const froth=new Float32Array(N*N),drag=new Float32Array(N*N),pixels=new Uint8Array(N*N*4);
   const particles=Array.from({length:COUNT},()=>({birth:-32}));
-  let seed=6642,ptr=0,center=600,acc=0;
+  let seed=6642,ptr=0,center=600,acc=0,revision=0;
   function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
   for(let z=0;z<N;z++)for(let x=0;x<N;x++)
     drag[z*N+x]=clamp(Math.min(x,z,N-x-1,N-z-1)*.123,0,.955);
@@ -117,7 +117,7 @@ function makeWater(){
     }
   }
   function advance(s){
-    shift(s.z);hands(s);
+    revision++;shift(s.z);hands(s);
     for(let k=N;k<N*N-N;k++){
       const lap=height[k-1]+height[k+1]+height[k-N]+height[k+N]-4*height[k];
       velocity[k]=clamp((velocity[k]+.287*lap)*drag[k],-.024,.024);
@@ -145,9 +145,9 @@ function makeWater(){
   function reset(s){
     height.fill(0);velocity.fill(0);froth.fill(0);
     for(const q of particles)q.birth=-32;
-    ptr=0;acc=0;center=Math.round(s.z*S);seed=6642;
+    revision++;ptr=0;acc=0;center=Math.round(s.z*S);seed=6642;
     tick(s,0);
   }
-  return {pixels,N,S,particles,reset,tick,texture,impulse};
+  return {pixels,N,S,particles,reset,tick,texture,impulse,get revision(){return revision;}};
 }
 module.exports={makeWater,COUNT};

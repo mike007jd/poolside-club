@@ -302,4 +302,82 @@ async function testClub(){
   assert.strictEqual(stats.ledger.medals[3],1);
   console.log('Six visits, six discoveries, VIP, all',BADGES.length,'badge groups, interruptions, save and gear verified');
 }
-testClub().catch(e=>{console.error(e);process.exitCode=1;});
+async function testBonus(){
+  const calls=[];
+  let complete=false;
+  const host={mileageBonus:true,showAd:key=>{calls.push(key);return complete;}};
+  const walk=(c,meters)=>{
+    assert(c.admit(BAY));c.record(BAY,meters,15,true,8,false);c.leave();
+  };
+  const club=createClub(host);
+  walk(club,24.99);assert(!club.bonus&&!await club.reward(true));
+  walk(club,25);
+  const before=club.ledger.coins;
+  assert.strictEqual(club.bonus,5);
+  assert(!await club.reward(true)&&club.ledger.coins===before);
+  complete=true;
+  const request=club.reward(true);
+  assert(!club.admit(BAY)&&!await club.reward(true));
+  assert(await request&&club.ledger.coins===before+5&&!await club.reward(true));
+  assert.deepStrictEqual(calls,['swim_mileage','swim_mileage']);
+  assert.strictEqual(club.tickets,1);
+  walk(club,250);assert.strictEqual(club.bonus,30);
+  club.dismiss();assert(!await club.reward(true));
+  assert(await club.reward());assert.strictEqual(calls[2],'swim_pass');
+  assert.strictEqual(club.tickets,3);
+  const vip=createClub({...host,load:()=>({packs:16})});
+  const standard=createClub({showAd:host.showAd});
+  walk(vip,60);walk(standard,60);
+  assert(!vip.bonus&&!standard.bonus);
+}
+
+async function testStreams(){
+  const fs=require('fs'),path=require('path');
+  const pack=require('./tools/pack.cjs'),{unpack}=require('./src/unpack.js');
+  const cwd=process.cwd();process.chdir(__dirname);
+  const ds=globalThis.DecompressionStream;
+  try{
+    for(const name of ['sunset','rain','baths']){
+      const packed=pack.scene(name),file=fs.readFileSync('assets/'+name+'.glb');
+      assert(Buffer.from(await unpack(packed)).equals(file));
+      globalThis.DecompressionStream=undefined;
+      assert(Buffer.from(await unpack(packed)).equals(file));
+      globalThis.DecompressionStream=ds;
+    }
+    const hands=await unpack(await pack.hands(fs.readFileSync(path.join('libs','three.js'),'utf8')));
+    const rigs=[];
+    const swimmer=require('./src/swimmer.js').makeSwimmer(T,(geometry,palette)=>{
+      rigs.push({geometry,palette});return new T.Mesh(geometry);
+    },hands);
+    swimmer.update(g.s);
+    for(const {geometry,palette} of rigs){
+      const {position,rig,normal}=geometry.attributes;
+      assert(geometry.index.array.every(i=>i<position.count));
+      assert(normal.array.every(Number.isFinite));
+      assert(rig.count===position.count&&palette.length===53);
+      for(const m of palette)assert(m.elements.every(Number.isFinite));
+      for(let j=0;j<rig.count;j++){
+        assert(rig.getX(j)<53&&rig.getY(j)<53&&rig.getZ(j)>=0&&rig.getZ(j)<=1);
+      }
+    }
+    const left=rigs[0].geometry.attributes.position,right=rigs[1].geometry.attributes.position;
+    assert(left.count>right.count);
+    for(let i=0;i<right.count;i++)assert(left.getX(i)===-right.getX(i)&&left.getY(i)===right.getY(i));
+  }finally{globalThis.DecompressionStream=ds;process.chdir(cwd);}
+}
+async function testLoading(){
+  let resolve,ready=false,action='join';
+  const loading=new Promise(done=>{resolve=done;});
+  const club=createClub();
+  const test=createGame(null,{prepare:()=>ready?null:loading},{control:()=>action},{layers(){},stop(){},play(){}},club);
+  const press=()=>test.input('down',.5,.5,1);
+  press();press();assert(club.tickets===3&&test.s.loading);
+  test.cancel();ready=true;resolve();await loading;
+  assert(!test.s.loading&&!club.ledger.active&&club.tickets===3);
+  press();assert(club.tickets===2&&club.ledger.active==='sunset');
+}
+async function run(){
+  await testClub();await testBonus();await testLoading();await testStreams();
+  console.log('Verified ad placement isolation, deferred entry, lossless meshes and GPU rig');
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

@@ -19,10 +19,18 @@
 
 ## 运行
 
-- `node build.cjs` 生成 `out/晴湾泳社.html` 及六个独立场馆预览。用 WebGL 2 浏览器横屏打开。发行只需主文件，场馆预览不读写存档。
-- `node build.cjs --playtest` 另建 `out/晴湾泳社试玩.html`，用独立存档测试看完和取消两种回调。
-- `node check.cjs` 校验动作、场馆几何、折返、经济、成就与存档。
+构建需 Node.js 22+、`cwebp`（macOS 可用 `brew install webp`）和 `npm ci`。原图和模型保留在 `assets/`，构建时压缩，贴图缓存写入 `out/texture-cache/`。
 
-广告位为 `swim_pass`。宿主页可配置 [Google H5 Ad Placement API](https://developers.google.com/ad-placement/apis/adbreak) 并暴露 `window.adBreak`。游戏会核对 `adViewed` 与最终的 `viewed` 状态。也可提供优先使用的通用接口  `window.PoolsideAds.showRewarded({placement, onRewarded, onClose, onError})`，在广告结束并确认获得奖励后调用 `onRewarded()`，未完成关闭调用 `onClose()`，加载失败调用 `onError()`。一次请求只接受首个终态。正式包不内置渠道密钥或模拟广告，未配置渠道不发券。
+- `npm run build` 生成 `out/晴湾泳社.html` 及六个独立场馆预览。用 WebGL 2 浏览器横屏打开。发行只需主文件，场馆预览不读写存档。
+- `node build.cjs --playtest` 另建 `out/晴湾泳社试玩.html`，用独立存档测试看完和取消两种回调。
+- `npm test` 校验动作、场馆几何、折返、经济、成就、存档、广告回调、模型还原与手部蒙皮。
+- 首场景可交互后写入 `pool:interactive` 性能标记。`pool:swimmer` 和 `pool:detail` 分别记录手部准备完成与高清场景贴图解码完成。HTML 可以边接收边运行，首帧不需要等 `load` 事件。
+
+## 激励广告
+
+- `swim_pass` 在泳券用完时提供，完整观看后补 3 张。
+- `swim_mileage` 在单次游满 25 米后回到选馆页时提供一次。每满 5 米可额外领 1 金币，最多 30 枚，勋章奖励不参与。试玩版默认开启。发行版须由宿主在启动前设置 `window.PoolsideAds.mileageBonus = true` 才展示。VIP 不展示两类广告。
+
+宿主页可配置 [Google H5 Ad Placement API](https://developers.google.com/ad-placement/apis/adbreak) 并暴露 `window.adBreak`。游戏会核对 `adViewed` 与最终的 `viewed` 状态。也可提供优先使用的通用接口 `window.PoolsideAds.showRewarded({placement, onRewarded, onClose, onError})`，在广告结束并确认获得奖励后调用 `onRewarded()`，未完成关闭调用 `onClose()`，加载失败调用 `onError()`。一次请求只接受首个终态。正式包不内置渠道密钥或模拟广告，未配置渠道不发奖励。
 
 [前三馆的场景制作](art/realtime.py)使用 Blender 与 Cycles，后三馆用[参数化网格](src/expeditions.js)生成。六馆共享手部骨骼、实时倒影、折射、焦散和水花系统。石材和木饰面来自 Poly Haven，音轨使用 Stable Audio 3 制作。Powered by Stability AI。

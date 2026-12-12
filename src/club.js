@@ -42,7 +42,7 @@ function createClub(host={},preview=false){
   if(!GEAR[ledger.gear]||!(ledger.owned&(1<<ledger.gear)))ledger.gear=0;
   if(!VENUES.some(v=>v.id===ledger.active))ledger.active='';
   const notifications=[];
-  let uninterrupted=0,rest=0;
+  let uninterrupted=0,rest=0,visitMeters=0,bonus=0;
   function flush(){if(!preview&&host.save)host.save({...ledger,medals:ledger.medals.slice()});}
   function progress(i){
     const key=BADGES[i][0];
@@ -63,20 +63,26 @@ function createClub(host={},preview=false){
     if(bonus)flush();
   }
   function admit(v){
-    if(!VENUES.includes(v)||ledger.active)return false;
+    if(!VENUES.includes(v)||ledger.active||pending)return false;
     if(!club.vip&&!preview){
       if(!club.tickets)return false;
       ledger.spent++;
     }
     ledger.active=v.id;
-    uninterrupted=rest=0;
+    visitMeters=bonus=uninterrupted=rest=0;
     flush();return true;
   }
-  function leave(){ledger.active='';uninterrupted=rest=0;flush();}
+  function leave(){
+    if(!ledger.active)return;
+    // Offer only once, for distance earned this visit. Medal rewards never multiply.
+    if(host.mileageBonus&&!preview&&!club.vip&&visitMeters>=25-1e-7)
+      bonus=Math.min(30,Math.floor((visitMeters+1e-7)/5));
+    ledger.active='';uninterrupted=rest=visitMeters=0;flush();
+  }
   function record(v,delta,dt,moving,chain,turn){
     if(ledger.active!==v.id)return;
     const before=ledger.total,sec=ledger.seconds,venues=ledger.venues,best=ledger.longest;
-    ledger.total+=num(delta);
+    ledger.total+=num(delta);visitMeters+=num(delta);
     const crossed=Math.floor((ledger.total+1e-7)/5)-Math.floor((before+1e-7)/5);
     ledger.coins+=crossed;
     if(moving){
@@ -104,15 +110,21 @@ function createClub(host={},preview=false){
     ledger.gear=i;settle();flush();return true;
   }
   let pending=false;
-  async function reward(){
-    if(pending||ledger.active||club.vip||club.tickets||preview||!host.showAd)return false;
+  async function reward(mileage=false){
+    if(pending||ledger.active||club.vip||preview||!host.showAd)return false;
+    if(mileage?!bonus:club.tickets)return false;
+    const extra=bonus;
     pending=true;
     try{
-      if(await host.showAd()!==true)return false;
-      ledger.packs++;flush();return true;
+      if(await host.showAd(mileage?'swim_mileage':'swim_pass')!==true)return false;
+      if(mileage){ledger.coins+=extra;bonus=0;}
+      else{ledger.packs++;if(club.vip)bonus=0;}
+      flush();return true;
     }catch(_){return false;}finally{pending=false;}
   }
   const club={ledger,preview,flush,admit,leave,record,collect,equip,reward,progress,notifications,
+    get bonus(){return bonus;},
+    dismiss(){if(!pending)bonus=0;},
     get earned(){return PACK*(1+ledger.packs);},
     get tickets(){return club.earned-ledger.spent;},
     get vip(){return club.earned>=VIP;},

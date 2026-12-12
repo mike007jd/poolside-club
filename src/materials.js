@@ -10,12 +10,34 @@ vec3 lightCoord(vec3 p){
   return .5+vec3(dot(q,U),dot(q,V),dot(q,keyDir))/vec3(1.21,1.5,2.25);
 }
 `;
-const contactVert='precision highp float;'+lightFrame+`
+const skinning=`
+attribute vec3 rig;
+uniform mat4 bones[53];
+uniform float bandWidth;
+mat4 joint(){
+  mat4 a=bones[int(rig.x)];
+  if(rig.z>0.)a+=(bones[int(rig.y)]-a)*rig.z;
+  return a;
+}
+vec3 dressed(vec3 p,float k){
+  if(k==17.||k==18.||k==25.){
+    float offset=p.z-.041;
+    p.z=.041+offset*bandWidth;
+    p.xy*=1.+(bandWidth-1.)*offset*2.7;
+  }
+  return p;
+}
+`;
+const contactVert='precision highp float;'+lightFrame+skinning+`
+attribute float kind;
+uniform float gear;
 attribute vec3 position;
 uniform mat4 modelMatrix;
 varying float y;
 void main(){
-  vec3 v=lightCoord((modelMatrix*vec4(position,1.)).xyz);
+  vec3 p=dressed(position,kind);
+  if(kind==25.&&gear<.5)p.y*=.62;
+  vec3 v=lightCoord((modelMatrix*joint()*vec4(p,1.)).xyz);
   y=v.z;
   gl_Position=vec4(2.*v.xy-1.,1.-2.*y,1.);
 }
@@ -163,4 +185,4 @@ vec3 skin(vec3 p,vec3 n,vec3 v,float k,vec2 uv,vec2 meta){
   return c;
 }
 `;
-module.exports={lightFrame,contactVert,materials};
+module.exports={skinning,lightFrame,contactVert,materials};

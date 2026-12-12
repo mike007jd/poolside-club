@@ -1,4 +1,4 @@
-// Run node build.cjs from the extracted project. Everything is bundled offline.
+// npm ci and cwebp are needed only at build time. The game runs offline.
 'use strict';
 const fs=require('fs');
 const path=require('path');
@@ -10,19 +10,38 @@ const playtest=process.argv.includes('--playtest');
 if(playtest&&previewOnly)throw Error('Select either a venue or a ticket playtest');
 process.chdir(__dirname);
 const min=fs.readFileSync('libs/three.js','utf8');
-const include={};
-function pack(filename,key,type){
-  include[key]='data:'+type+';base64,'+fs.readFileSync('assets/'+filename).toString('base64');
-}
-for(const f of fs.readdirSync('assets').sort()){
-  if(f.endsWith('.glb'))pack(f,f.slice(0,-4),'model/gltf-binary');
-  if(f.endsWith('.png'))pack(f,f.slice(0,-4),'image/png');
-  if(f.endsWith('.mp3'))pack(f,f.slice(0,-4),'audio/mpeg');
-}
-function build(file,venue){
-const preview=venue?venue.id:false;
-const title=preview?venue.name:playtest?'晴湾泳社 · 试玩':'晴湾泳社';
-const html=`<!DOCTYPE html>
+const pack=require('./tools/pack.cjs');
+async function main(){
+  const include={};
+  for(const name of fs.readdirSync('assets').sort()){
+    const key=path.basename(name,path.extname(name));
+    if(name.endsWith('.glb'))include[key]=pack.scene(key);
+    if(name.endsWith('.png'))include[key]='data:image/webp;base64,'+pack.texture(key).toString('base64');
+    if(name.endsWith('.mp3'))include[key]='data:audio/mpeg;base64,'+fs.readFileSync('assets/'+name).toString('base64');
+  }
+  include.hands=await pack.hands(min);
+  for(const key in pack.lod)include['low_'+key]='data:image/webp;base64,'+pack.texture(key,true).toString('base64');
+  const groups=[
+    ['sunset','low_bay','low_loggia','low_wave','low_finish','marble_01','teak_veneer'],
+    ['hands','dermis','pores'],
+    ['left0','left1','left2','right0','right1','right2','air','air2','surface','exhale',
+      'dip','subdip','deep','muffleL','muffleR','award','sea'],
+    ['wave','bay','loggia','finish'],
+    ['rain','court','grove','baths','vault']
+  ];
+  function chunks(){
+    const priority=groups.flat();
+    const keys=priority.concat(Object.keys(include).filter(k=>!priority.includes(k)));
+    return keys.map(key=>'<script>poolAsset('+JSON.stringify(key)+','+JSON.stringify(include[key])+');</script>').join('\n');
+  }
+  const payload=chunks();
+
+  build(dest||'out/'+(previewOnly?previewOnly.name:playtest?'晴湾泳社试玩':'晴湾泳社')+'.html',previewOnly);
+  if(!dest&&!previewOnly&&!playtest)for(const venue of VENUES)build('out/'+venue.name+'.html',venue);
+  function build(file,venue){
+    const preview=venue?venue.id:false;
+    const title=preview?venue.name:playtest?'晴湾泳社 · 试玩':'晴湾泳社';
+    const html=`<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="data:,"><title>${title}${preview?' · 独立预览 · 晴湾泳社':''}</title>
@@ -55,8 +74,20 @@ ${min.replace(/<\\\/script/gi,'<\\\\/script')}
 const modules=Object.create(null);
 function define(name,fn){const m={exports:{}};fn(m);modules[name]=m.exports;}
 function require(name){return name==='libs/three.js'?PoolThree:modules[name];}
-${['club','world','turn','digits','stroke','ripples','materials','rain','baths','expeditions','atmosphere','shaders','visibility','kick','swimmer','render','hud','game-core','platform-web'].map(f=>"define('./"+f+".js',function(module){\n"+fs.readFileSync('src/'+f+'.js','utf8')+"\n});").join('\n')}
-const assets=${JSON.stringify(include)};
+define('../libs/tiny-inflate.js',function(module){
+${fs.readFileSync('libs/tiny-inflate.js','utf8')}
+});
+${['club','unpack','world','turn','digits','stroke','ripples','materials','rain','baths','expeditions','atmosphere','shaders','kick','swimmer','render','hud','game-core','platform-web'].map(f=>"define('./"+f+".js',function(module){\n"+fs.readFileSync('src/'+f+'.js','utf8')+"\n});").join('\n')}
+// Inline scripts are consumed as they arrive, including over file://.
+const assets=Object.create(null),waiting=Object.create(null);
+assets.get=key=>assets[key]!==undefined?Promise.resolve(assets[key]):
+  new Promise(resolve=>(waiting[key]||(waiting[key]=[])).push(resolve));
+window.poolAsset=(key,value)=>{
+  if(document.currentScript)document.currentScript.remove();
+  assets[key]=value;
+  for(const deliver of waiting[key]||[])deliver(value);
+  delete waiting[key];
+};
 ${playtest?'('+require('./playtest.cjs').toString()+')();':''}
 require('./platform-web.js').mount(assets,${JSON.stringify(preview)},${playtest}).catch(function(error){
   console.error(error);
@@ -64,10 +95,14 @@ require('./platform-web.js').mount(assets,${JSON.stringify(preview)},${playtest}
   window.addEventListener('pointerdown',function(){location.reload();},{once:true});
 });
 }());
-</script></body></html>`;
-fs.mkdirSync(path.dirname(file),{recursive:true});
-fs.writeFileSync(file,html);
-console.log(file,Buffer.byteLength(html),'bytes');
+</script>
+${payload}
+<script>delete window.poolAsset;</script></body></html>`;
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,html);
+    const size=Buffer.byteLength(html);
+    if(size>=20000000)throw Error('HTML exceeds 20 MB: '+size);
+    console.log(file,size,'bytes');
+  }
 }
-build(dest||'out/'+(previewOnly?previewOnly.name:playtest?'晴湾泳社试玩':'晴湾泳社')+'.html',previewOnly);
-if(!dest&&!previewOnly&&!playtest)for(const venue of VENUES)build('out/'+venue.name+'.html',venue);
+main().catch(err=>{console.error(err);process.exitCode=1;});

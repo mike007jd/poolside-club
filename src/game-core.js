@@ -10,7 +10,7 @@ const {makeWater}=require('./ripples.js');
 const turn=require('./turn.js');
 function createGame(world,view,hud,sound,club=createClub()){
   const s={club,music:club.ledger.music,ambient:club.ledger.ambient,water:makeWater(),clock:0,toast:'',toastEnd:0,page:0,selected:club.ledger.gear},pointers=new Map();
-  let lastHand,previous,breath,strokeCounter,breathSide,swivel,cadence,dropIndex,seed,linked,level,breathCount;
+  let pending=0,lastHand,previous,breath,strokeCounter,breathSide,swivel,cadence,dropIndex,seed,linked,level,breathCount;
   function random(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
   function emit(key,gain=1,rate=1){if(s.ambient)sound.play(key,gain,rate);}
   function beads(side,count,emerging){
@@ -27,10 +27,12 @@ function createGame(world,view,hud,sound,club=createClub()){
     }
   }
   function cancel(){
+    pending++;s.loading='';
     pointers.clear();
     for(const arm of s.arms)arm.queued=0;
   }
   function standby(){
+    pending++;s.loading='';
     const active=club.ledger.active;
     const venue=VENUES.find(v=>v.id===(active||club.preview))||BAY;
     enter(venue);
@@ -100,19 +102,41 @@ function createGame(world,view,hud,sound,club=createClub()){
     if(s.station||s.lake)emit('relay',.8);
   }
   function say(label,duration=2.1){s.toast=label;s.toastEnd=s.clock+duration;}
+  function defer(venue,swim,resume){
+    const token=++pending;
+    s.loading='';
+    const work=view&&view.prepare&&view.prepare(venue,swim);
+    if(!work)return false;
+    s.loading='准备中  ·  '+venue.name;
+    work.then(()=>{
+      if(pending!==token)return;
+      s.loading='';
+      resume();
+    },()=>{
+      if(pending!==token)return;
+      s.loading='';say('载入失败，请重试');
+    });
+    return true;
+  }
   function browse(step){
     const next=VENUES[(s.venue.index+step+VENUES.length)%VENUES.length];
+    if(defer(next,false,()=>browse(step)))return;
     cancel();enter(next);s.menu='lobby';
     sound.layers(s.ambient,s.music,next.id);
   }
   function play(){
     if(club.ledger.active&&club.ledger.active!==s.venue.id)return;
+    if((club.ledger.active||club.tickets||club.vip)&&defer(s.venue,true,play))return;
     if(!club.ledger.active&&!club.admit(s.venue)){s.menu='tickets';s.parent='lobby';s.toastEnd=0;return;}
     if(s.menu==='lobby'||s.menu==='resume')s.age=0;
     cancel();s.menu='';s.parent='';s.toastEnd=0;
     sound.layers(s.ambient,s.music,s.venue.id);
   }
   function action(key){
+    if(s.loading){
+      if(key==='join'||key==='continue')return;
+      pending++;s.loading='';
+    }
     const p=club.ledger;
     if(key==='ambient'||key==='music'){
       p[key]=s[key]=!s[key];club.flush();
@@ -141,12 +165,14 @@ function createGame(world,view,hud,sound,club=createClub()){
       if(!owned)s.visitCoins-=item[1];
       say('已佩戴  ·  '+item[0]+(club.notifications.length>queued?'    '+club.notifications.pop():''));emit('award',.64);return;
     }
-    if(key==='ad'){
+    if(key==='dismiss'){club.dismiss();return;}
+    if(key==='ad'||key==='bonus'){
       s.toastEnd=0;
-      club.reward().then(ok=>{
-        if(!ok){say('广告未完成或暂不可用，泳券未变动',3);return;}
+      const extra=key==='bonus'?club.bonus:0;
+      club.reward(key==='bonus').then(ok=>{
+        if(!ok){say('广告未完成或暂不可用，未发放奖励',3);return;}
         s.menu='lobby';s.parent='';
-        say(club.vip?'VIP 达成  ·  六馆永久畅游':'获得 3 张游泳券',3);emit('award',.85);
+        say(extra?'额外获得  '+extra+'  金币':club.vip?'VIP 达成  ·  六馆永久畅游':'获得 3 张游泳券',3);emit('award',.85);
       });
       return;
     }

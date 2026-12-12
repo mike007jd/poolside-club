@@ -287,9 +287,9 @@ function makeHud(T,makeCanvas){
     }
   }
   function paint(s){
-    const p=s.club.ledger,notice=s.clock<s.toastEnd?s.toast:!s.menu&&s.time-s.sceneAt<2.25?'发现  ·  '+NOTES[s.venue.index]:'';
-    const id=[s.portrait,s.menu,s.venue.index,p.gear,p.owned,p.coins,p.music,p.ambient,p.calm,p.packs,p.spent,s.selected,s.page,s.club.busy,notice,s.mode,s.chain,Math.floor(s.distance*4),s.turn>2].join('/');
-    if(id===key)return;
+    const p=s.club.ledger,notice=s.loading?s.loading:s.clock<s.toastEnd?s.toast:!s.menu&&s.time-s.sceneAt<2.25?'发现  ·  '+NOTES[s.venue.index]:'';
+    const id=[s.portrait,s.menu,s.venue.index,p.gear,p.owned,p.coins,p.music,p.ambient,p.calm,p.packs,p.spent,s.selected,s.page,s.club.busy,s.club.bonus,notice,s.mode,s.chain,Math.floor(s.distance*4),s.turn>2].join('/');
+    if(id===key)return false;
     key=id;zones=[];last=s.menu;
     c.save();c.scale(U,U);c.clearRect(0,0,W+2,H+2);c.lineCap='round';c.lineJoin='round';
     if(s.portrait){
@@ -300,6 +300,15 @@ function makeHud(T,makeCanvas){
       if(!s.menu)swim(s);
       else if(s.menu==='lobby')lobby(s);
       else panel(s);
+      if(!notice&&s.menu==='lobby'&&s.club.bonus){
+        const x=W/2,y=150;
+        plaque(x,y,456,67,'#062532ed','#e1c284',17);
+        coin(x-186,y,16);
+        text('看广告  ·  再领 '+s.club.bonus+' 枚里程金币',x-12,y,24,gold);
+        hit('bonus',x-39,y,370,85);
+        for(const d of [-1,1])path([x+177,y+10*d,x+197,y-10*d],milk,3);
+        hit('dismiss',x+187,y,80,84);
+      }
       if(notice){
         const y=s.menu&&s.menu!=='lobby'?H-34:s.menu?158:134;
         const w=Math.max(304,notice.length*25+68);
@@ -307,7 +316,7 @@ function makeHud(T,makeCanvas){
         text(notice,W/2,y,23,gold);
       }
     }
-    c.restore();texture.needsUpdate=true;
+    c.restore();texture.needsUpdate=true;return true;
   }
   return {resize,control,paint,texture};
 }

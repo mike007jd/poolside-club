@@ -2,7 +2,7 @@
 const {sky,sculpture,band}=require('./atmosphere.js');
 const {windows,mosaic}=require('./baths.js');
 const {rings,rainVert,rainFrag}=require('./rain.js');
-const {lightFrame,contactVert,materials}=require('./materials.js');
+const {skinning,lightFrame,contactVert,materials}=require('./materials.js');
 const triVert=`
 precision highp float;
 attribute vec3 position;
@@ -166,7 +166,15 @@ attribute float kind;
 varying vec3 P,N;
 varying vec2 T,L;
 varying float K,restY;
+#ifdef HAND
+${skinning}
+#endif
 void main(){
+#ifdef HAND
+  mat4 skin=modelMatrix*joint();
+  P=(skin*vec4(dressed(position,kind),1.)).xyz;
+  N=mat3(skin)*normal;
+#else
   P=(modelMatrix*vec4(position,1.)).xyz;
   if(kind==13.){
     P.x+=.018*sin(P.z*2.3+now*.86)+.009*sin(3.1*P.x+now*1.81);
@@ -175,6 +183,7 @@ void main(){
   vec3 localNormal=normal;
   if(kind==19.)localNormal.z/=max(.001,dot(modelMatrix[2].xyz,modelMatrix[2].xyz));
   N=mat3(modelMatrix)*localNormal;
+#endif
   T=uv; L=bakeUV.xy; restY=bakeUV.z; K=kind;
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }
@@ -510,11 +519,13 @@ vec3 water(vec3 dir,vec4 raw){
   float damp=1.-smoothstep(.04,1.79,depth);
   vec2 tiny=texture2D(waveMap,q.yx*1.332+vec2(-1.,.94)*now*.041+.043*C).gr-.5;
   grad+=damp*(.028*tiny+.013*capillary);
+  if(local.w>0.){
   vec2 bubbles=texture2D(waveMap,q*2.93+A*.15+now*.059).rb;
   vec2 flecks=texture2D(waveMap,q*8.63+B*.28+now*.097).rg;
   foam=local.w*(.014+.8*smoothstep(.41,.731,bubbles.x)*smoothstep(.31,.67,flecks.r)+.46*smoothstep(.49,.62,flecks.g)*smoothstep(.47,.64,bubbles.y));
   float cells=texture2D(pores,q*5.71+now*vec2(.071,.148)+.253*C+.05*push).b;
   foam+=local.w*1.41*exp(-sq((cells-.215)*10.))*smoothstep(.012,.42,bubbles.r);
+  }
   if(garden>.5){
     vec2 rain=impacts(q,0.)+impacts(q,1.);
     grad*=.46+.54*force;
@@ -692,8 +703,9 @@ void main(){
     float z=texture2D(baseMap,st).a;
     float farEnd=z>.5?(z-.504)*90.:eye.y/max(.01,-dir.y);
     float dist=min(28.,farEnd),weight=.0;
+    float jitter=hash(st*1064.);
     for(int i=0;i<13;i++){
-      float t=(float(i)+hash(st*1064.))*.076923;
+      float t=(float(i)+jitter)*.076923;
       vec3 p=eye+dir*dist*t;
       float lit=baths>.5?eastWindow(p):smoothstep(-.084,.075,-p.z-lightZ(lightUV(p)));
       weight+=lit*smoothstep(.0,.27,p.y)*(1.-smoothstep(4.,6.,p.y));
@@ -723,6 +735,8 @@ void main(){
       vec2 r=(st-drop.xy)*ratio;
       float radius=max(.0001,drop.z);
       r.y*=.714;
+      // Outside the union of the lens and its trail both contributions are zero.
+      if(abs(r.x)>1.27*radius||r.y< -1.1*radius||r.y>6.3*radius)continue;
       vec2 u=r/radius;
       u.x+=.158*sin(4.7*u.y+drop.y*19.1)*smoothstep(.01,1.3,u.y);
       float q=length(u);

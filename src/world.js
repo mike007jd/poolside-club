@@ -4,6 +4,13 @@ const {BAY}=require('./club.js');
 const R = Math.PI/180;
 const SUN=[Math.sin(17*R),Math.tan(4.3*R),-Math.cos(17*R)];
 
+// This tree-shaken Three build exposes Float32BufferAttribute. Its base
+// class accepts an existing typed array without copying or boxing its values.
+function attribute(T,array,size){
+  const Attribute=T.BufferAttribute||Object.getPrototypeOf(T.Float32BufferAttribute);
+  return new Attribute(array,size);
+}
+
 function makeWorld(buffer,venue=BAY){
   // The in-repo exporter writes a single primitive with aligned, uncompressed accessors.
   const h=new DataView(buffer);
@@ -66,8 +73,8 @@ function canopy(T,shoots,venue=BAY){
   }
   const tree=new T.BufferGeometry();
   for(const [name,a,n] of [['position',pos,3],['normal',normal,3],['uv',uv,2],['kind',kind,1],['bakeUV',uv,2]])
-    tree.setAttribute(name,new T.Float32BufferAttribute(a,n));
-  tree.setIndex(Array.from(index));
+    tree.setAttribute(name,attribute(T,a,n));
+  tree.setIndex(attribute(T,index,1));
   return tree;
 }
-module.exports={makeWorld,canopy,SUN};
+module.exports={makeWorld,canopy,SUN,attribute};

@@ -3,7 +3,7 @@ const S=require('./shaders.js');
 const {COUNT}=require('./ripples.js');
 const {R,landscape}=require('./expeditions.js');
 const {cameraPitch}=require('./turn.js');
-const {SUN,canopy}=require('./world.js');
+const {SUN,canopy,attribute}=require('./world.js');
 
 function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   const vec=(...p)=>new T.Vector3(...p);
@@ -36,7 +36,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,hud:overlay.texture,halation:halation.texture,px:new T.Vector2(),
     droplets:Array.from({length:16},()=>new T.Vector4()),motion:new T.Vector4(),
     waterMap,fieldInfo:vec(),wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,opened:0,
-    stepUV:new T.Vector2(),first:1,source:mainMap.texture
+    bones:null,bandWidth:1,stepUV:new T.Vector2(),first:1,source:mainMap.texture
   };
   const unis={};
   for(const key of Object.keys(data))unis[key]={value:data[key]};
@@ -62,8 +62,8 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     else{
       const world=loadWorld(venue),g=new T.BufferGeometry();
       for(const [name,a,n] of [['position',world.xyz,3],['normal',world.norm,3],['uv',world.uv,2],['kind',world.kind,1],['bakeUV',world.lm,2]])
-        g.setAttribute(name,new T.Float32BufferAttribute(a,n));
-      g.setIndex(Array.from(world.idx));
+        g.setAttribute(name,attribute(T,a,n));
+      g.setIndex(attribute(T,world.idx,1));
       architecture=[add(g)];
       if(world.shoots.length)architecture.push(add(canopy(T,world.shoots,venue)));
     }
@@ -81,9 +81,19 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     scene.overrideMaterial=null;renderer.setRenderTarget(null);
   }
 
-  const swimmer=require('./swimmer.js').makeSwimmer(T,g=>{
-    const arm=new T.Mesh(g,tiles);arms.add(arm);return arm;
-  });
+  let swimmer;
+  function prepareSwimmer(source){
+    if(swimmer)return;
+    const skin=mat('#define HAND\n'+S.roomVert,S.roomFrag);
+    swimmer=require('./swimmer.js').makeSwimmer(T,(g,palette)=>{
+      const arm=new T.Mesh(g,skin);
+      arm.onBeforeRender=(renderer,scene,camera,geometry,material)=>{
+        unis.bones.value=palette;
+        material.uniformsNeedUpdate=true;
+      };
+      arms.add(arm);return arm;
+    },source);
+  }
   function handShadow(s){
     data.handCenter.set(s.x,s.y,s.z);
     arms.overrideMaterial=occluder;
@@ -162,7 +172,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     soft.setSize(Math.ceil(W/4),Math.ceil(H/4));glow.setSize(soft.width,soft.height);
     haloA.setSize(Math.ceil(W/10),Math.ceil(H/10));halation.setSize(haloA.width,haloA.height);
     data.px.set(1/W,1/H);
-    overlay.resize(w,h,pixelRatio);
+    overlay.resize(w,h,pixelRatio);invalidate();
   }
   function quad(pass,target){
     renderer.setRenderTarget(target);tri.material=pass;
@@ -192,11 +202,18 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     renderer.setRenderTarget(refl?mirrorMap:baseMap);renderer.clear();
     tri.material=sky;renderer.render(screen,flat);renderer.render(scene,camera);renderer.render(arms,camera);
   }
+  let lastFrame=null,backdrop=-1,revision=-1;
+  function invalidate(){backdrop=-1;lastFrame=null;}
   function draw(s){
+    const updated=overlay.paint(s);
+    if(!updated&&lastFrame===s.time&&venue===s.venue&&s.menu&&s.menu!=='lobby')return;
+    const redraw=s.menu!=='lobby'||venue!==s.venue||backdrop<0||s.time<backdrop||s.time-backdrop>=.049;
+    lastFrame=s.time;
     const time=s.time;unis.now.value=time;
     useVenue(s);
     unis.opened.value=1;
     unis.gear.value=s.club.ledger.gear;
+    unis.bandWidth.value=[1,.68,.9,1.07,1.65,1.23][s.club.ledger.gear];
     unis.eventAge.value=s.time-s.sceneAt;
     unis.eventGlow.value=Math.max(0,Math.min(1,(s.time-s.sceneAt)*2,(s.sceneAt+5-s.time)*.55));
     unis.orbit.value=s.lake?s.advance/R:0;unis.lights.value=Math.min(3,s.breaths);
@@ -216,8 +233,11 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     focalLength(s.burst);
     const field=s.water;
     if(waterMap.image.data!==field.pixels)waterMap.image={width:field.N,height:field.N,data:field.pixels};
-    data.fieldInfo.set(field.texture(),field.S/field.N,.5/field.N);
-    waterMap.needsUpdate=true;
+    if(revision!==field.revision){
+      revision=field.revision;
+      data.fieldInfo.set(field.texture(),field.S/field.N,.5/field.N);
+      waterMap.needsUpdate=true;
+    }
     for(let i=0;i<s.beads.length;i++){
       const d=s.beads[i];data.droplets[i].set(d.x,d.y,d.r,d.a);
     }
@@ -225,11 +245,18 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     unis.wash.value=Math.min(5,s.time-s.emerged);
     data.motion.set(s.speed,s.roll,s.breathe,s.dive);
     const hasSpray=droplets(field.particles);
-    swimmer.update(s);legs(s);
+    legs(s);
     arms.visible=arrival<.72;
-    if(arms.visible)handShadow(s);
-    overlay.paint(s);
-    view(s,true);view(s,false);
+    if(arms.visible){
+      swimmer.update(s);
+      handShadow(s);
+    }
+    // In the gallery the camera pans at most 0.2 degrees per second.
+    // Reuse both aligned views between slow pans; water, rain and post stay live.
+    if(redraw){
+      view(s,true);view(s,false);
+      backdrop=s.menu==='lobby'?s.time:-1;
+    }
     quad(water,mainMap);
     if(hasSpray||rain.visible){
       // The first blur target is a temporary refraction buffer until bloom.
@@ -249,8 +276,9 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   function destroy(){
     for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...Object.values(textures),fsGeom,...mats,overlay.texture])x.dispose();
     for(const layer of [scene,arms,spray])layer.traverse(obj=>{if(obj.geometry)obj.geometry.dispose();});
+    for(const tex of Object.values(textures))if(tex.image&&tex.image.close)tex.image.close();
     renderer.dispose();
   }
-  return {resize,draw,lens:data.lens,destroy};
+  return {resize,draw,lens:data.lens,prepareSwimmer,invalidate,destroy};
 }
 module.exports={makeRenderer};

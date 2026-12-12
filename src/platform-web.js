@@ -4,12 +4,13 @@ const {makeWorld}=require('./world.js');
 const {makeRenderer}=require('./render.js');
 const {makeHud}=require('./hud.js');
 const {createGame}=require('./game-core.js');
-const {createClub}=require('./club.js');
+const {createClub,VENUES}=require('./club.js');
+const {unpack,bytesOf}=require('./unpack.js');
 
 function localClub(preview,showAd,playtest){
   const key=playtest?'poolside.playtest':'poolside.club';
   return createClub({
-    showAd,
+    showAd,mileageBonus:playtest||!!(window.PoolsideAds&&window.PoolsideAds.mileageBonus),
     load(){
       try{return JSON.parse(window.localStorage.getItem(key))||{};}catch(_){return {};}
     },
@@ -28,12 +29,34 @@ function audioBank(assets){
   let submerged=0,ambient=false,music=false,suspended=false,room='sunset',travel=null,fade=0,sunPath=0,quiet=0;
   const wanted=k=>(songs.includes(k)?music:ambient)&&
     (k==='deep'||beds[room].includes(k)||(travel&&beds[travel].includes(k)));
-  for(const key of Object.keys(gains)){
-    bank[key]=[];next[key]=0;
-    for(let i=0;i<(loopKeys.includes(key)?1:2);i++){
-      const a=new Audio();a.preload='auto';a.src=assets[key];a.loop=loopKeys.includes(key);a.volume=gains[key];
-      bank[key].push(a);a.load();
+  const levels={},pending=new Set();
+  let disposed=false;
+  function ensure(key){
+    if(bank[key])return bank[key];
+    if(!assets[key]){
+      if(!pending.has(key)){
+        pending.add(key);
+        assets.get(key).then(()=>{
+          pending.delete(key);
+          if(!disposed&&!suspended&&wanted(key))layers(ambient,music);
+        });
+      }
+      return null;
     }
+    const loop=loopKeys.includes(key);
+    next[key]=0;
+    bank[key]=Array.from({length:loop?1:2},()=>{
+      const a=new Audio();
+      a.preload='auto';a.loop=loop;a.volume=gains[key];
+      a.src=assets[key];a.load();
+      return a;
+    });
+    return bank[key];
+  }
+  function levelOf(key){
+    const track=bank[key][0],value=levels[key]||0;
+    track.volume=Math.min(1,gains[key]*value);
+    track.muted=value<.012;
   }
   function depth(mix,glint=0,stillness=0){
     sunPath=glint;quiet=stillness;
@@ -42,9 +65,9 @@ function audioBank(assets){
     submerged=mix;
     const air=1-.937*mix;
     function gain(key,level){
-      const track=bank[key][0];
-      track.volume=Math.min(1,gains[key]*level);
-      track.muted=level<.012;
+      if(levels[key]===level)return;
+      levels[key]=level;
+      if(bank[key])levelOf(key);
     }
     gain('sea',air*(1+.11*glint)*sea);
     gain('deep',mix);
@@ -62,11 +85,13 @@ function audioBank(assets){
     gain('dusk',sea);gain('jade',garden*(1-.29*stillness));
   }
   function play(key,factor=1,rate=1){
-    if(suspended)return;
+    if(suspended||disposed)return;
     if(room==='baths'&&ambient&&(key==='surface'||key==='dip')){
       play(key==='surface'?'arc':'swell',factor*1.27,rate);
     }
-    const list=bank[key],a=list[next[key]++%list.length];
+    const list=ensure(key);
+    if(!list)return;
+    const a=list[next[key]++%list.length];
     if(!a.loop&&a.readyState)a.currentTime=0;
     if(a.playbackRate!==rate)a.playbackRate=rate;
     a.volume=Math.min(1,gains[key]*factor);
@@ -81,10 +106,12 @@ function audioBank(assets){
     ambient=water;music=song;
     depth(submerged,sunPath,quiet);
     for(const key of loopKeys){
-      const track=bank[key][0];
       if(wanted(key)){
-        if(track.paused)play(key,track.volume/gains[key]);
-      }else track.pause();
+        const list=ensure(key);
+        if(!list)continue;
+        levelOf(key);
+        if(list[0].paused)play(key,list[0].volume/gains[key]);
+      }else if(bank[key])bank[key][0].pause();
     }
     if(!water)for(const k in bank)if(!loopKeys.includes(k))for(const a of bank[k])a.pause();
   }
@@ -93,7 +120,7 @@ function audioBank(assets){
     fade=Math.max(0,fade-dt/.52);
     depth(submerged,sunPath,quiet);
     if(fade===0){
-      for(const key of beds[travel])bank[key][0].pause();
+      for(const key of beds[travel])if(bank[key])bank[key][0].pause();
       travel=null;
     }
   }
@@ -102,9 +129,9 @@ function audioBank(assets){
   function resume(){suspended=false;layers(ambient,music,room);}
   function unlock(){
     // External lifecycle events can precede the first approved browser gesture.
-    if(loopKeys.some(k=>wanted(k)&&bank[k][0].paused))resume();
+    if(loopKeys.some(k=>wanted(k)&&(!bank[k]||bank[k][0].paused)))resume();
   }
-  function dispose(){stop();for(const k in bank)for(const a of bank[k]){a.removeAttribute('src');a.load();}}
+  function dispose(){disposed=true;stop();for(const k in bank)for(const a of bank[k]){a.removeAttribute('src');a.load();}}
   return {play,layers,stop,pause,resume,unlock,dispose,depth,step};
 }
 async function mount(assets,preview=false,playtest=false){
@@ -119,20 +146,62 @@ async function mount(assets,preview=false,playtest=false){
     return;
   }
   function factory(w,h){const a=document.createElement('canvas');a.width=w;a.height=h;return a;}
-  async function load(src){const im=new Image();im.src=src;await im.decode();const t=new T.Texture(im);t.needsUpdate=true;return t;}
-  const textures={};
-  await Promise.all(['loggia','wave','bay','court','grove','vault','dermis','pores','marble_01','teak_veneer','finish'].map(async key=>{
-    textures[key]=await load(assets[key]);
-  }));
-  function world(venue){
-    const file=assets[venue.id];
-    const raw=atob(file.slice(file.indexOf(',')+1)),bytes=new Uint8Array(raw.length);
-    for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
-    return makeWorld(bytes.buffer,venue);
-  }
   const sound=audioBank(assets),club=localClub(preview,showAd,playtest);
+  const initial=VENUES.find(v=>v.id===(club.ledger.active||preview))||VENUES[0];
+  const textures={},tasks={},worlds={},loaded=new Set();
+  const common=['wave','finish','marble_01','teak_veneer','bay'];
+  const required={sunset:['sunset','loggia'],rain:['rain','court','grove'],baths:['baths','vault']};
+  const skin=['hands','dermis','pores'];
+  for(const key of [...common,'loggia','court','grove','vault','dermis','pores'])textures[key]=new T.Texture();
+  let render;
+  const progressive=['bay','loggia','wave','finish'];
+  let closed=false;
+  async function load(key,upgrade=false){
+    const id=!preview&&!upgrade&&progressive.includes(key)?'low_'+key:key;
+    const src=await assets.get(id);
+    if(closed)return;
+    if(textures[key]){
+      const texture=textures[key];
+      let image;
+      if(typeof createImageBitmap==='function'){
+        try{
+          const blob=new Blob([bytesOf(src.slice(src.indexOf(',')+1))],{type:'image/webp'});
+          image=await createImageBitmap(blob,{
+            imageOrientation:texture.flipY?'flipY':'none',premultiplyAlpha:'none',colorSpaceConversion:'none'
+          });
+          texture.flipY=false;
+        }catch(_){/* Some older WebViews cannot decode WebP as a bitmap. */}
+      }
+      if(!image){image=new Image();image.src=src;await image.decode();}
+      if(closed){if(image.close)image.close();return;}
+      if(texture.image){
+        texture.dispose();
+        if(texture.image.close)texture.image.close();
+      }
+      texture.image=image;texture.needsUpdate=true;
+      if(upgrade)render.invalidate();
+    }else if(key==='hands'){
+      const source=await unpack(src);
+      if(!closed)render.prepareSwimmer(source);
+    }else{
+      const v=VENUES.find(v=>v.id===key);
+      worlds[key]=makeWorld(await unpack(src),v);
+    }
+    loaded.add(key);
+    delete assets[id];
+  }
+  function prepare(keys){
+    if(keys.every(k=>loaded.has(k)))return null;
+    return Promise.all(keys.map(k=>tasks[k]||(tasks[k]=load(k).catch(e=>{delete tasks[k];throw e;}))));
+  }
+  const overlay=makeHud(T,factory);
+  const opening=prepare([...new Set(common.concat(required[initial.id]||[],preview?[]:['loggia']))]);
+  render=makeRenderer(T,renderer,factory,textures,v=>worlds[v.id],overlay);
+  render.prepare=(v,swim)=>prepare(swim?skin:required[v.id]||[]);
+  await opening;
+  if(preview)await prepare(skin);
   let advertising=false,endAd=null;
-  function showAd(){
+  function showAd(placement){
     const host=window.PoolsideAds;
     const bridge=host&&typeof host.showRewarded==='function';
     if(off||advertising||(!bridge&&typeof window.adBreak!=='function'))return false;
@@ -148,13 +217,13 @@ async function mount(assets,preview=false,playtest=false){
       let timeout=window.setTimeout(endAd,bridge?180000:10000);
       try{
         if(bridge){
-          const run=host.showRewarded({placement:'swim_pass',onRewarded:()=>finish(true),onClose:endAd,onError:endAd});
+          const run=host.showRewarded({placement,onRewarded:()=>finish(true),onClose:endAd,onError:endAd});
           if(run&&typeof run.catch==='function')run.catch(endAd);
         }else{
           // The offer was accepted on the ticket screen. No fill also calls adBreakDone.
           let viewed=false,started=false,dismissed=false;
           window.adBreak({
-            type:'reward',name:'swim_pass',
+            type:'reward',name:placement,
             beforeReward(show){
               if(done||started)return;
               if(document.hidden||game.s.portrait){finish(false);return;}
@@ -172,8 +241,6 @@ async function mount(assets,preview=false,playtest=false){
       }catch(_){finish(false);}
     });
   }
-  const overlay=makeHud(T,factory);
-  const render=makeRenderer(T,renderer,factory,textures,world,overlay);
   const game=createGame(null,render,overlay,sound,club);
   let raf=0,last=0,elapsed=0,frames=0,batches=0,cap=2073600,off=false,paused=false;
   const listeners=[];
@@ -190,15 +257,15 @@ async function mount(assets,preview=false,playtest=false){
     const delta=last>0?(ms-last)*.001:0;
     let d=Math.min(.12,delta);last=ms;
     sound.step(d);
-    while(d>0){const h=Math.min(1/60,d);game.tick(h);d-=h;}
+    while(d>0){const h=d<.017?d:1/60;game.tick(h);d-=h;}
     render.draw(game.s);
     if(delta>0&&delta<1){
       elapsed+=delta;frames++;
-      if(elapsed>2.25){
+      if(elapsed>1.4){
         const fps=frames/elapsed;
-        if(batches>0&&fps<32&&cap>450000){
+        if(fps<38&&cap>450000){
           cap=Math.max(450000,Math.min(screen.width*screen.height*.76,cap*.72));resize();
-        }else if(batches>1&&fps>55&&cap<2040000&&screen.width*screen.height>cap*.98){
+        }else if(batches>2&&fps>56&&cap<2040000&&screen.width*screen.height>cap*.98){
           cap=Math.min(2073600,cap*1.12);resize();
         }
         elapsed=0;frames=0;batches++;
@@ -227,13 +294,23 @@ async function mount(assets,preview=false,playtest=false){
   listen(window,'resize',resize);listen(document,'visibilitychange',syncPause);
   listen(window,'blur',()=>game.cancel());
   function destroy(){
-    if(off)return;off=true;if(endAd)endAd();
+    if(off)return;off=closed=true;if(endAd)endAd();
     window.cancelAnimationFrame(raf);for(const f of listeners)f();
-    club.flush();sound.dispose();render.destroy();
+    game.cancel();club.flush();sound.dispose();render.destroy();
   }
   resize();listen(window,'pagehide',e=>{if(!e.persisted)destroy();});
   render.draw(game.s);
   welcome.replaceWith(screen);
+  performance.mark('pool:interactive');
+  // Let the opening draw reach the compositor before preparing the swimmer.
+  window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
+    if(off||preview)return;
+    // Keep both layers live: these are higher resolution samples for the same
+    // textures, not a still image or a separate launch scene.
+    Promise.all(progressive.map(k=>load(k,true))).then(()=>performance.mark('pool:detail')).catch(()=>{});
+    const ready=prepare(skin);
+    if(ready)ready.then(()=>performance.mark('pool:swimmer')).catch(err=>console.warn(err));
+  }));
   listen(screen,'webglcontextlost',e=>{e.preventDefault();sound.pause();window.cancelAnimationFrame(raf);});
   listen(screen,'webglcontextrestored',()=>window.location.reload());
   globalThis.game={standby:game.standby,startRound:game.startRound,destroy};
