@@ -1,0 +1,90 @@
+'use strict';
+const {WALL}=require('./world.js');
+const {PI,sin,cos}=Math;
+const gate=(a,b,t)=>{
+  const q=Math.min(1,Math.max(0,(t-a)/(b-a)));
+  return q*q*(3-2*q);
+};
+const dock=1.52,kick=1.76,finish=3.84;
+function enter(s){
+  const h=s.heading;
+  s.mode='turn';s.turn=0;
+  s.entry={z:s.z*h,advance:s.advance,speed:s.speed,number:s.lengths+1};
+  for(const a of s.arms)a.queued=0;
+}
+// Body and head share the somersault, with the chin leading into the tuck.
+// The swimmer lands supine, then rolls into prone during the underwater glide.
+function stepTurn(s,dt,emit){
+  const old=s.turn,t=s.turn+=dt,h=s.heading,e=s.entry;
+  s.burst=gate(kick,kick+.262,t)*(1-gate(kick+.262,kick+1.19,t));
+  s.somersault=gate(.21,1.69,t);
+  s.twist=h*PI*gate(1.34,2.89,t);
+  s.streamline=gate(1.06,1.68,t)*(1-gate(2.85,3.72,t));
+  s.tuck=gate(.08,.71,t)*(1-gate(1.02,1.71,t));
+  if(old<.54&&t>=.54)emit('tumble',.83);
+  if(old<dock&&t>=dock){
+    s.lengths=e.number;s.advance=0;
+    emit('plant',.96);
+  }
+  if(t<dock){
+    const f=gate(0,dock,t);
+    s.advance=e.advance+(25-e.advance)*f;
+    const u=Math.min(1,t/.79);
+    s.z=(e.z+(.958-WALL-e.z)*(1-(1-u)*(1-u))+.206*gate(.83,1.52,t))*h;
+    s.speed=e.speed*(1.-gate(.04,.89,t));
+  }else{
+    const elapsed=Math.max(0,t-kick);
+    if(old<kick&&t>=kick){
+      emit('surge',1.);
+      s.water.impulse(0,(.11-WALL)*h,.321,.033,.54,0,h);
+      for(const side of [-1,1])s.water.impulse(.15*side,(.16-WALL)*h,.23,.028,.71,side*.48,h);
+    }
+    // A quarter second of leg extension followed by quadratic drag.
+    const lock=.264,peak=2.86,drag=.73;
+    if(elapsed<lock){
+      const r=elapsed/lock;
+      s.speed=peak*r*(2-r);
+      s.advance=peak*lock*r*r*(1-r/3);
+    }else{
+      const u=elapsed-lock;
+      s.speed=peak/(1+drag*peak*u);
+      s.advance=peak*lock*2/3+Math.log(1+drag*peak*u)/drag;
+    }
+
+    // Restore the head-to-wall offset in the distance counter as the body extends.
+    const extend=.344*gate(.052,.92,elapsed);
+    s.advance+=extend;
+    s.z=h*(1.164-WALL+s.advance*(1.-.82/WALL)-extend);
+  }
+  s.distance=s.lengths*25+s.advance;
+  if(t>=finish){
+    s.heading=-h;s.body=s.heading<0?PI:0;s.yaw+=PI*h;
+    s.turn=0;s.mode='swim';s.twist=s.somersault=s.tuck=s.streamline=0;
+  }
+}
+function head(s){
+  const t=s.turn;
+  if(s.mode!=='turn')return;
+  const depth=.352*gate(.01,.75,t)+.165*gate(.36,1.11,t)-.106*gate(1.21,1.59,t)+.097*gate(kick,2.12,t);
+  s.y-=depth*(1-gate(2.27,3.46,t));
+  s.y+=.011*sin(PI*gate(dock,dock+.12,t))-.024*sin(PI*gate(kick,2.08,t));
+}
+function cameraPitch(s){
+  const t=s.turn;
+  if(!t)return s.pitch;
+  const fold=.827*gate(.11,1.08,t)+.173*gate(.29,1.57,t);
+  const lookBack=gate(1.52,2.75,t);
+  return s.pitch*(1-fold)-PI*fold-.197*(gate(.51,.943,t)-gate(.97,1.35,t))-.104*fold*(1-lookBack)-s.pitch*lookBack;
+}
+// Convert a point in the rolling swimmer's frame into pool coordinates.
+function toPool(s,x,y,z){
+  if(s.turn){
+    const a=cos(s.twist),b=sin(s.twist),k=cos(PI*s.somersault),l=sin(PI*s.somersault);
+    const Y=(y-s.y)*a+x*b;
+    x=x*a-(y-s.y)*b;
+    y=s.y+k*Y-l*z;z=z*k+Y*l;
+  }
+  const c=cos(s.body),v=sin(s.body);
+  return {x:s.x+c*x+v*z,y,z:s.z+v*x-c*z};
+}
+module.exports={gate,dock,kick,finish,enter,stepTurn,head,cameraPitch,toPool};

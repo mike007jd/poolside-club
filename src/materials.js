@@ -1,0 +1,166 @@
+'use strict';
+// Refracted light frame for the moving arms. RG stores linear blocker depth.
+const lightFrame=`
+uniform vec3 handCenter;
+const vec3 keyDir=vec3(.214,.684,-.697);
+vec3 lightCoord(vec3 p){
+  vec3 U=normalize(vec3(-keyDir.z,0.,keyDir.x));
+  vec3 V=cross(keyDir,U);
+  vec3 q=p-handCenter;
+  return .5+vec3(dot(q,U),dot(q,V),dot(q,keyDir))/vec3(1.21,1.5,2.25);
+}
+`;
+const contactVert='precision highp float;'+lightFrame+`
+attribute vec3 position;
+uniform mat4 modelMatrix;
+varying float y;
+void main(){
+  vec3 v=lightCoord((modelMatrix*vec4(position,1.)).xyz);
+  y=v.z;
+  gl_Position=vec4(2.*v.xy-1.,1.-2.*y,1.);
+}
+`;
+const materials=`
+uniform sampler2D dermis,pores,handDepth,stoneMap,teakMap,finishMap;
+float visibilityAt(vec3 pos,float cosine){
+  vec3 q=lightCoord(pos);
+  if(max(abs(q.x-.5),abs(q.y-.5))>.495)return 1.;
+  float a=0.;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+    vec2 h=texture2D(handDepth,q.xy+vec2(float(i),float(j))/640.).rg;
+    float d=(h.x+h.y/255.-q.z)*2.25;
+    a+=smoothstep(.0017,.005+.004*(1.-cosine),d);
+  }
+  return 1.-a/9.;
+}
+// Convert slopes in the rest chart to a surface gradient on the deformed mesh.
+// The tangent frame is reconstructed in metres so the feature scale stays constant.
+vec3 gradient(vec2 delta,vec3 n,vec3 dx,vec3 dy){
+  vec3 a=cross(dy,n),b=cross(n,dx);
+  float det=dot(dx,a);
+  return (a*delta.x+b*delta.y)*(sign(det)/max(abs(det),1.e-11));
+}
+vec2 screenSlope(vec2 g,vec2 tx,vec2 ty){return vec2(dot(g,tx),dot(g,ty));}
+vec3 detailedNormal(vec3 n,vec3 slope,float limit){
+  return normalize(n-slope*min(1.,inversesqrt(max(.0001,dot(slope,slope)))*limit));
+}
+float glossPeak(vec3 n,vec3 v,vec3 l,float a){
+  vec3 h=normalize(l+v);
+  float nh=sat(dot(n,h)),nv=sat(dot(n,v)),nl=sat(dot(n,l));
+  float hv=sat(dot(v,h)),a2=a*a;
+  float D=a2/(3.141593*sq(nh*nh*(a2-1.)+1.));
+  float vis=.5/max(.001,nl*mix(nv,1.,a)+nv*mix(nl,1.,a));
+  return D*vis*nl*(.023+.977*pow(1.-hv,5.));
+}
+vec3 skin(vec3 p,vec3 n,vec3 v,float k,vec2 uv,vec2 meta){
+  bool nail=k==16.,leg=k==19.;
+  float onBack=leg?.81:sat(abs(meta.x)-.1);
+  float palm=1.-onBack,side=sign(meta.x);
+  float occlusion=meta.y;
+  float sunken=1.-smoothstep(-.022,.002,p.y);
+  vec3 dx=dFdx(p),dy=dFdy(p);
+  vec2 tx=dFdx(uv),ty=dFdy(uv);
+  vec2 mm=1000.*uv;
+  float arm=1.-smoothstep(-45.,9.,mm.y);
+  float sideEdge=(1.-smoothstep(.15,.915,abs(onBack*2.-1.)))*(nail||leg?0.:1.);
+  float through=sunken*(.111+.767*smoothstep(.032,.174,-p.y));
+  float right=smoothstep(0.,1.,side);
+  float arc=atan(uv.x,restY+.000001)*.029;
+  float u=mix(uv.x,arc,arm);
+  vec2 layer=vec2(u,uv.y);
+  vec2 upper=vec2(restY+.953*uv.y,uv.y-.39*restY);
+  float finger=smoothstep(83.,136.,mm.y);
+  vec2 chart=vec2(mm.x+68.,mm.y+312.)/vec2(256.,512.);
+  // Reuse the forearm between the upper arm and the edge of the camera.
+  if(chart.y<.02)chart.y=.02+abs(chart.y-.02)*.31;
+  if(leg)chart=vec2(.22+.18*sin(uv.x*17.),.032+.435*uv.y);
+  chart.x+=right*.006*arm*sin(uv.y*42.);
+  vec3 top=texture2D(dermis,chart).rgb;
+  vec3 bottom=texture2D(dermis,chart+vec2(.5,0.)).rgb;
+  vec3 skinData=mix(bottom,top,onBack);
+  vec2 wallUV=vec2(.261+restY*2.,chart.y*.925);
+  vec3 rimData=texture2D(dermis,wallUV).rgb;
+  skinData=mix(skinData,rimData,sideEdge*.897);
+  float pigment=skinData.r-.588;
+  float blood=skinData.g-.47;
+  float hue=clamp(blood,-.4,.39)*(blood<0.?.39:1.34);
+  vec2 grainUV=layer*15.625+side*vec2(.37,.13);
+  vec3 grain=texture2D(pores,grainUV).rgb;
+  grain=mix(grain,texture2D(pores,upper*15.625).rgb,sideEdge);
+  vec2 poreSlope=(grain.rg-.5)*.754;
+  vec2 micro=screenSlope(poreSlope,tx,ty);
+  vec2 heights=vec2(dFdx(skinData.b),dFdy(skinData.b))*(leg?.00028:.000998);
+  vec3 bump=gradient(heights+micro,n,dx,dy);
+  vec3 fine=detailedNormal(n,bump,.212);
+  vec3 sn=normalize(mix(n,fine,nail?.18:.94));
+  vec3 N=normalize(mix(n,sn,nail?.13:.49));
+  float rough=clamp(.302-.38*pigment+.055*arm+.032*palm+.038*through,.213,.497);
+  if(nail)rough=.17;
+  float ambient=1.-sat(occlusion*1.42)*.83;
+  if(side<0.)ambient*=1.-.39*exp(-.429*max(abs(mm.y+41.4)-10.,0.));
+  vec3 flesh=mix(vec3(.618,.263,.146),vec3(.785,.35,.21),palm);
+  flesh*=vec3(1.0-.052*arm,1.-.023*arm,1.+.019*arm);
+  flesh*=vec3(1.+.47*hue,1.-.381*hue,1.-.43*hue);
+  flesh*=vec3(1.)+min(.0,hue)*vec3(.146,.13,-.36);
+  flesh*=max(.37,1.+pigment*.98+(skinData.b-.442)*.117);
+  vec3 edgeColor=vec3(.806,.135,.048);
+  if(nail){
+    float edge=smoothstep(.797,.904,onBack);
+    float moon=1.-smoothstep(.035,.196,onBack);
+    flesh=mix(vec3(.724,.304,.213),vec3(.891,.661,.471),edge+.49*moon);
+    flesh*=.97+.06*sin(mm.x*18.)+.32*pigment;
+    edgeColor*=.6;
+  }
+  // Warm transmission at the fingertips, broader scattering across the palm.
+  vec3 L=normalize(mix(sun,keyDir,through));
+  float d=dot(N,L),nv=sat(dot(v,N)),up=sat(.49+.51*N.y);
+  float exposed=visibilityAt(p+n*.0013,sat(dot(n,keyDir)));
+  vec3 shadowTint=mix(vec3(.39,.213,.16),vec3(1.),exposed);
+  float back=pow(sat(dot(-v,L)),3.);
+  float wrap=pow(sat((d+.39)/1.39),1.51);
+  float rim=pow(1.-nv,2.41);
+  vec3 skylight=mix(vec3(.078,.168,.206),vec3(.312,.366,.461),up);
+  skylight+=vec3(.117,.217,.227)*sat(-N.y);
+  skylight+=vec3(.063,.234,.23)*up*through;
+  vec3 direct=mix(vec3(2.08,1.01,.376),vec3(.879,.691,.483),through);
+  vec3 subsurface=edgeColor*(rim*(.158+.411*back)+(.024+.144*finger)*back*sat(-d));
+  vec3 c=flesh*(skylight*ambient+direct*shadowTint*wrap)*(.911+.089*ambient);
+  c+=subsurface*(.61+.39*exposed)*ambient;
+  vec3 R=reflect(-v,sn);
+  float fresnel=.019+.41*pow(1.-sat(dot(sn,v)),4.6);
+  vec3 env=skyHit(p,R);
+  env=mix(env,vec3(.037,.297,.363),1.-smoothstep(-.14,.101,R.y));
+  vec3 spec=env*fresnel*(1.-.73*rough);
+  vec3 specLight=mix(vec3(2.07,1.32,.613),vec3(1.24,1.33,1.35),through);
+  float reflected=glossPeak(sn,v,L,rough*rough+.008);
+  spec+=specLight*(.96*reflected+.68*glossPeak(N,v,L,.32))*exposed;
+  spec+=vec3(.17,.258,.302)*sq(sat(dot(R,normalize(vec3(.34,.88,.31)))))*(.33+.44*up);
+  float broad=pow(sat(dot(R,sun)),94.);
+  spec+=vec3(.745,.468,.231)*broad*(.37+.21*grain.g)*exposed;
+  c+=spec*ambient*(1.-through*.65);
+  // Individual droplets use a separate normal lobe and disappear below the water.
+  vec2 beadUV=grainUV*.527+vec2(.041*side,.06);
+  beadUV+=.056*vec2(sin(uv.y*42.7+side),sin(uv.x*64.+uv.y*17.));
+  float dome=texture2D(pores,beadUV).b;
+  dome=mix(dome,texture2D(pores,upper*8.669+vec2(.67,.24)*side).b,sideEdge*(1.-arm));
+  float film=(1.-sunken)*smoothstep(.035,.268,dome);
+  vec2 surf=vec2(dFdx(dome),dFdy(dome));
+  if(film>.0001){
+    vec3 bead=detailedNormal(n,gradient(surf*.00109,n,dx,dy),1.34);
+    vec3 w=reflect(-v,bead);
+    float F=pow(1.-sat(dot(bead,v)),3.);
+    float hot=pow(sat(dot(w,sun)),69.);
+    float cool=pow(sat(w.y),8.);
+    vec3 glint=vec3(2.4,1.38,.49)*hot*exposed+vec3(.53,.721,.91)*cool;
+    glint+=skyHit(p,w)*(.056+.38*F);
+    c=mix(c,c*(.49+.81*dome)+glint*ambient,film);
+  }
+  float shimmer=caustic(p.xz*2.72+vec2(.411*p.y,p.y*1.78));
+  vec3 bent=c*vec3(.634,.83,.925)*(.771+min(shimmer,1.76)*.429);
+  bent+=vec3(.076,.245,.267)*sat(N.y)*(.14+shimmer)*sat(-p.y*3.8)*ambient;
+  c=mix(c,bent,smoothstep(.04,.16,-p.y));
+  if(leg)c=mix(c*vec3(.496,.611,.69),vec3(.018,.077,.098),.11);
+  return c;
+}
+`;
+module.exports={lightFrame,contactVert,materials};

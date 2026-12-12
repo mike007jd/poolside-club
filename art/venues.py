@@ -517,6 +517,7 @@ def tree(x, y, z, size=1, leafcolor=(0.107, 0.214, 0.057), lean=0.3):
     greens = [material("Needles", multiply(leafcolor, k), 0.62) for k in (0.56, 1.0, 1.7)]
     foliage = [([], []) for _ in greens]
     branch_v, branch_f = [], []
+    shoots = []
 
     def branch(p, q, ra, rb):
         vec = (q - p).normalized()
@@ -550,6 +551,7 @@ def tree(x, y, z, size=1, leafcolor=(0.107, 0.214, 0.057), lean=0.3):
             a0 = k * 2.4 + angle
             pos = top + Vector((cos(a0) * 0.61, sin(a0) * 0.57, rand(-0.12, 0.3))) * size
             branch(top, pos, 0.014 * size, 0.004 * size)
+            shoots.append([*pos, size])
             for i in range(96):
                 ang = rand(0, tau)
                 t = sqrt(rng.random())
@@ -565,7 +567,8 @@ def tree(x, y, z, size=1, leafcolor=(0.107, 0.214, 0.057), lean=0.3):
                 n = len(vv)
                 vv.extend([p, p + h * 0.57 + w, p + h, p + h * 0.57 - w])
                 ff.append((n, n + 1, n + 2, n + 3))
-    mesh("Wood", branch_v, branch_f, bark, "Garden", True)
+    tree_mesh = mesh("Wood", branch_v, branch_f, bark, "Garden", True)
+    tree_mesh["shoots"] = [a for shoot in shoots for a in shoot]
     for i, (v, f) in enumerate(foliage):
         mesh("Evergreen", v, f, greens[i], "Garden")
 
@@ -1286,5 +1289,6 @@ def render(name):
     bpy.ops.render.render(write_still=True)
 
 
-for name in args.venues:
-    render(name)
+if __name__ == "__main__":
+    for name in args.venues:
+        render(name)

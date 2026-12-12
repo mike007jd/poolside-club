@@ -98,6 +98,7 @@ function select(next) {
   });
   put('number', String(index + 1).padStart(2, '0'));
   put('name', venue.name);
+  $('swim').hidden = venue.key !== 'sunset';
   put('english', venue.en);
   put('style', venue.style);
   put('size', venue.loop ? '100 m / 圈' : venue.length + ' × ' + venue.width + ' m');
@@ -285,6 +286,7 @@ tabs.forEach((tab,i) => {
   };
 });
 
+$('swim').onclick = () => { location.href = '../out/落日湾.html'; };
 $('details').onclick = () => { showDetails(); detail.showModal(); };
 $('tools').onclick = () => { planner.showModal(); planner.scrollTop = 0; };
 $('nextDetail').onclick = () => select(index+1);

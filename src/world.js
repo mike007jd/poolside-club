@@ -1,0 +1,70 @@
+'use strict';
+// In the swim frame +Y is up, the sea is at -Z, and the left lane is x=0.
+const LANE = 10/3.55, WALL = 12.5;
+const R = Math.PI/180;
+const SUN=[Math.sin(17*R),Math.tan(4.3*R),-Math.cos(17*R)];
+
+function makeWorld(buffer){
+  // The in-repo exporter writes a single primitive with aligned, uncompressed accessors.
+  const h=new DataView(buffer);
+  if(h.getUint32(0,true)!==0x46546c67||h.getUint32(8,true)!==buffer.byteLength)
+    throw Error('场馆模型不完整');
+  const length=h.getUint32(12,true);
+  const doc=JSON.parse(String.fromCharCode(...new Uint8Array(buffer,20,length)));
+  const mesh=doc.meshes[0],p=mesh.primitives[0];
+  function read(id,n,Type=Float32Array){
+    const a=doc.accessors[id],v=doc.bufferViews[a.bufferView];
+    return new Type(buffer,length+28+v.byteOffset,n*a.count);
+  }
+  const xyz=read(p.attributes.POSITION,3), norm=read(p.attributes.NORMAL,3);
+  const lm=read(p.attributes.TEXCOORD_0,2), kind=read(p.attributes._SURFACE,1);
+  const uv=new Float32Array(lm.length);
+  for(let i=0;i<kind.length;i++){
+    const a=i*3;
+    const x=xyz[a],y=xyz[a+1],z=xyz[a+2];
+    const nx=Math.abs(norm[a]),ny=Math.abs(norm[a+1]);
+    uv[i*2]=nx>.707?z:x;
+    uv[i*2+1]=ny>.707?z:y;
+    xyz[a]+=LANE;
+  }
+  return {xyz,norm,lm,uv,kind,idx:read(p.indices,1,Uint32Array),shoots:mesh.extras.shoots};
+}
+
+// Rebuild the individual sprays of needles at their authored branch tips.
+function canopy(T,shoots){
+  let seed=1137;
+  function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
+  const perBranch=82,count=shoots.length/4*perBranch;
+  const pos=new Float32Array(count*12),normal=new Float32Array(count*12);
+  const uv=new Float32Array(count*8),kind=new Float32Array(count*4).fill(13);
+  const index=new Uint32Array(count*6);
+  let i=0;
+  for(let j=0;j<shoots.length;j+=4){
+    const r=shoots[j+3];
+    for(let k=0;k<perBranch;k++,i++){
+      let a=rand()*Math.PI*2;
+      const t=Math.sqrt(rand());
+      const x=shoots[j]+LANE+.46*r*t*Math.cos(a);
+      const y=shoots[j+1]+.14*r*(2*rand()-1)*Math.sqrt(1-t*t);
+      const z=shoots[j+2]+.41*r*t*Math.sin(a);
+      a+=2.6*rand()-1.3;
+      const dx=.148*r*Math.cos(a),dy=(rand()*.163-.045)*r,dz=.148*r*Math.sin(a);
+      const wx=-.027*r*Math.sin(a),wy=.031*r*(2*rand()-1),wz=.027*r*Math.cos(a);
+      const b=4*i;
+      pos.set([x,y,z,x+.57*dx+wx,y+.57*dy+wy,z+.57*dz+wz,x+dx,y+dy,z+dz,
+               x+.57*dx-wx,y+.57*dy-wy,z+.57*dz-wz],12*i);
+      const h=rand(),shade=t*.6+.4*h;
+      for(let m=0;m<4;m++){
+        normal.set([dy*wz-dz*wy,dz*wx-dx*wz,dx*wy-dy*wx],12*i+3*m);
+        uv.set([shade,m===1?1:m===3?0:.5],8*i+2*m);
+      }
+      index.set([b,b+1,b+2,b,b+2,b+3],6*i);
+    }
+  }
+  const tree=new T.BufferGeometry();
+  for(const [name,a,n] of [['position',pos,3],['normal',normal,3],['uv',uv,2],['kind',kind,1],['bakeUV',uv,2]])
+    tree.setAttribute(name,new T.Float32BufferAttribute(a,n));
+  tree.setIndex(Array.from(index));
+  return tree;
+}
+module.exports={makeWorld,canopy,LANE,SUN,WALL};

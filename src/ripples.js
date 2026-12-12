@@ -1,0 +1,153 @@
+'use strict';
+const {probe,pose}=require('./stroke.js');
+const {kick,toPool}=require('./turn.js');
+// A damped height field travels with the swimmer in integer texel increments.
+// Values stay fixed in pool coordinates when the head turns or accelerates.
+const N=144,S=48,COUNT=540;
+const clamp=(v,lo=0,hi=1)=>v<lo?lo:v>hi?hi:v;
+function makeWater(){
+  const height=new Float32Array(N*N),velocity=new Float32Array(N*N);
+  const froth=new Float32Array(N*N),drag=new Float32Array(N*N),pixels=new Uint8Array(N*N*4);
+  const particles=Array.from({length:COUNT},()=>({birth:-32}));
+  let seed=6642,ptr=0,center=600,acc=0;
+  function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++)
+    drag[z*N+x]=clamp(Math.min(x,z,N-x-1,N-z-1)*.123,0,.955);
+  function shift(z){
+    const c=Math.round(z*S),skip=(c-center)*N;
+    if(!skip)return;
+    for(const buf of [height,velocity,froth]){
+      if(skip>0){buf.copyWithin(0,skip);buf.fill(0,Math.max(0,buf.length-skip));}
+      else{buf.copyWithin(-skip,0);buf.fill(0,0,-skip);}
+    }
+    center=c;
+  }
+  // A depression along the submerged finger line and a rim of displaced water.
+  function impulse(x,z,r,amount,foam,vx,vz){
+    if(Math.abs(amount)<.00001&&foam<.001)return;
+    const X=x*S+N*.5,Z=z*S-center+N*.5,R=r*S,ir=1/R;
+    for(let j=Math.max(1,Math.ceil(Z-R));j<=Math.min(N-2,Z+R);j++){
+      for(let i=Math.max(1,Math.ceil(X-R));i<=Math.min(N-2,X+R);i++){
+        const dx=(i-X)*ir,dz=(j-Z)*ir,d=dx*dx+dz*dz;
+        if(d>=1)continue;
+        const k=i+j*N,response=(1-d)*(1-d);
+        velocity[k]+=amount*response*(4*d-1+1.75*(vx*dx+vz*dz));
+        froth[k]=Math.min(1,froth[k]+foam*response*(.29+.98*random()));
+      }
+    }
+  }
+  function spray(t,p,power,count,bubbles,vx,vz){
+    for(let i=0;i<count;i++){
+      const a=particles[ptr++%COUNT],theta=6.283*random(),r=.01+random()*.054;
+      const speed=(.087+random()*.826)*power*(bubbles?.31:1.);
+      a.x=p.x+Math.cos(theta)*r;a.z=p.z+Math.sin(theta)*r;
+      a.y=bubbles?Math.min(-.008,p.y)-random()*.045:.001;
+      a.birth=t-random()*.015;
+      a.vx=Math.cos(theta)*speed+vx*(bubbles?.16:.31);
+      a.vz=Math.sin(theta)*speed+vz*(bubbles?.13:.27);
+      a.vy=bubbles?-.018-random()*.431*power:power*(.39+1.32*random());
+      a.radius=(.00056+random()**2.54*(bubbles?.00364:.0026))*Math.min(power,1.3);
+      a.seed=random();
+    }
+  }
+  function hands(s){
+    const t=s.time;
+    for(let i=0;i<2;i++){
+      const a=s.arms[i],phase=a.phase,P=a.pose;
+      let drive=0;
+      const impact=phase>.72&&phase<.955;
+      const probeLine=a.probes;
+      for(let j=0;j<4;j++){
+        const p=probe(s,i,P,j*.053),prior=probeLine[j];
+        probeLine[j]=p;
+        if(!prior)continue;
+        const dx=(p.x-prior.x)*60,dz=(p.z-prior.z)*60,dy=(p.y-prior.y)*60;
+        const speed=Math.sqrt(dx*dx+dz*dz+.62*dy*dy),near=clamp(1-Math.max(0,Math.abs(p.y)-.029)/.166);
+        const power=Math.min(1.5,.74+.45*a.power),push=Math.min(2.45,speed)*near;
+        const fx=dx/(speed+.01),fz=dz/(speed+.01);
+        const drag=(a.active?.00091:.000297)*push*near*power,entry=impact&&p.y<.01&&prior.y>=.01;
+        const force=entry?.009*power:drag;
+        if(near>.0){
+          impulse(p.x,p.z,.089+push*.017,force,entry?.48:push*near*(impact?.041:a.active?.007:.0007),fx,fz);
+        }
+        if(entry){
+          spray(t,p,power,28,false,dx*.26,dz*.23);spray(t,p,power,23,true,dx*.13,dz*.1);
+          if(!a.entered){a.entered=true;a.hit=true;}
+        }
+        drive+=push;
+        if(a.active&&p.y<-.03&&phase<.455&&j>0&&speed>.4){
+          if(random()<.36+speed*.23)spray(t,p,power,2,true,dx,dz);
+        }
+      }
+      if(!a.active||s.turn)continue;
+      const hand=probeLine[1],sg=a.side*s.heading;
+      if(phase<.454){
+        const pull=Math.sin(phase/.454*Math.PI)**2;
+        // The displaced lobe rolls around the outside as the forearm loads up.
+        impulse(hand.x+.045*sg,hand.z,.136,.00365*pull*a.power,.037*pull,sg*.68,s.heading*.59);
+        impulse(hand.x-.035*sg,hand.z-.062*s.heading,.103,.00227*pull*a.power,.042*pull,-sg*.53,-s.heading*.53);
+        if(pull>.35&&hand.y>-.155)spray(t,probeLine[0],.52,2,false,.28*sg,.42*s.heading);
+      }
+      if(phase>.84&&phase<.975&&drive>.2)spray(t,hand,.815,4,true,.17*sg,-.76*s.heading);
+    }
+    // The body creates a much lower, steady bow wave down both sides.
+    if(s.turn){
+      const u=s.turn;
+      // Turbulence passes the goggles as the swimmer clears the wall.
+      for(const k of [-1,1]){
+        if(u>.24&&u<1.41){
+          const p=toPool(s,k*(.073+random()*.163),s.y-.225,.29+random()*.24);
+          spray(t,p,.98,3,true,k*.43,.91*s.heading);
+        }
+        if(u>kick&&u<kick+1.07){
+          const d=u-kick,reach=.33+.36*random();
+          const p=toPool(s,k*(.062+.104*random()+.15*d),s.y-.124+random()*.253,reach);
+          spray(t,p,1.27-.49*d,d<.41?7:2,true,k*1.313,-1.51*s.heading);
+        }
+      }
+    }
+    for(const k of [-1,1]){
+      const q=s.speed*.00083*(1-s.dive*.54)*(s.turn?0:1);
+      impulse(s.x+k*.116,s.z-s.heading*.168,.156,q,q*7,k*.65,-s.heading*.8);
+    }
+    if(s.wet&&s.time-s.sunk<1.22){
+      const sway=.055*Math.sin(13.*t);
+      const face=toPool(s,sway,s.y-.068,.25);
+      spray(t,face,.68,2,true,.36*Math.cos(8*t),-.91*s.heading);
+    }
+  }
+  function advance(s){
+    shift(s.z);hands(s);
+    for(let k=N;k<N*N-N;k++){
+      const lap=height[k-1]+height[k+1]+height[k-N]+height[k+N]-4*height[k];
+      velocity[k]=clamp((velocity[k]+.287*lap)*drag[k],-.024,.024);
+    }
+    for(let k=N;k<N*N-N;k++){
+      height[k]=clamp((height[k]+velocity[k])*.982,-.049,.049);
+      froth[k]*=.934;
+    }
+  }
+  function tick(s,dt){
+    for(let i=0;i<2;i++)s.arms[i].pose=pose(s,i);
+    acc+=dt;
+    if(acc>=1/60-1e-7){acc-=1/60;advance(s);}
+  }
+  function texture(){
+    for(let k=N;k<N*N-N;k++){
+      const j=k*4;
+      pixels[j]=clamp(128+(height[k-1]-height[k+1])*(S*65),0,255);
+      pixels[j+1]=clamp(128+(height[k-N]-height[k+N])*(S*65),0,255);
+      pixels[j+2]=clamp(128+height[k]*2550,0,255);
+      pixels[j+3]=froth[k]*255;
+    }
+    return center/S;
+  }
+  function reset(s){
+    height.fill(0);velocity.fill(0);froth.fill(0);
+    for(const q of particles)q.birth=-32;
+    ptr=0;acc=0;center=Math.round(s.z*S);seed=6642;
+    tick(s,0);
+  }
+  return {pixels,N,S,particles,reset,tick,texture,impulse};
+}
+module.exports={makeWater,COUNT};
