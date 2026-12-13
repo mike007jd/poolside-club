@@ -189,7 +189,7 @@ void main(){
 }
 `;
 const roomFrag=root+lightFrame+`
-uniform sampler2D bounce;
+uniform sampler2D bounce,mineral,rockMap,summits,firMap;
 uniform float mirror;
 
 varying vec3 P,N;
@@ -242,7 +242,7 @@ void main(){
   vec3 key=station>.5?vec3(.21,.75,.91):lake>.5?vec3(.31,.56,.65):canyon>.5?vec3(2.63,1.68,.89):baths>.5?vec3(1.73,1.36,.91):garden>.5?vec3(.68,.878,.85):vec3(5.26,2.64,.961);
   vec3 c;
   if(k==37.){
-    if(length(vec2(p.x+15.91549,p.z-eye.z))<20.18)discard;
+    // The outer lake is an annulus. The lane stays open all the way to the floor.
     float rip=texture2D(waveMap,p.xz*.048+.005*now).b;
     c=vec3(.014,.049,.083)+vec3(.031,.134,.164)*rip;
   }else if(k>=30.)c=finishRoom(p,n,V,R,k,dist);
@@ -270,11 +270,12 @@ void main(){
       float r=hash(ij),q=hash(ij.yx+31.14);
       vec3 glaze=texture2D(finishMap,T*1.48).rgb;
       vec3 slip=texture2D(teakMap,T*vec2(.68,.93)).rgb;
-      float cloud=(glaze.r-.49)*.46+(glaze.g-.65)*.44+(slip.r-.54)*.23;
+      vec3 stone=texture2D(mineral,T*.73).rgb;
+      float cloud=(glaze.r-.49)*.46+(glaze.g-.65)*.44+(slip.r-.54)*.23+(stone.r-.5)*.24;
       float depth=.031*noise(T*4.12)+.043*noise(T*10.6);
       float salt=smoothstep(.665,.88,glaze.r)*.16;
       float body=.987+fade*(.29*(r-.5)+cloud+salt)+depth;
-      vec2 lilt=fade*(vec2(r-.5,q-.5)*.045+bevel*.247+(f-.5)*.041+(glaze.rg-vec2(.49,.65))*.067);
+      vec2 lilt=fade*(vec2(r-.5,q-.5)*.045+bevel*.247+(f-.5)*.041+(glaze.rg-vec2(.49,.65))*.067+(stone.gb-.5)*.077);
       vec3 tileSlope=gradient(screenSlope(lilt,dFdx(T),dFdy(T)),n,dFdx(p),dFdy(p));
       n=detailedNormal(n,tileSlope,.31);
       base=mix(vec3(.467,.751,.758),vec3(.661,.883,.878),q*fade+.49*(1.-fade))*body;
@@ -297,6 +298,7 @@ void main(){
         base*=vec3(.48,.758,.716);
         if(abs(oldNormal.z)>.95)base*=vec3(.68,.803,.761);
       }
+      if(lake>.5)marking=0.;
       base=mix(base,vec3(.003,.014,.029)*(.93+.63*fade*(q-.42)+.49*cloud),marking);
       crack=mix(.064,gap,fade);
       base=mix(base,vec3(.22,.333,.32)*(.87+(glaze.r-.4)*.67),crack*.63);
@@ -359,6 +361,8 @@ void main(){
         c+=vec3(.034,.51,.83)*rim;
       }
       if(lake>.5)c*=vec3(.36,.59,.74);
+      float contact=smoothstep(.0,.26,max(.0,-p.y));
+      c*=mix(.74,1.,mix(contact,1.,abs(oldNormal.y)));
       float corner=mix(max(0.,p.y+1.5),edge,abs(oldNormal.y));
       c*=1.-.476*exp(-corner*6.8);
     }
@@ -371,7 +375,8 @@ void main(){
     vec3 grain=texture2D(stoneMap,stone).rgb;
     vec3 wood=texture2D(teakMap,board).rgb;
     vec3 finish=texture2D(finishMap,stone).rgb;
-    vec2 slope=k==3.?wood.gb-.5:grain.gb-.49;
+    vec3 vein=texture2D(mineral,T*.34+vec2(.1,.2)).rgb;
+    vec2 slope=k==3.?wood.gb-.5:grain.gb-.49+.74*(vein.gb-.5);
     vec3 bump=gradient(screenSlope(-1.81*slope,dFdx(T),dFdy(T)),n,dFdx(p),dFdy(p));
     n=detailedNormal(n,bump,.147);
     R=reflect(-V,n);
@@ -381,6 +386,7 @@ void main(){
     if(baths>.5)tint=k==23.?vec3(.974,1.09,1.1):vec3(1.19,1.17,1.155);
     if(garden>.5)tint=k==3.?vec3(1.06,.95,.84):vec3(.973,.965,.94);
     c=lit*tint*(1.+(k==3.?.36*(wood.x-.46):.36*(grain.x-.62)));
+    if(k!=3.)c*=clamp(1.+.95*(vein.r-.48),.57,1.39);
     c+=vec3(.004,.006,.009)*(.7+.3*n.y);
     c+=skyHit(p,R)*(.006+.11*pow(1.-facing,4.5))*(.29+.71*wet);
     c+=vec3(1.27,.81,.486)*sunVis*min(1.4,glossPeak(n,V,sun,rough*rough));
@@ -670,6 +676,21 @@ void main(){
   if(line<0.)c=belowWater(dir,raw)*mix(vec3(1.),vec3(.69,.794,.635),garden);
   else if(eye.y>.0&&dir.y<-.0001&&raw.a<.5)c=water(dir,raw);
   else c=expand(raw.rgb);
+  // A shallow layer of wind-blown steam. Integrate only up to the first
+  // visible wall or the water intersection, never in front of a close hand.
+  if(canyon>.5&&line>.0&&eye.y>0.&&dir.y<.32){
+    float distanceToSurface=raw.a<.5?eye.y/max(.001,-dir.y):(raw.a-.504)*90.;
+    float run=clamp(distanceToSurface,0.,20.);
+    if(run>1.2){
+      vec3 pos=eye+dir*run*.59;
+      float wind=now*.067;
+      vec2 driftUV=pos.xz*.42+vec2(wind,-wind*.51);
+      vec2 plume=texture2D(waveMap,driftUV*.27).rg;
+      float roll=noise(driftUV+plume*.24+vec2(.21,-1.5)*pos.y);
+      float steam=smoothstep(.31,.96,roll)*exp(-2.88*max(.0,pos.y))*.014*run;
+      c=mix(c,vec3(1.23,.771,.483),steam);
+    }
+  }
   if(abs(line)<.018){
     float q=line/.0093;
     float edge=exp(-abs(q)*2.4);

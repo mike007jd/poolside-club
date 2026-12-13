@@ -23,15 +23,18 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   waveMap.wrapS=waveMap.wrapT=T.RepeatWrapping;
   const {dermis,pores,marble_01:stoneMap,teak_veneer:teakMap,finish:finishMap}=textures;
   dermis.flipY=false;dermis.anisotropy=4;
-  for(const tex of [pores,stoneMap,teakMap,finishMap]){
+  for(const tex of [pores,stoneMap,teakMap,finishMap,textures.mineral,textures.gneiss,textures.strata]){
     tex.flipY=false;tex.anisotropy=4;
     tex.wrapS=tex.wrapT=T.RepeatWrapping;
   }
+  for(const tex of [textures.spruce,textures.summits])tex.flipY=false;
+  textures.summits.wrapS=T.RepeatWrapping;
   const waterMap=new T.DataTexture(new Uint8Array(4),1,1,T.RGBAFormat);
   waterMap.magFilter=waterMap.minFilter=T.LinearFilter;waterMap.generateMipmaps=false;
   const data={
     sun:vec(...SUN).normalize(),eye:vec(),look:vec(),upV:vec(),rightV:vec(),lens:new T.Vector2(),now:0,
     horizon:textures.bay,dermis,pores,stoneMap,teakMap,finishMap,handDepth:contact.texture,handCenter:vec(),
+    mineral:stoneMap,rockMap:stoneMap,summits:textures.summits,firMap:textures.spruce,
     mirror:0,solar:solar.texture,baseMap:baseMap.texture,mirrorMap:mirrorMap.texture,mainMap:mainMap.texture,
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,hud:overlay.texture,halation:halation.texture,px:new T.Vector2(),
     droplets:Array.from({length:16},()=>new T.Vector4()),motion:new T.Vector4(),
@@ -58,7 +61,8 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     for(const mesh of architecture){scene.remove(mesh);mesh.geometry.dispose();}
     venue=s.venue;
     for(const id of ['station','lake','canyon'])unis[id].value=s[id]?1:0;
-    if(venue.index>=3)architecture=[add(landscape(T,venue))];
+    unis.rockMap.value=s.canyon?textures.strata:s.lake?textures.gneiss:stoneMap;
+    if(venue.index>=3)architecture=[add(landscape(T,venue,loadWorld(venue)))];
     else{
       const world=loadWorld(venue),g=new T.BufferGeometry();
       for(const [name,a,n] of [['position',world.xyz,3],['normal',world.norm,3],['uv',world.uv,2],['kind',world.kind,1],['bakeUV',world.lm,2]])
@@ -210,6 +214,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     const redraw=s.menu!=='lobby'||venue!==s.venue||backdrop<0||s.time<backdrop||s.time-backdrop>=.049;
     lastFrame=s.time;
     const time=s.time;unis.now.value=time;
+    unis.mineral.value=textures.mineral.image?textures.mineral:stoneMap;
     useVenue(s);
     unis.opened.value=1;
     unis.gear.value=s.club.ledger.gear;

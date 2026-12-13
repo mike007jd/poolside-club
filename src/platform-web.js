@@ -150,9 +150,9 @@ async function mount(assets,preview=false,playtest=false){
   const initial=VENUES.find(v=>v.id===(club.ledger.active||preview))||VENUES[0];
   const textures={},tasks={},worlds={},loaded=new Set();
   const common=['wave','finish','marble_01','teak_veneer','bay'];
-  const required={sunset:['sunset','loggia'],rain:['rain','court','grove'],baths:['baths','vault']};
+  const required={sunset:['sunset','loggia'],rain:['rain','court','grove'],baths:['baths','vault'],aurora:['ridges','spruce','summits','gneiss'],canyon:['strata']};
   const skin=['hands','dermis','pores'];
-  for(const key of [...common,'loggia','court','grove','vault','dermis','pores'])textures[key]=new T.Texture();
+  for(const key of [...common,'mineral','spruce','summits','strata','gneiss','loggia','court','grove','vault','dermis','pores'])textures[key]=new T.Texture();
   let render;
   const progressive=['bay','loggia','wave','finish'];
   let closed=false;
@@ -180,6 +180,8 @@ async function mount(assets,preview=false,playtest=false){
       }
       texture.image=image;texture.needsUpdate=true;
       if(upgrade)render.invalidate();
+    }else if(key==='ridges'){
+      worlds.aurora=bytesOf(src);
     }else if(key==='hands'){
       const source=await unpack(src);
       if(!closed)render.prepareSwimmer(source);
@@ -199,7 +201,7 @@ async function mount(assets,preview=false,playtest=false){
   render=makeRenderer(T,renderer,factory,textures,v=>worlds[v.id],overlay);
   render.prepare=(v,swim)=>prepare(swim?skin:required[v.id]||[]);
   await opening;
-  if(preview)await prepare(skin);
+  if(preview)await prepare([...skin,'mineral']);
   let advertising=false,endAd=null;
   function showAd(placement){
     const host=window.PoolsideAds;
@@ -307,7 +309,7 @@ async function mount(assets,preview=false,playtest=false){
     if(off||preview)return;
     // Keep both layers live: these are higher resolution samples for the same
     // textures, not a still image or a separate launch scene.
-    Promise.all(progressive.map(k=>load(k,true))).then(()=>performance.mark('pool:detail')).catch(()=>{});
+    Promise.all([...progressive,'mineral'].map(k=>load(k,true))).then(()=>performance.mark('pool:detail')).catch(()=>{});
     const ready=prepare(skin);
     if(ready)ready.then(()=>performance.mark('pool:swimmer')).catch(err=>console.warn(err));
   }));

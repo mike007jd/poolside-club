@@ -34,6 +34,19 @@ function makeWorld(buffer,venue=BAY){
     const nx=Math.abs(norm[a]),ny=Math.abs(norm[a+1]);
     uv[i*2]=nx>.707?z:x;
     uv[i*2+1]=ny>.707?z:y;
+    // The atlas contains both the terrace foundation and the coping. Recess
+    // the foundation 24 mm behind the pool liner and give the lip a real nose.
+    // Move shared corners too, so no light leaks through the end walls.
+    if((kind[i]===0||kind[i]===4)&&Math.abs(Math.abs(z)-venue.length/2)<.0031&&y<.11){
+      const offset=Math.abs(z)-venue.length/2;
+      if(offset>.001)xyz[a+2]-=Math.sign(z)*.024;
+      else if(offset<-.001)xyz[a+2]-=Math.sign(z)*.011;
+      else {
+        // The wider return terrace sits behind the central apron.
+        const setback=z>0&&Math.abs(x)>venue.edge+.65?.047:.024;
+        xyz[a+2]+=Math.sign(z)*setback;
+      }
+    }
     xyz[a]+=venue.origin;
   }
   return {venue,xyz,norm,lm,uv,kind,idx:read(p.indices,1,Uint32Array),shoots:mesh.extras.shoots};

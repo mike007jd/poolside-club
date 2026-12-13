@@ -17,6 +17,8 @@ async function main(){
     const key=path.basename(name,path.extname(name));
     if(name.endsWith('.glb'))include[key]=pack.scene(key);
     if(name.endsWith('.png'))include[key]='data:image/webp;base64,'+pack.texture(key).toString('base64');
+    if(name.endsWith('.webp'))include[key]='data:image/webp;base64,'+fs.readFileSync('assets/'+name).toString('base64');
+    if(name==='ridges.bin')include[key]=fs.readFileSync('assets/'+name).toString('base64');
     if(name.endsWith('.mp3'))include[key]='data:audio/mpeg;base64,'+fs.readFileSync('assets/'+name).toString('base64');
   }
   include.hands=await pack.hands(min);
@@ -26,8 +28,8 @@ async function main(){
     ['hands','dermis','pores'],
     ['left0','left1','left2','right0','right1','right2','air','air2','surface','exhale',
       'dip','subdip','deep','muffleL','muffleR','award','sea'],
-    ['wave','bay','loggia','finish'],
-    ['rain','court','grove','baths','vault']
+    ['wave','bay','loggia','finish','mineral'],
+    ['rain','court','grove','baths','vault','strata','summits','ridges','spruce','gneiss']
   ];
   function chunks(){
     const priority=groups.flat();
@@ -61,7 +63,7 @@ async function main(){
   canvas.message('正在准备泳池…');
 })(document.getElementById('launch'));
 </script>
-<!-- Materials (CC0) https://polyhaven.com/a/marble_01 and https://polyhaven.com/a/teak_veneer -->
+<!-- Materials (CC0) https://polyhaven.com/a/marble_01 https://polyhaven.com/a/teak_veneer https://polyhaven.com/a/cliff_side https://polyhaven.com/a/rock_face_04 https://polyhaven.com/a/marble_cliff_04 -->
 <!-- Audio created with Stable Audio 3 on ggpc. Powered by Stability AI. -->
 <script>
 /*

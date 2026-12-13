@@ -21,7 +21,7 @@ vec3 openSky(vec3 r){
     return c;
   }
   if(lake>.5){
-    vec3 c=mix(vec3(.16,.166,.313),vec3(.002,.006,.037),smoothstep(.02,.7,y));
+    vec3 c=mix(vec3(.107,.152,.229),vec3(.001,.009,.032),smoothstep(.045,.6,y));
     vec2 px=vec2(a*201.,y*258.);
     float star=hash(floor(px));
     c+=vec3(.58,.74,.96)*step(.983,star)*(1.-smoothstep(.035,.206,length(fract(px)-.5)))*(.45+.52*star);
@@ -30,10 +30,10 @@ vec3 openSky(vec3 r){
       float height=.325+.097*b+.094*sin(5.*u)+.061*sin(9.*u)+.025*sin(23.*u);
       float h=y-height;
       float w=exp(-max(0.,h)*8.-max(0.,-h)*43.);
-      float stream=.71+.17*sin(74.*u)+.09*sin(176.*u)+.076*sin(399.*u);
+      float stream=.73+.14*sin(74.*u)+.091*sin(176.*u)+.046*sin(399.*u)+.23*(noise(vec2(u*111.,y*6.))-.5);
       stream*=.53+.26*sin(6.*u)+.18*cos(17.*u);
-      vec3 tint=i==0?vec3(.052,1.,.536):i==1?vec3(.039,.64,.75):vec3(.267,.149,.65);
-      c+=tint*w*stream*(.41+.12*lights+.62*eventGlow);
+      vec3 tint=i==0?vec3(.054,1.,.678):i==1?vec3(.039,.64,.75):vec3(.267,.149,.65);
+      c+=tint*w*stream*(.58+.12*lights+.62*eventGlow);
     }
     c+=vec3(.81,.389,.18)*eventGlow*exp(-sq((y-.145)*5.));
     return c;
@@ -62,7 +62,10 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
     float flow=exp(-sq((abs(p.z-eye.z)-max(.0,eventAge)*13.)*.32))*eventGlow;
     float phase=.5+.5*cos(p.z*.72+now*.73);
     vec3 metal=k==31.?vec3(.012,.026,.044):vec3(.068,.123,.175);
-    c=metal*(.38+.52*up+.33*nl+.09*grain)+sky*(.147+.24*rim+.12*phase);
+    vec3 machining=texture2D(mineral,vec2(p.z+.48*p.x,p.y+.22*p.x)*vec2(.16,.73)).rgb;
+    float scratch=machining.r-.51;
+    c=metal*(.38+.52*up+.33*nl+.09*grain+.27*scratch)+sky*(.147+.24*rim+.12*phase+.116*scratch);
+    c+=vec3(.064,.117,.134)*pow(sat(R.y+.13*(machining.g-.5)),13.)*(.42+.35*scratch);
     c+=vec3(.084,.54,.83)*(.32*rails+.067*exp(-2.*abs(height-8.14))+flow*.72);
     c+=vec3(.016,.132,.174)*caustic(vec2(p.x+p.y,p.z)*.51)*(.24+.76*up);
     if(p.y<.126)c*=.71+.29*smoothstep(.0,.018,slats);
@@ -85,58 +88,143 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
     return mix(c,vec3(.003,.064,.12),1.-exp(-dist*.013));
   }
   if(lake>.5){
-    float fog=1.-exp(-.008*dist);
-    vec3 frost=vec3(.413,.552,.704);
-    float moon=.24+.55*up+.47*nl;
+    vec3 frost=vec3(.41,.613,.82),air=vec3(.088,.153,.234);
     vec3 pulse=vec3(.028,.415,.304)*(.31+.21*lights+.43*eventGlow);
-    c=vec3(.024,.046,.073)*moon;
-    if(k==32.)c=vec3(1.69,2.39,3.08)+pulse;
-    else if(k==33.)c=vec3(3.87,1.6,.56);
-    else if(k==34.)c=vec3(.005,.033,.029)*moon;
-    else if(k==35.)c=frost*(.19+.31*nl+.13*up);
-    else if(k==36.||k==38.){
-      vec2 q=vec2(T.x*410.,T.y*24.);
-      float cracks=texture2D(stoneMap,tc*vec2(31.,4.8)).g;
-      float snow=smoothstep(.53,.82,up+.43*(cracks-.52)+.18*noise(q));
-      if(k==38.)snow*=smoothstep(.21,.82,T.y);
-      c=mix(vec3(.012,.023,.042),frost*.45,snow)*moon;
-      c*=.76+.24*noise(q*2.1)+.22*cracks;
-      c+=pulse*.084*up;
-      if(k==38.)return mix(c,vec3(.151,.164,.284),.58*fog+.42*exp(-max(.0,p.y)*.21));
-    }else if(k==39.){
-      float fall=texture2D(waveMap,vec2(T.x*.38,T.y*2.2-now*.79)).r;
-      c=vec3(.132,.262,.329)*(.71+fall);
+    // Recover the island's rest frame, since the swimmer moves around a ring.
+    mat2 inv=mat2(cos(orbit),-sin(orbit),sin(orbit),cos(orbit));
+    vec3 q=p;
+    q.xz=inv*vec2(p.x+15.915494,p.z-eye.z);
+    vec3 N=n; N.xz=inv*n.xz;
+    float light=sat(dot(N,vec3(.48,.67,-.53)));
+    if(k==38.){
+      float detail=texture2D(summits,vec2(T.x+.5/3840.,(T.y*384.+.5)/385.)).r;
+      float high=smoothstep(3.,19.,p.y);
+      detail*=.76+.53*texture2D(rockMap,vec2(q.x+q.z*.58,q.y)*.053).r;
+      vec3 shade=mix(vec3(.009,.018,.05),vec3(.073,.136,.196),detail);
+      c=shade+vec3(.39,.51,.65)*detail*detail*(.56+.53*high);
+      c+=pulse*detail*.082;
+      float mist=.068+.54*exp(-max(.0,p.y)*.18);
+      return mix(c,vec3(.105,.177,.259),mist);
     }
-    return mix(c,vec3(.067,.104,.16),fog);
+    if(k==34.||k==35.){
+      vec2 uv=vec2(.5*(T.x+k-34.),T.y);
+      vec2 fir=texture2D(firMap,uv).rg;
+      if(fir.g<.44)discard;
+      float density=clamp(fir.r/max(.14,fir.g),0.,1.);
+      float brightness=.34+.41*(1.-T.y);
+      c=mix(vec3(.002,.013,.019),frost,density*density)*brightness;
+      c+=pulse*.038*density;
+    }else if(k==36.||k==48.){
+      // Blend three projections so the underside of a floating island has
+      // continuous veins across the seam. Steep rock sheds its snow cap.
+      vec3 t=q*(k==48.?.12:.45);
+      vec3 w=N*N; w*=w; w/=max(.0001,w.x+w.y+w.z);
+      vec3 a=texture2D(rockMap,t.zy).rgb,b=texture2D(rockMap,t.xz).rgb,d=texture2D(rockMap,t.xy).rgb;
+      float stone=dot(w,vec3(a.r,b.r,d.r));
+      vec3 micro=w.x*vec3(0.,a.b-.5,a.g-.5)+w.y*vec3(b.g-.5,0.,b.b-.5)+w.z*vec3(d.gb-.5,0.);
+      N=normalize(N+1.46*micro);
+      light=sat(dot(N,vec3(.48,.67,-.53)));
+      float snow=smoothstep(.47,.86,N.y+(stone-.56)*.43+.09*noise(q.xz*2.63));
+      if(k==48.)snow*=smoothstep(.94,10.,q.y)*.64;
+      float cavity=.37+.85*stone;
+      vec3 rock=vec3(.029,.058,.092)*cavity*cavity;
+      c=mix(rock,frost*(.54+.54*stone),snow)*(.26+.25*up+.48*light);
+      c+=pulse*(.04+.09*snow)*up+.082*frost*rim*cavity;
+      if(k==48.)c*=.42+.24*stone;
+      else c+=vec3(.016,.036,.041)*stone*(.42+light);
+      c*=.34+.66*smoothstep(.014,.49,q.y);
+    }else if(k==39.){
+      vec2 f=vec2(tc.x*.26+q.x*.77,tc.y*.93-now*.52);
+      float spray=texture2D(waveMap,f).b+texture2D(waveMap,f*.62-now*.09).g;
+      if(spray<.19+.29*tc.y)discard;
+      float trail=noise(vec2(29.*(q.x+q.z),tc.y*11.-now*3.));
+      float thread=noise(vec2(67.*(q.x+q.z),tc.y*5.-now*2.4));
+      if(trail+.74*thread<.26+.37*tc.y)discard;
+      c=vec3(.161,.274,.358)*(.09+.52*spray)*(.22+trail+.59*thread);
+      c+=frost*.51*exp(-2.6*abs(q.y));
+    }else{
+      c=vec3(.024,.046,.073)*(.25+.55*up+.47*light)*(.55+grain);
+      if(k==32.)c=vec3(1.24,2.04,2.56)+pulse;
+      if(k==33.)c=vec3(3.87,1.6,.56);
+    }
+    float fog=1.-exp(-.0031*dist-.006*dist*exp(-max(.0,p.y)*.64));
+    return mix(c,air,fog);
   }
-  vec2 wall=vec2(abs(n.x)>.56?p.z:p.x,up>.62?p.z:p.y);
-  float warmth=.41+.38*nl+.18*up;
-  float lamp=exp(-1.81*length(vec3(abs(p.x)-6.2,p.y-.8,mod(p.z+20.585,3.17)-1.585)));
+  vec2 wall=up>.62?p.xz:vec2(abs(n.x)>.56?p.z:p.x,p.y);
+  if(k==47.){
+    float fade=smoothstep(37.,106.,abs(p.z));
+    vec3 cliff=vec3(.261,.109,.073)*(.48+.51*nl+.47*texture2D(rockMap,p.xy*.072).r);
+    return mix(cliff,vec3(1.15,.583,.294),.23+.59*fade+.17*exp(-.21*max(.0,p.y)));
+  }
+  vec3 toLamp=vec3(abs(p.x)-6.2,p.y-.8,mod(p.z+20.585,3.17)-1.585);
+  float lamp=exp(-3.74*length(toLamp))*smoothstep(.13,.32,length(toLamp));
   float sunlit=shadow(p+.05*n);
-  float fleck=texture2D(stoneMap,wall*.138).r;
-  vec3 light=vec3(1.35,.862,.578)*sunlit*(.58*nl+.31*up+.15);
-  c=vec3(.68,.201,.074);
+  float ao=1.;
   if(k==40.){
-    float w=p.y+.43*sin(wall.x*.23)+.26*sin(wall.x*.61+.46*p.y)+.274*fleck;
-    float line=noise(vec2(.034*wall.x,w*7.));
-    float band=sin(w*3.4)+.61*sin(11.*w)+.29*sin(w*39.);
-    c=mix(vec3(.416,.096,.044),vec3(.914,.421,.164),sat(.41+.19*band+.48*(line-.39)));
-    c*=.54+.49*fleck+.22*noise(wall*.86);
-    c*=.52+.48*smoothstep(.1,7.,p.y);
+    // The main bedding bends around the cliffs. Its fine cracks use a second
+    // scale and a different orientation so the same fracture never stacks.
+    float h=p.y+.48*sin(p.z*.18+p.x*.12)+.19*sin(p.z*.64+.18*p.y)+.12*sin(p.x*.76);
+    vec3 w=n*n;w*=w;w/=max(.0001,w.x+w.y+w.z);
+    vec2 s=vec2(.131,.181);
+    vec3 a=texture2D(rockMap,vec2(p.z,h)*s).rgb;
+    vec3 b=texture2D(rockMap,p.xz*.16).rgb;
+    vec3 d=texture2D(rockMap,vec2(p.x,h)*s+.29).rgb;
+    vec3 detail=texture2D(rockMap,vec2((p.x+p.z)*.33,h*.44)).rgb;
+    float grain=dot(w,vec3(a.r,b.r,d.r));
+    vec3 bump=w.x*vec3(.0,a.b-.5,a.g-.5)+w.y*vec3(b.g-.5,0.,b.b-.5)+w.z*vec3(d.gb-.5,.0);
+    n=normalize(n+1.58*bump+.34*vec3(detail.g-.5,detail.b-.5,detail.g-.5));
+    nl=sat(dot(n,sun));up=sat(n.y);
+    float band=.51+.32*sin(.91*h+.62*grain)+.17*sin(3.14*h+.43*grain);
+    float mineral=smoothstep(.38,.92,.41*band+.39*grain+.29*detail.r+.14*up);
+    c=mix(vec3(.367,.083,.044),vec3(.99,.548,.261),mineral);
+    float cleft=clamp(.27+1.28*grain+.52*(detail.r-.45),.18,1.41);
+    ao=(.49+.51*smoothstep(.1,6.,p.y))*cleft*cleft;
+    float high=smoothstep(3.,14.,p.y+2.4*sin(.36*p.z)+1.9*sin(.72*p.x));
+    sunlit=mix(sunlit,1.,high*.92);
+    c+=vec3(.163,.052,.017)*rim;
   }else if(k==41.||k==42.||k==30.){
+    vec3 vein=texture2D(mineral,wall*.56).rgb;
     c=k==42.?vec3(.942,.63,.31):vec3(.724,.389,.195);
-    vec2 joint=fract(wall*vec2(.91,1.89));
-    c*=(.64+.57*fleck)*(.78+.22*smoothstep(.0,.013,min(joint.x,joint.y)));
+    vec2 uv=wall*vec2(.91,1.89);
+    uv.x+=.5*mod(floor(uv.y),2.);
+    vec2 joint=.5-abs(fract(uv)-.5);
+    float gap=min(joint.x,joint.y*.65);
+    c*=(.52+.94*vein.r)*(.73+.27*smoothstep(.0,.015,gap))*(.86+.24*hash(floor(uv)));
     c+=vec3(.074,.308,.318)*exp(-abs(p.y-.21)*1.27)*caustic(wall);
-  }else if(k==44.||k==31.)c=vec3(.076,.029,.018);
-  else if(k==45.)c=mix(vec3(.032,.057,.018),vec3(.262,.353,.077),.31+.58*nl);
-  c*=vec3(.51,.379,.327)*warmth+light;
+    nl=sat(nl+.52*(vein.g-.5)+.13*(vein.b-.5));
+  }else if(k==44.||k==31.){
+    vec3 wood=texture2D(teakMap,wall*vec2(.77,1.48)).rgb;
+    c=vec3(.17,.066,.021)*(.43+.93*wood.r)*(.68+.28*smoothstep(.0,.36,fract(9.3*p.y+.97*wood.g)));
+  }else if(k==46.){
+    c=mix(vec3(.017,.029,.019),vec3(.21,.264,.09),tc.y)*(.54+.63*nl);
+    c+=vec3(.146,.124,.036)*pow(sat(dot(-v,sun)),4.)*tc.y;
+  }else if(k==45.){
+    c=mix(vec3(.018,.049,.012),vec3(.264,.343,.063),.28+.64*nl);
+    c*=.57+.56*texture2D(teakMap,p.xz*1.16).r;
+    c+=vec3(.38,.254,.051)*pow(sat(dot(-v,sun)),4.);
+  }
+  vec3 light=vec3(1.81,1.067,.581)*sunlit*(.86*nl+.26*up+.054);
+  c*=ao*(vec3(.39,.277,.257)*(.51+.42*nl+.48*up)+light);
   c+=vec3(1.54,.533,.089)*lamp;
-  if(k==43.)c=vec3(.34,.61,.67)*(.61+.53*texture2D(waveMap,vec2(T.x,T.y*2.-now)).g);
-  if(k==32.||k==33.)c=vec3(3.6,1.43,.304);
+  if(k==43.){
+    vec2 fall=vec2(2.7*p.x+.04*T.x,.67*T.y-.82*now);
+    float streak=texture2D(waveMap,fall).g+.55*noise(fall*vec2(5.,2.));
+    if(streak<.24+.23*T.y)discard;
+    c=mix(c,vec3(.94,.708,.461),sat(.062+.57*streak*streak));
+    c+=vec3(.27,.201,.171)*exp(-3.8*abs(p.y));
+  }
+  if(k==32.||k==33.){
+    c=vec3(2.51,1.055,.274);
+    if(abs(toLamp.x)<.12&&abs(toLamp.z)<.12&&abs(toLamp.y)<.12){
+      c*=.81+.15*sin(p.y*212.);
+      if(abs(toLamp.x)>.068&&abs(toLamp.z)>.068)c=vec3(.191,.084,.032);
+    }
+  }
   c+=vec3(.45,.152,.038)*eventGlow*exp(-sq((p.z-eye.z+eventAge*4.3)*.38));
   float vapor=exp(-max(.0,p.y)*.77)*(.53+.37*noise(wall*.31-now*.037));
-  return mix(c,vec3(.943,.448,.24),1.-exp(-.0037*dist-.0062*vapor*dist));
+  float haze=1.-exp(-.0026*dist-.0042*vapor*dist);
+  vec3 air=mix(vec3(.49,.276,.186),vec3(1.48,.641,.219),pow(sat(dot(-v,sun)),11.));
+  return mix(c,air,haze);
 }
 `;
 const band=`

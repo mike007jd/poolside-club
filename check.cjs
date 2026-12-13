@@ -190,15 +190,47 @@ hall.kind.forEach((id,i)=>{
   if(id===1)assert(Math.abs(hall.xyz[i*3])===9&&Math.abs(hall.xyz[i*3+2])===17.5);
 });
 const {VENUES,GEAR,BADGES,PACK,VIP}=require('./src/club.js');
+// In both generated and authored rooms, a rim face exactly in the plane
+// of a tile wall produces noisy horizontal bands when seen through the water.
+function verifyApron(v,xyz,kind,index){
+  const limit=v.length*.5;
+  for(let i=0;i<index.length;i+=3){
+    const a=index[i],b=index[i+1],c=index[i+2],y=xyz[a*3+1];
+    if(kind[a]===1||y<-.5||y>.12)continue;
+    for(const axis of [0,2]){
+      const z=xyz[a*3+axis];
+      if(Math.abs(Math.abs(z-(axis?0:v.origin))-(axis?limit:v.edge))>.005)continue;
+      if(Math.abs(xyz[b*3+axis]-z)>.0001||Math.abs(xyz[c*3+axis]-z)>.0001)continue;
+      const lo=Math.min(y,xyz[b*3+1],xyz[c*3+1]),hi=Math.max(y,xyz[b*3+1],xyz[c*3+1]);
+      if(lo>=.064||hi<-.5||hi-lo<.002)continue;
+      const x=2-axis,span=axis?v.edge:limit,center=axis?v.origin:0;
+      const mid=(xyz[a*3+x]+xyz[b*3+x]+xyz[c*3+x])/3;
+      assert(Math.abs(mid-center)>=span,v.name+' coplanar rim at '+[axis,z,mid]);
+    }
+  }
+}
+for(const room of [world,court,hall])verifyApron(room.venue,room.xyz,room.kind,room.idx);
 const {landscape}=require('./src/expeditions.js');
 for(const v of VENUES.slice(3)){
-  const geo=landscape(T,v);
+  const ridges=v.id==='aurora'?require('fs').readFileSync(__dirname+'/assets/ridges.bin'):null;
+  const geo=landscape(T,v,ridges);
   const verts=geo.getAttribute('position').count;
   for(const name of ['position','normal','kind','uv','bakeUV']){
     const a=geo.getAttribute(name);
     assert(a.count===verts&&a.array.every(Number.isFinite));
   }
   assert(geo.index.array.every(i=>i<verts));
+  if(!v.loop)verifyApron(v,geo.attributes.position.array,geo.attributes.kind.array,geo.index.array);
+  if(v.loop){
+    const a=geo.attributes.position,k=geo.attributes.kind;
+    let first=-1;
+    for(let i=0;i<a.count;i++)if(k.getX(i)===38){first=i;break;}
+    assert(first>=0);
+    for(let j=0;j<49;j++){
+      const i=first+j*769;
+      assert(Math.abs(a.getY(i)-a.getY(i+768))<.0001);
+    }
+  }
   console.log(v.name,geo.index.count/3,'triangles');
   geo.dispose();
 }

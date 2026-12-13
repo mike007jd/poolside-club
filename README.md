@@ -33,4 +33,4 @@
 
 宿主页可配置 [Google H5 Ad Placement API](https://developers.google.com/ad-placement/apis/adbreak) 并暴露 `window.adBreak`。游戏会核对 `adViewed` 与最终的 `viewed` 状态。也可提供优先使用的通用接口 `window.PoolsideAds.showRewarded({placement, onRewarded, onClose, onError})`，在广告结束并确认获得奖励后调用 `onRewarded()`，未完成关闭调用 `onClose()`，加载失败调用 `onError()`。一次请求只接受首个终态。正式包不内置渠道密钥或模拟广告，未配置渠道不发奖励。
 
-[前三馆的场景制作](art/realtime.py)使用 Blender 与 Cycles，后三馆用[参数化网格](src/expeditions.js)生成。六馆共享手部骨骼、实时倒影、折射、焦散和水花系统。石材和木饰面来自 Poly Haven，音轨使用 Stable Audio 3 制作。Powered by Stability AI。
+[前三馆的场景制作](art/realtime.py)使用 Blender 与 Cycles，后三馆用[参数化网格](src/expeditions.js)生成。六馆共享手部骨骼、实时倒影、折射、焦散和水花系统。岩壁和饰面使用 Poly Haven 的 CC0 素材 [Cliff Side](https://polyhaven.com/a/cliff_side)、[Rock Face 04](https://polyhaven.com/a/rock_face_04)、[Marble Cliff 04](https://polyhaven.com/a/marble_cliff_04)、[Marble 01](https://polyhaven.com/a/marble_01) 和 [Teak Veneer](https://polyhaven.com/a/teak_veneer)。[地形烘焙](art/alpine.cjs)与[材质打包](art/surfaces.cjs)仅在重新制作素材时运行，发行构建直接使用已压缩的资源。音轨使用 Stable Audio 3 制作。Powered by Stability AI。
