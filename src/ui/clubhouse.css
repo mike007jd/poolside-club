@@ -36,7 +36,7 @@
 .house-nav .htab{padding:0 .75rem;min-width:4.95rem}
 .fish-switch{align-self:flex-start}
 .fish-switch .htab{min-width:4.4rem;padding:0 .85rem;font-size:1.25rem}
-.album{flex-direction:column;gap:.7rem}
+.album{flex-direction:column;gap:1.65rem}
 .album-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:.85rem}
 .album-personal{display:flex;gap:1.1rem;justify-content:center;align-items:center;background:var(--face2);border-radius:.65rem;font-size:1.45rem}
 .album-personal .ic{font-size:2.7rem}
@@ -194,4 +194,40 @@
   .log-date .btn{padding:0 .55rem;font-size:1.06rem;min-width:0}
   .log-goals .tap{font-size:1.11rem}
   .log-foot>.btn{min-width:9rem;font-size:1.26rem;padding:0 .6rem}
+}
+
+/* 观海手记 */
+.sea-link{display:flex;gap:.6rem;align-items:center;position:relative;min-height:4.3rem;padding:0 1.25rem;color:white;border-radius:.45rem;background:var(--face2);font-size:1.35rem}
+.sea-link .ic{font-size:1.7rem}
+.sea-wrap{display:flex;gap:2.2rem;align-self:center;width:100%;height:100%;max-width:79rem;max-height:32rem;margin:auto}
+.sea-photo,.sea-list{display:flex;flex-direction:column;gap:1.2rem;min-width:0}
+.sea-photo{flex:1;justify-content:flex-end;padding:1.65rem;border-radius:.78rem;text-shadow:var(--ts);background:center/cover}
+.sea-photo .btn{background:var(--plate2);text-shadow:none}
+.sea-photo h2{margin:0;font-size:2.5rem;letter-spacing:.12rem}
+.sea-date,.sea-tail,.sea-count,.sea-go{display:flex;align-items:center;gap:1.25rem;justify-content:space-between;min-height:3.2rem}
+.sea-date,.sea-tail{font-size:1.25rem}
+.sea-date{margin-bottom:auto;font-weight:700}
+.sea-fact{max-width:40rem;font-size:1.39rem;font-weight:600;line-height:1.55}
+.sea-list{flex:0 0 42%;gap:1.3rem}
+.sea-count{font-weight:750;font-size:1.82rem}
+.sea-count .n{font-size:1.45rem}
+.sea-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:.7rem;flex:1;min-height:0}
+.sea-choice{min-height:0;line-height:1.12;border-radius:.52rem;text-align:left;background:var(--face);display:flex;justify-content:center;align-items:flex-start;padding:.28rem 1.12rem;flex-direction:column;gap:.26rem}
+.sea-choice b{font-size:1.45rem;position:relative}
+.sea-choice .dot{right:-1rem;top:0}
+.sea-choice .n{font-size:1.16rem;display:flex;align-items:center;gap:.72rem;color:var(--txs)}
+.sea-choice.on{background:var(--face2);box-shadow:inset 0 0 0 .13rem white}
+.sea-choice .ic{font-size:1.27rem}
+.sea-note,.sea-locked{font-size:1.17rem;color:var(--tx2)}
+.sea-go{gap:.78rem}
+.sea-go .btn{flex:1;min-width:0;padding:0 .86rem;font-size:1.42rem;min-height:4.5rem}
+@media(max-aspect-ratio:19/10){
+  .sea-wrap{gap:1.3rem}
+  .sea-photo{padding:1.25rem;gap:.82rem}
+  .sea-photo h2{font-size:2.12rem}
+  .sea-fact{font-size:1.31rem}
+  .sea-date,.sea-tail,.sea-note,.sea-locked{font-size:1.13rem}
+  .sea-choice b{font-size:1.34rem}
+  .sea-go .btn{font-size:1.19rem;padding:0 .38rem}
+  .sea-link{padding:0 .76rem;font-size:1.2rem}
 }

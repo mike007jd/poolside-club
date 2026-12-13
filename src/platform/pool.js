@@ -148,7 +148,7 @@ function createPool({screen,club,preview,assets,world}){
   }
   function resize(...dims){size=dims;render?.resize(...dims);}
   function destroy(){closed=true;render?.destroy();}
-  return {prepare,resize,preselect,draw,warm,destroy,invalidate:()=>render?.invalidate(),capture:s=>render.capture(s),
+  return {prepare,resize,preselect,draw,warm,destroy,invalidate:()=>render?.invalidate(),capture:(s,mark)=>render.capture(s,mark),
     get renderer(){return render;},
     async poster(report){return (await start()).poster(window,report);},
     async open(v){

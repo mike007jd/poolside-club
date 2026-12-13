@@ -11,9 +11,9 @@ function clubhouse(club,p,thumb,image){
     return {id:v.id,name:v.name,photo:thumb(v.id),count:cards.filter(c=>c.collected).length,
       ready:!!ready,first:(ready||cards.find(c=>!c.collected)||cards[0]).id};
   });
-  const signin=club.signin(),box=club.mailbox();
-  return {...h,letters:box.items.length,mail:box.alert?.face,tomorrow:box.tomorrow?.name,
-    checkin:signin.canSign&&h.visits>0&&signin.total<2,tab:p.tab||'guests',wallet,places,ready:places.some(v=>v.ready),showVip:adsOn(club)||wallet.vipAds>0,
+  const signin=club.signin(),box=club.mailbox(),book=club.nature();
+  return {...h,observed:book.count,unread:book.unread,letters:box.items.length,mail:box.alert?.face,tomorrow:box.tomorrow?.name,
+    checkin:signin.canSign&&h.visits>0&&signin.total<2,tab:p.tab||'guests',wallet,places,ready:!!book.unread||places.some(v=>v.ready),showVip:adsOn(club)||wallet.vipAds>0,
     coverName:cover?.name||'落日湾',photo:cover?.photo||thumb('sunset')};
 }
 function postcards(club,p,image){

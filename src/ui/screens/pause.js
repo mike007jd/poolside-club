@@ -23,7 +23,8 @@ export function renderPause(d){
   ${!d.race&&!d.preview?`<div class="p-swim">
     ${d.canSwitch?btn(d.breast?'换自由泳':'换蛙泳',{kind:'plain',act:'style',ic:'swap'}):''}
     ${btn(d.zen?'显示读数':'沉浸游',{kind:'plain',act:'zen',ic:'eye'})}</div>`:''}
-  ${btn('设置',{kind:'plain',act:'open',arg:'settings'})}
+  <div class="p-swim">${d.guide?btn('观海手记',{kind:'plain',act:'nature',ic:'drop'}):''}
+    ${btn('设置',{kind:'plain',act:'open',arg:'settings'})}</div>
   ${btn(d.race?'退出挑战':d.trial?'结束试游':'离馆结算',{kind:'plain',act:'leave'})}
 </div>`
   }));

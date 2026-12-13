@@ -1,4 +1,5 @@
 'use strict';
+const tide=require('./tide.js');
 // Reef geometry uses the same linear colour and signed depth encoding as the swimmer and water passes.
 const vertex=`
 precision highp float;
@@ -172,6 +173,7 @@ void main(){
     c*=.78+.22*smoothstep(.05,.77,P.y);
     c=mix(c,vec3(.369,.602,.771),1.-exp(-.0016*d-.000046*d*d));
   }
+  ${tide.land}
   gl_FragColor=vec4(hdr(c),encodeDepth(P.y,d));
 }`;
 const sky=`
@@ -181,11 +183,16 @@ float cloud(vec2 p){
   mat2 m=mat2(1.76,-1.181,1.181,1.76);
   return .51*noise(p)+.29*noise(m*p)+.133*noise(m*m*p)+.067*noise(m*m*m*p);
 }
+${tide.sky}
 void main(){
   vec3 ray=getRay(st);
   float cosA=cos(orbit),sinA=sin(orbit);
   vec2 xz=mat2(cosA,-sinA,sinA,cosA)*ray.xz;
   float h=max(.0,ray.y);
+  if(night>.5){
+    vec3 c=tideSky(ray,xz,h,1.-smoothstep(-.014,.002,ray.y));
+    gl_FragColor=vec4(hdr(c),mirror>.5?.0:(ray.y<-.003?.014:1.));return;
+  }
   float facing=sat(dot(ray,sun));
   vec3 c=mix(vec3(.816,1.26,1.66),vec3(.037,.236,.655),pow(sat(h*1.39),.48));
   c+=vec3(1.,.91,.61)*pow(facing,22.);

@@ -1,4 +1,5 @@
 'use strict';
+const {billboards,glow}=require('./billboards.js');
 // 向玩家飘来的水面星光。两组点共用一个绘制调用，一组引路，一组在命中后散开。
 // 在反射、折射之前画，深度测试保留手臂遮挡，不改颜色缓冲 alpha 里存的水面距离。
 const vertex=`
@@ -79,20 +80,11 @@ void main(){
 }
 `;
 function makeGleam(T,mat){
-  const pos=[],index=[];
-  for(let i=0;i<113;i++){
-    const at=i*4;
-    pos.push(-1,-1,i,1,-1,i,-1,1,i,1,1,i);
-    index.push(at,at+1,at+2,at+2,at+1,at+3);
-  }
-  const geometry=new T.BufferGeometry(),layer=new T.Scene();
-  geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));geometry.setIndex(index);
+  const geometry=billboards(T,113),layer=new T.Scene();
   const material=mat(vertex,fragment);
-  // The project's trimmed Three.js build does not export the AdditiveBlending constant.
-  Object.assign(material,{blending:2,premultipliedAlpha:true,transparent:true,depthWrite:false});
   const mark=new T.Vector4(),splash=new T.Vector4(),pace=new T.Vector4();
   material.uniforms={...material.uniforms,markPos:{value:mark},splashPos:{value:splash},pace:{value:pace}};
-  const points=new T.Mesh(geometry,material);points.frustumCulled=false;layer.add(points);
+  layer.add(glow(T,geometry,material));
   function place(out,s,side,distance,strength){
     const x=side*.56,forward=distance+.88;
     if(s.venue.loop){

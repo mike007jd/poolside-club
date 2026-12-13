@@ -150,7 +150,7 @@ function achievementFx(club,n){
 function pause(s,club){
   const visit=club.session()||{meters:0,lengths:0,coins:0,seconds:0},v=s.venue;
   return {venue:{id:v.id,name:v.name,loop:v.loop},distance:Math.floor(visit.meters+1e-7),laps:visit.lengths,coins:visit.coins,
-    seconds:visit.seconds,task:club.preview||s.race?null:hudTask(club,s.seek,visit.task),zen:club.ledger.zen,
+    seconds:visit.seconds,guide:!!s.reef&&!s.race&&!club.preview,task:club.preview||s.race?null:hudTask(club,s.seek,visit.task),zen:club.ledger.zen,
     // 试游：这个馆还没解锁，是凭一次试游资格进来的。
     trial:visit.paid==='pass',race:s.race?.name||'',invite:club.invitation()?.name,breast:!!s.scull,canSwitch:!s.race&&!club.preview&&s.mode!=='turn',preview:!!club.preview};
 }

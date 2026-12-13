@@ -1,4 +1,5 @@
 'use strict';
+const {photograph}=require('./portrait.js');
 const forms=require('./animals.js');
 const skin=require('./skin.js');
 const {R}=require('./terrain.js');
@@ -41,7 +42,15 @@ function fauna(T,mat,shaders){
     layer.add(m);
     return m;
   });
+  let sparks;
   function update(s,uniforms){
+    if(uniforms.night.value){
+      if(!sparks){
+        sparks=require('./tide.js').plankton(T,mat);
+        layer.add(sparks.mesh);geos.add(sparks.mesh.geometry);
+      }
+      sparks.mesh.visible=true;sparks.update(s);
+    }else if(sparks)sparks.mesh.visible=false;
     const t=s.time,theta=s.advance/R;
     for(const bird of birds){
       const {cx,cz,height,phase,radius,rate}=bird.userData;
@@ -116,6 +125,6 @@ function fauna(T,mat,shaders){
       }
     }
   }
-  return {layer,update,dispose(){for(const g of geos)g.dispose();}};
+  return {layer,update,portrait:(s,draw,mark)=>photograph(groups,s,draw,mark),dispose(){for(const g of geos)g.dispose();}};
 }
 module.exports={fauna};

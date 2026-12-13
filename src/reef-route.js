@@ -67,8 +67,9 @@ function observe(s,oldLap,emit,track,discover){
     }
     if(gap>f.near||gap<.2||s.seen.includes(f.id))continue;
     if(f.surface?s.depth>.25||jump(s,0).y<-.19&&jump(s,1).y<-.19:s.depth<.67)continue;
-    s.seen.push(f.id);s.sighting={at:s.time,name:f.name};
-    track('sighting',{seen:s.seen});
+    s.seen.push(f.id);
+    const added=track('sighting',{seen:s.seen});
+    s.sighting={at:s.time,id:f.id,name:f.name,added};
     emit('shellbell',.67,1+.06*s.seen.length);
   }
 }

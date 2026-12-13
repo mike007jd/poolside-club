@@ -1,4 +1,5 @@
 'use strict';
+const {FAUNA}=require('../reef-route.js');
 const {venue}=require('../venues.js');
 const {dayOf,dateText}=require('../meta/calendar.js');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -15,7 +16,7 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
     print:p=>['renderPrint',{item:items().find(f=>f.id===p.key),clean:p.clean}]
   };
   function items(){
-    return album.list().map(item=>({...item,name:venue(item.venue)?.name||'晴湾泳社',
+    return album.list().map(item=>({...item,name:FAUNA.find(f=>f.id===item.subject)?.name||venue(item.venue)?.name||'晴湾泳社',
       date:dateText(dayOf(item.at))}));
   }
   function start(){
@@ -34,11 +35,13 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
     if(!s.photo||shooting||!album)return;
     shooting=true;refresh();
     try{
-      const result=await album.save(view.capture(s),s.venue.id);
+      let subject;
+      const frame=view.capture(s,id=>{subject=FAUNA.find(f=>f.id===id);});
+      const result=await album.save(frame,s.venue.id,subject?.id);
       if(result?.full){say('相册已满，可在相册里删去旧照片');return;}
       if(!result){say('照片保存失败');return;}
       buzz('light');
-      if(s.photo)say(result.temporary?'本次可查看，退出后不会保留':'已存到游戏相册','good','camera');
+      if(s.photo)say(result.temporary?'本次可查看，退出后不会保留':subject?'拍到'+subject.name+' · 已存入相册':'已存到游戏相册','good','camera');
     }catch(_){say('照片保存失败');}
     finally{shooting=false;refresh();}
   }

@@ -4,6 +4,8 @@ const {createGame}=require('../src/game-core.js');
 const {createClub}=require('../src/meta/index.js');
 const {fresh}=require('../tools/economy.cjs');
 const {FAUNA,DEPTH,hint,jump}=require('../src/reef-route.js');
+const {inFrame}=require('../src/reef/portrait.js');
+const {guidePage,speciesCard}=require('../src/app/nature.js');
 const {REEF}=require('../src/venues.js');
 const {R,land}=require('../src/reef/terrain.js');
 const {garden,COUNT}=require('../src/reef/coral.js');
@@ -69,6 +71,7 @@ function active(w){
 }
 function gestures(){
   const w=sign(),g=active(w),s=g.s;
+  assert(!w.club.setTide(true)&&!w.club.ledger.tide);
   assert.match(hint(s),/长按下潜/);
   g.input('down',.3,.4,1);advance(g,17);assert.equal(s.depth,0);
   g.input('move',.3,.52,1);advance(g,50);assert(!s.depth&&!s.seen.length);
@@ -101,6 +104,9 @@ function circuit(){
       assert.deepEqual(known,['turtle','dolphin','ray']);
       c=createClub(w.host);g=createGame(sound,c);g.s.water.tick=()=>{};
       assert.equal(g.s.stage,'paused');assert.equal(g.s.distance,x);assert.deepEqual(g.s.seen,known);
+      assert.equal(c.nature().count,3);
+      assert(!c.setTide(true));
+      assert(c.readSpecies('ray')&&!c.readSpecies('ray'));
       assert(g.dive());held=false;
     }
     if(x>149&&!saw){
@@ -108,6 +114,7 @@ function circuit(){
       assert.equal(g.s.lengths,0);assert.equal(c.read('all.sightings:reef'),6);
       assert.equal(c.read('all.notes:reef'),1);
       assert.equal(c.achievements().find(a=>a.id==='reef_guide').tier,3);
+      assert(c.nature().complete&&c.nature().unread===5);
       saw=true;
     }
     if(x>=151)break;
@@ -126,6 +133,19 @@ function circuit(){
   assert(!c.read('all.fastest:reef'),'a reload must not count half a lap as a record');
   assert.equal(c.album().filter(card=>card.venue==='reef'&&card.ready).length,2);
   c.leave();assert(c.albumStamp('reef_0')&&c.albumStamp('reef_1')&&!c.albumStamp('reef_2'));
+  const date=c.today;
+  assert(c.setTide(true)&&c.ledger.tide);
+  w.wait(8*86400);
+  c=createClub(w.host);
+  assert(c.ledger.tide&&c.nature().list.every(f=>f.first===date));
+  const photo=guidePage(c,{animal:'whale'},x=>x.id,[{venue:'reef',subject:'turtle',src:'wrong'},
+    {venue:'reef',subject:'whale',src:'mine'}]);
+  assert(photo.personal&&photo.multiple&&photo.photo==='mine');
+  const card=speciesCard(photo);assert.equal(card.score,'6 / 6');assert.equal(card.day,date);
+  while(course('daily',c.today).venue!=='reef')w.wait(86400);
+  assert(c.admit('reef','daily'));
+  assert(!c.ledger.tide&&!c.setTide(false));
+  c.leave();assert(c.ledger.tide&&c.setTide(false));
 }
 function daily(){
   const w=fresh(),g=w.game;
@@ -144,6 +164,14 @@ function verify(T,visit){
     assert(Object.values(p).every(Number.isFinite)&&p.y<=1.65&&p.y>=-2.15);
   }
   gestures();circuit();daily();
+  const blank=new Uint8Array(160*90*4),pixels=blank.slice();
+  assert(!inFrame(blank,pixels));
+  pixels.fill(255,0,160*6*4);
+  assert(!inFrame(blank,pixels),'a fragment at the edge cannot label a photograph');
+  pixels.fill(219,160*40*4,160*41*4);
+  assert(inFrame(blank,pixels));
+  const bad=createClub({load:()=>({v:VERSION,nature:{first:{fantasy:14,whale:1e90},tide:true}})});
+  assert(!bad.nature().count&&!bad.setTide(true)&&!bad.ledger.tide);
   if(visit){
     const w=fresh(),c=w.club;
     c.setHand('female');c.signIn();w.wait(86400);
@@ -155,6 +183,13 @@ function verify(T,visit){
     app.press('equip',pop.gear.id);
     assert.equal(c.ledger.band,'sea_glass');assert.equal(c.tickets,n);assert(!c.active&&app.s.reef&&!app.view.panel);
     app.press('join','reef');assert.equal(c.tickets,n-1);
+    app.app.pointer('down',.24,.69,3);app.advance(126);app.app.pointer('up',.24,.69,3);
+    app.press('pause');app.press('nature');
+    assert.equal(app.view.panel,'nature');assert.equal(app.layer('panel').d.animal.id,'turtle');
+    assert.equal(c.nature().count,1);assert.equal(c.nature().unread,0);
+    app.press('card');assert.equal(app.view.panel,'report');assert.equal(app.layer('panel').d.score,'1 / 6');
+    app.press('close');app.press('close');app.press('resume');
+    assert.equal(c.tickets,n-1);
   }
   console.log('Whalesong Isle',triangles,'triangles. Verified sign-in, single-finger dive, all six encounters, reload, lap reset and daily fairness');
 }

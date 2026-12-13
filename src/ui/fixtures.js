@@ -7,6 +7,8 @@ import * as M from '../app/model.js';
 import * as Cup from '../app/competition.js';
 import {course,medalTarget} from '../race.js';
 import * as House from '../app/clubhouse.js';
+import {guidePage,speciesCard} from '../app/nature.js';
+import {FAUNA} from '../reef-route.js';
 import {logPage,souvenir} from '../app/logbook.js';
 import {letterPanel} from '../app/letters.js';
 import {LETTERS} from '../meta/letters.js';
@@ -247,7 +249,18 @@ const mailbox=createClub({now:()=>now,load:()=>({v:VERSION,day,hand:'male',ticke
   letters:Object.fromEntries(LETTERS.map(({face},i)=>[face,{day:i===1?day+1:day-1,done:i>=3?day:null,claimed:i>=4}]))})});
 const mail=letterPanel({club:mailbox,image:photo});
 export const letters=['beam','bob','goggles','lifeguard'].map(face=>mail.screen({face})[1]);
-export const club={...House.clubhouse(mock,{},thumb,photo),album:true,letters:letters.length,mail:'beam'};
+const island=(n,tide=false)=>createClub({now:()=>now,load:()=>({v:VERSION,day,hand:'male',tickets:4,level:{xp:4450,claimed:5},
+  nature:{first:Object.fromEntries(FAUNA.slice(0,n).map((f,i)=>[f.id,day-6+i])),unread:{turtle:true,dolphin:true},tide}
+})});
+export const nature={
+  locked:guidePage(createClub({now:()=>now}),{},photo),
+  trial:guidePage(mock,{animal:'dolphin'},photo),
+  part:guidePage(island(4),{animal:'jelly'},photo,[{subject:'jelly',src:photo({id:'guide_jelly'}),venue:'reef'}]),
+  full:guidePage(island(6),{animal:'whale'},photo),
+  active:{...guidePage(island(6,true),{animal:'school'},photo),active:true}
+};
+export const wildlife={...speciesCard(nature.part,player),canSave:true};
+export const club={...House.clubhouse(mock,{},thumb,photo),album:true,observed:4,unread:2,letters:letters.length,mail:'beam'};
 export const postcards=House.postcards(mock,{card:'reef_0'},photo);
 mock.serve('beam');
 export const drink={order:mock.order('beam')};

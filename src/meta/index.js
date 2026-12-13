@@ -11,6 +11,7 @@ const S=require('./stats.js'),A=require('./achievements.js'),T=require('./tasks.
 const G=require('./signin.js'),P=require('./shop.js'),L=require('./level.js'),D=require('./ads.js');
 const C=require('./competition.js'),H=require('./clubhouse.js');
 const Mail=require('./letters.js');
+const Nature=require('./nature.js');
 const Log=require('./logbook.js');
 const {course}=require('../race.js');
 const {FAUNA}=require('../reef-route.js');
@@ -52,7 +53,7 @@ function normalize(raw){
     settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,zen:!!set.zen,breast:!!set.breast,
       vibrate:set.vibrate!==false,quality:validQuality(set.quality)?set.quality:'auto'},
     stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
-    log:Log.normalize(o.log),tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
+    nature:Nature.normalize(o.nature),log:Log.normalize(o.log),tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
   };
 }
 // True for stat keys an achievement or task may reference.
@@ -73,6 +74,7 @@ function createClub(host={},preview=false){
   const competition=C.createCompetition(d.competition),house=H.createHouse(d.house,read);
   const mail=Mail.mailbox(d.letters,H.GUESTS,read);
   const journal=Log.logbook(d.log,read);
+  const wildlife=Nature.naturalist(d.nature);
   const signin=G.createSignin(d.signin),ads=D.createAds(d.ads);
   function read(key){
     switch(key){
@@ -249,7 +251,11 @@ function createClub(host={},preview=false){
     // A reload keeps this lap's discoveries. They reset at a real wall or lap boundary.
     if(type==='length'){d.visit.seen=[];d.visit.discovered=false;}
     if(type==='note')d.visit.discovered=true;
-    if(type==='sighting'&&d.active==='reef'&&Array.isArray(data.seen))d.visit.seen=data.seen.slice();
+    let added=false;
+    if(type==='sighting'&&d.active==='reef'&&!race&&Array.isArray(data.seen)){
+      d.visit.seen=data.seen.slice();
+      for(const id of data.seen)if(wildlife.observe(id,d.day))added=true;
+    }
     let up=false;
     if(distance&&data.meters>0&&Number.isFinite(data.meters)){
       const before=stats.get('all','meters');
@@ -268,6 +274,7 @@ function createClub(host={},preview=false){
     }else if(!distance)stats.apply(type,data,ctx);
     if(stats.changed||up)settle(up?['level']:[]);
     profile.touch();
+    if(added)return wildlife.book().count;
   }
 
   // Claims.
@@ -569,7 +576,8 @@ function createClub(host={},preview=false){
     get quality(){return d.settings.quality;},
     get zen(){return d.settings.zen;},
     get fish(){return !preview&&!race?d.house.fish:0;},
-    get night(){return !preview&&!race&&d.house.night;}
+    get night(){return !preview&&!race&&d.house.night;},
+    get tide(){return !preview&&!race&&d.nature.tide;}
   };
   const club={preview,notices,ledger,
     // Commands.
@@ -577,7 +585,16 @@ function createClub(host={},preview=false){
     serve,order,pour,upgrade,albumStamp,decorate,withdraw,
     clubhouse:()=>{roll();return house.info(d.day);},
     album:()=>house.album(),
-    houseReady:()=>{roll();return house.ready(d.day)||!!mail.list(d.day).alert;},
+    houseReady:()=>{roll();return house.ready(d.day)||!!mail.list(d.day).alert||wildlife.hasNews();},
+    nature:wildlife.book,
+    readSpecies(id){
+      if(preview||pending||!wildlife.read(id))return false;
+      save();return true;
+    },
+    setTide(on){
+      if(preview||pending||race||!wildlife.setTide(on))return false;
+      save();return true;
+    },
     mailbox:()=>{roll();return mail.list(d.day);},openLetter,claimLetter,
     invitation:()=>d.active&&d.visit.letter?mail.letter(d.visit.letter,d.day):null,
     buy,equip,unequip,setHand,setAvatar,watch,offer,describe,flush:save,

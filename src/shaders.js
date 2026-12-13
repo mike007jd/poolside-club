@@ -1,4 +1,5 @@
 'use strict';
+const tide=require('./reef/tide.js');
 const evening=require('./night.js');
 const {sky,sculpture,band}=require('./atmosphere.js');
 const {windows,mosaic}=require('./baths.js');
@@ -666,6 +667,7 @@ vec3 water(vec3 dir,vec4 raw){
   if(reef>.5){
     float depthHue=smoothstep(.6,4.9,thick);
     vec3 dye=mix(vec3(.063,.682,.629),vec3(.014,.359,.512),depthHue);
+    if(night>.5)dye=mix(vec3(.004,.088,.195),vec3(.002,.026,.094),depthHue);
     vec3 glass=exp(-vec3(.56,.192,.161)*dist);
     transmitted=expand(below.rgb)*glass+dye*(1.-glass)*lit;
     F*=.84+.16*smoothstep(.0,.32,-dir.y);
@@ -698,6 +700,7 @@ vec3 water(vec3 dir,vec4 raw){
   }
   }
   c+=vec3(.2,.63,.667)*pow(1.-sat(n.y),.85)*.32;
+  ${tide.wet}
   c=mix(expand(raw.rgb),c,smoothstep(.002,.012,original));
   return haze(c,min(depth,31.)*.51);
 }
@@ -729,6 +732,8 @@ vec3 belowWater(vec3 dir,vec4 raw){
     c+=vec3(.146,.34,.402)*(.16+glow)*(.36+2.13*abs(slope.y));
     c+=vec3(.62,.91,.98)*sheet.w*(.39+smoothstep(.04,.36,fine.x));
     c+=vec3(1.,1.62,1.45)*pow(sat(dot(dir,normal)*1.33),14.)*(.24+glow);
+    if(reef>.5&&night>.5)c=mix(reflected*vec3(.21,.27,.47),expand(raw.rgb)+vec3(.006,.059,.149),crit)
+      +vec3(.08,.51,.87)*sheet.w+vec3(.061,.112,.27)*glow;
     if(lake>.5)c=mix(reflected*.48,expand(raw.rgb)+vec3(.008,.052,.081),crit);
   }
   d=min(d,25.);
@@ -742,9 +747,11 @@ vec3 belowWater(vec3 dir,vec4 raw){
   if(reef>.5){
     transmission=exp(-vec3(.161,.091,.059)*d)*(1.-smoothstep(16.,25.,d));
     scatter=mix(vec3(.001,.102,.183),vec3(.01,.461,.547),smoothstep(-.63,.64,dir.y));
+    if(night>.5)scatter=mix(vec3(.001,.007,.046),vec3(.004,.091,.236),smoothstep(-.68,.69,dir.y));
   }
   c=c*transmission+scatter*(1.-transmission);
   if(lake>.5)return c*vec3(.51,.54,.67);
+  if(reef>.5&&night>.5)return c+vec3(.023,.084,.21)*gold*min(1.,d*.29);
   if(night>.5)return c*vec3(.65,.65,.84);
   // Integrate shafts of sunlight along the water path using projected caustics.
   float beams=0.;
@@ -1009,6 +1016,10 @@ void main(){
     c*=.86-.347*arc;
     c+=light*(.35*arc*sat(.12+d.y)+.34*white+1.05*mirror);
     c+=vec3(.1,.198,.265)*arc*sat(.32-d.y);
+  }
+  if(reef>.5&&night>.5){
+    float glitter=(.13+.62*arc+.66*white)/(1.+4.*dist);
+    c+=vec3(.011,.94,1.76)*glitter;
   }
   c=mix(c,base,.55*edge);
   gl_FragColor=vec4(hdr(c),1.);

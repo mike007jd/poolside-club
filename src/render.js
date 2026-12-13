@@ -1,4 +1,5 @@
 'use strict';
+const {billboards}=require('./billboards.js');
 const S=require('./shaders.js');
 const {COUNT}=require('./ripples.js');
 const {R,landscape}=require('./expeditions.js');
@@ -232,17 +233,11 @@ function makeRenderer(T,renderer,textures,loadWorld){
   const legs=require('./kick.js').makeKick(T,add);
   // Billboards have a spherical normal and a world-space trajectory.
   function waterEntry(){
-    const g=new T.BufferGeometry(),corners=[],indices=[];
+    const g=billboards(T,COUNT);
     const born=new T.Float32BufferAttribute(new Float32Array(COUNT*16),4);
     const vel=new T.Float32BufferAttribute(new Float32Array(COUNT*16),4);
     const marks=new Float64Array(COUNT).fill(-100);
-    for(let j=0;j<COUNT;j++){
-      const k=4*j;
-      corners.push(-1,-1,0,1,-1,0,-1,1,0,1,1,0);
-      indices.push(k,k+1,k+2,k+2,k+1,k+3);
-    }
-    g.setAttribute('position',new T.Float32BufferAttribute(corners,3));
-    g.setAttribute('origin',born);g.setAttribute('velocity',vel);g.setIndex(indices);
+    g.setAttribute('origin',born);g.setAttribute('velocity',vel);
     const obj=new T.Mesh(g,mat(S.sprayVert,S.sprayFrag,false));obj.frustumCulled=false;
     spray.add(obj);
     return particles=>{
@@ -364,7 +359,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     const time=s.time;unis.now.value=time;
     unis.mineral.value=textures.mineral.image?textures.mineral:stoneMap;
     useVenue(s);
-    unis.night.value=venue.id===BAY.id&&s.club.ledger.night?1:0;
+    unis.night.value=(s.reef?s.club.ledger.tide:venue.id===BAY.id&&s.club.ledger.night)?1:0;
     if(venue.id===BAY.id)data.sun.set(...(unis.night.value?[.328,.162,-.934]:SUN)).normalize();
     unis.opened.value=1;
     unis.gear.value=wear.gear;
@@ -441,7 +436,10 @@ function makeRenderer(T,renderer,textures,loadWorld){
     for(const tex of Object.values(textures))if(tex.image&&tex.image.close)tex.image.close();
     reef?.dispose();glints.dispose();swimmersBelow.dispose();lanterns.dispose();regatta.dispose();renderer.dispose();
   }
-  function capture(s){invalidate();draw(s);return renderer.domElement;}
+  function capture(s,mark){
+    const frame=()=>{invalidate();draw(s);return renderer.domElement;};
+    return mark&&s.photo&&s.reef&&reef?reef.portrait(s,frame,mark):frame();
+  }
   return {resize,draw,capture,lens:data.lens,prepareReef,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,restore,destroy};
 }
 module.exports={makeRenderer};

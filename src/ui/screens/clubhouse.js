@@ -59,7 +59,7 @@ function album(d){
   const night=d.stamps>=d.nightNeed?btn(d.night?'切回落日':'夜泳亮灯',{act:'night',kind:'plain'}):
     `<span>再收录 ${d.nightNeed-d.stamps} 张，解锁落日湾夜泳</span>`;
   return `<section class="album"><div class="album-grid">${photos}${d.album?`<button class="tap album-personal" data-act="photos">${icon('camera')}我的相册</button>`:''}</div>
-    <div class="album-foot"><b>已收录 ${d.stamps} / ${d.places.length*3}</b>${night}</div></section>`;
+    <div class="album-foot"><b>已收录 ${d.stamps} / ${d.places.length*3}</b><button class="tap sea-link" data-act="nature">${icon('drop')}观海手记 ${d.observed||0}/6${badge(!!d.unread)}</button>${night}</div></section>`;
 }
 export function renderClubhouse(d){
   const tabs=[['guests','泳友',d.cash||d.canServe||d.canMix],['build','设施'],['album','水景册',d.ready]];
@@ -121,4 +121,33 @@ export function renderLetters({items,letter:l,total,completed}){
   // The first read and collecting a gift both move a letter in the list.
   queueMicrotask(()=>{if(node.isConnected)node.querySelector('.mail-from.on')?.scrollIntoView({block:'nearest'});});
   return node;
+}
+
+export function renderNature(d){
+  const f=d.animal,seen=f.first!=null;
+  const tiles=d.list.map(x=>`<button class="tap sea-choice ${f.id===x.id?'on':''}" data-act="select" data-arg="${x.id}" aria-pressed="${f.id===x.id}">
+    <b>${esc(x.name)} ${badge(x.unread)}</b>
+    <span class="n">${x.at} m ${x.first!=null?icon('check'):x.surface?'水面':'水下'}</span>
+  </button>`).join('');
+  const go=d.active?'':d.locked?'<span class="sea-locked">签到 2 天或泳社 5 级开放</span>':
+    btn(d.trial?'试游寻访':d.needTicket?'去补泳券':'去鲸歌岛',{act:'swim',ad:d.trial&&'venue_trial',
+      sub:!d.trial&&!d.needTicket&&!d.free?icon('ticket')+' ×1':''});
+  const night=d.complete?btn(d.tide?'切回白天':'开启星潮夜游',{act:'tide',kind:'plain',ic:'eye'}):'';
+  const text=seen?d.fact:d.hint;
+  const label=seen?d.date+' 初见':(f.surface?'水面':'水下')+' · 约 '+f.at+' 米';
+  return el(board({title:'观海手记',cls:'nature',body:`
+    <div class="sea-wrap">
+      <section class="sea-photo" style="${scene(d.photo,.97)}">
+        <div class="sea-date"><span class="n">${label}</span>${d.multiple?btn('换照片',{act:'photo',kind:'plain',ic:'camera',size:'sm'}):''}</div>
+        <h2>${esc(f.name)}</h2><div class="sea-fact">${esc(text)}</div>
+        <div class="sea-tail">${seen?btn('纪念卡',{act:'card',kind:'plain',ic:'camera',size:'sm'}):''}
+          <span>${d.personal?'我的照片':seen?d.active?'返回暂停页可取景':'游泳时暂停可取景':'遇见后收录手记'}</span></div>
+      </section>
+      <section class="sea-list">
+        <div class="sea-count">鲸歌岛 <span class="n">已遇见 ${d.count} / ${d.list.length}</span></div>
+        <div class="sea-grid">${tiles}</div>
+        ${d.complete?'':'<span class="sea-note">集齐六种，解锁星潮夜游 · 可分次完成</span>'}
+        ${night||go?`<div class="sea-go">${night}${go}</div>`:''}
+      </section>
+    </div>`}));
 }

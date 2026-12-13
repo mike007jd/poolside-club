@@ -56,13 +56,13 @@ function createPhotos(win,playtest=false){
       }catch(_){resolve(null);}
     });
   }
-  async function save(canvas,venue){
+  async function save(canvas,venue,subject=''){
     // Read pixels in this frame. A WebGL canvas without preserveDrawingBuffer clears after presentation.
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.91));
     await open();
     if(!blob||closed)return null;
     if(frames.size>=LIMIT)return {full:true};
-    const record={venue,at:Date.now(),blob};
+    const record={venue,at:Date.now(),blob,subject};
     const saved=await change(store=>store.add(record));
     if(closed)return null;
     const id=saved?.value||'session'+(++serial);
@@ -75,7 +75,7 @@ function createPhotos(win,playtest=false){
     win.URL.revokeObjectURL(photo.src);frames.delete(id);return true;
   }
   function list(){
-    return [...frames.values()].sort((a,b)=>b.at-a.at).map(({id,venue,src,at,temporary})=>({id,venue,src,at,temporary}));
+    return [...frames.values()].sort((a,b)=>b.at-a.at).map(({id,venue,src,at,temporary,subject})=>({id,venue,src,at,temporary,subject}));
   }
   function exportPhoto(id){
     const photo=frames.get(id);

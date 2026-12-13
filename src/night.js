@@ -1,6 +1,7 @@
 'use strict';
+const {billboards,glow}=require('./billboards.js');
 // 落日湾夜泳。远山沿用原始环境探针，月光、岸灯与灯笼同时进入倒影和水下视图。
-const sky=`
+const stars=`
 float nightStars(vec2 coord,float count,float threshold){
   vec2 uv=coord*count,p=floor(uv);
   vec2 point=.14+.72*vec2(hash(p),hash(p+vec2(17.,33.)));
@@ -9,6 +10,8 @@ float nightStars(vec2 coord,float count,float threshold){
   float radial=exp(-d*d*582.)+.13*exp(-d*d*72.);
   return step(threshold,seed)*radial*(.55+.4*sin(now*(.49+seed)+seed*234.7));
 }
+`;
+const sky=stars+`
 vec3 eveningSky(vec3 ray,vec3 original,vec2 ripple,float sea){
   vec2 polar=vec2(atan(ray.x,-ray.z),asin(ray.y));
   float rise=max(0.,ray.y);
@@ -108,12 +111,9 @@ void main(){
 }
 `;
 function lanterns(T,mat){
-  const layer=new T.Scene(),pos=[],light=[],idx=[];
+  const layer=new T.Scene(),light=[];
   const place=(x,y,z,size)=>{
-    const j=pos.length/12;
-    pos.push(-1,-1,j,1,-1,j,-1,1,j,1,1,j);
     for(let i=0;i<4;i++)light.push(x,y,z,size);
-    idx.push(4*j,4*j+1,4*j+2,4*j+2,4*j+1,4*j+3);
   };
   const random=i=>Math.sin(i*371.322)*.5+.5;
   for(let i=0;i<55;i++){
@@ -122,12 +122,9 @@ function lanterns(T,mat){
   }
   for(const x of [-2.44,8.07])for(let n=-2;n<=2;n++)place(x,.29,n*4.2,.63);
   for(const x of [-.85,1.85,4.55,7.25])for(const z of [-12.73,12.73])place(x,.26,z,.51);
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  g.setAttribute('light',new T.Float32BufferAttribute(light,4));g.setIndex(idx);
-  const m=mat(vertex,fragment);
-  Object.assign(m,{blending:2,premultipliedAlpha:true,transparent:true,depthWrite:false});
-  const lights=new T.Mesh(g,m);lights.frustumCulled=false;layer.add(lights);
+  const g=billboards(T,light.length/16);
+  g.setAttribute('light',new T.Float32BufferAttribute(light,4));
+  layer.add(glow(T,g,mat(vertex,fragment)));
   return {layer,dispose:()=>g.dispose()};
 }
-module.exports={sky,lighting,lanterns};
+module.exports={stars,sky,lighting,lanterns};

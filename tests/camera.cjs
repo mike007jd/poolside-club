@@ -27,6 +27,8 @@ module.exports=async function verifyCamera(visit){
   photos.dispose();assert.equal(valid.size,0);
   assert.equal(await photos.save(canvas,'rain'),null);
   const album=createPhotos(win);
+  const reef=await album.save(canvas,'reef','turtle');
+  assert.equal(album.list()[0].subject,'turtle');assert(await album.remove(reef.id));
   let shots=0,ready;
   const view={invalidate(){},capture(){shots++;return {toBlob:resolve=>{ready=resolve;}};}};
   const club=createClub({load:()=>({v:VERSION,hand:'female'})}),t=visit(club,{host:{photos:album},view});

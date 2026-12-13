@@ -126,6 +126,11 @@ void main(){
   if(k>=50.&&k<52.)c+=base*.46;
   if(k>=60.)c=base*(.56+.68*facing+.28*abs(n.y));
   if(k==20.)c+=vec3(.066,.086,.102)*(.86+pattern);
+  if(night>.5){
+    c*=vec3(.21,.36,.58);
+    c+=vec3(.015,.202,.42)*f*(.52+.63*wave);
+    if(k>=60.)c*=.38;
+  }
   gl_FragColor=vec4(hdr(c),encodeDepth(P.y,d));
 }`;
 module.exports={vertex,fragment};

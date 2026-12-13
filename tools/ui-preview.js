@@ -153,9 +153,10 @@ const SCREENS={
     if(st==='low')d.items.forEach(a=>{a.locked=a.level>1;});
     return {base:lobbyBase(),panel:UI.renderAvatar(d)};
   }},
-  pause:{name:'暂停',states:['','trial','notask'],view(st){
+  pause:{name:'暂停',states:['','trial','notask','reef'],view(st){
     const d=F.pause,v=venueOf(S.venue);d.venue={id:v.id,name:v.name};d.trial=st==='trial';
     if(st==='notask')d.task=null;
+    if(st==='reef')Object.assign(d,{guide:true,camera:true,invite:'小满的姐姐',venue:{id:'reef',name:'鲸歌岛',loop:true}});
     return {base:UI.renderHud(hudData()),panel:UI.renderPause(d)};
   }},
   settings:{name:'设置',states:['','launch','mute','novibrate'],view(st){
@@ -196,7 +197,8 @@ const SCREENS={
     if(st==='noads')F.podium.sponsor=0;
     return {panel:UI.renderPodium(F.podium)};
   }},
-  report:{name:'战报',states:['','log'],view(st){return {panel:UI.renderReport(st==='log'?F.logCard:F.report)};}},
+  nature:{name:'观海手记',states:['','trial','part','full','active'],view(st){return {panel:UI.renderNature(F.nature[st]||F.nature.locked)};}},
+  report:{name:'战报',states:['','log','nature'],view(st){return {panel:UI.renderReport(st==='log'?F.logCard:st==='nature'?F.wildlife:F.report)};}},
   club:{name:'泳社',states:['','build','album'],view(st){return {panel:UI.renderClubhouse({...F.club,tab:st||'guests'})};}},
   letters:{name:'泳友来信',states:['','tomorrow','gift','read'],view(st){return {panel:UI.renderLetters(F.letters[this.states.indexOf(st)])};}},
   postcards:{name:'水景册',states:[''],view(){return {panel:UI.renderPostcards(F.postcards)};}},
@@ -266,6 +268,8 @@ function onAct(act,arg){
   if(act==='open'&&OPEN[arg])return go(OPEN[arg]);
   if(act==='close'||act==='cancel')return go(['pause'].includes(S.screen)||S.screen==='confirm'&&!S.state?'hud':S.screen==='confirm'?'shop':'lobby');
   if(act==='venue'){S.venue=arg;return S.screen==='lobby'?(S.state='asis',render()):render();}
+  if(act==='nature')return go('nature','part');
+  if(act==='card'&&S.screen==='nature')return go('report','nature');
   if(act==='logbook')return go('logbook');
   if(act==='card'&&S.screen==='logbook')return go('report','log');
   if(act==='style'){F.lobby.breast=!F.lobby.breast;return rerender();}

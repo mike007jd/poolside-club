@@ -43,7 +43,7 @@ async function createReef(T,mat,shaders,closed){
     const a=s.advance/R;
     layer.position.set(-R,0,s.z);layer.rotation.y=-a;
     uniforms.orbit.value=a;
-    uniforms.sun.value.set(.35*Math.cos(a)+.77*Math.sin(a),.65,-.77*Math.cos(a)+.35*Math.sin(a)).normalize();
+    uniforms.sun.value.set(.35*Math.cos(a)+.77*Math.sin(a),uniforms.night.value?.267:.65,-.77*Math.cos(a)+.35*Math.sin(a)).normalize();
   }
   function place(s,mirror,camera){
     const t=s.advance/s.venue.length;
@@ -58,6 +58,6 @@ async function createReef(T,mat,shaders,closed){
     animals.dispose();
     for(const mesh of layer.children)mesh.geometry.dispose();
   }
-  return {layer,animals:animals.layer,sky,bake,update,place,dispose};
+  return {layer,animals:animals.layer,portrait:animals.portrait,sky,bake,update,place,dispose};
 }
 module.exports={createReef};

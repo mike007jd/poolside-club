@@ -22,6 +22,7 @@ const {BOARDS,course,activeTarget,medalTarget}=require('../race.js');
 const {createFitting}=require('./fitting.js');
 const {archivePanel}=require('./archive.js');
 const {letterPanel}=require('./letters.js');
+const {naturePanel}=require('./nature.js');
 const {journalPanel}=require('./logbook.js');
 const {createHud}=require('./hud.js');
 const Tasks=require('./tasks.js');
@@ -89,6 +90,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const top=()=>panels[panels.length-1];
   const close=()=>{panels.pop();};
   const camera=cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh});
+  const nature=naturePanel({s,host,view,club,open,close,top,image,goFromClub,record,say,refresh});
   const logbook=journalPanel({club,open,close,top,scenic,host,claimOrDouble,refresh,record});
   const letters=letterPanel({club,top,open,close,join,record,image,claimOrDouble});
   const archive=archivePanel({cloud:host.archive,club,top,open,close,pop,refresh,say});
@@ -98,6 +100,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const PANELS={
     archive:archive.screen,
     letters:letters.screen,
+    nature:nature.screen,
     logbook:logbook.screen,
     fitting:fitting.screen,
     bar:bar.screen,
@@ -485,12 +488,13 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   const PANEL={
     archive:archive.actions,
+    nature:nature.actions,
     logbook:logbook.actions,
     letters:letters.actions,
     bar:bar.actions,
     ...camera.actions,
     club:{
-      photos:camera.photos,drink:bar.serve,mail:letters.enter,
+      nature:nature.enter,photos:camera.photos,drink:bar.serve,mail:letters.enter,
       checkin(){open('checkin');},
       close,
       tab(value){if(['guests','build','album'].includes(value))top().tab=value;},
@@ -590,11 +594,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         try{saved=await host.saveReport(p.data);}catch(_){}
         p.saving=false;
         if(top()===p){
-          if(saved!==null)say(saved?(p.data.id==='log'?'已导出泳历卡':'已导出战报'):'未能保存，可以截屏留念',saved?'good':'warn');
+          if(saved!==null)say(saved?(p.data.id==='log'?'已导出泳历卡':p.data.id==='nature'?'已导出纪念卡':'已导出战报'):'未能保存，可以截屏留念',saved?'good':'warn');
           refresh();
         }
       },
-      copy(){network?.copy(top().data.message).then(ok=>say(ok?'已复制':'可截屏保存战报'));},
+      copy(){network?.copy(top().data.message).then(ok=>say(ok?'已复制':'可截屏保存'));},
       invite(){
         const {id:mode,value,day}=top().data;
         if(!top().data.canInvite)return;
@@ -606,7 +610,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       }
     },
     pause:{
-      camera:camera.start,
+      nature:nature.enter,camera:camera.start,
       resume,
       style(){
         if(!game.switchStroke())return;
@@ -641,7 +645,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       }
     },
     result:{
-      logbook:logbook.enter,
+      nature:nature.enter,logbook:logbook.enter,
       mail:letters.enter,
       club(){open('club');},
       'claim-result'(){club.dismiss();close();},
