@@ -39,8 +39,13 @@ function wallet(node,d){
   if(!t.coin){plain(node,'topup','coin');drop(node,'topup','coin');}
   if(!t.ticket){
     plain(node,'topup','ticket');
-    // 没券时的「领泳券」按钮留着（点了会说明明天补券），只摘掉广告标。
-    for(const el of node.querySelectorAll(sel('topup','ticket')))for(const tag of el.querySelectorAll('.adtag'))tag.remove();
+    // 没券时入水处的「领泳券」是看广告补券：没有广告可看就如实写成券用完了（点了会说明明天补券）。
+    for(const el of node.querySelectorAll(sel('topup','ticket'))){
+      const main=el.querySelector('.join-col>span'),sub=el.querySelector('.join-col>small');
+      if(!main||!sub)continue;
+      main.textContent='泳券用完了';sub.textContent='明天打开时补满';
+      el.classList.remove('btn-grape');el.classList.add('btn-off');
+    }
   }
   return node;
 }
