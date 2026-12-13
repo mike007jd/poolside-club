@@ -196,7 +196,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     if(off)return;off=true;ads.cancel();player.dismiss();photos?.dispose();
     clearTimeout(stall);clearTimeout(adWait);
     window.cancelAnimationFrame(raf);for(const f of listeners)f();
-    observeOffers?.dispose?.();analytics.flush();analytics.close();
+    observeOffers?.dispose();analytics.flush();analytics.close();
     game.cancel();club.flush();assets.close();sound.dispose();render.destroy();
     root.remove();probe.remove();screen.remove();welcome.remove();
   }
