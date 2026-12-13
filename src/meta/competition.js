@@ -2,14 +2,15 @@
 // Save personal bests independently of the optional TapTap service. A daily course
 // belongs to its start date. Weekly stamps count days with a finish, never retries.
 const {obj,int}=require('./profile.js');
-const {EVENTS,course,begin,medal,better}=require('../race.js');
+const {EVENTS,course,begin,medal,better,validRecord,MIN_RACE_METRES}=require('../race.js');
 const MILESTONES=[{days:2,coins:60},{days:4,coins:110},{days:6,coins:200}];
-function normalize(raw){
+function normalize(raw,day){
   const o=obj(raw),records={};
   for(const event of EVENTS){
     const row=obj(obj(o.records)[event.id]);
-    const splits=Array.isArray(row.splits)?row.splits.slice(0,20).map(int):[];
-    records[event.id]={score:int(row.score),bestDay:Number.isInteger(row.bestDay)?row.bestDay:null,splits,runs:int(row.runs),last:Number.isInteger(row.last)?row.last:null};
+    const saved=Number.isSafeInteger(row.bestDay)&&validRecord(event,row)&&(event.id!=='daily'||row.bestDay===day);
+    records[event.id]={score:saved?row.score:0,bestDay:saved?row.bestDay:null,splits:saved&&event.meters?row.splits.slice():[],
+      runs:int(row.runs),last:Number.isSafeInteger(row.last)?row.last:null};
   }
   return {records,stamps:Math.min(7,int(o.stamps)),last:Number.isInteger(o.last)?o.last:null,finishes:int(o.finishes)};
 }
@@ -33,7 +34,7 @@ function createCompetition(state){
   function finish(r,visit,day){
     if(!r?.done)return null;
     const expired=r.id==='daily'&&r.day!==day;
-    const valid=!expired&&visit.meters>=10&&visit.strokes>=2&&r.score>0;
+    const valid=!expired&&visit.meters>=MIN_RACE_METRES&&visit.strokes>=2&&validRecord(r);
     const row=state.records[r.id],previous=r.best;
     const record=valid&&better(r.id,r.score,row.score);
     const first=valid&&row.last!==day;

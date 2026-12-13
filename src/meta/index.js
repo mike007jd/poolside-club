@@ -41,7 +41,7 @@ function normalize(raw){
   return {
     day:Number.isSafeInteger(o.day)&&Math.abs(o.day)<1e8?o.day:null,week:Number.isSafeInteger(o.week)?o.week:null,
     coins:int(o.coins),tickets:int(o.tickets),
-    active:findVenue(o.active)?o.active:'',passes,visit,competition:C.normalize(o.competition),house:H.normalize(o.house),letters:Mail.normalize(o.letters),
+    active:findVenue(o.active)?o.active:'',passes,visit,competition:C.normalize(o.competition,o.day),house:H.normalize(o.house),letters:Mail.normalize(o.letters),
     // Lifetime distance where the bonus ends. Stops, venue changes and midnight keep the unused metres.
     boostTo:Math.min(num(o.boostTo),num(obj(obj(o.stats).all).meters)+BOOST.meters),
     // The day an ad's shop discount is good for, until it is spent.

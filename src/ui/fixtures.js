@@ -20,7 +20,7 @@ const mock=createClub({now:()=>now,random:()=>.42,showAd:()=>false,load:()=>({
   v:VERSION,hand:'female',day,tickets:3,coins:1280,level:{xp:2100,claimed:4},
   stats:{all:{meters:4312,visits:12,'sessionMeters:sunset':1250,'sessionMeters:rain':480},day:{meters:512,visits:3}},
   shop:{owned:{coral_cord:1,jade_ring:1,nail_tea:1},equipped:{band:'coral_cord',nail:'nail_nude'}},
-  competition:{stamps:2,records:{sprint:{score:28670,bestDay:day,runs:2},daily:{score:2360,bestDay:day,runs:3}}}
+  competition:{stamps:2,records:{sprint:{score:28670,bestDay:day,runs:2,splits:Array.from({length:10},(_,i)=>2867*(i+1))},daily:{score:2360,bestDay:day,runs:3}}}
 })});
 export const lobby=M.lobby(mock,{now,thumb,player:{name:'阿澈'}});
 export const {venues,player,wallet:walletData,topup:topupOn}=lobby;

@@ -45,6 +45,14 @@ function coach(s,visit){
   if(p.gear===3&&time-p.sprintAt<1.4&&p.sprints===1)return '节奏稳住了 · 冲刺';
   return '';
 }
+function lightDetail(r,goal){
+  const score=r.target?.score||r.best;
+  if(!score)return r.combo?'追光连击 ×'+r.combo:'已追光 '+r.hits+' 次';
+  if(r.elapsed<2.8)return goal||'今日最佳 '+score+' 分';
+  const delta=r.score-score;
+  const lead=delta===0?'追平':(delta>0?'超出 ':'还差 ')+Math.abs(delta)+' 分';
+  return (r.combo?r.combo+' 连':goal?'目标':'今日最佳')+' · '+lead;
+}
 function raceHud(s,visit){
   const r=s.race,daily=r.id==='daily',p=s.pace,elapsed=r.elapsed;
   const time=daily?Math.max(0,DAY_SECONDS-elapsed):elapsed;
@@ -56,7 +64,7 @@ function raceHud(s,visit){
   const delta=r.target&&gap?(r.target.tier?r.target.label.slice(0,2)+' · ':'')+gap:gap;
   return {daily,id:r.id,idle:s.mode==='idle',hint,done:r.done,time:time.toFixed(daily?1:r.done?3:2),
     primary:daily?r.score:Math.floor(s.distance),unit:daily?'分':'/ '+r.meters+' m',
-    detail:daily?(r.combo?'追光连击 ×'+r.combo:goal||'已追光 '+r.hits+' 次'):delta||goal||(best?'最佳 '+best.toFixed(2)+' 秒':r.name),
+    detail:daily?lightDetail(r,goal):delta||goal||(best?'最佳 '+best.toFixed(2)+' 秒':r.name),
     progress:daily?elapsed/DAY_SECONDS:s.distance/r.meters,ghost:guided?(r.ghostMeters||0)/r.meters:null,
     gear:p.winded?'换气':p.gear===3?'冲刺':p.gear===2?'加速':p.gear===1?'巡航':'滑行',
     speed:s.speed.toFixed(1),stamina:p.stamina,urgent:daily&&time<=10,rhythm:p.rhythm,

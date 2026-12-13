@@ -7,6 +7,7 @@ const {createGame}=require('../src/game-core.js');
 const {createStats,normalize}=require('../src/meta/stats.js');
 const {course,begin,BOARDS,collect,push,medal,medalTarget,ghostDistance}=require('../src/race.js');
 const {podium}=require('../src/app/competition.js');
+const {raceHud}=require('../src/app/race-hud.js');
 const {createCompetitionHost}=require('../src/platform/competition.js');
 const {tapConfig}=require('../tools/taptap.cjs');
 const {fresh}=require('../tools/economy.cjs');
@@ -141,6 +142,28 @@ function touchFinish(){
     assert.equal(s.race.score,score);assert.equal(s.distance,50);
     assert(s.y>.10&&s.speed<.05);
   }
+}
+function savedPace(){
+  const w=fresh();
+  const time=run(w,'sprint','skilled').event,light=run(w,'daily','casual').event;
+  const day=w.club.today,source=w.host.load();
+  const restore=()=>createClub({now:w.host.now,load:()=>source}).standings();
+  assert.equal(restore().sprint,time.score);assert.equal(restore().daily,light.score);
+  const d=source.competition.records;
+  d.sprint.splits[3]=d.sprint.splits[2]+1;
+  d.daily.bestDay--;
+  assert.equal(restore().sprint,0);assert.equal(restore().daily,0);
+  d.daily.bestDay=day;d.daily.score=999999;
+  assert.equal(restore().daily,0);
+  const race=begin(course('daily',day),{score:1200});
+  const s={race,mode:'swim',time:12,distance:10,speed:2,pace:{gear:1,stamina:1}};
+  const line=()=>raceHud(s,{strokes:12,chain:4}).detail;
+  assert.equal(line(),'今日最佳 1200 分');
+  Object.assign(race,{elapsed:12,combo:7,score:1100});
+  assert.equal(line(),'7 连 · 还差 100 分');
+  race.target=medalTarget(race,2);race.score=race.target.score;
+  assert.equal(line(),'7 连 · 追平');race.score+=150;
+  assert.equal(line(),'7 连 · 超出 150 分');
 }
 async function history(){
   const w=fresh({ads:true}),{club}=w;
@@ -324,7 +347,7 @@ async function platform(){
   onShow({query:{sceneParam:template[1]}});assert.equal(invited,'sprint');off();assert(!onShow);
 }
 async function verify(){
-  mechanics();calmTurns();guides();touchFinish();emptyPool();await history();await accounting();await platform();
+  mechanics();calmTurns();guides();touchFinish();emptyPool();savedPace();await history();await accounting();await platform();
   console.log('Verified timed swims, glints, wall bonus, ghosts, stamps, visit ledger, midnight and TapTap callback contracts');
 }
 module.exports=verify;
