@@ -56,16 +56,16 @@ export function renderLobby(d){
       <span class="pcard-row"><b class="pcard-lv n">Lv.${p.level}</b>${bar(p.xp,p.xpNext,{kind:'xp'})}</span></span>
   </button>
   ${pill('coin',d.wallet.coins,{act:t.coin?'topup':''})}${d.vip?pill('ticket',0,{text:'畅游'}):pill('ticket',d.wallet.tickets,{act:t.ticket?'topup':''})}
-  ${d.banner?`<button class="tap lob-banner" data-act="banner" data-arg="${esc(d.banner.mail||'')}">${icon(d.banner.mail?'letter':'medal')}<span>${esc(d.banner.text)}</span>${icon('next')}</button>`:''}
+  ${d.banner?`<button class="tap lob-banner" data-act="banner" data-arg="${esc(d.banner.mail||'')}">${icon(d.banner.mail?'letter':'medal')}<span>${esc(d.banner.text)}${d.banner.detail?`<span class="banner-more"> · ${esc(d.banner.detail)}</span>`:''}</span>${icon('next')}</button>`:''}
 </div>
 <div class="lob-bottom">
-  <div class="vsel">
+  <div class="lob-options"><div class="vsel">
     <div class="vsel-head"><b class="vsel-name">${esc(v.name)}</b>
       <span class="vsel-meta n">${v.loop?'环道 ':''}${v.length}m</span>${v.best?`<span class="vsel-meta n">最佳 ${num(v.best)}m</span>`:''}
       <button class="tap stroke-choice" data-act="style">${icon('swap')}${d.breast?'换自由泳':'换蛙泳'}</button></div>
     <div class="vsel-strip">${d.venues.map(x=>venueCard(x,x===v)).join('')}</div>
   </div>
-  <div class="lob-side">${boostEntry(d.boost)}${chestEntry(d.chest)}</div>
+  <div class="lob-side">${boostEntry(d.boost)}${chestEntry(d.chest)}</div></div>
   <nav class="lob-nav">${NAV.filter(([id])=>id==='club'?e.club:id!=='rank'||e.rank).map(([id,label])=>nav(id,label,id==='club'?'buoy':id,b[id])).join('')}</nav>
   <div class="join"><button class="tap race-link" data-act="open" data-arg="events">${icon('dist')}泳赛</button>${joinButton(d,v,t)}</div>
 </div></div>`);

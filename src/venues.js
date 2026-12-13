@@ -10,7 +10,10 @@ const VENUES=[
   ['reef','鲸歌岛','WHALESONG ISLE',150,12,'在自由泳中长按下潜，听见鲸歌','鲸歌',5]
 ].map(([id,name,en,length,edge,hint,note,unlockLevel],index)=>
   ({id,name,en,length,edge,hint,note,unlockLevel,index,origin:index===0?10/3.55:0,loop:id==='aurora'||id==='reef'}));
+// Photo strip, swipe selection and album follow unlocks. Keep rendering and daily course indices stable.
+const GALLERY=VENUES.slice().sort((a,b)=>a.unlockLevel-b.unlockLevel);
+const unlockHint=v=>v.id==='reef'?'签到 2 天或泳社 '+v.unlockLevel+' 级':'泳社 '+v.unlockLevel+' 级开放';
 const BY_ID=Object.fromEntries(VENUES.map(v=>[v.id,v]));
 const [BAY,GARDEN,BATHS,STATION,LAKE,CANYON,REEF]=VENUES;
 const venue=id=>typeof id==='string'&&Object.prototype.hasOwnProperty.call(BY_ID,id)?BY_ID[id]:null;
-module.exports={VENUES,BY_ID,venue,BAY,GARDEN,BATHS,STATION,LAKE,CANYON,REEF};
+module.exports={VENUES,GALLERY,BY_ID,venue,unlockHint,BAY,GARDEN,BATHS,STATION,LAKE,CANYON,REEF};

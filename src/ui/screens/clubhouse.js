@@ -75,7 +75,7 @@ export function renderPostcards(d){
     <b>${esc(x.name)}</b>${x.collected?icon('check'):x.ready?badge(true):icon('lock')}</button>`).join('');
   const action=c.collected?btn(c.id===d.cover?'当前封面':'设为封面',{act:'cover',kind:'plain',arg:c.id,disabled:c.id===d.cover}):
     c.ready?btn('收录水景',{act:'stamp',arg:c.id,sub:gain('coin',c.coins,'+')}):
-    d.locked?btn(c.venue==='reef'?'签到 2 天或泳社 5 级':'泳社 '+d.unlock+' 级开放',{kind:'off',disabled:true}):
+    d.locked?btn(d.unlock,{kind:'off',disabled:true}):
     btn(d.trial?'试游寻景':'入水寻景',{act:'swim',arg:c.venue,ad:d.trial&&'venue_trial',sub:!d.trial&&!d.free?icon('ticket')+' ×1':''});
   const body=`<section class="page-wrap">
     <div class="page-picture" style="${scene(c.photo)}">

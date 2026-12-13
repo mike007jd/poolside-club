@@ -872,6 +872,14 @@ async function testClubFlow(){
   a.press('pick','male');a.press('confirm-swimmer','male');
   assert(club.hand==='male'&&a.view.panel===''&&a.view.base==='lobby');
   for(const i of [1,2,4,5,3,0])a.press('venue',VENUES[i].id);
+  const strip=a.layer('base').d.venues.map(v=>v.id);
+  assert.deepStrictEqual(strip,['sunset','rain','baths','reef','station','aurora','canyon']);
+  for(const step of [1,-1]){
+    for(let i=1;i<=strip.length;i++){
+      a.app.pointer('down',.5,.45,1);a.app.pointer('up',.5-.2*step,.45,1);
+      assert.equal(a.s.venue.id,strip[(i*step+strip.length)%strip.length]);
+    }
+  }
   assert(club.tickets===5&&a.s.venue===BAY&&a.s.stage==='gallery');
   a.press('join','sunset');assert(a.view.base==='hud'&&a.s.stage==='swim');
   a.advance(261,true);a.press('pause');
@@ -1756,7 +1764,7 @@ async function testAssets(){
 function testModel(){
   const c=clock(),ads=createClub({now:c.now,showAd:()=>true,load:()=>({v:SAVE,stats:SEASONED})}),bare=createClub({now:c.now});
   const thumb=id=>'t/'+id;
-  // A new save with ads shows none of their entries before the second visit is over.
+  // A fresh account has no ads on the opening screen.
   {
     const fresh=model.lobby(createClub({now:c.now,showAd:()=>true}),{selected:'sunset',thumb,now:c.now()});
     assert(fresh.chest===null&&fresh.boost===null&&!fresh.topup.coin&&!fresh.topup.ticket&&fresh.venues.every(v=>v.state!=='trial'));

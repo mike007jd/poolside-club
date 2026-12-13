@@ -18,7 +18,7 @@ const shots=flag('--shots'),jsonOut=flag('--json'),only=flag('--only'),list=args
 const VIEWS=[{w:1280,h:576},{w:640,h:320},{w:844,h:390,inset:47,bottom:21},{w:1280,h:720},{w:760,h:360},{w:1280,h:720,inset:44},{w:760,h:360,inset:44,bottom:21}];
 // 全部界面的全部状态。noads = 广告不可用；launch = 真实首发状态（没有昵称、编号和外部链接）
 const CASES={
-  lobby:['','trial','free','locked','noticket','vip','wait','launch','noads','noads-noticket','launch-locked'],
+  lobby:['','trial','free','locked','noticket','vip','wait','launch','noads','noads-noticket','launch-locked',['launch-locked','reef'],['trial','reef'],['noads','reef']],
   hud:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','bare','live'],
   result:['','plain','levelup','noads'],
   shop:['','legend','afford','source','owned','stamp','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor'],
@@ -61,28 +61,46 @@ const SHOTS=[
 const audit=fs.readFileSync(path.join(__dirname,'ui-preview-audit.js'),'utf8');
 
 (async()=>{
-  const browser=await chromium.launch({channel:'chrome',headless:true});
+  // macOS Chrome 的崩溃报告子进程会继承管道，页面全部关闭后仍可能阻塞 Node 退出。
+  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-crashpad-for-testing']});
   const out=[];let bad=0;
   for(const v of VIEWS){
     const ctx=await browser.newContext({viewport:{width:v.w,height:v.h},deviceScaleFactor:1});
     const page=await ctx.newPage();
     const open=async(screen,state,extra='')=>{
-      await page.goto(`${url}?screen=${screen}${state?'&state='+state:''}&venue=${/venue=/.test(extra)?extra.match(/venue=(\w+)/)[1]:'sunset'}&capsule=1&chrome=0&still=1${v.inset?'&inset='+v.inset:''}${v.bottom?'&bottom='+v.bottom:''}${extra}`,{waitUntil:'load'});
+      const params=new URLSearchParams({screen,state,venue:'sunset',capsule:1,chrome:0,still:1,inset:v.inset||0,bottom:v.bottom||0});
+      for(const [name,value] of new URLSearchParams(extra))params.set(name,value);
+      await page.goto(url+'?'+params,{waitUntil:'load'});
       await page.evaluate(()=>document.fonts.ready);
       if(await page.locator('#ui[data-error]').count())throw Error(screen+' / '+state+' 渲染失败');
       await page.waitForTimeout(65);
     };
     for(const [screen,states] of Object.entries(CASES)){
       if(only&&!only.split(',').includes(screen))continue;
-      for(const state of states){
-        await open(screen,state);
+      for(const entry of states){
+        const [state,venue]=Array.isArray(entry)?entry:[entry];
+        await open(screen,state,venue?'&venue='+venue:'');
         await page.addScriptTag({content:audit});
         const r=await page.evaluate(o=>window.__uiAudit(o),{hands:screen==='hud',whitelist:WHITE});
         // 两条机械断言：没有取不到的图标；广告不可用的状态里一个广告标都不剩
         const extra=await page.evaluate(()=>({missing:document.querySelectorAll('#ui .ic-missing').length,ads:document.querySelectorAll('#ui .adtag').length}));
         if(extra.missing)r.issues.push({type:'icon',a:extra.missing+' 个图标取不到'});
         if(/noads|poor/.test(state)&&extra.ads)r.issues.push({type:'ad',a:extra.ads+' 个广告入口还在'});
-        const row={view:`${v.w}x${v.h}${v.inset?'+刘海'+v.inset:''}${v.bottom?'+底'+v.bottom:''}`,screen,state:state||'默认',coverage:r.coverage,units:r.units,issues:r.issues,acts:r.acts};
+        if(screen==='lobby'){
+          // A second-day reward should be visible in the strip and the full unlock label must fit.
+          const clipped=await page.evaluate(()=>{
+            const strip=document.querySelector('.vsel-strip'),box=strip.getBoundingClientRect();
+            const names=[...strip.children].filter(c=>{
+              const r=c.getBoundingClientRect(),text=c.querySelector('.vcard-name').getBoundingClientRect();
+              return r.x<box.x-.5||r.right>box.right+.5||text.right>r.right||!c.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+            }).map(c=>c.dataset.arg);
+            const join=document.querySelector('.join-btn');
+            if(join.scrollWidth>join.clientWidth+1)names.push(join.dataset.act);
+            return names;
+          });
+          for(const name of clipped)r.issues.push({type:'clipped',a:name});
+        }
+        const row={view:`${v.w}x${v.h}${v.inset?'+刘海'+v.inset:''}${v.bottom?'+底'+v.bottom:''}`,screen,state:venue?state+'-'+venue:state||'默认',coverage:r.coverage,units:r.units,issues:r.issues,acts:r.acts};
         // 逐像素对比：有界面 / 无界面（只对主界面和 HUD 做）
         if((screen==='lobby'||screen==='hud')&&!v.inset&&['','feedback','launch'].includes(state)){
           const a=(await page.screenshot()).toString('base64');
@@ -101,8 +119,8 @@ const audit=fs.readFileSync(path.join(__dirname,'ui-preview-audit.js'),'utf8');
     }
     await ctx.close();
   }
-  await browser.close();
   if(jsonOut)fs.writeFileSync(jsonOut,JSON.stringify(out,null,1));
+  await browser.close();
   const pad=(s,n)=>String(s).padEnd(n);
   console.log(pad('视口',22)+pad('画面',16)+pad('包围盒%',10)+pad('底板%',9)+pad('暗角范围%',12)+pad('暗角折算%',12)+pad('像素改动%',12)+pad('像素折算%',12)+'压线');
   for(const r of out){

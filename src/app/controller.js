@@ -25,7 +25,7 @@ const {letterPanel}=require('./letters.js');
 const {naturePanel}=require('./nature.js');
 const {journalPanel}=require('./logbook.js');
 const Tasks=require('./tasks.js');
-const {VENUES,venue:findVenue}=require('../venues.js');
+const {GALLERY,venue:findVenue,unlockHint}=require('../venues.js');
 // 每一步能主动取消，超时后另给重试入口。
 const LOAD_TIMEOUT=25000;
 
@@ -263,7 +263,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(v===s.venue&&!loading)return;
     ready('venue:'+v.id,[[v,false]],()=>{if(s.stage==='gallery')game.show(v);});
   }
-  const browse=step=>choose(VENUES[(findVenue(selected).index+step+VENUES.length)%VENUES.length].id);
+  function browse(step){
+    const i=GALLERY.indexOf(findVenue(selected));
+    choose(GALLERY[(i+step+GALLERY.length)%GALLERY.length].id);
+  }
+  function locked(id){
+    const v=findVenue(id);
+    if(v)say(unlockHint(v)+' · '+v.name);
+  }
   function snapshot(){
     before=preview?null:{level:club.level(),speed:club.read('all.speed'),meters:club.read('all.sessionMeters')};
   }
@@ -276,7 +283,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(s.stage!=='gallery'||state==='elsewhere'||state==='busy'||state==='unknown')return;
     selected=v.id;
     if(state==='locked'){
-      if(club.offer('venue_trial',{venue:v.id}))say('泳社 '+v.unlockLevel+' 级开放 · '+v.name);
+      if(club.offer('venue_trial',{venue:v.id}))locked(v.id);
       else ad('venue_trial',{venue:v.id},()=>join(v.id,'',seek));
       return;
     }
@@ -448,7 +455,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       },
       join,
       trial:join,
-      locked(arg){const v=findVenue(arg);if(v)say(v.id==='reef'?'签到 2 天或泳社 5 级开放 · 鲸歌岛':'泳社 '+v.unlockLevel+' 级开放 · '+v.name);},
+      locked,
       chest(){
         const d=M.chest(club,now());
         if(!d)return;

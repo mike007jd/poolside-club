@@ -1,5 +1,5 @@
 'use strict';
-const {venue}=require('../venues.js');
+const {venue,unlockHint}=require('../venues.js');
 const {adsOn}=require('./model.js');
 
 function clubhouse(club,p,thumb,image){
@@ -22,6 +22,6 @@ function postcards(club,p,image){
   const h=club.clubhouse(),v=club.venues().find(v=>v.id===selected.venue);
   const trial=v.entry==='locked'&&!club.offer('venue_trial',{venue:v.id});
   return {list,venue:v.name,selected:list.find(c=>c.id===selected.id),total:h.stamps,cover:h.cover,
-    nightNeed:h.nightNeed,trial,locked:v.entry==='locked'&&!trial,unlock:v.unlockLevel,free:v.pass||club.vip};
+    nightNeed:h.nightNeed,trial,locked:v.entry==='locked'&&!trial,unlock:unlockHint(v),free:v.pass||club.vip};
 }
 module.exports={clubhouse,postcards};

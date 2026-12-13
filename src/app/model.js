@@ -1,10 +1,7 @@
 'use strict';
 // 视图模型：把运营层门面 club（src/meta/index.js）的查询和玩法状态 game.s 映射成 src/ui 各界面函数的入参。
 // 纯函数，不碰 DOM、不改状态，Node 里可测（check.cjs 的 testModel / testScreens）。
-//
-// 契约以 src/ui/screens/*.js 实际读取的字段为准。界面目前不读、但运营层有的信息也一并给出，
-// 界面层接上后就能用：多币种奖励 `rewards`、可否充值 `topup`、挡位与体力 `pace`、试戴中 `trying`、甲色 `color` 等。
-// 运营层没有的东西（昵称、排行、活动横幅、肤色、画质）一律给空值，不编数据。
+const {unlockHint}=require('../venues.js');
 const {nextDay,dayOf}=require('../meta/calendar.js');
 const {PLACEMENT}=require('../meta/ads.js');
 const {FIRST_NAIL}=require('../meta/index.js');
@@ -62,7 +59,7 @@ function venue(club,v,thumb){
     // 'open' 可入馆（含已拿到的一次试游）| 'trial' 看广告试游 | 'locked' 未解锁
     state:v.unlocked||v.pass?'open':trial?'trial':'locked',
     best:Math.floor(club.read('all.sessionMeters:'+v.id)),
-    unlock:v.unlocked?'':v.id==='reef'?'签到 2 天或泳社 5 级':'泳社 '+v.unlockLevel+' 级开放',
+    unlock:v.unlocked?'':unlockHint(v),
     thumb:thumb(v.id),hint:!v.unlocked&&v.pass?'试游一次，这次不用泳券':v.hint,
     // 手里有这个馆的一次试游资格：入馆不扣券。
     free:v.pass};
@@ -82,7 +79,7 @@ function boost(club){
 }
 function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
   const w=club.wallet(),l=club.level(),b=club.badges(),ads=adsOn(club);
-  const mail=club.mailbox().alert;
+  const mail=club.mailbox().alert,score=club.standings().daily;
   const venues=club.venues().map(v=>venue(club,v,thumb)),on=venues.find(v=>v.id===selected)||venues[0];
   const cap=l.level>=l.max;
   return {
@@ -95,7 +92,7 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     badges:{checkin:!!b.signin||!!club.logbook().due,tasks:b.tasks+b.chests,achievements:club.achievements().filter(a=>a.claimable).length,rank:0,shop:0,locker:0,club:club.houseReady(),settings:0},
     chest:chest(club,now),boost:boost(club),
     banner:mail?{text:mail.name+(mail.due?'的回礼':'来信了'),mail:mail.face}:
-      {text:club.standings().daily?'今日追光 · '+club.standings().daily+' 分':'今日追光 · 60 秒'},
+      {text:'今日追光',detail:score?score+' 分':'60 秒'},
     // 「+」只在真有获取途径时才有意义：金币是免费宝箱，泳券是看广告补券。
     topup:{coin:ads,ticket:ads&&!w.vip&&(w.tickets>0||!club.offer('tickets'))},
     entries:{rank:true,club:true}
@@ -328,8 +325,7 @@ function levelPop(club,list,thumb=()=>''){
   const top=list[list.length-1].level,first=list[0].level;
   const sum=list.reduce((n,x)=>({coins:n.coins+x.reward.coins,xp:n.xp+x.reward.xp,tickets:n.tickets+x.reward.tickets,
     items:n.items.concat(x.reward.items)}),{coins:0,xp:0,tickets:0,items:[]});
-  const unlocked=club.venues().filter(v=>!v.signedOpen&&v.unlockLevel>=first&&v.unlockLevel<=top)
-    .sort((a,b)=>a.unlockLevel-b.unlockLevel);
+  const unlocked=club.venues().filter(v=>!v.signedOpen&&v.unlockLevel>=first&&v.unlockLevel<=top);
   const next=unlocked.at(-1);
   return {kind:'levelup',title:'泳社升级',from:first-1,level:top,rewards:rewards(club,sum),
     venue:next&&{id:next.id,name:next.name,thumb:thumb(next.id)},

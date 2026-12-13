@@ -5,7 +5,7 @@
 .lobby::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;
   background:linear-gradient(180deg,rgba(var(--shade-rgb),.4),rgba(var(--shade-rgb),0)) top/100% 5.6rem no-repeat,linear-gradient(0deg,rgba(var(--shade-rgb),.52),rgba(var(--shade-rgb),0)) bottom/100% 13rem no-repeat}
 /* 顶行到胶囊左边为止；右上角什么都不放 */
-.lob-top{position:absolute;top:.6rem;left:calc(var(--sl) + 1.6rem);right:calc(max(var(--capx),var(--sr) + 104px) + 1.6rem);display:flex;align-items:center;gap:1.5rem;height:4.4rem}
+.lob-top{container-type:inline-size;position:absolute;top:.6rem;left:calc(var(--sl) + 1.6rem);right:calc(max(var(--capx),var(--sr) + 104px) + 1.6rem);display:flex;align-items:center;gap:1.5rem;height:4.4rem}
 .pcard{display:flex;align-items:center;gap:.8rem;flex:none;height:4.4rem;text-shadow:var(--ts)}
 .pcard-av{position:relative;flex:none;width:3.6rem;height:3.6rem;border-radius:50%;overflow:hidden;background:var(--plate)}
 .pcard-av .art{position:absolute;left:0;top:0}
@@ -17,12 +17,17 @@
 .lob-top .pill+.pill{margin-left:-.7rem}
 .lob-banner{position:relative;display:flex;align-items:center;gap:.6rem;flex:0 1 auto;min-width:0;height:4.4rem;font:700 1.25rem/1.5 var(--font);color:#fff;text-shadow:var(--ts);white-space:nowrap}
 .lob-banner>span{overflow:hidden;text-overflow:ellipsis;padding:.8rem .6rem;margin:-.8rem -.6rem}
-.lob-banner b{flex:none;color:var(--txs)}
+@container (max-width:51rem){
+  .pcard-row .bar{width:3rem}
+  .pcard-name{max-width:6rem}
+  .lob-banner .banner-more{display:none}
+}
 
 /* 底部：两列两行。左列上 = 场馆，左列下 = 入口栏；右列上 = 宝箱，右列下 = 入水 */
 .lob-bottom{position:absolute;left:calc(var(--sl) + 1.6rem);right:calc(var(--sr) + 1.6rem);bottom:calc(var(--sb) + 1.2rem);display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:2rem;row-gap:1.5rem;align-items:end}
-.vsel{grid-column:1;grid-row:1;min-width:0;display:flex;flex-direction:column;gap:1.4rem}
-.lob-side{grid-column:2;grid-row:1;display:flex;flex-direction:column;align-items:flex-end;gap:.4rem}
+.lob-options{container-type:inline-size;grid-column:1/-1;grid-row:1;display:flex;justify-content:space-between;align-items:flex-end;gap:1.6rem}
+.vsel{container-type:inline-size;flex:1;max-width:clamp(41.5rem,100% - 26rem,56.6rem);min-width:0;display:flex;flex-direction:column;gap:1.4rem}
+.lob-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:.4rem}
 .lob-nav{grid-column:1;grid-row:2;min-width:0;display:flex;margin-left:-1.5rem}
 .lob-nav .nav{min-width:0}
 .join{grid-column:2;grid-row:2;display:flex;justify-content:flex-end}
@@ -35,11 +40,15 @@
 .stroke-choice::before{content:"";position:absolute;inset:.68rem 0;border-radius:.4rem;background:var(--plate);z-index:-1}
 .stroke-choice .ic{font-size:1.8rem;filter:drop-shadow(0 .06rem .16rem rgba(var(--ts-rgb),.7))}
 .vsel-meta+.vsel-meta::before{content:"";display:inline-block;width:.1rem;height:1.1rem;margin-right:1.2rem;background:rgba(255,255,255,.35);vertical-align:-.1rem}
-.vsel-strip{display:flex;gap:.8rem;overflow-x:auto;overflow-y:hidden;padding:.3rem;margin:-.3rem;pointer-events:auto;touch-action:pan-x;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+@container (max-width:39rem){
+  .vsel-meta+.vsel-meta{display:none}
+  .vsel-head{gap:.9rem}
+}
+.vsel-strip{display:flex;gap:.65rem;overflow-x:auto;overflow-y:hidden;padding:.3rem;margin:-.3rem;pointer-events:auto;touch-action:pan-x;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .vsel-strip::-webkit-scrollbar{display:none}
-.vcard{position:relative;flex:1 1 0;min-width:6rem;max-width:7.4rem;height:4.2rem;border-radius:.4rem;background:#27495a center/cover no-repeat;overflow:hidden;filter:brightness(.8);transition:filter .15s,transform .1s}
+.vcard{position:relative;flex:1 1 0;min-width:5.1rem;max-width:7.4rem;height:4.2rem;border-radius:.4rem;background:#27495a center/cover no-repeat;overflow:hidden;filter:brightness(.8);transition:filter .15s,transform .1s}
 .vcard::before{content:"";position:absolute;left:0;right:0;bottom:0;height:62%;background:linear-gradient(0deg,rgba(var(--ts-rgb),.8),rgba(var(--ts-rgb),0))}
-.vcard-name{position:absolute;left:.5rem;bottom:.45rem;font:700 1.1rem/1 var(--font);color:#fff;white-space:nowrap}
+.vcard-name{position:absolute;left:.36rem;bottom:.45rem;font:700 1.07rem/1 var(--font);color:#fff;white-space:nowrap}
 .vcard-st{position:absolute;right:.45rem;top:.4rem;display:inline-flex;align-items:center;gap:.2rem;font:700 1.1rem/1 var(--font);font-style:normal;color:#fff;text-shadow:0 .05rem .2rem rgba(0,0,0,.8)}
 .vcard-st .ic{font-size:1.3rem}
 .vcard.trial .vcard-st{right:0;top:0;padding:.32rem .4rem;background:var(--plate);border-bottom-left-radius:.4rem}
@@ -55,7 +64,7 @@
 .nav-lb{font:700 1.15rem/1 var(--font)}
 .nav:active .nav-ic,.nav.is-press .nav-ic{transform:scale(.9)}
 .nav .dot{top:-.25rem;right:-.45rem}
-.nav .dot-n{top:-.55rem;right:-1.15rem}
+.nav .dot-n{top:-.55rem;right:-.89rem}
 .nav .flag{top:-.55rem;right:auto;left:1.35rem}
 
 /* 免费宝箱：实物图 + 奖励数 + 一枚强调色的「领取」 */
@@ -71,6 +80,16 @@
 .boost-on{display:inline-flex;align-items:center;gap:.3rem;margin-left:.5rem;font:700 1.25rem/1 var(--font);color:var(--acc)}
 .boost-on .ic{font-size:1.3rem}
 .chest-time{margin-left:.5rem;font-size:1.45rem;line-height:1;color:var(--txs)}
+@container (max-width:62rem){
+  .chest{gap:.45rem}
+  .chest-v{font-size:1.3rem}
+  .chest-v .ic{display:none}
+  .chest .chest-go{margin-left:0;padding:0 .65rem}
+}
+@container (max-width:58.5rem){
+  .chest-art{display:none}
+  .chest-v .ic{display:inline-flex}
+}
 .chest.wait .chest-art{filter:grayscale(.75) brightness(.8)}
 .chest.ready .art,.chest.ad .art{animation:pc-wiggle 2.6s ease-in-out infinite}
 

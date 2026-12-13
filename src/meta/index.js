@@ -2,7 +2,7 @@
 // Club facade. Game and interface code depend only on createClub().
 // host: {load(), save(data), now()=Date.now, random()=Math.random, showAd(id,type)->Promise<true>, adReady(type)}
 // Short vibration is the interface's to play (src/app); only the player's `vibrate` setting is kept here.
-const {VENUES,venue:findVenue}=require('../venues.js');
+const {VENUES,GALLERY,venue:findVenue}=require('../venues.js');
 const presets=require('../hands.js');
 const faces=require('../avatars.js');
 const {dayOf,weekOf,hourOf,nextDay}=require('./calendar.js');
@@ -527,7 +527,7 @@ function createClub(host={},preview=false){
 
   // Plain-data views for interfaces.
   function venues(){
-    return VENUES.map(v=>({id:v.id,name:v.name,en:v.en,length:v.length,loop:v.loop,hint:v.hint,note:v.note,
+    return GALLERY.map(v=>({id:v.id,name:v.name,en:v.en,length:v.length,loop:v.loop,hint:v.hint,note:v.note,
       unlockLevel:v.unlockLevel,signedOpen:v.id==='reef'&&islandPass(),unlocked:unlocked(v.id),pass:!!d.passes[v.id],entry:entry(v.id),
       visits:stats.get('all','visits',v.id),meters:stats.get('all','meters',v.id),
       notes:stats.get('all','notes',v.id),fastest:stats.get('all','fastest',v.id)??null}));
