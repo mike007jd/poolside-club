@@ -1,4 +1,4 @@
-// 离馆结算。左边一张场馆「明信片」，右边三项成绩 + 收益 + 两个领取按钮。
+// 离馆结算。左边一张场馆照片（压在亚克力相框里），右边三项成绩 + 收益 + 两个领取按钮。
 // 动作：claim-result（普通领取）/ double-result（看广告翻倍）
 import {el,esc,num,clock,cx} from '../dom.js';
 import {icon} from '../icons.js';
@@ -15,7 +15,6 @@ export function renderResult(d){
   <div class="rcard-photo" style="background-image:url('${esc(d.venue.thumb)}')"></div>
   <b class="rcard-name">${esc(d.venue.name)}</b>
   ${anyNew?`<i class="rstamp">${icon('crown')}新纪录</i>`:''}
-  <span class="rcard-pin">${icon('buoy')}</span>
 </div>
 <div class="rmain">
   <div class="rstats">
@@ -23,8 +22,8 @@ export function renderResult(d){
     ${stat('laps','趟数',num(d.laps),'趟',false)}
     ${stat('speed','最高速度',d.topSpeed.toFixed(1),'m/s',rec.topSpeed)}
   </div>
-  <div class="rgain sheet">
-    <div class="rgain-coin">${icon('coin')}<b class="n ol">+${num(d.coins)}</b></div>
+  <div class="rgain">
+    <div class="rgain-coin">${icon('coin')}<b class="n">+${num(d.coins)}</b></div>
     <div class="rgain-xp">
       <div class="rgain-xp-top">${icon('xp')}<b class="n">+${num(d.xp)}</b><span class="rgain-lv">泳社 ${L.level} 级</span>${up?`<i class="rgain-up">升级！</i>`:''}</div>
       ${bar(Math.min(after,L.xpNext),L.xpNext,{kind:'xp',cls:'bar-tall',text:up?`${L.xpNext}/${L.xpNext}`:`${after}/${L.xpNext}`})}

@@ -1,4 +1,5 @@
 // 主界面（大厅）。四周一圈控件，中间整块留给 3D 泳馆。
+// 右上角留给宿主的菜单胶囊：钱包跟在玩家卡后面，设置进左侧入口栏，右侧入口栏从胶囊下方开始。
 // 动作：profile / topup(coin|ticket) / open(<系统 id>) / chest / venue(<馆 id>) / join / trial / banner
 import {el,esc,num,clock,cx} from '../dom.js';
 import {icon} from '../icons.js';
@@ -19,7 +20,7 @@ function venueCard(v,on){
     :v.state==='trial'?`<i class="adtag"></i>试游`
     :v.best?`${icon('trophy')}${num(v.best)}m`:'未挑战';
   return `<button class="${cx('tap vcard',v.state,on&&'on')}" data-act="venue" data-arg="${v.id}">
-<span class="vcard-img" style="background-image:url('${esc(v.thumb)}')">${v.state==='locked'?`<i class="vcard-lock">${icon('lock')}</i>`:''}</span>
+<span class="vcard-img" style="background-image:url('${esc(v.thumb)}')">${v.state==='locked'?`<i class="vcard-lock">${icon('lock')}</i>`:''}<i class="vcard-gloss"></i></span>
 <span class="vcard-name">${esc(v.name)}</span><span class="vcard-meta n">${meta}</span></button>`;
 }
 
@@ -27,7 +28,7 @@ function joinButton(d,v){
   if(v.state==='locked')return `<button class="tap btn btn-lg btn-off join-btn" data-act="locked" data-arg="${v.id}">${icon('lock')}<span class="join-col"><span>未解锁</span><small>${esc(v.unlock)}</small></span></button>`;
   if(v.state==='trial')return `<button class="tap btn btn-lg btn-grape join-btn" data-act="trial" data-arg="${v.id}"><span class="join-col"><span><i class="adtag"></i> 试游</span><small>${esc(v.unlock)}</small></span></button>`;
   if(!d.vip&&d.wallet.tickets<d.ticketCost)return `<button class="tap btn btn-lg btn-grape join-btn" data-act="topup" data-arg="ticket"><span class="join-col"><span><i class="adtag"></i> 领泳券</span><small>泳券用完了</small></span></button>`;
-  return `<button class="tap btn btn-lg join-btn join-go" data-act="join" data-arg="${v.id}"><i class="join-sheen"></i><span class="join-col"><span class="join-main">入水</span><small>${d.vip?'会员畅游':`${icon('ticket')}×${d.ticketCost}`}</small></span></button>`;
+  return `<button class="tap btn btn-lg join-btn join-go" data-act="join" data-arg="${v.id}"><i class="join-sheen"></i>${icon('goggles','join-ic')}<span class="join-col"><span class="join-main">入水</span><small>${d.vip?'会员畅游':`${icon('ticket')}×${d.ticketCost}`}</small></span></button>`;
 }
 
 export function renderLobby(d){
@@ -40,11 +41,10 @@ export function renderLobby(d){
     <span class="pcard-info"><b class="pcard-name ol">${esc(p.name)}</b>
       <span class="pcard-row">${bar(p.xp,p.xpNext,{kind:'xp'})}<span class="pcard-xp n ol">${p.xp}/${p.xpNext}</span></span></span>
   </button>
+  <div class="lob-wallet">${pill('coin',d.wallet.coins,{act:'topup'})}${d.vip?pill('ticket',0,{text:'畅游'}):pill('ticket',d.wallet.tickets,{act:'topup'})}</div>
   ${d.banner?`<button class="tap lob-banner" data-act="banner">${icon('xp')}<span>${esc(d.banner.text)}</span><b class="n">${clock(d.banner.seconds)}</b></button>`:''}
-  <div class="lob-wallet">${pill('coin',d.wallet.coins,{act:'topup'})}${d.vip?pill('ticket',0,{text:'畅游'}):pill('ticket',d.wallet.tickets,{act:'topup'})}
-    <button class="tap ibtn ibtn-plain lob-gear" data-act="open" data-arg="settings" aria-label="设置">${icon('gear')}${badge(b.settings)}</button></div>
 </div>
-<nav class="lob-rail lob-left">${entry('checkin','签到','checkin',b.checkin)}${entry('tasks','任务','tasks',b.tasks)}</nav>
+<nav class="lob-rail lob-left">${entry('checkin','签到','checkin',b.checkin)}${entry('tasks','任务','tasks',b.tasks)}${entry('settings','设置','gear',b.settings)}</nav>
 <nav class="lob-rail lob-right">${entry('achievements','成就','trophy',b.achievements)}${entry('rank','排行','rank',b.rank)}${chestEntry(d.chest)}</nav>
 <div class="lob-bottom">
   <nav class="dock">

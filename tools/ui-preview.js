@@ -1,13 +1,16 @@
 // 界面预览页：不启动 3D，用场馆图垫底逐个看界面。
-// 地址参数：?screen=shop&state=legend&venue=rain&bg=live|concept&inset=44&chrome=0
+// 地址参数：?screen=shop&state=legend&venue=rain&bg=live|concept&inset=44&capsule=1&hands=1&chrome=0
 //   screen 界面；state 该界面的变体；venue 垫底的馆；bg 用 3D 实景截图还是概念图；
-//   inset 模拟左右刘海安全区（px）；chrome=0 隐藏顶部切换器；still=1 关掉动画（截图用）。
+//   inset 模拟左右刘海安全区（px）；capsule=1 画出宿主右上角的菜单胶囊（88×34，离安全区 16）；capsule=0 按没有胶囊排版；
+//   hands=1 叠一层泳中双手和拇指落点的示意（只为检查 HUD 让位）；chrome=0 隐藏顶部切换器；
+//   still=1 关掉动画（截图用）；t=毫秒 把所有动画暂停在这一刻（逐帧看动效）；press=选择器 给匹配的元素加按下态。
 // 点击任何按钮都会飘出它上报的动作名，部分动作在这里做了最小的串联，方便走查。
 import * as UI from './ui/index.js';
 import * as FX from './ui/fixtures.js';
 
 const q=new URLSearchParams(location.search);
-const S={screen:q.get('screen')||'lobby',state:q.get('state')||'',venue:q.get('venue')||'sunset',bg:q.get('bg')||'live',inset:+q.get('inset')||0,chrome:q.get('chrome')!=='0',still:q.get('still')==='1'};
+const S={screen:q.get('screen')||'lobby',state:q.get('state')||'',venue:q.get('venue')||'sunset',bg:q.get('bg')||'live',inset:+q.get('inset')||0,chrome:q.get('chrome')!=='0',still:q.get('still')==='1',
+  capsule:q.get('capsule')||'',hands:q.get('hands')==='1',t:q.has('t')?+q.get('t'):null,press:q.get('press')||''};
 let F;
 const reset=()=>{F=JSON.parse(JSON.stringify({...FX}));};
 reset();
@@ -42,19 +45,20 @@ const SCREENS={
     if(st==='levelup'){d.xp=260;d.level.gained=260;}
     return {panel:UI.renderResult(d)};
   }},
-  shop:{name:'商店',states:['','legend','watch','afford','source','owned'],view(st){
+  shop:{name:'商店',states:['','legend','watch','afford','source','owned','soon'],view(st){
     const d=F.wardrobe;d.mode='shop';
-    if(st==='legend')d.selected='aurora';
-    if(st==='watch'){d.slot='watch';d.selected='chaser';}
-    if(st==='afford')d.selected='tide';
-    if(st==='source')d.selected='medalist';
-    if(st==='owned')d.selected='jade';
+    if(st==='legend')d.selected='moon_well';
+    if(st==='watch'){d.slot='watch';d.selected='tide_tourbillon';}
+    if(st==='afford')d.selected='tide_chain';
+    if(st==='source')d.selected='corona';
+    if(st==='owned')d.selected='jade_ring';
+    if(st==='soon')d.selected='sea_glass';
     return {base:UI.renderLobby(lobbyData()),panel:UI.renderWardrobe(d)};
   }},
   locker:{name:'更衣室',states:['','watch'],view(st){
     const d=F.wardrobe;d.mode='locker';
     if(st==='watch')d.slot='watch';
-    if(!d.items.some(g=>g.id===d.selected&&g.owned&&g.slot===d.slot))d.selected=st===''?'jade':'';
+    if(!d.items.some(g=>g.id===d.selected&&g.owned&&g.slot===d.slot))d.selected=st===''?'jade_ring':'';
     return {base:UI.renderLobby(lobbyData()),panel:UI.renderWardrobe(d)};
   }},
   achievements:{name:'成就',states:['','secret','mid','skill'],view(st){
@@ -114,15 +118,29 @@ function render(){
   bgEl.style.backgroundImage=`url(${S.bg==='concept'&&S.venue!=='canyon'?'venues/'+S.venue+'.webp':live})`;
   document.getElementById('ui').style.setProperty('--inset',S.inset+'px');
   document.body.classList.toggle('pv-still',S.still);
-  stage.querySelectorAll('.pv-notch,.pv-edge').forEach(n=>n.remove());
+  stage.querySelectorAll('.pv-notch,.pv-edge,.pv-capsule,.pv-hands').forEach(n=>n.remove());
+  // 宿主胶囊：默认按界面层自己的估计值排版；capsule=1 再把它画出来，capsule=0 告诉界面没有胶囊
+  ui.setCapsule(S.capsule==='0'?null:undefined);
+  if(S.capsule==='1')stage.insertAdjacentHTML('beforeend',`<i class="pv-capsule" style="right:${S.inset+16}px"><b></b><b></b></i>`);
+  if(S.hands)stage.insertAdjacentHTML('beforeend',HANDS);
   if(S.inset){
     stage.insertAdjacentHTML('beforeend',`<i class="pv-notch l"></i><i class="pv-edge" style="left:${S.inset}px"></i><i class="pv-edge" style="right:${S.inset}px"></i>`);
   }
   const p=new URLSearchParams();
   p.set('screen',S.screen);if(S.state)p.set('state',S.state);p.set('venue',S.venue);
-  if(S.bg!=='live')p.set('bg',S.bg);if(S.inset)p.set('inset',S.inset);if(!S.chrome)p.set('chrome','0');if(S.still)p.set('still','1');
+  if(S.bg!=='live')p.set('bg',S.bg);if(S.inset)p.set('inset',S.inset);if(S.capsule)p.set('capsule',S.capsule);if(S.hands)p.set('hands','1');
+  if(!S.chrome)p.set('chrome','0');if(S.still)p.set('still','1');if(S.t!=null)p.set('t',S.t);if(S.press)p.set('press',S.press);
   history.replaceState(null,'','?'+p);
   drawer();
+  freeze();
+}
+// 泳中画面里的双手（底部正中向前伸）和两只拇指的落点，按真实画面的大致位置画
+const HANDS=`<svg class="pv-hands" viewBox="0 0 640 360" preserveAspectRatio="none"><g fill="rgba(255,120,90,.28)" stroke="rgba(255,120,90,.9)" stroke-width="1.5" stroke-dasharray="5 4"><path d="M250 360C250 300 262 235 292 178c8-14 24-12 26 4 4 44-4 118-10 178z"/><path d="M390 360c0-60-12-125-42-182-8-14-24-12-26 4-4 44 4 118 10 178z"/><ellipse cx="70" cy="282" rx="74" ry="62"/><ellipse cx="570" cy="282" rx="74" ry="62"/></g><g fill="#fff" font-size="11" text-anchor="middle"><text x="320" y="340">双手</text><text x="70" y="286">左拇指</text><text x="570" y="286">右拇指</text></g></svg>`;
+// t=毫秒：等这一帧画完后把所有动画暂停并拨到同一时刻；press=选择器：加按下态
+function freeze(){
+  if(S.press)document.querySelectorAll(S.press).forEach(n=>n.classList.add('is-press'));
+  if(S.t==null)return;
+  requestAnimationFrame(()=>document.getAnimations().forEach(a=>{try{a.pause();a.currentTime=S.t;}catch(e){}}));
 }
 function go(screen,state=''){if(SCREENS[screen]){S.screen=screen;S.state=state;reset();render();}}
 
@@ -165,14 +183,14 @@ function drawer(){
   drawerEl.innerHTML=`<h4>界面</h4><div class="row">${Object.entries(SCREENS).map(([k,v])=>b(v.name,k===S.screen,'screen:'+k)).join('')}</div>
 <h4>变体</h4><div class="row">${(SCREENS[S.screen].states||['']).map(s=>b(s||'默认',s===S.state,'state:'+s)).join('')}</div>
 <h4>场馆底图</h4><div class="row">${F.venues.map(v=>b(v.name,v.id===S.venue,'venue:'+v.id)).join('')}${b('3D 实景',S.bg==='live','bg:live')}${b('概念图',S.bg==='concept','bg:concept')}</div>
-<h4>安全区</h4><div class="row">${[0,44,59].map(n=>b(n?n+'px 刘海':'无',S.inset===n,'inset:'+n)).join('')}${b('隐藏切换器（chrome=0）',false,'chrome:0')}</div>`;
+<h4>安全区</h4><div class="row">${[0,44,59].map(n=>b(n?n+'px 刘海':'无',S.inset===n,'inset:'+n)).join('')}${b('画出宿主胶囊',S.capsule==='1','capsule:'+(S.capsule==='1'?'':'1'))}${b('按无胶囊排版',S.capsule==='0','capsule:'+(S.capsule==='0'?'':'0'))}${b('双手示意',S.hands,'hands:'+(S.hands?'':'1'))}${b('隐藏切换器（chrome=0）',false,'chrome:0')}</div>`;
 }
 drawerEl.addEventListener('click',e=>{
   const t=e.target.closest('[data-fn]');if(!t)return;
   const [k,v]=t.dataset.fn.split(':');
   if(k==='screen')return go(v);
   if(k==='state'){S.state=v;reset();return render();}
-  if(k==='inset')S.inset=+v;else if(k==='chrome')S.chrome=false;else S[k]=v;
+  if(k==='inset')S.inset=+v;else if(k==='chrome')S.chrome=false;else if(k==='hands')S.hands=v==='1';else S[k]=v;
   if(k==='venue')reset();
   render();
 });

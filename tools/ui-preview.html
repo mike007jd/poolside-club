@@ -16,6 +16,11 @@
   .pv-notch{position:absolute;top:50%;width:26px;height:38%;margin-top:-19%;background:#000;z-index:90;pointer-events:none}
   .pv-notch.l{left:0;border-radius:0 18px 18px 0}
   .pv-edge{position:absolute;top:0;bottom:0;border-left:1px dashed rgba(255,80,80,.8);z-index:90;pointer-events:none}
+  /* 模拟宿主的菜单胶囊（TapTap 横屏右上角）：88×34，离安全区上、右各 16 */
+  .pv-capsule{position:absolute;top:16px;width:88px;height:34px;border-radius:17px;background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.55);z-index:95;pointer-events:none;display:flex;align-items:center;justify-content:space-evenly}
+  .pv-capsule b{width:16px;height:16px;border:2px solid #fff;border-radius:50%}
+  .pv-capsule b:first-child{width:18px;height:4px;border:0;border-radius:2px;background:radial-gradient(circle,#fff 2px,transparent 2.5px) 0 0/6px 4px}
+  .pv-hands{position:absolute;left:0;top:0;width:100%;height:100%;z-index:80;pointer-events:none}
   /* 预览页自己的切换器，px 单位，不参与界面缩放 */
   #pv{position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:100;font:600 12px/1.3 -apple-system,"PingFang SC",sans-serif;color:#dfeaf2}
   #pv button{font:inherit;color:inherit;border:1px solid #4b6a84;background:#12324c;border-radius:6px;padding:4px 8px;cursor:pointer}

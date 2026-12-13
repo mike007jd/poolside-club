@@ -1,4 +1,5 @@
-// 每日 / 每周任务：上面是活跃度浮标绳和 5 个宝箱节点，下面是两列任务条。
+// 每日 / 每周任务：上面是活跃度泳道线和 5 个宝箱节点，下面固定两列任务条。
+// 页签在页眉左侧，刷新倒计时写在标题下面（右上角留给宿主胶囊）。
 // 动作：tab(daily|weekly) / claim-task(<id>) / go(<跳转>) / swap(<id>，看广告换一条) / claim-node(<活跃度>) / close
 import {el,esc,num,clock,pct,cx} from '../dom.js';
 import {icon} from '../icons.js';
@@ -21,16 +22,16 @@ function task(t,swaps){
     :`${t.swap&&swaps>0?`<button class="tap tswap" data-act="swap" data-arg="${t.id}" aria-label="看广告换一条">${icon('refresh')}<i class="adtag"></i></button>`:''}${t.go?btn('前往',{kind:'aqua',size:'sm',act:'go',arg:t.go}):''}`;
   return `<li class="${cx('trow',t.state)}"><span class="trow-ic">${icon(t.icon)}</span>
 <span class="trow-main"><b class="trow-name">${esc(t.name)}</b>
-  <span class="trow-sub">${bar(t.value,t.goal,{kind:t.state==='doing'?'':'sun',cls:'bar-light',text:fmt(Math.min(t.value,t.goal))+' / '+fmt(t.goal)})}${gain(t.reward.kind,t.reward.amount,'+')}${gain('bolt',t.points,'+')}</span></span>
+  <span class="trow-sub">${bar(t.value,t.goal,{kind:t.state==='doing'?'':'sun',text:fmt(Math.min(t.value,t.goal))+' / '+fmt(t.goal)})}${gain(t.reward.kind,t.reward.amount,'+')}${gain('bolt',t.points,'+')}</span></span>
 <span class="trow-side">${side}</span></li>`;
 }
 
 export function renderTasks(d){
   const a=d.activity,weekly=d.tab==='weekly';
   return el(board({
-    cls:'tasks',title:'任务',ic:'tasks',
-    tools:`<span class="treset">${icon('time')}<b class="n">${clock(d.resetSeconds)}</b> 后刷新</span><span class="htabs">${d.tabs.map(t=>`<button class="${cx('tap htab',t.id===d.tab&&'on')}" data-act="tab" data-arg="${t.id}">${esc(t.name)}${badge(t.badge)}</button>`).join('')}</span>`,
-    body:`<div class="tact sheet">
+    cls:'tasks',title:'任务',ic:'tasks',sub:`${clock(d.resetSeconds)} 后刷新`,
+    tools:`<span class="htabs">${d.tabs.map(t=>`<button class="${cx('tap htab',t.id===d.tab&&'on')}" data-act="tab" data-arg="${t.id}">${esc(t.name)}${badge(t.badge)}</button>`).join('')}</span>`,
+    body:`<div class="tact">
   <div class="tact-score">${icon('bolt')}<span><small>${weekly?'本周':'今日'}活跃</small><b class="n">${a.value}<i>/${a.max}</i></b></span></div>
   <div class="tact-track"><span class="bar bar-rope bar-tall"><i class="bar-fill" style="width:${pct(a.value,a.max)}"></i></span>${a.nodes.map(n=>node(n,a.max)).join('')}</div>
 </div>

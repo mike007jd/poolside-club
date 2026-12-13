@@ -12,7 +12,7 @@ export function renderPause(d){
     cls:'pause',title:'暂停',ic:'pause',sub:d.venue.name+(d.trial?' · 试游中':''),close:'resume',
     body:`<div class="pstats">
   <div class="ptiles">${tile('dist','本次里程',num(d.distance),'m')}${tile('laps','趟数',num(d.laps),'趟')}${tile('coin','金币','+'+num(d.coins))}${tile('time','时长',clock(d.seconds))}</div>
-  ${d.task?`<div class="ptask sheet">${icon('tasks')}<span class="ptask-n">${esc(d.task.name)}</span>${bar(d.task.value,d.task.goal,{kind:'sun',cls:'bar-light bar-tall',text:Math.floor(d.task.value)+' / '+d.task.goal})}</div>`:''}
+  ${d.task?`<div class="ptask">${icon('tasks')}<span class="ptask-n">${esc(d.task.name)}</span>${bar(d.task.value,d.task.goal,{kind:'sun',cls:'bar-tall',text:Math.floor(d.task.value)+' / '+d.task.goal})}</div>`:''}
 </div>
 <div class="pacts">
   ${btn('继续游',{act:'resume',size:'lg',ic:'play'})}
@@ -31,11 +31,11 @@ const toggle=(id,label,ic,on,note='')=>`<div class="srow"><span class="srow-ic">
 export function renderSettings(d){
   return el(board({
     cls:'settings',title:'设置',ic:'gear',
-    body:`<div class="scol sheet"><h3 class="scol-h">声音</h3>
+    body:`<div class="scol"><h3 class="scol-h">声音</h3>
   ${volume('music','配乐','music',d.music)}${volume('ambient','水声','sound',d.ambient)}
   ${toggle('vibrate','震动','vibrate',d.vibrate,'划水和蹬壁时轻震')}
 </div>
-<div class="scol sheet"><h3 class="scol-h">画面</h3>
+<div class="scol"><h3 class="scol-h">画面</h3>
   ${toggle('calm','舒缓镜头','camera',d.calm,'减弱转头和翻滚的晃动')}
   <div class="srow"><span class="srow-ic">${icon('quality')}</span><b class="srow-l">画质</b>
     <span class="sseg">${d.qualities.map(x=>`<button class="${cx('tap sseg-b',x.id===d.quality&&'on')}" data-act="quality" data-arg="${x.id}">${esc(x.name)}</button>`).join('')}</span></div>

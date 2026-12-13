@@ -5,6 +5,7 @@
 //   pop   弹出（奖励、确认框），盖在面板之上
 //   toasts 飘字
 // 所有可点元素带 data-act / data-arg，统一回调 emit(act, arg, element)。
+// 图片都在 img/ 下，由 ui.css 用相对路径引用，脚本里不出现图片地址。
 import {el,esc} from './dom.js';
 import {icon} from './icons.js';
 
@@ -32,6 +33,16 @@ export function createUI(root,emit=()=>{}){
   });
   return {
     root,
+    /**
+     * 宿主右上角菜单胶囊的位置（TapTap：tap.getMenuButtonBoundingClientRect() 的返回值，单位是 CSS 像素）。
+     * 界面据此让出右上角；不调用时按 88×34、离安全区上、右各 16 估。没有胶囊的平台传 null。
+     */
+    setCapsule(rect){
+      const st=root.style,w=root.clientWidth||window.innerWidth;
+      const v=rect&&rect.width>0?{w:rect.width,h:rect.height,t:rect.top,r:Math.max(0,w-rect.right)}:rect===null?{w:0,h:0,t:0,r:0}:null;
+      ['w','h','t'].forEach(k=>v?st.setProperty('--cap-'+k,v[k]+'px'):st.removeProperty('--cap-'+k));
+      v?st.setProperty('--cap-right',v.r+'px'):st.removeProperty('--cap-right');
+    },
     /** 把某一层换成新节点；node 为空则清空该层。滚动位置按 .scroll 容器顺序尽量保留。 */
     show(layer,node){
       const host=layers[layer],keep=[...host.querySelectorAll('.scroll')].map(s=>s.scrollTop);

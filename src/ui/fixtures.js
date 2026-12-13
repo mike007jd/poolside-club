@@ -8,7 +8,6 @@ export const player={
   hand:'female',          // 'male' | 'female'
   skin:'#f7cba4',         // 肤色（预留）
   nail:'',                // 甲色（预留，空 = 默认）
-  band:'#ff7a59',         // 头像上的腕带色，取当前佩戴手环的主色
   level:12,xp:340,xpNext:500,
   title:'晨泳会员'
 };
@@ -25,22 +24,35 @@ export const venues=[
   {id:'canyon', name:'赤岩温泉',length:40, loop:false,state:'locked',best:0,   unlock:'累计游满 5,000 m',thumb:'venues/thumbs/canyon.webp',hint:'连划八次，让霞光穿过峡谷'}
 ];
 
-// 腕饰。slot: 'band' 手环 | 'watch' 手表；rarity 1–5；shape/colors/charm 只影响插画。
-// price 为金币价；source 非空表示不卖、只能从别处获得。
+// 腕饰。id / 名称 / 稀有度 / 价格与运营层 src/meta/shop.js 的目录一致。slot: 'band' 手环 | 'watch' 手表；rarity 1–5。
+// ready: 运营层里有没有模型（没有的只展示剪影和「即将上架」，不能买、不能试戴）。
+// price 为金币价；source 非空表示不卖、只能从别处获得，go 是「去看看」要打开的界面。
+// 图片按 id 对应 src/ui/img/band-<id>.webp，界面不再需要 shape / colors。
+// 月井玉镯在运营层里还没有模型，这里标成 ready 只为了演示传说级的质感。
+const G=(id,slot,name,rarity,price,o={})=>({id,slot,name,rarity,price,ready:true,owned:false,equipped:false,isNew:false,trial:true,source:'',go:'',desc:'',...o});
+const SOON={ready:false,trial:false};
 export const gear=[
-  {id:'deep',    slot:'band', name:'深海织带',  rarity:1,price:0,   owned:true, equipped:false,isNew:false,trial:false,shape:'woven',colors:['#2f4a5e','#c5d9de'],charm:'none', source:'',desc:'入社时发的第一条手环，耐泡。'},
-  {id:'coral',   slot:'band', name:'珊瑚红绳',  rarity:1,price:200, owned:true, equipped:true, isNew:false,trial:false,shape:'woven',colors:['#e2453a','#ffd176'],charm:'shell',source:'',desc:'系着一枚小贝壳，划水时会轻轻晃。'},
-  {id:'jade',    slot:'band', name:'碧玉金环',  rarity:2,price:480, owned:true, equipped:false,isNew:false,trial:false,shape:'ring', colors:['#18a98f','#ffdb83'],charm:'gem',  source:'',desc:'温润的玉色，在水下偏青。'},
-  {id:'tide',    slot:'band', name:'潮汐银链',  rarity:3,price:960, owned:false,equipped:false,isNew:false,trial:true, shape:'chain',colors:['#d3e2ee','#4a8fbd'],charm:'none', source:'',desc:'链节会把水面的光切成碎片。'},
-  {id:'buoy',    slot:'band', name:'泳圈串珠',  rarity:3,price:1200,owned:false,equipped:false,isNew:true, trial:true, shape:'beads',colors:['#ffffff','#ff5a47'],charm:'buoy', source:'',desc:'红白相间，挂着一只迷你救生圈。'},
-  {id:'corona',  slot:'band', name:'日冕腕甲',  rarity:4,price:1800,owned:false,equipped:false,isNew:false,trial:true, shape:'cuff', colors:['#e8921f','#fff0a8'],charm:'gem',  source:'',desc:'落日湾限定配色，出水时最亮。'},
-  {id:'aurora',  slot:'band', name:'极光星轨',  rarity:5,price:3200,owned:false,equipped:false,isNew:true, trial:true, shape:'beads',colors:['#5a4fcf','#5bf9ea'],charm:'star', source:'',desc:'每颗珠子里都封着一小段极光。'},
-  {id:'medalist',slot:'band', name:'千米纪念环',rarity:4,price:0,   owned:false,equipped:false,isNew:false,trial:false,shape:'ring', colors:['#c8d6e2','#ff5a47'],charm:'star', source:'成就「逐浪」Ⅳ 奖励',desc:'累计游满 1,500 m 的会员才有。'},
-  {id:'lane',    slot:'watch',name:'泳道计时表',rarity:1,price:300, owned:true, equipped:true, isNew:false,trial:false,shape:'round', colors:['#35c2ee','#ffffff','#fffdf4'],charm:'',source:'',desc:'表盘只有一根秒针，够用了。'},
-  {id:'guard',   slot:'watch',name:'救生潜水表',rarity:2,price:560,owned:false,equipped:false,isNew:false,trial:true,shape:'dive',  colors:['#ff5a47','#ffe37a','#fffdf4'],charm:'',source:'',desc:'救生椅同款配色。'},
-  {id:'tile',    slot:'watch',name:'瓷砖方表',  rarity:3,price:1100,owned:false,equipped:false,isNew:false,trial:true, shape:'square',colors:['#ffffff','#35c2ee','#0d2f4f'],charm:'',source:'',desc:'屏幕上滚着今天的水温。'},
-  {id:'abyss',   slot:'watch',name:'悬海深潜表',rarity:4,price:2000,owned:false,equipped:false,isNew:false,trial:true, shape:'dive',  colors:['#1b2f55','#7f98b3','#0d2f4f'],charm:'',source:'',desc:'夜光刻度，悬海站里看得最清。'},
-  {id:'chaser',  slot:'watch',name:'逐日金表',  rarity:5,price:3600,owned:false,equipped:false,isNew:true, trial:true, shape:'round', colors:['#7a4a1c','#ffc526','#fff6c9'],charm:'',source:'',desc:'表壳会跟着场馆的光变色。'}
+  G('deep_weave',  'band','深海织带',1,0,   {owned:true,trial:false,desc:'入社时发的第一条手环，尼龙织带，耐泡。'}),
+  G('coral_cord',  'band','珊瑚红绳',1,60,  {owned:true,equipped:true,trial:false,desc:'编绳上穿着一颗小金珠，划水时会轻轻晃。'}),
+  G('jade_ring',   'band','碧玉金环',2,180, {owned:true,trial:false,desc:'温润的玉色，在水下偏青。'}),
+  G('tide_chain',  'band','潮汐银链',2,360, {desc:'链节会把水面的光切成碎片。'}),
+  G('corona',      'band','日冕腕甲',3,0,   {source:'七日签到第七天赠送',go:'checkin',desc:'落日湾限定配色，出水时最亮。'}),
+  G('aurora_trail','band','极光星轨',4,1400,{isNew:true,desc:'阳极紫的腕环上嵌着一道会发光的星轨。'}),
+  G('moon_well',   'band','月井玉镯',5,3600,{isNew:true,desc:'白玉缠金丝，正中一颗月光石。'}),
+  G('shell_braid', 'band','贝壳编绳',1,40,  SOON),
+  G('sea_glass',   'band','海玻璃串',2,240, SOON),
+  G('lantern_cord','band','渔火绳结',2,0,   {...SOON,source:'活跃宝箱掉落',go:'tasks'}),
+  G('ember_thread','band','赤岩焰绳',3,820, SOON),
+  G('lighthouse',  'band','灯塔铜环',3,0,   {...SOON,source:'成就奖励',go:'achievements'}),
+  G('koi_scale',   'band','锦鲤鳞环',4,0,   {...SOON,source:'泳社等级奖励'}),
+  G('dive_basic',     'watch','浅滩潜水表',  1,80,  SOON),
+  G('lap_timer',      'watch','计圈秒表',    2,260, SOON),
+  G('rain_dial',      'watch','听雨表盘',    3,720, SOON),
+  G('reef_chrono',    'watch','珊瑚计时码表',3,0,   {...SOON,source:'活跃宝箱掉落',go:'tasks'}),
+  G('abyss_gauge',    'watch','深海压力表',  4,1800,SOON),
+  G('aurora_compass', 'watch','极光罗盘表',  4,0,   {...SOON,source:'成就奖励',go:'achievements'}),
+  G('tide_tourbillon','watch','潮汐陀飞轮',  5,4800,SOON),
+  G('dawn_regatta',   'watch','晨赛冠军表',  5,0,   {...SOON,source:'泳社等级奖励'})
 ];
 const gearById=id=>gear.find(g=>g.id===id);
 
@@ -71,7 +83,7 @@ export const hud={
   // zone: 'glide' 滑行 | 'cruise' 巡航 | 'sprint' 冲刺
   speed:{value:1.8,max:3,best:2.4,spm:46,zone:'cruise'},
   task:{name:'每日 · 游满 200 m',value:128,goal:200},
-  hint:'',                      // 底部操作提示，空则不显示
+  hint:'',                      // 操作提示（顶部速度表下方），空则不显示
   // 即时反馈（界面只负责样式，何时弹由运营层决定）
   feedback:[
     {kind:'achievement',name:'左右开弓 Ⅲ',text:'连划 32 次',reward:{kind:'coin',amount:10}},
@@ -100,11 +112,11 @@ export const wardrobe={
   player,
   slots:[
     {id:'band', name:'手环',icon:'band', badge:2},
-    {id:'watch',name:'手表',icon:'watch',badge:1}
+    {id:'watch',name:'手表',icon:'watch',badge:0}
   ],
   slot:'band',
   items:gear,
-  selected:'corona'              // 正在预览的商品（不等于佩戴中）
+  selected:'aurora_trail'        // 正在预览的商品（不等于佩戴中）
 };
 
 // ——— 5. 成就 ———
@@ -175,7 +187,7 @@ export const achievements={
 
 // ——— 6. 每日 / 每周任务 ———
 // 任务 state: 'claim' | 'doing' | 'done'；points 为完成后加的活跃度；go 是「前往」跳转的动作名
-// 活跃度宝箱 state: 'opened' | 'ready' | 'locked'；tier 决定宝箱外观（0 木 1 银 2 金 3 紫）
+// 活跃度宝箱 state: 'opened' | 'ready' | 'locked'；tier 决定宝箱外观（0 木 1 青漆 2 金 3 紫）
 export const tasks={
   tabs:[{id:'daily',name:'每日',badge:2},{id:'weekly',name:'每周',badge:0}],
   tab:'daily',
@@ -215,7 +227,7 @@ export const checkin={
     {day:4,state:'today', reward:{kind:'coin',amount:120}},
     {day:5,state:'future',reward:{kind:'ticket',amount:2}},
     {day:6,state:'future',reward:{kind:'coin',amount:200}},
-    {day:7,state:'future',reward:{kind:'gear',amount:0,gear:gearById('buoy')},big:true}
+    {day:7,state:'future',reward:{kind:'gear',amount:0,gear:gearById('corona')},big:true}
   ]
 };
 
@@ -250,11 +262,11 @@ export const settings={
 };
 // 奖励弹出。kind: 'reward' 普通获得 | 'gear' 获得腕饰 | 'levelup' 升级
 export const popReward={kind:'reward',title:'领取成功',rewards:[{kind:'coin',amount:120},{kind:'ticket',amount:1},{kind:'xp',amount:60}],canDouble:true};
-export const popGear={kind:'gear',title:'新腕饰',gear:gearById('aurora'),rewards:[]};
+export const popGear={kind:'gear',title:'新腕饰',gear:gearById('moon_well'),rewards:[]};
 export const popLevel={kind:'levelup',title:'泳社升级',level:13,rewards:[{kind:'coin',amount:200},{kind:'ticket',amount:2}],unlocks:['悬海站 离解锁还差 1 级']};
 // 确认框。tone: 'normal' | 'danger'
 export const confirm={title:'现在离馆？',text:'已游 128 m。再入馆要用 1 张泳券。',ok:'离馆结算',cancel:'继续游',tone:'normal',act:'leave'};
-export const confirmBuy={title:'买下日冕腕甲？',text:'',ok:'购买',cancel:'再看看',tone:'normal',act:'buy',cost:{kind:'coin',amount:1800},gear:gearById('corona')};
+export const confirmBuy={title:'买下潮汐银链？',text:'',ok:'购买',cancel:'再看看',tone:'normal',act:'buy',cost:{kind:'coin',amount:360},gear:gearById('tide_chain')};
 // 金币 / 泳券的「+」入口。offers 里 ad 为 true 的是看广告领取，left/max 是今日剩余次数
 export const topup={
   kind:'coin',
