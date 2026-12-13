@@ -1,6 +1,6 @@
 'use strict';
 // In the swim frame +Y is up, the sea is at -Z, and the left lane is x=0.
-const {BAY}=require('./venues.js');
+const {BAY,GARDEN}=require('./venues.js');
 const R = Math.PI/180;
 const SUN=[Math.sin(17*R),Math.tan(4.3*R),-Math.cos(17*R)];
 
@@ -47,6 +47,8 @@ function makeWorld(buffer,venue=BAY){
         xyz[a+2]+=Math.sign(z)*setback;
       }
     }
+    // Close the bright gap left behind the side screens after pruning.
+    if(venue===GARDEN&&kind[i]===0&&Math.abs(x)>6.7&&Math.abs(y-3.18)<.01)xyz[a+1]=3.59;
     xyz[a]+=venue.origin;
   }
   return {venue,xyz,norm,lm,uv,kind,idx:read(p.indices,1,Uint32Array),shoots:mesh.extras.shoots};
@@ -56,7 +58,7 @@ function makeWorld(buffer,venue=BAY){
 function canopy(T,shoots,venue=BAY){
   let seed=1137;
   function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
-  const perBranch=venue===BAY?82:26,count=shoots.length/4*perBranch;
+  const perBranch=venue===BAY?82:11,count=shoots.length/4*perBranch;
   const pos=new Float32Array(count*12),normal=new Float32Array(count*12);
   const uv=new Float32Array(count*8),kind=new Float32Array(count*4).fill(13);
   const index=new Uint32Array(count*6);
@@ -66,12 +68,15 @@ function canopy(T,shoots,venue=BAY){
     for(let k=0;k<perBranch;k++,i++){
       let a=rand()*Math.PI*2;
       const t=Math.sqrt(rand());
-      const x=shoots[j]+venue.origin+.46*r*t*Math.cos(a);
+      // Small fans rooted in the garden twigs, clear of screens and columns.
+      const spread=venue===BAY?1:.46;
+      const x=shoots[j]+venue.origin+.46*r*t*spread*Math.cos(a);
       const y=shoots[j+1]+.14*r*(2*rand()-1)*Math.sqrt(1-t*t);
-      const z=shoots[j+2]+.41*r*t*Math.sin(a);
+      const z=shoots[j+2]+.41*r*t*spread*Math.sin(a);
       a+=2.6*rand()-1.3;
-      const dx=.148*r*Math.cos(a),dy=(rand()*.163-.045)*r,dz=.148*r*Math.sin(a);
-      const width=venue===BAY?.027:.045;
+      const length=(venue===BAY?.148:.235)*r;
+      const dx=length*Math.cos(a),dy=(rand()*.163-.045)*r,dz=length*Math.sin(a);
+      const width=venue===BAY?.027:.029;
       const wx=-width*r*Math.sin(a),wy=(width+.004)*r*(2*rand()-1),wz=width*r*Math.cos(a);
       const b=4*i;
       pos.set([x,y,z,x+.57*dx+wx,y+.57*dy+wy,z+.57*dz+wz,x+dx,y+dy,z+dz,

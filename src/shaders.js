@@ -256,7 +256,7 @@ void main(){
   vec3 sd=normalize(sun);
 
   float nl=max(0.,dot(n,sd));
-  float sunVis=station+lake>.5?.44:baths>.5?eastWindow(p):k>=15.||k==13.?1.:shadow(p+n*.026);
+  float sunVis=station+lake>.5?.44:baths>.5?eastWindow(p):k>=15.||k==13.?1.:garden>.5&&k<=4.&&k!=1.?0.:shadow(p+n*.026);
   vec3 key=station>.5?vec3(.21,.75,.91):lake>.5?vec3(.31,.56,.65):canyon>.5?vec3(2.63,1.68,.89):baths>.5?vec3(1.73,1.36,.91):garden>.5?vec3(.68,.878,.85):vec3(5.26,2.64,.961);
   vec3 c;
   if(k>=30.)c=finishRoom(p,n,V,R,k,dist);
@@ -382,6 +382,15 @@ void main(){
     vec3 lit=radiance(texture2D(bounce,L).rgb);
     float facing=sat(abs(dot(n,V)));
     vec2 board=T.yx*vec2(.42,.73);
+    if(garden>.5&&k==3.){
+      // Horizontal grain in the source. Wrap it up the columns, keeping
+      // the long fibres parallel to the axis on both sides of the pool.
+      float axis=abs(p.x)-3.85;
+      float offset=mod(p.z-7.5+1.43,2.86)-1.43;
+      if(abs(axis)<.16&&abs(offset)<.16&&p.y<2.86)
+        board=vec2(.61*p.y,atan(offset,-axis)*.31831);
+      else if(abs(n.y)<.6&&p.y<2.86)board=vec2(.64*p.y,1.36*(p.z+p.x));
+    }
     vec2 stone=T*.47;
     vec3 grain=texture2D(stoneMap,stone).rgb;
     vec3 wood=texture2D(teakMap,board).rgb;
@@ -401,11 +410,21 @@ void main(){
     c+=vec3(.004,.006,.009)*(.7+.3*n.y);
     c+=skyHit(p,R)*(.006+.11*pow(1.-facing,4.5))*(.29+.71*wet);
     c+=vec3(1.27,.81,.486)*sunVis*min(1.4,glossPeak(n,V,sun,rough*rough));
-    c+=vec3(.028,.108,.125)*caustic(T+vec2(.39*p.y,.26*p.z))*exp(-abs(p.y-.28)*2.3)*(.48+.52*wet);
+    if(garden<.5)c+=vec3(.028,.108,.125)*caustic(T+vec2(.39*p.y,.26*p.z))*exp(-abs(p.y-.28)*2.3)*(.48+.52*wet);
     if(garden>.5){
+      // The original atlas includes a trunk silhouette on the plaster.
+      // Reconstruct this strip from the plaster grain and eave occlusion.
+      if(k==0.&&abs(p.x)>6.7){
+        float cover=(1.-smoothstep(1.54,3.53,p.y))*.71+.29;
+        c=vec3(.118,.108,.087)*cover*(.48+grain.r)*(.67+.53*vein.r);
+      }
+      if(k==3.){
+        float fibre=clamp(.93+4.26*(wood.r-.51),.44,1.54);
+        c*=vec3(1.05,.91,.72)*fibre*(.62+.38*smoothstep(.32,.81,p.y));
+      }
       float lamp=exp(-1.81*length(vec3(abs(p.x)-3.69,p.y-2.39,abs(p.z+.543)-2.86)));
       c+=vec3(.49,.213,.054)*lamp;
-      c+=skyHit(p,R)*(.006+.041*wet*pow(1.-facing,2.));
+      c+=vec3(.012,.018,.023)*wet*pow(1.-facing,2.);
     }else if(baths>.5){
       // Concave grooves on the 32-flute shafts. Filter the shadow
       // on the flanks where many flutes project into a single pixel.

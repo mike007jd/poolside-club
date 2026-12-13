@@ -356,6 +356,8 @@ court.kind.forEach((id,i)=>{
 assert.strictEqual(waterVertices,20);
 const leaves=canopy(T,court.shoots,GARDEN);
 assert(leaves.getIndex().array.every(i=>i<leaves.getAttribute('position').count));
+assert(leaves.getAttribute('position').count<70000);
+assert(court.shoots.every((v,i)=>i%4!==1||v<3.1),'庭树不穿入檐顶');
 leaves.dispose();
 const vault=require('fs').readFileSync(require('path').join(__dirname,'assets/baths.glb'));
 const hall=makeWorld(vault.buffer.slice(vault.byteOffset,vault.byteOffset+vault.byteLength),BATHS);

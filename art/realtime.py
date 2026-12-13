@@ -367,8 +367,30 @@ for ob in s.objects:
     }
     if name not in kinds:
         raise ValueError((name, group))
+    # Retain the diffuse shade of the outer grove in the bake. Only props
+    # inside the courtyard need real geometry from the waterline.
+    if garden and name == "Blue-grey clay" and ob.type == "CURVE":
+        points = ob.data.splines[0].points
+        if abs(points[0].co.y - points[-1].co.y) < 0.001:
+            continue  # Side ridges are behind the solid timber soffit.
     if "shoots" in ob:
-        for x, y, h, r in np.array(ob["shoots"]).reshape(-1, 4):
+        tips = np.array(ob["shoots"]).reshape(-1, 4)
+        if garden:
+            if tips[0, 3] > 1:
+                continue
+            # Centre of the first eight-sided trunk ring, see venues.tree.
+            x0, y0, _ = np.mean([vtx.co[:] for vtx in ob.data.vertices[:8]], axis=0)
+            side = abs(x0) > 4
+            dx = math.copysign(0.18, x0) if side else 0
+            sx, sy = (0.48, 0.79) if side else (0.60, 0.44)
+            for vtx in ob.data.vertices:
+                vtx.co.x = x0 + dx + (vtx.co.x - x0) * sx
+                vtx.co.y = y0 + (vtx.co.y - y0) * sy
+            ob.data.update()
+            tips[:, 0] = x0 + dx + (tips[:, 0] - x0) * sx
+            tips[:, 1] = y0 + (tips[:, 1] - y0) * sy
+            tips[:, 3] *= 0.84
+        for x, y, h, r in tips:
             shoots.extend([round(a, 4) for a in (x, h, end - y, r)])
     if ob.type == "CURVE":
         evaluated = ob.evaluated_get(graph)
