@@ -1,5 +1,5 @@
 'use strict';
-const {dateText}=require('../meta/calendar.js');
+const {dateText,weekOf}=require('../meta/calendar.js');
 const {returnGoal}=require('./model.js');
 const {venue}=require('../venues.js');
 const {BOARDS,MEDALS,scoreText,course,targetFor,activeTarget,better}=require('../race.js');
@@ -16,24 +16,28 @@ function menu(club,id,thumb,target){
 }
 function rank(club,p,thumb){
   const b=boardOf(p.tab),own=club.standings()[b.id];
-  const data=p.data||{state:'local',rows:[]};
   const event=club.competition().events.find(e=>e.id===b.id);
+  const today=club.today,stamp=p.data?.day;
+  const expired=stamp!=null&&(b.id==='daily'&&stamp!==today||b.id==='week'&&weekOf(stamp)!==weekOf(today));
+  const data=expired?{state:'error',rows:[]}:p.data||{state:'local',rows:[]};
   const row=r=>({...r,text:scoreText(b.id,r.value)});
   const me=data.me?.value;
   const best=better(b.id,me,own)?me:own;
-  // Only chase a real standing returned by the platform. Pick the closest better result we received.
-  let target=null;
-  if(event)for(const r of data.rows){
-    if(!r.rank||!better(b.id,r.value,best))continue;
-    if(target&&!better(b.id,target.score,r.value))continue;
-    const goal=targetFor(b.id,r.value,club.today,r.rank);
-    if(goal)target=goal;
-  }
+  // A selection is an index into this response. Scores and ranks never come from a button.
+  let closest=null,pick=null;
+  const rows=data.rows.map((r,i)=>{
+    const goal=event&&r.rank&&better(b.id,r.value,best)&&targetFor(b.id,r.value,today,r.rank);
+    if(!goal)return row(r);
+    if(!closest||better(b.id,closest.score,r.value))closest=goal;
+    if(i===p.rival)pick=goal;
+    return {...row(r),candidate:true};
+  });
+  const target=pick||closest;
   return {tab:b.id,tabs:BOARDS.map(x=>({id:x.id,name:x.title})),unit:b.unit,title:b.title,local:scoreText(b.id,own),
-    state:data.state,rows:data.rows.map(row),me:data.me?row(data.me):null,
+    state:data.state,rows,me:data.me?row(data.me):null,near:!!data.near,canSwitch:!!data.canSwitch,
     venue:event?venue(event.venue).name:'',photo:thumb(event?.venue||(b.id==='chain'?'aurora':'sunset')),
     hint:event?event.rule:b.id==='chain'?'一左一右交替划水，去环湖试试':'北京时区每周一零点重新累计',
-    target,event:event?.id||'',canShare:!!own};
+    target,auto:!pick,event:event?.id||'',canShare:!!own};
 }
 function lesson(e,strokes){
   if(!e.valid||!e.form)return '';

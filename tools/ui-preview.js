@@ -190,8 +190,8 @@ const SCREENS={
     return {base:lobbyBase(),pop:UI.renderTopup(d)};
   }},
   busy:{name:'等待',states:[''],view(){return {base:lobbyBase(),pop:UI.renderBusy(F.busy)};}},
-  rank:{name:'排行榜',states:['','sprint','local'],view(st){
-    const d=st==='local'?F.personal:st==='sprint'?F.sprint:F.rank;
+  rank:{name:'排行榜',states:['','sprint','local','near','wide','week'],view(st){
+    const d=F.neighbours[st]||(st==='local'?F.personal:st==='sprint'?F.sprint:F.rank);
     return {base:lobbyBase(),panel:UI.renderRank(d)};
   }},
   events:{name:'泳赛',states:['','sprint','lake','pacer'],view(st){

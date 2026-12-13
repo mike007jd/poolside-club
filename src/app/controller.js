@@ -346,17 +346,19 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
 
   // Score requests can outlive tab changes. A late response must never repopulate a different table.
-  function loadRank(tab){
+  function loadRank(tab,near){
     const p=top();
     if(p?.id!=='rank'||!BOARDS.some(b=>b.id===tab))return;
-    p.tab=tab;
-    record('board',{board:tab,online:!!network?.available(tab)});
-    if(!network?.available(tab)){p.data=null;return;}
+    const standings=club.standings(),day=club.today,online=!!network?.available(tab);
+    near??=!!standings[tab];
+    p.tab=tab;p.rival=null;
+    record('board',{board:tab,online,near:online&&near});
+    if(!online){p.data=null;return;}
     const request=p.data={state:'loading',rows:[]};
-    network.submit?.(club.standings(),club.today);
-    network.load(tab).then(data=>{
+    network.submit?.(standings,day);
+    network.load(tab,near).then(data=>{
       if(request!==p.data)return;
-      p.data=data;
+      p.data={...data,day};
       if(top()===p)refresh();
     });
   }
@@ -588,6 +590,16 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     },
     rank:{
       close,tab:loadRank,
+      scope(){
+        const p=top();
+        if(p.data?.canSwitch)loadRank(p.tab,!p.data.near);
+      },
+      rival(arg){
+        const p=top(),i=Number(arg);
+        if(!Number.isInteger(i)||!Cup.rank(club,p,scenic).rows[i]?.candidate)return;
+        p.rival=i;
+        record('rival',{mode:p.tab,near:!!p.data.near});
+      },
       retry(){loadRank(top().tab);},
       full(){network?.open(top().tab).then(ok=>{if(!ok)say('暂时无法打开完整榜单');});},
       compete(id){

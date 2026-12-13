@@ -29,21 +29,42 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
   }
   const available=id=>!!leaderboards[id]&&typeof get()?.loadLeaderboardScores==='function';
   const call=(method,params)=>request((onSuccess,onFailure)=>get()[method]({...params,callback:{onSuccess,onFailure}}));
-  async function load(id){
+  // A swimmer with a score first sees opponents within reach. Older hosts,
+  // empty neighbourhoods and failed reads fall back to the public leaders.
+  async function load(id,near=false){
     if(!available(id))return {state:'local',rows:[]};
     await uploads;
-    const res=await call('loadLeaderboardScores',{leaderboardId:leaderboards[id],collection:'public',maxSize:50});
+    const query={leaderboardId:leaderboards[id],collection:'public'};
+    const centered=typeof get().loadPlayerCenteredScores==='function';
+    if(near&&centered){
+      const res=await call('loadPlayerCenteredScores',{...query,maxCount:4});
+      const self=res?.leaderboard?.score,me=scoreRow(self);
+      if(me?.rank&&Array.isArray(res.scores)){
+        // Some hosts include the current player in scores. Keep their fixed row only.
+        const mine=self.user?.openid;
+        const rows=res.scores.filter(s=>s!==self&&(!mine||s?.user?.openid!==mine))
+          .map(scoreRow).filter(r=>r?.rank).sort((a,b)=>a.rank-b.rank);
+        if(rows.length)return {state:'online',rows,me,near:true,canSwitch:true};
+      }
+    }
+    const res=await call('loadLeaderboardScores',{...query,maxSize:50});
     if(!Array.isArray(res?.scores))return {state:'error',rows:[]};
-    return {state:'online',rows:res.scores.map(scoreRow).filter(Boolean),me:scoreRow(res.leaderboard?.score)};
+    const me=scoreRow(res.leaderboard?.score);
+    return {state:'online',rows:res.scores.map(scoreRow).filter(Boolean),me,near:false,
+      canSwitch:!!me?.rank&&centered&&!near};
   }
   // Send the best total, never an increment. All five boards use best-value aggregation,
   // so timeout retries cannot double a distance. Forget acknowledged scores when periods change.
   const sent=new Map();
-  let uploads=Promise.resolve(true);
+  let uploads=Promise.resolve(true),pending=null;
   function submit(standings,day){
     if(!Object.keys(leaderboards).length||typeof get()?.submitScores!=='function')return Promise.resolve(false);
-    const snapshot={...standings};
-    uploads=uploads.then(()=>send(snapshot,day)).catch(()=>false);
+    // Switching tabs while offline must not queue another timeout for the very same scores.
+    if(pending&&pending.day===day&&BOARDS.every(b=>pending.scores[b.id]===standings[b.id]))return uploads;
+    const entry=pending={scores:{...standings},day};
+    uploads=uploads.then(()=>send(entry.scores,day)).catch(()=>false).finally(()=>{
+      if(pending===entry)pending=null;
+    });
     return uploads;
   }
   async function send(standings,day){

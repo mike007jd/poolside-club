@@ -307,6 +307,13 @@ async function platform(){
   }
   assert((await Promise.all(uploads)).every(Boolean));
   assert.equal((await loading).state,'online');assert.equal(reads,1);
+  let failures=0;
+  const offline=createCompetitionHost({tap:{getLeaderboardManager:()=>({
+    submitScores({callback}){failures++;setImmediate(()=>callback.onFailure(1,'offline'));}
+  })}},cfg);
+  const results=await Promise.all(Array.from({length:6},()=>offline.submit(marks,day)));
+  assert.equal(failures,1);assert(results.every(value=>!value));
+  assert(!await offline.submit(marks,day));assert.equal(failures,2);
   const cold=[];
   win.tap.getLaunchOptionsSync=()=>({query:{sceneParam:'race=lake'}});
   const unlisten=live.listen(id=>cold.push(id));

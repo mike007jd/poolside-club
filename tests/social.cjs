@@ -75,6 +75,49 @@ async function goals(visit){
   assert.equal(card.day,day);
   assert.equal(card.value,score);
 }
+async function rivals(visit){
+  const query=[],leaderboards={sprint:'bay',daily:'daily',lake:'lake'};
+  const self={rank:109,score:35160,user:{openid:'private-ID',name:'看海'}};
+  const list=[{rank:110,score:36700},null,{rank:108,score:34900},{rank:107,score:33920},{...self}];
+  let broken=false,late;
+  const manager={
+    loadPlayerCenteredScores({leaderboardId,collection,maxCount,callback}){
+      query.push([leaderboardId,collection,maxCount]);
+      if(broken)return callback.onFailure(1,'unavailable');
+      callback.onSuccess({leaderboard:{score:self},scores:list});
+    },
+    loadLeaderboardScores({leaderboardId,callback}){
+      if(leaderboardId==='daily'){late=callback;return;}
+      callback.onSuccess({leaderboard:{score:self},scores:[{rank:1,score:22866}]});
+    }
+  };
+  const host=createCompetitionHost({tap:{getLeaderboardManager:()=>manager}},{leaderboards});
+  const board=await host.load('sprint',true);
+  assert.deepEqual(query,[['bay','public',4]]);
+  assert.deepEqual(board.rows.map(x=>x.rank),[107,108,110]);
+  assert(!JSON.stringify(board).includes('private-ID'));
+  assert(board.near&&board.canSwitch&&board.me.rank===109);
+  broken=true;
+  const fallback=await host.load('sprint',true);
+  assert(!fallback.near&&!fallback.canSwitch&&fallback.rows[0].rank===1);
+  broken=false;
+  const w=fresh(),c=w.club;
+  assert(!rank(c,{tab:'daily',data:{...board,day:c.today-1}},()=>null).rows.length);
+  if(!visit)return;
+  c.setHand('female');
+  const app=visit(c,{host:{competition:host}}),tap=app.press,data=()=>app.layer('panel').d;
+  const flush=()=>new Promise(res=>setImmediate(res));
+  tap('open','rank');await flush();tap('tab','sprint');await flush();
+  late.onSuccess({scores:[{rank:1,score:3333}]});await flush();
+  assert.equal(data().tab,'sprint');assert.equal(data().target.score,22866);
+  tap('scope');await flush();
+  assert.equal(data().target.rank,108);
+  tap('rival','0');assert.equal(data().target.rank,107);
+  tap('rival','2');tap('rival','33445');assert.equal(data().target.rank,107);
+  tap('compete','sprint');tap('race','sprint');
+  assert.equal(app.s.race.target.score,33920);assert.equal(app.s.race.target.rank,107);
+  assert.equal(c.standings().sprint,0);
+}
 async function photos(){
   let shares=0,downloads=0;
   const share={File,navigator:{canShare:()=>true,share:async()=>{shares++;throw {name:'AbortError'};}},
@@ -140,8 +183,8 @@ async function desktop(){
   await absent.probe();assert(!absent.links().length&&!await absent.open('desktop'));
 }
 async function verify(visit){
-  await goals(visit);await photos();await desktop();
-  console.log('Verified friend targets, nearest scores, no shared-score credits, and native photo export with cleanup');
+  await goals(visit);await rivals(visit);await photos();await desktop();
+  console.log('Verified friend targets, public nearby scores, rival selection and fallback, no shared-score credits, and native photo export with cleanup');
 }
 module.exports=verify;
 if(require.main===module)verify().catch(e=>{console.error(e);process.exitCode=1;});

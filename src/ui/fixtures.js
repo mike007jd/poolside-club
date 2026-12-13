@@ -234,12 +234,17 @@ export const toasts=[{text:'金币不够，还差 520',tone:'warn',icon:'coin'},
 
 // The rows below exercise the online layout only in this isolated preview.
 const board=(tab,v,step)=>Cup.rank(mock,{tab,data:{
-  state:'online',me:{rank:128,value:v+12*step},
+  state:'online',canSwitch:true,me:{rank:128,value:v+12*step},
   rows:['泳池里的鲸','晨雾','K.Lane','小满','蹬壁一米八','不换气','听雨的人','Mika','老周','泡泡','浮标','七月']
     .map((name,i)=>({name,rank:i+1,value:v+i*step}))
 }},thumb);
 export const rank=board('daily',4380,-140);
 export const sprint=board('sprint',22500,450);
+function centered(tab,rank,value,step){
+  return Cup.rank(mock,{tab,data:{state:'online',near:true,canSwitch:true,me:{rank,value},
+    rows:[-4,-3,-2,-1,1,2,3,4].map(i=>({rank:rank+i,value:value+i*step,name:i===-1?'小满':'海边散步的白鹭'}))}},thumb);
+}
+export const neighbours={near:centered('daily',138,3412,-60),wide:centered('lake',102418,58270,37),week:centered('week',1222,4320,-20)};
 export const personal=Cup.rank(mock,{tab:'sprint'},thumb);
 export const events=['daily','sprint','lake'].map(id=>Cup.menu(mock,id,thumb));
 export const pacer=Cup.menu(mock,'sprint',thumb,medalTarget(course('sprint',day),3));
