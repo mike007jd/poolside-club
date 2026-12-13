@@ -24,15 +24,23 @@
 
 构建需 Node.js 22+、`cwebp`（macOS 可用 `brew install webp`）和 `npm ci`。原图和模型保留在 `assets/`，构建时压缩，贴图缓存写入 `out/texture-cache/`。
 
-- `npm run build` 生成 `out/晴湾泳社.html` 及六个独立场馆预览。用 WebGL 2 浏览器横屏打开。发行只需主文件，场馆预览不读写存档。
-- `node build.cjs --playtest` 另建 `out/晴湾泳社试玩.html`，用独立存档测试看完和取消两种回调。
-- `npm test` 校验动作、场馆几何、折返、运营层（统计、成就、任务、签到、商店、等级、广告点位、跨天、存档往返）、打包模块解析、模型还原与手部蒙皮。
-- 首场景可交互后写入 `pool:interactive` 性能标记。`pool:swimmer` 和 `pool:detail` 分别记录手部准备完成与高清场景贴图解码完成。HTML 可以边接收边运行，首帧不需要等 `load` 事件。
+- `npm run build` 生成目录 `out/dist/poolside-club/`（`index.html`、`three.*.js`、`game.*.js`、`ui/ui.*.css`、界面图片 `ui/img/`、资源 `assets/`）和 TapTap 上传包 `out/dist/poolside-club.zip`（zip 根下只有这一个文件夹），并打印各类资源体积与 zip 大小，zip 超过 25 MB 时预警。资源按需 `fetch`，需经 HTTP 打开（`file://` 不行），用 WebGL 2 浏览器横屏打开。
+- `?venue=<id>`（`sunset` `rain` `baths` `station` `aurora` `canyon`）直接进该馆独立预览，不读写存档。
+- `node build.cjs --playtest` 另建 `out/dist/poolside-club-playtest/`，带模拟广告宿主与独立存档，测试看完和取消两种回调；发行脚本不含这段代码。
+- 打包用 esbuild，入口是 `src/platform-web.js` 的 `boot()`；CommonJS 源码与 `src/ui/` 的 ES module 可以互相引用，`libs/three.js` 作为独立脚本加载。
+- `npm test` 校验动作、场馆几何、折返、运营层（统计、成就、任务、签到、商店、等级、广告点位、跨天、存档往返）、打包（模块解析、发行包不含试玩广告与界面假数据、界面图片路径）、三条广告宿主、TapTap 胶囊与振动、资源加载、模型还原与手部蒙皮。
+- 首场景可交互后写入 `pool:interactive` 性能标记。`pool:swimmer` 和 `pool:detail` 分别记录手部准备完成与高清场景贴图解码完成。首场景只取当前馆所需的低清贴图与模型，高清贴图、手部和划水音效随后取，其他馆在切换时才取。
 
 ## 广告
 
-点位表在 [`src/meta/ads.js`](src/meta/ads.js)，每个点位有类型、每日上限、冷却和奖励：`tickets` 补券、`settle_double` 离馆后再领一份本次里程金币（游满 25 米，最多 100 枚）、`signin_double` 签到双倍、`task_swap` 换一条今日任务、`free_chest` 免费宝箱（每日 5 次，间隔 3 分钟）、`venue_trial` 试游、`try_on` 试戴一次入馆、`achievement_double` 成就奖励双倍。唯一的插屏 `leave_break` 只在本次游满 3 分钟离馆时出现，每日 3 次、间隔 5 分钟，VIP 不出现。同一时间只允许一个广告请求，只有明确的完成回调才发奖。
+点位表在 [`src/meta/ads.js`](src/meta/ads.js)，每个点位有类型、每日上限、冷却和奖励：`tickets` 补券、`settle_double` 离馆后再领一份本次里程金币（游满 25 米，最多 100 枚）、`signin_double` 签到双倍、`task_swap` 换一条今日任务、`free_chest` 免费宝箱（每日 5 次，间隔 3 分钟）、`venue_trial` 试游、`try_on` 试戴一次入馆、`achievement_double` 成就奖励双倍。唯一的插屏 `leave_break` 只在本次游满 3 分钟离馆时出现，每日 3 次、间隔 5 分钟，VIP 不出现。同一时间只允许一个广告请求，只有明确的完成回调才发奖，广告期间暂停游戏与音频，竖屏或页面隐藏时不开播。
 
-宿主页可配置 [Google H5 Ad Placement API](https://developers.google.com/ad-placement/apis/adbreak) 并暴露 `window.adBreak`。游戏会核对 `adViewed` 与最终的 `viewed` 状态。也可提供优先使用的通用接口 `window.PoolsideAds.showRewarded({placement, onRewarded, onClose, onError})`，在广告结束并确认获得奖励后调用 `onRewarded()`，未完成关闭调用 `onClose()`，加载失败调用 `onError()`；插屏用 `showInterstitial({placement, onClose, onError})`。一次请求只接受首个终态。正式包不内置渠道密钥或模拟广告，未配置渠道时不展示任何广告入口。
+宿主适配在 [`src/platform/ads.js`](src/platform/ads.js)，按类型依次选用：
+
+1. 通用桥 `window.PoolsideAds.showRewarded({placement, onRewarded, onClose, onError})`：广告结束并确认获得奖励后调用 `onRewarded()`，未完成关闭调用 `onClose()`，加载失败调用 `onError()`；插屏用 `showInterstitial({placement, onClose, onError})`。一次请求只接受首个终态。
+2. TapTap 全局 `tap`：激励视频 `tap.createRewardedVideoAd({adUnitId, orientation:'landscape'})`，只有 `onClose` 的 `isEnded === true` 才发奖，素材未就绪时 `load()` 后再 `show()` 一次；插屏 `tap.createInterstitialAd({adUnitId})`（官方文档标注 H5 暂不支持，宿主没有该函数时不可用）。广告位 ID 只在构建时注入：环境变量或被忽略的 `.env.taptap` 中的 `TAPTAP_AD_REWARDED`、`TAPTAP_AD_INTERSTITIAL`，取值为 `taptap-cli game-service ad-config get` 返回的 `selected_space_id`。没有 ID 时该类型不走 `tap`。
+3. [Google H5 Ad Placement API](https://developers.google.com/ad-placement/apis/adbreak) 的 `window.adBreak`，核对 `adViewed` 与最终的 `viewed` 状态。
+
+正式包不内置渠道密钥或模拟广告，三条都不可用时运营层把所有广告入口当作不可用。[`src/platform/tap.js`](src/platform/tap.js) 另有 TapTap 振动与右上角菜单胶囊位置，供界面层取用。
 
 [前三馆的场景制作](art/realtime.py)使用 Blender 与 Cycles，后三馆用[参数化网格](src/expeditions.js)生成。六馆共享手部骨骼、实时倒影、折射、焦散和水花系统。岩壁和饰面使用 Poly Haven 的 CC0 素材 [Cliff Side](https://polyhaven.com/a/cliff_side)、[Rock Face 04](https://polyhaven.com/a/rock_face_04)、[Marble Cliff 04](https://polyhaven.com/a/marble_cliff_04)、[Marble 01](https://polyhaven.com/a/marble_01) 和 [Teak Veneer](https://polyhaven.com/a/teak_veneer)。[地形烘焙](art/alpine.cjs)与[材质打包](art/surfaces.cjs)仅在重新制作素材时运行，发行构建直接使用已压缩的资源。音轨使用 Stable Audio 3 制作。Powered by Stability AI。

@@ -22,7 +22,7 @@ function mesh(data,start,layout,extra={}){
   }
   if(offset!==data.length)throw Error('Unexpected mesh layout');
   const body=zlib.deflateSync(buf,{level:9});
-  return {layout,start,size:data.length,...extra,bytes:body.toString('base64')};
+  return {layout,start,size:data.length,...extra,bytes:body};
 }
 function scene(key){
   const data=fs.readFileSync('assets/'+key+'.glb'),len=data.readUInt32LE(12);

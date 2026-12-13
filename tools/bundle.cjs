@@ -1,0 +1,88 @@
+// esbuild 打包：游戏脚本（CommonJS 源码与 src/ui 的 ES module 混用，按解析后的路径识别模块）和界面样式。
+// build.cjs 写盘，check.cjs 在内存里打包做断言。
+//
+// 产物里界面层的布局与 src/ui 相同：样式在 ui/ui.<hash>.css，界面图片原样在 ui/img/。
+// 所以 CSS 里的 url(img/x.webp)、JS 里 import/require('./img/x.webp') 和相对页面的 'ui/img/x.webp'
+// 在产物里都指向同一个文件（与 tools/ui-preview 的目录布局一致）。
+'use strict';
+const fs=require('fs'),path=require('path'),esbuild=require('esbuild');
+const root=path.join(__dirname,'..'),src=path.join(root,'src');
+const IMAGE=/\.(webp|png|jpe?g|gif|svg|avif)$/i;
+
+// libs/three.js 是带全局 PoolThree 的 IIFE，check.cjs 与 pack.hands 用 vm 直接执行它，
+// 所以原样作为独立脚本先于游戏脚本加载；源码里的 require('libs/three.js') 取这个全局。
+const threeGlobal={name:'three-global',setup(b){
+  b.onResolve({filter:/^libs\/three\.js$/},()=>({path:'PoolThree',namespace:'three-global'}));
+  b.onLoad({filter:/.*/,namespace:'three-global'},()=>({contents:'module.exports=PoolThree;',loader:'js'}));
+}};
+const common={bundle:true,write:false,charset:'utf8',legalComments:'none',logLevel:'silent'};
+const imageLoaders=Object.fromEntries(['.webp','.png','.jpg','.jpeg','.gif','.svg','.avif'].map(e=>[e,'file']));
+
+// config 原样交给 platform-web 的 boot()：{assets: 资源清单, ads: {rewarded, interstitial}}。
+// 试玩版在入口前多一行模拟广告宿主；发行入口里没有这一行，playtest.cjs 不会进入发行脚本。
+function entry(config,playtest){
+  return (playtest?"require('../playtest.cjs')();\n":'')+
+    "require('./platform-web.js').boot("+JSON.stringify({...config,playtest:!!playtest})+');';
+}
+// 返回 {js, inputs, files}；files 是 JS 里 import 的图片（相对产物根目录的路径与内容）。
+async function script(contents,{minify=true,globalName,dir=src}={}){
+  dir=fs.realpathSync(dir);
+  const out=await esbuild.build({...common,stdin:{contents,resolveDir:dir,sourcefile:'boot.js',loader:'js'},
+    format:'iife',globalName,target:'es2020',minify,metafile:true,plugins:[threeGlobal],
+    outdir:'/dist',outbase:dir,entryNames:'game',assetNames:'[dir]/[name]',loader:imageLoaders});
+  const js=out.outputFiles.find(f=>f.path==='/dist/game.js');
+  const files=out.outputFiles.filter(f=>f!==js).map(f=>({path:path.relative('/dist',f.path),contents:f.contents}));
+  return {js:js.text,inputs:Object.keys(out.metafile.inputs),files};
+}
+// dir 下的 ui/ui.css 与 ui/screens.css 合成一份；图片 url() 保持原样，由 uiImages() 复制到产物的 ui/img/。
+async function styles({minify=true,dir=src}={}){
+  const out=await esbuild.build({...common,minify,external:['*.webp','*.png','*.jpg','*.jpeg','*.gif','*.svg','*.avif'],
+    stdin:{contents:"@import './ui/ui.css';\n@import './ui/screens.css';",resolveDir:dir,sourcefile:'ui-bundle.css',loader:'css'}});
+  return out.outputFiles[0].text;
+}
+// dir/ui/img 下的界面图片（目录可能还不存在或正被写入：缺失时为空，跳过点开头的临时文件）。
+function uiImages(dir=src){
+  const base=path.join(dir,'ui','img'),list=[];
+  (function walk(d){
+    let entries;
+    try{entries=fs.readdirSync(d,{withFileTypes:true});}catch(e){if(e.code==='ENOENT')return;throw e;}
+    for(const e of entries){
+      if(e.name.startsWith('.'))continue;
+      const p=path.join(d,e.name);
+      if(e.isDirectory())walk(p);
+      else if(e.isFile()&&IMAGE.test(e.name))list.push({path:path.join('ui','img',path.relative(base,p)).split(path.sep).join('/'),file:p});
+    }
+  })(base);
+  return list;
+}
+async function bundle({config={},playtest=false,minify=true}={}){
+  const [game,css]=await Promise.all([script(entry(config,playtest),{minify}),styles({minify})]);
+  return {...game,css};
+}
+
+// 发行包里不得出现的内容：试玩版模拟广告，以及界面预览用的假数据 src/ui/fixtures.js。
+// 假数据按它独有的中文字面量识别（别处源码也用到的词不算）。
+const PLAYTEST_MARKS=['本地试玩 · 广告测试','模拟激励广告','模拟插屏广告'];
+function fixtureMarks(){
+  const fixtures=path.join(src,'ui','fixtures.js'),text=fs.readFileSync(fixtures,'utf8');
+  const others=[];
+  (function walk(dir){
+    for(const e of fs.readdirSync(dir,{withFileTypes:true})){
+      const p=path.join(dir,e.name);
+      if(e.isDirectory())walk(p);
+      else if(/\.c?js$/.test(e.name)&&p!==fixtures)others.push(fs.readFileSync(p,'utf8'));
+    }
+  })(src);
+  const marks=new Set();
+  for(const [,s] of text.matchAll(/'([^'\\\n]{4,})'/g))
+    if(/[一-鿿]/.test(s)&&!others.some(o=>o.includes(s)))marks.add(s);
+  if(marks.size<10)throw Error('fixtures.js 的特征字面量太少，检查规则需要更新');
+  return [...marks];
+}
+function forbidden(code){
+  const found=[];
+  for(const m of PLAYTEST_MARKS)if(code.includes(m))found.push('试玩模拟广告：'+m);
+  for(const m of fixtureMarks())if(code.includes(m))found.push('界面假数据 fixtures.js：'+m);
+  return found;
+}
+module.exports={bundle,script,styles,uiImages,entry,forbidden,PLAYTEST_MARKS};

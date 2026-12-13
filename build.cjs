@@ -1,52 +1,89 @@
-// npm ci and cwebp are needed only at build time. The game runs offline.
+// 构建发行目录 out/dist/poolside-club/ 与 TapTap 上传用的 zip。需要 npm ci 与 cwebp。
+//   node build.cjs             发行版：目录 + out/dist/poolside-club.zip
+//   node build.cjs --playtest  试玩版：out/dist/poolside-club-playtest/（模拟广告宿主、独立存档，不打 zip）
+// 资源是独立文件，运行时按需 fetch（需经 HTTP 打开，file:// 不行）。?venue=<id> 直接进该馆预览。
 'use strict';
 const fs=require('fs');
 const path=require('path');
-const {VENUES}=require('./src/venues.js');
-const target=process.argv.slice(2).find(arg=>!arg.startsWith('--'));
-const previewOnly=VENUES.find(v=>process.argv.includes('--'+v.id+'-preview'));
-const dest=target&&path.resolve(target);
-const playtest=process.argv.includes('--playtest');
-if(playtest&&previewOnly)throw Error('Select either a venue or a ticket playtest');
+const {createHash}=require('crypto');
+const {execFileSync}=require('child_process');
 process.chdir(__dirname);
-const min=fs.readFileSync('libs/three.js','utf8');
 const pack=require('./tools/pack.cjs');
-async function main(){
-  const include={};
-  for(const name of fs.readdirSync('assets').sort()){
-    const key=path.basename(name,path.extname(name));
-    if(name.endsWith('.glb'))include[key]=pack.scene(key);
-    if(name.endsWith('.png'))include[key]='data:image/webp;base64,'+pack.texture(key).toString('base64');
-    if(name.endsWith('.webp'))include[key]='data:image/webp;base64,'+fs.readFileSync('assets/'+name).toString('base64');
-    if(name==='ridges.bin')include[key]=fs.readFileSync('assets/'+name).toString('base64');
-    if(name.endsWith('.mp3'))include[key]='data:audio/mpeg;base64,'+fs.readFileSync('assets/'+name).toString('base64');
-  }
-  include.hands=await pack.hands(min);
-  for(const key in pack.lod)include['low_'+key]='data:image/webp;base64,'+pack.texture(key,true).toString('base64');
-  const groups=[
-    ['sunset','low_bay','low_loggia','low_wave','low_finish','marble_01','teak_veneer'],
-    ['hands','dermis','pores'],
-    ['left0','left1','left2','right0','right1','right2','air','air2','surface','exhale',
-      'dip','subdip','deep','muffleL','muffleR','award','sea'],
-    ['wave','bay','loggia','finish','mineral'],
-    ['rain','court','grove','baths','vault','strata','summits','ridges','spruce','gneiss']
-  ];
-  function chunks(){
-    const priority=groups.flat();
-    const keys=priority.concat(Object.keys(include).filter(k=>!priority.includes(k)));
-    return keys.map(key=>'<script>poolAsset('+JSON.stringify(key)+','+JSON.stringify(include[key])+');</script>').join('\n');
-  }
-  const payload=chunks();
+const {bundle,uiImages,forbidden}=require('./tools/bundle.cjs');
+const playtest=process.argv.includes('--playtest');
+const NAME=playtest?'poolside-club-playtest':'poolside-club';
+const DIST='out/dist',ROOT=path.join(DIST,NAME),ZIP=path.join(DIST,NAME+'.zip');
+const ZIP_WARN=25*1024*1024;// TapTap 上同厂商约 30 MB 的 H5 包可正常上架，留出余量提前预警。
+const min=fs.readFileSync('libs/three.js','utf8');
 
-  build(dest||'out/'+(previewOnly?previewOnly.name:playtest?'晴湾泳社试玩':'晴湾泳社')+'.html',previewOnly);
-  if(!dest&&!previewOnly&&!playtest)for(const venue of VENUES)build('out/'+venue.name+'.html',venue);
-  function build(file,venue){
-    const preview=venue?venue.id:false;
-    const title=preview?venue.name:playtest?'晴湾泳社 · 试玩':'晴湾泳社';
-    const html=`<!DOCTYPE html>
+// TapTap 广告位只在构建时注入：环境变量优先，其次被 .gitignore 忽略的 .env.taptap（KEY=VALUE）。
+// 取值只用 `taptap-cli game-service ad-config get` 返回的 selected_space_id；没有就留空，游戏内广告入口全部关闭。
+function adUnits(){
+  const file={};
+  if(fs.existsSync('.env.taptap'))for(const line of fs.readFileSync('.env.taptap','utf8').split('\n')){
+    const m=line.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/);
+    if(m)file[m[1]]=m[2].replace(/^(['"])(.*)\1$/,'$2');
+  }
+  const pick=k=>String(process.env[k]??file[k]??'').trim();
+  return {rewarded:pick('TAPTAP_AD_REWARDED'),interstitial:pick('TAPTAP_AD_INTERSTITIAL')};
+}
+
+async function main(){
+  try{fs.statSync('out');}catch(_){throw Error('out 指向 /Volumes/T5/out/poolside-club，外置盘未挂载');}
+  fs.rmSync(ROOT,{recursive:true,force:true});
+  fs.mkdirSync(path.join(ROOT,'assets'),{recursive:true});
+  const manifest={},sizes={};
+  const hashed=(data,name,ext)=>name+'.'+createHash('sha256').update(data).digest('hex').slice(0,8)+'.'+ext;
+  function write(rel,data,kind){
+    const file=path.join(ROOT,rel);
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,data);
+    sizes[kind]=(sizes[kind]||0)+data.length;
+  }
+  function emit(key,data,ext,kind,extra){
+    const url=hashed(data,'assets/'+key,ext);
+    write(url,data,kind);
+    manifest[key]={url,size:data.length,...extra};
+  }
+  // 打包网格：字节写成 .bin，布局信息进清单，运行时 unpack() 还原。
+  function mesh(key,packed,kind){
+    const {bytes,...layout}=packed;
+    emit(key,bytes,'bin',kind,{mesh:layout});
+  }
+
+  for(const name of fs.readdirSync('assets').sort()){
+    const ext=path.extname(name),key=path.basename(name,ext);
+    if(ext==='.glb')mesh(key,pack.scene(key),'场景模型');
+    else if(ext==='.png')emit(key,pack.texture(key),'webp','贴图');
+    else if(ext==='.webp')emit(key,fs.readFileSync('assets/'+name),'webp','贴图');
+    else if(name==='ridges.bin')emit(key,fs.readFileSync('assets/'+name),'bin','地形');
+    else if(ext==='.mp3')emit(key,fs.readFileSync('assets/'+name),'mp3','音频');
+  }
+  for(const key in pack.lod)emit('low_'+key,pack.texture(key,true),'webp','低清贴图');
+
+  // 手部网格：pack.hands() 生成，运行时 platform-web 的 load('hands') 解包后交给 render.prepareSwimmer。
+  const hands=await pack.hands(min);
+  mesh('hands',hands,'手部');
+
+  const ads=adUnits();
+  const out=await bundle({config:{assets:manifest,ads},playtest});
+  const problems=playtest?[]:forbidden(out.js);
+  if(problems.length)throw Error('发行脚本含不该有的内容：\n'+problems.join('\n'));
+  const threeFile=hashed(min,'three','js'),gameFile=hashed(out.js,'game','js'),cssFile=hashed(out.css,'ui/ui','css');
+  write(threeFile,'/*!\n'+fs.readFileSync('libs/LICENSE','utf8')+'*/\n'+min,'脚本');
+  write(gameFile,out.js,'脚本');
+  write(cssFile,out.css,'样式');
+  // 界面图片：CSS 的 url(img/…) 相对 ui/ui.*.css，JS 里 import 的图片也落在同一位置。
+  for(const img of uiImages())write(img.path,fs.readFileSync(img.file),'界面图片');
+  for(const f of out.files)if(!fs.existsSync(path.join(ROOT,f.path)))write(f.path,Buffer.from(f.contents),'界面图片');
+  sizes['界面图片']=sizes['界面图片']||0;
+
+  const title=playtest?'晴湾泳社 · 试玩':'晴湾泳社';
+  const html=`<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<link rel="icon" href="data:,"><title>${title}${preview?' · 独立预览 · 晴湾泳社':''}</title>
+<link rel="icon" href="data:,"><title>${title}</title>
+<link rel="stylesheet" href="${cssFile}">
 <style>html,body,canvas{display:block;margin:0;width:100%;height:100%;overflow:hidden;background:#071c23;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}canvas{cursor:grab}canvas:active{cursor:grabbing}</style></head>
 <body><canvas id="launch"></canvas>
 <script>
@@ -65,46 +102,31 @@ async function main(){
 </script>
 <!-- Materials (CC0) https://polyhaven.com/a/marble_01 https://polyhaven.com/a/teak_veneer https://polyhaven.com/a/cliff_side https://polyhaven.com/a/rock_face_04 https://polyhaven.com/a/marble_cliff_04 -->
 <!-- Audio created with Stable Audio 3 on ggpc. Powered by Stability AI. -->
-<script>
-/*
-${fs.readFileSync("libs/LICENSE","utf8")}*/
-${min.replace(/<\\\/script/gi,'<\\\\/script')}
-</script>
-<script>
-(function () {
-'use strict';
-const modules=Object.create(null);
-function define(name,fn){const m={exports:{}};fn(m);modules[name]=m.exports;}
-function require(name){return name==='libs/three.js'?PoolThree:modules[name];}
-define('../libs/tiny-inflate.js',function(module){
-${fs.readFileSync('libs/tiny-inflate.js','utf8')}
-});
-${['venues','meta/profile','meta/calendar','meta/stats','meta/level','meta/shop','meta/signin','meta/ads','meta/achievements','meta/tasks','meta/index','unpack','world','turn','digits','stroke','ripples','materials','rain','baths','expeditions','atmosphere','shaders','kick','swimmer','render','hud','game-core','platform-web'].map(f=>"define('"+(f==='meta/index'?'./meta/index.js':'./'+f.replace('meta/','')+'.js')+"',function(module){\n"+fs.readFileSync('src/'+f+'.js','utf8')+"\n});"+(f==='venues'?"modules['../venues.js']=modules['./venues.js'];":'')).join('\n')}
-// Inline scripts are consumed as they arrive, including over file://.
-const assets=Object.create(null),waiting=Object.create(null);
-assets.get=key=>assets[key]!==undefined?Promise.resolve(assets[key]):
-  new Promise(resolve=>(waiting[key]||(waiting[key]=[])).push(resolve));
-window.poolAsset=(key,value)=>{
-  if(document.currentScript)document.currentScript.remove();
-  assets[key]=value;
-  for(const deliver of waiting[key]||[])deliver(value);
-  delete waiting[key];
-};
-${playtest?'('+require('./playtest.cjs').toString()+')();':''}
-require('./platform-web.js').mount(assets,${JSON.stringify(preview)},${playtest}).catch(function(error){
-  console.error(error);
-  document.getElementById('launch').message('场馆载入失败，轻点重试');
-  window.addEventListener('pointerdown',function(){location.reload();},{once:true});
-});
-}());
-</script>
-${payload}
-<script>delete window.poolAsset;</script></body></html>`;
-    fs.mkdirSync(path.dirname(file),{recursive:true});
-    fs.writeFileSync(file,html);
-    const size=Buffer.byteLength(html);
-    if(size>=20000000)throw Error('HTML exceeds 20 MB: '+size);
-    console.log(file,size,'bytes');
+<script src="${threeFile}"></script>
+<script src="${gameFile}"></script>
+</body></html>
+`;
+  write('index.html',html,'index.html');
+
+  // 再查一遍写出的全部文本文件。
+  if(!playtest)for(const f of [gameFile,cssFile,'index.html']){
+    const found=forbidden(fs.readFileSync(path.join(ROOT,f),'utf8'));
+    if(found.length)throw Error(f+' 含不该有的内容：\n'+found.join('\n'));
   }
+
+  const mb=n=>(n/1048576).toFixed(2)+' MB';
+  let total=0;
+  console.log(ROOT);
+  const label=s=>s+' '.repeat(Math.max(1,12-[...s].reduce((w,c)=>w+(c.charCodeAt(0)>255?2:1),0)));
+  for(const [kind,n] of Object.entries(sizes).sort((a,b)=>b[1]-a[1])){total+=n;console.log('  '+label(kind)+mb(n).padStart(9));}
+  console.log('  '+label('合计')+mb(total).padStart(9),'（'+Object.keys(manifest).length+' 个运行时资源）');
+  console.log('  TapTap 激励视频广告位',ads.rewarded?'已注入':'未配置（广告入口关闭）','；插屏',ads.interstitial?'已注入':'未配置');
+  if(playtest)return;
+
+  fs.rmSync(ZIP,{force:true});
+  execFileSync('zip',['-r','-X','-q','-9',path.basename(ZIP),NAME,'-x','*.DS_Store','*/._*'],{cwd:DIST});
+  const zipSize=fs.statSync(ZIP).size;
+  console.log(ZIP,mb(zipSize));
+  if(zipSize>ZIP_WARN)console.warn('警告：zip 超过 '+mb(ZIP_WARN)+' 预警线，上传前确认 TapTap H5 包体限制');
 }
 main().catch(err=>{console.error(err);process.exitCode=1;});

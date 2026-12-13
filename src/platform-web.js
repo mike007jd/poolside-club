@@ -6,16 +6,17 @@ const {makeHud}=require('./hud.js');
 const {createGame}=require('./game-core.js');
 const {VENUES}=require('./venues.js');
 const {createClub}=require('./meta/index.js');
-const {unpack,bytesOf}=require('./unpack.js');
+const {unpack}=require('./unpack.js');
+const {createAssets}=require('./platform/assets.js');
+const {createAds}=require('./platform/ads.js');
+const {vibrate}=require('./platform/tap.js');
 
-function adReady(){
-  const host=window.PoolsideAds;
-  return !!(host&&typeof host.showRewarded==='function')||typeof window.adBreak==='function';
-}
-function localClub(preview,showAd,playtest){
+function localClub(preview,ads,playtest){
   const key=playtest?'poolside.playtest.v1':'poolside.club.v1';
   return createClub({
-    showAd,adReady,
+    showAd:ads.show,adReady:()=>ads.ready(),
+    // 可选能力：宿主支持时短振动，运营层与玩法尚未调用。
+    vibrate:type=>vibrate(window,type),
     load(){
       try{return JSON.parse(window.localStorage.getItem(key))||{};}catch(_){return {};}
     },
@@ -34,30 +35,22 @@ function audioBank(assets){
   let submerged=0,ambient=false,music=false,suspended=false,room='sunset',travel=null,fade=0,sunPath=0,quiet=0;
   const wanted=k=>(songs.includes(k)?music:ambient)&&
     (k==='deep'||beds[room].includes(k)||(travel&&beds[travel].includes(k)));
-  const levels={},pending=new Set();
+  const levels={};
   let disposed=false;
+  // Audio streams from its file on first use; warm() starts fetching ahead of play.
   function ensure(key){
     if(bank[key])return bank[key];
-    if(!assets[key]){
-      if(!pending.has(key)){
-        pending.add(key);
-        assets.get(key).then(()=>{
-          pending.delete(key);
-          if(!disposed&&!suspended&&wanted(key))layers(ambient,music);
-        });
-      }
-      return null;
-    }
     const loop=loopKeys.includes(key);
     next[key]=0;
     bank[key]=Array.from({length:loop?1:2},()=>{
       const a=new Audio();
       a.preload='auto';a.loop=loop;a.volume=gains[key];
-      a.src=assets[key];a.load();
+      a.src=assets.url(key);a.load();
       return a;
     });
     return bank[key];
   }
+  function warm(keys){if(!disposed)for(const k of keys)ensure(k);}
   function levelOf(key){
     const track=bank[key][0],value=levels[key]||0;
     track.volume=Math.min(1,gains[key]*value);
@@ -137,9 +130,11 @@ function audioBank(assets){
     if(loopKeys.some(k=>wanted(k)&&(!bank[k]||bank[k][0].paused)))resume();
   }
   function dispose(){disposed=true;stop();for(const k in bank)for(const a of bank[k]){a.removeAttribute('src');a.load();}}
-  return {play,layers,stop,pause,resume,unlock,dispose,depth,step};
+  return {play,layers,stop,pause,resume,unlock,dispose,depth,step,warm};
 }
-async function mount(assets,preview=false,playtest=false){
+// Stroke, breath and turn effects, fetched once the first venue is interactive.
+const EFFECTS=['left0','left1','left2','right0','right1','right2','air','air2','surface','exhale','dip','subdip','muffleL','muffleR','award'];
+async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   const welcome=document.getElementById('launch'),screen=document.createElement('canvas');
   screen.id='drift';
   screen.setAttribute('aria-label','晴湾泳社，横屏左右滑动选馆。入水后左右交替轻点或下划，左上角暂停。');
@@ -151,7 +146,10 @@ async function mount(assets,preview=false,playtest=false){
     return;
   }
   function factory(w,h){const a=document.createElement('canvas');a.width=w;a.height=h;return a;}
-  const sound=audioBank(assets),club=localClub(preview,showAd,playtest);
+  const ads=createAds({win:window,units,
+    blocked:()=>off||document.hidden||game.s.portrait,
+    closed:()=>off,changed:()=>syncPause(),own:el=>el===screen});
+  const sound=audioBank(assets),club=localClub(preview,ads,playtest);
   const initial=VENUES.find(v=>v.id===(club.active||preview))||VENUES[0];
   const textures={},tasks={},worlds={},loaded=new Set();
   const common=['wave','finish','marble_01','teak_veneer','bay'];
@@ -161,23 +159,23 @@ async function mount(assets,preview=false,playtest=false){
   let render;
   const progressive=['bay','loggia','wave','finish'];
   let closed=false;
+  // Each call fetches its file, decodes it and keeps only the decoded result.
   async function load(key,upgrade=false){
     const id=!preview&&!upgrade&&progressive.includes(key)?'low_'+key:key;
-    const src=await assets.get(id);
-    if(closed)return;
     if(textures[key]){
       const texture=textures[key];
       let image;
       if(typeof createImageBitmap==='function'){
+        const blob=await assets.blob(id);
+        if(closed)return;
         try{
-          const blob=new Blob([bytesOf(src.slice(src.indexOf(',')+1))],{type:'image/webp'});
           image=await createImageBitmap(blob,{
             imageOrientation:texture.flipY?'flipY':'none',premultiplyAlpha:'none',colorSpaceConversion:'none'
           });
           texture.flipY=false;
         }catch(_){/* Some older WebViews cannot decode WebP as a bitmap. */}
       }
-      if(!image){image=new Image();image.src=src;await image.decode();}
+      if(!image){image=new Image();image.src=assets.url(id);await image.decode();}
       if(closed){if(image.close)image.close();return;}
       if(texture.image){
         texture.dispose();
@@ -186,16 +184,17 @@ async function mount(assets,preview=false,playtest=false){
       texture.image=image;texture.needsUpdate=true;
       if(upgrade)render.invalidate();
     }else if(key==='ridges'){
-      worlds.aurora=bytesOf(src);
+      const bytes=await assets.bytes(id);
+      if(closed)return;
+      worlds.aurora=bytes;
     }else if(key==='hands'){
-      const source=await unpack(src);
+      const source=await unpack(await assets.mesh(id));
       if(!closed)render.prepareSwimmer(source);
     }else{
       const v=VENUES.find(v=>v.id===key);
-      worlds[key]=makeWorld(await unpack(src),v);
+      worlds[key]=makeWorld(await unpack(await assets.mesh(id)),v);
     }
     loaded.add(key);
-    delete assets[id];
   }
   function prepare(keys){
     if(keys.every(k=>loaded.has(k)))return null;
@@ -207,55 +206,6 @@ async function mount(assets,preview=false,playtest=false){
   render.prepare=(v,swim)=>prepare(swim?skin:required[v.id]||[]);
   await opening;
   if(preview)await prepare([...skin,'mineral']);
-  let advertising=false,endAd=null;
-  // Resolves true only on an explicit completion. Interstitials resolve true once shown and closed.
-  function showAd(placement,type='rewarded'){
-    const host=window.PoolsideAds,interstitial=type==='interstitial';
-    const bridge=host&&typeof host[interstitial?'showInterstitial':'showRewarded']==='function';
-    if(off||advertising||(!bridge&&typeof window.adBreak!=='function'))return false;
-    advertising=true;syncPause();
-    return new Promise(resolve=>{
-      let done=false;
-      function finish(ok){
-        if(done)return;
-        done=true;window.clearTimeout(timeout);advertising=false;endAd=null;
-        syncPause();resolve(ok&&!off);
-      }
-      endAd=()=>finish(false);
-      let timeout=window.setTimeout(endAd,bridge?180000:10000);
-      try{
-        if(bridge&&interstitial){
-          const run=host.showInterstitial({placement,onClose:()=>finish(true),onError:endAd});
-          if(run&&typeof run.catch==='function')run.catch(endAd);
-        }else if(bridge){
-          const run=host.showRewarded({placement,onRewarded:()=>finish(true),onClose:endAd,onError:endAd});
-          if(run&&typeof run.catch==='function')run.catch(endAd);
-        }else if(interstitial){
-          window.adBreak({type:'next',name:placement,
-            beforeAd(){window.clearTimeout(timeout);timeout=window.setTimeout(endAd,180000);},
-            adBreakDone(info){finish(!!info&&info.breakStatus==='viewed');}});
-        }else{
-          // The offer was accepted on the ticket screen. No fill also calls adBreakDone.
-          let viewed=false,started=false,dismissed=false;
-          window.adBreak({
-            type:'reward',name:placement,
-            beforeReward(show){
-              if(done||started)return;
-              if(document.hidden||game.s.portrait){finish(false);return;}
-              started=true;window.clearTimeout(timeout);
-              timeout=window.setTimeout(endAd,180000);
-              try{show();}catch(_){finish(false);}
-            },
-            adDismissed(){dismissed=true;},
-            adViewed(){viewed=true;},
-            adBreakDone(info){
-              finish(started&&viewed&&!dismissed&&!!info&&info.breakStatus==='viewed');
-            }
-          });
-        }
-      }catch(_){finish(false);}
-    });
-  }
   const game=createGame(null,render,overlay,sound,club);
   let raf=0,last=0,elapsed=0,frames=0,batches=0,cap=2073600,off=false,paused=false;
   const listeners=[];
@@ -290,7 +240,7 @@ async function mount(assets,preview=false,playtest=false){
   }
   function syncPause(){
     if(off)return;
-    const stop=document.hidden||advertising||game.s.portrait;
+    const stop=document.hidden||ads.busy||game.s.portrait;
     if(stop===paused)return;
     if(stop){paused=true;window.cancelAnimationFrame(raf);sound.pause();game.cancel();club.flush();}
     else{paused=false;last=0;sound.resume();raf=window.requestAnimationFrame(tick);}
@@ -309,7 +259,7 @@ async function mount(assets,preview=false,playtest=false){
   listen(window,'resize',resize);listen(document,'visibilitychange',syncPause);
   listen(window,'blur',()=>game.cancel());
   function destroy(){
-    if(off)return;off=closed=true;if(endAd)endAd();
+    if(off)return;off=closed=true;ads.cancel();
     window.cancelAnimationFrame(raf);for(const f of listeners)f();
     game.cancel();club.flush();sound.dispose();render.destroy();
   }
@@ -319,16 +269,32 @@ async function mount(assets,preview=false,playtest=false){
   performance.mark('pool:interactive');
   // Let the opening draw reach the compositor before preparing the swimmer.
   window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
-    if(off||preview)return;
+    if(off)return;
+    if(preview){sound.warm(EFFECTS);return;}
     // Keep both layers live: these are higher resolution samples for the same
     // textures, not a still image or a separate launch scene.
     Promise.all([...progressive,'mineral'].map(k=>load(k,true))).then(()=>performance.mark('pool:detail')).catch(()=>{});
     const ready=prepare(skin);
-    if(ready)ready.then(()=>performance.mark('pool:swimmer')).catch(err=>console.warn(err));
+    if(ready)ready.then(()=>{performance.mark('pool:swimmer');sound.warm(EFFECTS);}).catch(err=>console.warn(err));
+    else sound.warm(EFFECTS);
   }));
   listen(screen,'webglcontextlost',e=>{e.preventDefault();sound.pause();window.cancelAnimationFrame(raf);});
   listen(screen,'webglcontextrestored',()=>window.location.reload());
   globalThis.game={standby:game.standby,startRound:game.startRound,destroy};
   if(!paused)raf=window.requestAnimationFrame(tick);
 }
-module.exports={mount};
+// Page entry. config comes from build.cjs: {assets: manifest, ads: {rewarded, interstitial}, playtest}.
+// ?venue=<id> opens that venue directly as a preview that neither reads nor writes the save.
+function boot(config){
+  const welcome=document.getElementById('launch');
+  const id=new URLSearchParams(window.location.search).get('venue');
+  const venue=VENUES.find(v=>v.id===id),preview=venue?venue.id:false;
+  if(venue)document.title=venue.name+' · 独立预览 · 晴湾泳社';
+  const assets=createAssets(config.assets||{});
+  return mount(assets,preview,{playtest:!!config.playtest,ads:config.ads||{}}).catch(function(error){
+    console.error(error);
+    welcome.message('场馆载入失败，轻点重试');
+    window.addEventListener('pointerdown',function(){window.location.reload();},{once:true});
+  });
+}
+module.exports={mount,boot};

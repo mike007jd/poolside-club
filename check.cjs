@@ -687,27 +687,275 @@ async function testTrials(){
   assert(r.ok&&club.coins-before>=20&&club.coins-before<=60&&(await club.watch('free_chest')).reason==='cooldown');
   assert(club.ads().find(p=>p.id==='free_chest').wait===180);
 }
-function testBundle(){
-  // build.cjs resolves require() by literal string. Evaluate its real module list the same way.
-  const fs=require('fs'),build=fs.readFileSync(__dirname+'/build.cjs','utf8');
-  const line=build.split('\n').find(l=>l.startsWith("${['venues'"));
-  const run=code=>new Function('PoolThree','inflate','window','document',`
-    const modules=Object.create(null);
-    function define(name,fn){const m={exports:{}};fn(m);modules[name]=m.exports;}
-    function require(name){
-      if(name==='libs/three.js')return PoolThree;
-      if(!(name in modules))throw Error('bundle cannot resolve '+name);
-      return modules[name];
+async function testBundle(){
+  // esbuild resolves modules by path: same-named files stay distinct, CommonJS and src/ui ES modules mix.
+  const B=require('./tools/bundle.cjs'),vm=require('vm');
+  const release=await B.bundle({config:{assets:{},ads:{}}});
+  const trial=await B.bundle({config:{assets:{},ads:{}},playtest:true});
+  assert.deepStrictEqual(B.forbidden(release.js),[],'release bundle carries playtest or fixture code');
+  assert(B.PLAYTEST_MARKS.every(m=>trial.js.includes(m))&&!release.inputs.includes('playtest.cjs'));
+  for(const f of ['src/platform-web.js','src/hud.js','src/meta/index.js','src/platform/ads.js','src/unpack.js','libs/tiny-inflate.js'])
+    assert(release.inputs.includes(f),f);
+  assert(!release.inputs.some(f=>f.startsWith('src/ui/'))&&!release.js.includes('PoolThree=('),'three.js ships as its own script');
+  assert(release.css.includes('.pc')&&release.css.length>20000);
+  // What the next step will do: require the UI layer from CommonJS.
+  const probe=await B.script(`module.exports={ui:require('./ui/index.js'),hud:require('./hud.js'),
+    meta:require('./meta/index.js'),core:require('./game-core.js'),a:require('./venues.js'),b:require('./meta/ads.js')};`,{globalName:'probe'});
+  assert(probe.inputs.includes('src/ui/index.js')&&probe.inputs.includes('src/ui/screens/hud.js')&&!probe.inputs.includes('src/ui/fixtures.js'));
+  assert.deepStrictEqual(B.forbidden(probe.js),[]);
+  const m=vm.runInNewContext(probe.js+';probe',{PoolThree:T,console});
+  assert(typeof m.ui.createUI==='function'&&typeof m.ui.renderHud==='function'&&typeof m.hud.makeHud==='function');
+  const club=m.meta.createClub({});
+  assert(club.admit('sunset')&&m.core.createGame(null,null,{control:()=>''},{layers(){},stop(){},play(){}},club).s.venue.id==='sunset');
+  // The fixture check is not vacuous.
+  const fixtures=await B.script(`module.exports=require('./ui/fixtures.js');`);
+  assert(B.forbidden(fixtures.js).length>=10);
+  // Interface images: CSS url(img/…) stays relative to ui/ui.css, JS imports land in the same ui/img/.
+  const os=require('os'),fs=require('fs'),path=require('path');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pool-ui-'));
+  try{
+    assert.deepStrictEqual(B.uiImages(dir),[]);
+    fs.mkdirSync(path.join(dir,'ui','img','icons'),{recursive:true});
+    fs.writeFileSync(path.join(dir,'ui','ui.css'),'.a{background:url(img/coin.webp)}');
+    fs.writeFileSync(path.join(dir,'ui','screens.css'),'.b{background:url("img/icons/tab.png")}');
+    fs.writeFileSync(path.join(dir,'ui','img','coin.webp'),'RIFF');
+    fs.writeFileSync(path.join(dir,'ui','img','icons','tab.png'),'PNG');
+    fs.writeFileSync(path.join(dir,'ui','img','.coin.webp.tmp'),'');
+    fs.writeFileSync(path.join(dir,'ui','art.js'),"import coin from './img/coin.webp';export const art=coin;");
+    const css=await B.styles({dir});
+    assert(css.includes('url(img/coin.webp)')&&css.includes('url(img/icons/tab.png)')&&!css.includes('base64'));
+    assert.deepStrictEqual(B.uiImages(dir).map(i=>i.path),['ui/img/coin.webp','ui/img/icons/tab.png']);
+    const js=await B.script(`module.exports=require('./ui/art.js');`,{dir,globalName:'art'});
+    assert.deepStrictEqual(js.files.map(f=>f.path),['ui/img/coin.webp']);
+    assert.strictEqual(vm.runInNewContext(js.js+';art').art,'./ui/img/coin.webp');
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+}
+function fakeWindow(extra={}){
+  let now=0,serial=0;
+  const timers=new Map(),listeners=new Map();
+  return Object.assign({
+    setTimeout(f,ms){timers.set(++serial,{f,at:now+ms});return serial;},
+    clearTimeout(id){timers.delete(id);},
+    addEventListener(type,f){(listeners.get(type)||listeners.set(type,new Set()).get(type)).add(f);},
+    removeEventListener(type,f){if(listeners.has(type))listeners.get(type).delete(f);},
+    advance(ms){now+=ms;for(const [id,t] of [...timers])if(t.at<=now){timers.delete(id);t.f();}},
+    fire(type,e){for(const f of [...(listeners.get(type)||[])])f(e);},
+    listening:type=>(listeners.get(type)||new Set()).size
+  },extra);
+}
+// A TapTap ad component: one instance per type, show()/load() resolve or reject as scripted.
+function fakeTapAd(script={}){
+  const ad={shows:0,loads:0,closes:[],errors:[],
+    onClose(f){ad.closes.push(f);},onError(f){ad.errors.push(f);},
+    show(){ad.shows++;const r=(script.show||[]).shift();return r==='fail'?Promise.reject(Error('not loaded')):Promise.resolve();},
+    load(){ad.loads++;return script.load==='fail'?Promise.reject(Error('no fill')):Promise.resolve();},
+    close(res){for(const f of ad.closes)f(res);},
+    error(e){for(const f of ad.errors)f(e);}
+  };
+  return ad;
+}
+const settle=()=>new Promise(r=>setImmediate(r));
+async function testAdHost(){
+  const {createAds,PLAY_MS,TAP_LOAD_MS,BREAK_START_MS}=require('./src/platform/ads.js');
+  function host(win,units={rewarded:'r-1',interstitial:'i-1'},state={}){
+    const log=[];
+    const ads=createAds({win,units,blocked:()=>!!(state.portrait||state.hidden||state.off),closed:()=>!!state.off,
+      changed:()=>log.push(ads.busy),own:el=>el==='game'});
+    return {ads,log,state};
+  }
+  function tapWith(ad,inter){
+    const made=[];
+    return {made,createRewardedVideoAd(o){made.push(o);return ad;},
+      ...(inter?{createInterstitialAd(o){made.push(o);return inter;}}:{})};
+  }
+  // No injected unit: TapTap is present but every ad entry is unavailable, nothing is created.
+  {
+    const ad=fakeTapAd(),tt=tapWith(ad),win=fakeWindow({tap:tt});
+    for(const units of [{},{rewarded:''},{rewarded:'  '}]){
+      const {ads}=host(win,units);
+      assert(!ads.ready()&&ads.show('tickets')===false&&!tt.made.length);
     }
-    modules['../libs/tiny-inflate.js']=inflate;
-    ${code}
-    return modules;`)(T,require('./libs/tiny-inflate.js'),{},{});
-  const cwd=process.cwd();process.chdir(__dirname);
-  let modules;
-  try{modules=run((0,eval)('(fs=>'+line.slice(2,-1)+')')(fs));}finally{process.chdir(cwd);}
-  const club=modules['./meta/index.js'].createClub({});
-  assert(modules['../venues.js']===modules['./venues.js']);
-  assert(club.admit('sunset')&&modules['./game-core.js'].createGame(null,null,{control:()=>''},{layers(){},stop(){},play(){}},club).s.venue.id==='sunset');
+    const club=createClub({now:clock().now,showAd:host(win,{}).ads.show,adReady:()=>host(win,{}).ads.ready()});
+    assert.strictEqual(club.offer('free_chest'),'unavailable');
+  }
+  // Watched to the end: pauses, pays once, resumes; created once with the injected landscape unit.
+  {
+    const ad=fakeTapAd(),tt=tapWith(ad),win=fakeWindow({tap:tt}),{ads,log}=host(win);
+    assert(ads.ready());
+    const run=ads.show('tickets');
+    assert(run instanceof Promise&&ads.busy&&ads.show('free_chest')===false);
+    await settle();assert(ad.shows===1&&win.listening('pointerdown')===1);
+    ad.close({isEnded:true});ad.close({isEnded:true});
+    assert.strictEqual(await run,true);
+    assert.deepStrictEqual(log,[true,false]);
+    assert.deepStrictEqual(tt.made,[{adUnitId:'r-1',orientation:'landscape'}]);
+    assert(!ads.busy&&win.listening('pointerdown')===0);
+    // Early close on the same singleton instance.
+    const again=ads.show('tickets');await settle();ad.close({isEnded:false});
+    assert(await again===false&&tt.made.length===1&&ad.closes.length===1);
+    // Close without a result object.
+    const bare=ads.show('tickets');await settle();ad.close();assert(await bare===false);
+  }
+  // Not loaded: load() then show() once more, per the official guidance.
+  {
+    const ad=fakeTapAd({show:['fail']}),win=fakeWindow({tap:tapWith(ad)}),{ads}=host(win);
+    const run=ads.show('tickets');await settle();
+    assert(ad.loads===1&&ad.shows===2);
+    ad.close({isEnded:true});assert(await run===true);
+  }
+  // Load failure: no reward, game released, next request allowed.
+  {
+    const ad=fakeTapAd({show:['fail'],load:'fail'}),win=fakeWindow({tap:tapWith(ad)}),{ads,log}=host(win);
+    assert(await ads.show('tickets')===false&&!ads.busy&&ads.ready());
+    assert.deepStrictEqual(log,[true,false]);
+    // Errors before the ad shows belong to show(); after it shows they end the play.
+    const run=ads.show('tickets');await settle();ad.error({errCode:'2004'});
+    assert(await run===false);
+  }
+  // Rotated to portrait while loading: the retry does not show.
+  {
+    const ad=fakeTapAd({show:['fail']}),win=fakeWindow({tap:tapWith(ad)}),{ads,state}=host(win);
+    const run=ads.show('tickets');state.portrait=true;
+    assert(await run===false&&ad.shows===1);
+    assert(ads.show('tickets')===false);state.portrait=false;
+    state.hidden=true;assert(ads.show('tickets')===false&&ad.shows===1);
+  }
+  // Never shown and no callback: released after the load limit.
+  {
+    const ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad)}),{ads}=host(win);
+    ad.show=()=>new Promise(()=>{});
+    const run=ads.show('tickets');win.advance(TAP_LOAD_MS);
+    assert(await run===false&&!ads.busy);
+  }
+  // Shown but the host never calls back: released after PLAY_MS. The late isEnded of that play
+  // must not pay the next request, and the slot stays taken until it arrives.
+  {
+    const ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad)}),{ads,log}=host(win);
+    const run=ads.show('tickets');await settle();
+    win.advance(PLAY_MS-1);assert(ads.busy);win.advance(1);
+    assert(await run===false&&!ads.busy);
+    assert.deepStrictEqual(log,[true,false]);
+    assert(!ads.ready()&&ads.show('tickets')===false);
+    ad.close({isEnded:true});
+    assert(ads.ready());
+    const next=ads.show('tickets');await settle();ad.close({isEnded:false});
+    assert(await next===false);
+  }
+  // Player taps the game while the host claims the ad is showing: release without reward.
+  {
+    const ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad)}),{ads}=host(win);
+    const run=ads.show('tickets');await settle();
+    win.fire('pointerdown',{target:'ad-close-button'});assert(ads.busy);
+    win.fire('pointerdown',{target:'game'});
+    assert(await run===false&&!ads.busy&&!ads.ready());
+    ad.close({isEnded:false});assert(ads.ready());
+  }
+  // Destroyed during the ad: no reward even if it completes.
+  {
+    const ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad)}),{ads,state}=host(win);
+    const run=ads.show('tickets');await settle();state.off=true;ad.close({isEnded:true});
+    assert(await run===false);
+  }
+  // Interstitials: only with createInterstitialAd and an injected unit; true once shown and closed.
+  {
+    const ad=fakeTapAd(),inter=fakeTapAd(),tt=tapWith(ad,inter),win=fakeWindow({tap:tt});
+    assert(!host(win,{rewarded:'r-1'}).ads.ready('interstitial'));
+    assert(!host(fakeWindow({tap:tapWith(ad)})).ads.ready('interstitial'));
+    const {ads}=host(win),run=ads.show('leave_break','interstitial');await settle();
+    inter.close();assert(await run===true);
+    assert.deepStrictEqual(tt.made,[{adUnitId:'i-1'}]);
+    inter.show=()=>Promise.reject(Error('not loaded'));
+    assert(await ads.show('leave_break','interstitial')===false&&inter.loads===0);
+  }
+  // Through the club: only an explicit completion pays.
+  {
+    const ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad)}),{ads}=host(win);
+    const c=clock(),club=createClub({now:c.now,showAd:ads.show,adReady:()=>ads.ready()});
+    let coins=club.coins,r=club.watch('free_chest');await settle();ad.close({isEnded:false});
+    assert(!(await r).ok&&club.coins===coins);
+    c.add(200000);coins=club.coins;r=club.watch('free_chest');await settle();ad.close({isEnded:true});
+    assert((await r).ok&&club.coins>coins);
+  }
+  // Host order: PoolsideAds bridge, then tap, then adBreak.
+  {
+    const calls=[],ad=fakeTapAd();
+    const bridge={showRewarded(o){calls.push('bridge');o.onClose();o.onRewarded();}};
+    const adBreak=()=>calls.push('adBreak');
+    const win=fakeWindow({PoolsideAds:bridge,tap:tapWith(ad),adBreak});
+    assert(await host(win).ads.show('tickets')===false&&calls[0]==='bridge'&&!ad.shows);
+    delete win.PoolsideAds;
+    const viaTap=host(win).ads.show('tickets');await settle();assert(ad.shows===1);ad.close({isEnded:true});await viaTap;
+    host(win,{}).ads.show('tickets');assert.deepStrictEqual(calls,['bridge','adBreak']);
+  }
+  // Bridge: first terminal callback wins; rejected promise counts as failure; timeout releases.
+  {
+    let last;
+    const win=fakeWindow({PoolsideAds:{showRewarded(o){last=o;},showInterstitial(o){last=o;}}}),{ads}=host(win);
+    let run=ads.show('tickets');last.onRewarded();last.onClose();assert(await run===true);
+    run=ads.show('tickets');last.onError();last.onRewarded();assert(await run===false);
+    run=ads.show('leave_break','interstitial');last.onClose();assert(await run===true);
+    run=ads.show('tickets');win.advance(180000);assert(await run===false);
+    win.PoolsideAds.showRewarded=()=>Promise.reject(Error('no fill'));
+    assert(await ads.show('tickets')===false);
+  }
+  // adBreak: viewed only with adViewed and a viewed status; portrait at beforeReward never shows.
+  {
+    let opts;
+    const win=fakeWindow({adBreak(o){opts=o;}}),{ads,state}=host(win,{});
+    let shown=0,run=ads.show('tickets');
+    opts.beforeReward(()=>shown++);opts.adViewed();opts.adBreakDone({breakStatus:'viewed'});
+    assert(await run===true&&shown===1);
+    run=ads.show('tickets');opts.beforeReward(()=>shown++);opts.adDismissed();opts.adBreakDone({breakStatus:'dismissed'});
+    assert(await run===false);
+    run=ads.show('tickets');state.portrait=true;opts.beforeReward(()=>shown++);
+    assert(await run===false&&shown===2);state.portrait=false;
+    run=ads.show('tickets');win.advance(BREAK_START_MS);assert(await run===false);
+    run=ads.show('leave_break','interstitial');opts.beforeAd();win.advance(BREAK_START_MS);assert(ads.busy);
+    opts.adBreakDone({breakStatus:'viewed'});assert(await run===true);
+  }
+}
+function testTapHost(){
+  const {vibrate,readCapsule,isTapHost}=require('./src/platform/tap.js');
+  const calls=[];
+  assert(!vibrate({})&&vibrate({tap:{vibrateShort:o=>{calls.push(o.type);return Promise.reject(Error('style is not support'));}}},'medium'));
+  assert(!vibrate({tap:{vibrateShort(){throw Error('x');}}})&&calls[0]==='medium');
+  const view={innerWidth:844,innerHeight:390,devicePixelRatio:3,navigator:{userAgent:'Mozilla/5.0'}};
+  assert(!isTapHost(view)&&readCapsule(view)===null);
+  // Host rectangle in CSS pixels.
+  const rect={left:740,top:16,right:828,bottom:48,width:88,height:32};
+  assert.deepStrictEqual(readCapsule({...view,tap:{getMenuButtonBoundingClientRect:()=>rect}}),rect);
+  // Only right/bottom given.
+  assert.deepStrictEqual(readCapsule({...view,tap:{getMenuButtonBoundingClientRect:()=>({right:828,bottom:48,width:88,height:32})}}),rect);
+  // Physical pixels fold back by dpr.
+  const physical={left:2220,top:48,right:2484,bottom:144,width:264,height:96};
+  assert.deepStrictEqual(readCapsule({...view,tap:{getMenuButtonBoundingClientRect:()=>physical}}),rect);
+  // Unreadable: estimate 88x34 at the top right, at least 16 from the safe edge.
+  const guess={left:844-16-88,top:16,right:844-16,bottom:50,width:88,height:34};
+  for(const get of [undefined,()=>null,()=>({width:0,height:0,left:1,top:1}),()=>{throw Error('x');},()=>({left:10,top:300,width:88,height:34})])
+    assert.deepStrictEqual(readCapsule({...view,tap:get?{getMenuButtonBoundingClientRect:get}:{}}),guess);
+  assert.deepStrictEqual(readCapsule({...view,navigator:{userAgent:'Mozilla/5.0 TapTap/2.80'}},{right:44,top:8}),
+    {left:844-44-88,top:16,right:844-44,bottom:50,width:88,height:34});
+}
+async function testAssets(){
+  const {createAssets}=require('./src/platform/assets.js');
+  const manifest={wave:{url:'assets/wave.1.webp',size:3},hull:{url:'assets/hull.2.bin',size:4,mesh:{layout:[],start:4,size:4}}};
+  const asked=[];let script=[];
+  const fetch=async url=>{
+    asked.push(url);const r=script.shift()||'ok';
+    if(r==='throw')throw Error('offline');
+    const body=r==='short'?new Uint8Array(2):r==='404'?new Uint8Array(9):new Uint8Array(url.endsWith('.bin')?4:3);
+    return {ok:r!=='404',status:r==='404'?404:200,arrayBuffer:async()=>body.buffer,blob:async()=>({size:body.length})};
+  };
+  const assets=createAssets(manifest,{fetch,base:'x/',wait:async()=>{}});
+  assert(assets.url('wave')==='x/assets/wave.1.webp'&&(await assets.blob('wave')).size===3);
+  script=['throw','404'];
+  const mesh=await assets.mesh('hull');
+  assert(mesh.bytes.length===4&&mesh.start===4&&asked.slice(-3).every(u=>u==='x/assets/hull.2.bin'));
+  script=['short','short','short'];asked.length=0;
+  await assert.rejects(assets.bytes('hull'));assert(asked.length===3);
+  await assert.rejects(async()=>assets.bytes('nope'));
+  // A failed request leaves nothing behind: the next call fetches again.
+  assert((await assets.bytes('hull')).length===4&&asked.length===4);
 }
 function testHud(){
   const {makeHud}=require('./src/hud.js');
@@ -774,7 +1022,12 @@ async function testLoading(){
 async function run(){
   testTables();testCalendar();testProfile();testStats();testLevel();testShop();testAds();testTaskDraw();testSignin();
   await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testTrials();
-  testBundle();testHud();await testLoading();await testStreams();
-  console.log('Verified meta layer, ad placement isolation, bundle resolution, deferred entry, lossless meshes and GPU rig');
+  await testBundle();testHud();await testLoading();await testStreams();
+  await testAdHost();testTapHost();await testAssets();
+  console.log('Verified meta layer, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless meshes and GPU rig');
+  finished=true;
 }
+// A promise that never settles would otherwise let Node exit 0 halfway through.
+let finished=false;
+process.on('exit',()=>{if(!finished&&!process.exitCode){console.error('check.cjs stopped before every test finished');process.exitCode=1;}});
 run().catch(e=>{console.error(e);process.exitCode=1;});

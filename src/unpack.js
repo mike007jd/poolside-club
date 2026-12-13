@@ -1,13 +1,8 @@
 'use strict';
 const inflate=require('../libs/tiny-inflate.js');
-function bytesOf(str){
-  if(Uint8Array.fromBase64)return Uint8Array.fromBase64(str);
-  const raw=atob(str),bytes=new Uint8Array(raw.length);
-  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
-  return bytes;
-}
 async function unpack(data){
-  const {layout,size,start}=data,packed=bytesOf(data.bytes);
+  // data: build.cjs 清单里的布局信息 {layout,size,start,...} 加文件字节 bytes（Uint8Array）。
+  const {layout,size,start}=data,packed=data.bytes;
   let bytes;
   if(typeof DecompressionStream==='function'){
     const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate'));
@@ -32,4 +27,4 @@ async function unpack(data){
   if(offset!==size)throw Error('模型长度不匹配');
   return start?buffer:{attributes,limits:data.limits,plainIndexCount:data.plainIndexCount,plainVertexCount:data.plainVertexCount};
 }
-module.exports={unpack,bytesOf};
+module.exports={unpack};
