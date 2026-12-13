@@ -1865,7 +1865,22 @@ async function testScreens(){
       t.press('cancel');
     }
   }
-  for(const act of ['profile','topup','open','venue','join','trial','locked','chest','pause','resume','leave','volume','toggle','close','claim-result','double-result',
+  // Waiting for a venue and failing to get it are the interface's own full-screen states.
+  {
+    let fail;
+    const club=createClub({now:c.now,load:()=>({v:1,hand:'male'})});
+    const t=visit(club,{screens,view:{prepare:(v,swim)=>v.id==='rain'?new Promise((_,no)=>{fail=no;}):swim?new Promise(()=>{}):null},host:{now:c.now,thumb:id=>'t/'+id+'.webp'}});
+    t.press('venue','rain');
+    check(t,'loading');let m=t.layer('pop').markup;
+    assert(m.includes('pop-load')&&m.includes('正在前往 · 听雨庭')&&m.includes('load-bar idle')&&!m.includes('data-act'));
+    fail(Error('offline'));await settle();
+    m=check(t,'load failed');
+    assert(m.includes('载入失败')&&m.includes('data-act="retry"')&&m.includes('data-act="cancel"')&&m.includes('取消'));
+    t.press('cancel');t.press('join','sunset');
+    check(t,'loading the swimmer');m=t.layer('pop').markup;
+    assert(m.includes('准备入水 · 落日湾')&&m.includes('width:50.0%')&&!m.includes('idle'));
+  }
+  for(const act of ['retry','profile','topup','open','venue','join','trial','locked','chest','pause','resume','leave','volume','toggle','close','claim-result','double-result',
     'slot','preview','buy','equip','tryon','tab','claim-ach','claim-all','claim-task','go','swap','claim-node','checkin','checkin-double','pick','nail',
     'confirm-swimmer','ok','double','cancel','offer','buy-now','leave-now'])assert(seen.has(act),'never drawn: '+act);
 }
@@ -1986,7 +2001,7 @@ async function testStreams(){
 // A venue's resources arrive while the player keeps tapping, switches away, or loses the network.
 async function testLoading(){
   const c=clock();
-  function setup(){
+  function setup(screens){
     const jobs=[],state={suspended:false,ready:new Set()};
     const view={prepare(v,swim){
       const key=v.id+(swim?':swim':'');
@@ -1997,27 +2012,33 @@ async function testLoading(){
       return p;
     }};
     const club=createClub({now:c.now,load:()=>({v:1,hand:'male'})});
-    const t=visit(club,{view,host:{suspended:()=>state.suspended}});
+    const t=visit(club,{view,screens,host:{suspended:()=>state.suspended}});
     return {t,club,jobs,state};
   }
   // Tapping "enter" twice while loading admits once, and the ticket goes only when the pool is ready.
   let {t,club,jobs,state}=setup();
   t.press('join','sunset');t.press('join','sunset');t.stroke(.3);
-  assert(club.tickets===5&&!club.active&&t.view.loading==='join:sunset'&&jobs.length===1&&t.ui.toasts.length===1&&t.ui.toasts[0].hold===0);
+  // Meanwhile the whole screen is the loading state (no toast, nothing queued): a line and the steps done so far.
+  const cover=()=>t.layer('pop')&&t.layer('pop').screen,told=()=>t.layer('pop').d;
+  assert(club.tickets===5&&!club.active&&t.view.loading==='join:sunset'&&jobs.length===1&&!t.ui.toasts.length&&!t.view.pop);
+  assert(cover()==='renderLoading');assert.deepStrictEqual(told(),{text:'准备入水 · 落日湾',progress:0});
   jobs[0].done();await settle();
   assert(jobs.length===2&&jobs[1].key==='sunset:swim'&&club.tickets===5);
+  assert.deepStrictEqual(told(),{text:'准备入水 · 落日湾',progress:.5});
   jobs[1].done();await settle();
-  assert(club.tickets===4&&club.active==='sunset'&&t.s.stage==='swim'&&t.view.base==='hud'&&!t.view.loading&&t.ui.toasts[0].removed);
+  assert(club.tickets===4&&club.active==='sunset'&&t.s.stage==='swim'&&t.view.base==='hud'&&!t.view.loading&&!t.layer('pop'));
   // Doing something else gives the entry up: nothing is admitted when the load lands later.
   ({t,club,jobs,state}=setup());
   t.press('join','sunset');t.press('open','tasks');
-  assert(!t.view.loading&&t.view.panel==='tasks'&&t.ui.toasts[0].removed);
+  assert(!t.view.loading&&t.view.panel==='tasks'&&!t.layer('pop'));
   jobs[0].done();await settle();
   assert(!club.active&&club.tickets===5&&t.s.stage==='gallery'&&jobs.length===1);
   t.press('close');
   // Browsing to another venue loads it and shows it; a later pick wins over an earlier one.
   t.press('venue','rain');t.press('venue','baths');
   assert(t.view.selected==='baths'&&t.s.venue===BAY&&t.view.loading==='venue:baths');
+  // One step has no fraction to show: the bar just runs.
+  assert(t.layer('pop').screen==='renderLoading');assert.deepStrictEqual(t.layer('pop').d,{text:'正在前往 · 蓝穹浴场'});
   for(const j of jobs.slice(1))j.done();
   await settle();
   assert(t.s.venue.id==='baths'&&!t.view.loading&&t.s.stage==='gallery');
@@ -2031,18 +2052,33 @@ async function testLoading(){
   ({t,club,jobs,state}=setup());
   t.press('join','sunset');
   state.suspended=true;jobs[0].fail();await settle();
-  assert(!club.active&&!t.view.pop&&!t.view.loading&&jobs.length===1);
+  assert(!club.active&&!t.view.pop&&!t.view.loading&&jobs.length===1&&!t.layer('pop'));
   state.suspended=false;t.app.resumed();
-  assert(t.view.loading==='join:sunset'&&jobs.length===2);
+  assert(t.view.loading==='join:sunset'&&jobs.length===2&&t.layer('pop').screen==='renderLoading');
   jobs[1].done();await settle();jobs[2].done();await settle();
   assert(club.active==='sunset'&&club.tickets===4);
   // In the foreground a failure says so and offers the retry; declining leaves the lobby as it was.
   ({t,club,jobs,state}=setup());
   t.press('venue','rain');jobs[0].fail();await settle();
-  assert(t.view.pop==='renderConfirm'&&t.layer('pop').d.act==='retry'&&t.s.venue===BAY&&!t.view.loading);
-  t.press('retry');assert(t.view.loading==='venue:rain'&&jobs.length===2&&!t.view.pop);
-  jobs[1].fail();await settle();t.press('cancel');
-  assert(!t.view.pop&&t.view.selected==='sunset'&&t.s.venue===BAY&&!club.active&&club.tickets===5);
+  assert(t.view.pop==='renderLoadFail'&&t.layer('pop').d.act==='retry'&&t.layer('pop').d.cancel&&t.s.venue===BAY&&!t.view.loading);
+  assert(t.app.handles('retry')&&t.app.handles('cancel')&&!t.app.handles('join'));
+  t.press('retry');assert(t.view.loading==='venue:rain'&&jobs.length===2&&!t.view.pop&&t.layer('pop').screen==='renderLoading');
+  jobs[1].fail();await settle();assert(t.view.pop==='renderLoadFail');t.press('cancel');
+  assert(!t.view.pop&&!t.layer('pop')&&t.view.selected==='sunset'&&t.s.venue===BAY&&!club.active&&club.tickets===5);
+  // A reward waiting to be shown comes first; the loading state is behind it and is there when it is taken.
+  ({t,club,jobs,state}=setup());
+  t.press('venue','rain');t.press('open','checkin');t.press('checkin');
+  assert(t.view.pop==='renderReward'&&t.layer('pop').screen==='renderReward'&&t.view.loading==='venue:rain');
+  t.ok();
+  assert(!t.view.pop&&t.layer('pop').screen==='renderLoading'&&t.view.loading==='venue:rain');
+  jobs[0].done();await settle();assert(!t.layer('pop')&&t.s.venue.id==='rain');
+  // An interface that can patch the loading state is not rebuilt for each step.
+  {
+    const patched=[],v=setup({updateLoading(node,d){patched.push(d.progress);return true;}});
+    v.t.press('join','sunset');v.jobs[0].done();await settle();
+    assert.deepStrictEqual(patched,[.5]);assert(v.t.calls.renders.renderLoading===1);
+    v.jobs[1].done();await settle();assert(v.club.active==='sunset'&&!v.t.layer('pop'));
+  }
   // Going on with a visit after a reload waits for the pool the same way and takes no ticket.
   const box=store(c);
   box.data={v:1,hand:'male'};
@@ -2053,6 +2089,7 @@ async function testLoading(){
   assert(again.view.panel==='pause'&&again.s.stage==='paused');
   again.press('resume');again.press('resume');again.stroke(.4);
   assert(again.s.stage==='paused'&&pending.length===1&&again.view.loading==='resume');
+  assert(again.layer('pop').screen==='renderLoading'&&again.layer('pop').d.text==='准备入水 · 落日湾'&&again.view.panel==='pause');
   pending[0]();await settle();pending[1]();await settle();
   assert(again.s.stage==='swim'&&again.view.panel===''&&again.s.club.tickets===4&&again.layer('base')===again.ui.layers.base);
 }

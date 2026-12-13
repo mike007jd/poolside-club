@@ -12,6 +12,7 @@
 //   host     {now(), thumb(venueId), vibrate(type), canVibrate, version, suspended()}
 //
 // 三层：base 是大厅或泳中 HUD；panels 是面板栈（暂停 → 设置，关闭后回到上一层）；pops 是弹窗队列，逐个处理。
+// 按需加载时弹窗层是「加载中」（不进队列，队列里有弹窗时让弹窗先）；取不到就排一张「载入失败」。
 const M=require('./model.js');
 const {createHud}=require('./hud.js');
 const {VENUES,venue:findVenue}=require('../venues.js');
@@ -78,7 +79,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(base==='lobby')drawLobby();
     const p=top(),q=pops[0];
     if(p)put('panel',...PANELS[p.id](p));else put('panel');
-    if(q)put('pop',q.screen,dataOf(q));else put('pop');
+    if(q)put('pop',q.screen,dataOf(q));
+    else if(loading)put('pop','renderLoading',{text:loading.text,...(loading.total>1?{progress:loading.done/loading.total}:{})});
+    else put('pop');
   }
   function open(id,params={},{replace=false}={}){
     if(!PANELS[id])return;
@@ -134,11 +137,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
 
   // ——— 按需加载 ———
   // steps: [[venue, swim], …] 依次备好后执行 then。同一个请求重复点不叠加；换了别的请求，旧的作废。
-  // 页面进后台不取消加载：回来时已经接上。后台里失败的，回到前台自动再试；前台失败给一个「重试」。
-  function endLoading(){
-    if(loading&&loading.note&&loading.note.remove)loading.note.remove();
-    loading=null;
-  }
+  // 页面进后台不取消加载：回来时已经接上。后台里失败的，回到前台自动再试；前台失败给「载入失败」，可以重试或取消。
+  // 等待期间整屏是「加载中」：一行字加进度（几步里做完了几步；只有一步时是不定进度）。
+  function endLoading(){loading=null;}
   function ready(what,steps,then){
     if(loading&&loading.what===what)return;
     const token=++serial,list=steps.slice();
@@ -146,8 +147,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     function failed(){
       endLoading();
       const again=()=>ready(what,steps,then);
-      if(host.suspended&&host.suspended()){retry=again;return;}
-      pop('renderConfirm',{title:'载入失败',text:'场馆没有取到，检查网络后再试一次。',ok:'重试',cancel:'取消',tone:'normal',act:'retry'},
+      if(host.suspended&&host.suspended()){retry=again;refresh();return;}
+      pop('renderLoadFail',{title:'载入失败',text:'场馆没有取到，检查网络后再试一次。',ok:'重试',cancel:'取消',act:'retry'},
         {retry:again,cancel(){selected=s.venue.id;}});
       refresh();
     }
@@ -155,7 +156,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       while(list.length){
         const [v,swim]=list[0],work=view.prepare&&view.prepare(v,swim);
         if(work){
-          if(!loading)loading={what,token,note:ui.toast('准备中 · '+v.name,{hold:0})};
+          const fresh=!loading;
+          if(fresh)loading={what,token,total:steps.length,text:(what.startsWith('venue:')?'正在前往 · ':'准备入水 · ')+v.name};
+          loading.done=steps.length-list.length;
+          // 第一步由发起它的那次操作收尾时画出来；之后每做完一步在这里推进度。
+          if(!fresh)refresh();
           work.then(()=>{if(serial===token){list.shift();next();}},()=>{if(serial===token)failed();});
           return;
         }
