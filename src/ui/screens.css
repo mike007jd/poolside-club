@@ -167,7 +167,10 @@
 .flow .spd-rhy i.on{background:var(--acc)}
 .spd-res{flex:1;height:.3rem;background:rgba(255,255,255,.3)}
 .spd-res i{display:block;height:100%;background:#fff}
-.zone-glide .spd-zone{color:var(--txs)}
+/* 挡位名四级：滑行最淡、巡航次之、加速全白、冲刺换强调色（连数字一起）；岔气变红 */
+.gear-0 .spd-zone,.zone-glide .spd-zone{color:var(--tx2)}
+.gear-1 .spd-zone{color:var(--txs)}
+.gear-2 .spd-zone{color:#fff}
 .zone-sprint .spd-v,.zone-sprint .spd-zone{color:var(--acc)}
 .zone-sprint .spd-res i{background:var(--acc)}
 .spd.winded .spd-v,.spd.winded .spd-zone{color:#ff8f82}
@@ -203,14 +206,10 @@
 .fx-coin .ic{font-size:1.7rem}
 /* 正中的一条：夸奖是强调色的大字；岔气是一条带红边的提示；乱点是一行抖一下的白字。同一时刻只留一条 */
 .fx-praise{font:800 1.9rem/1 var(--font);letter-spacing:.4rem;margin-right:-.4rem;color:var(--acc);text-shadow:0 .08rem .2rem rgba(var(--ts-rgb),.8),0 0 .8rem rgba(var(--ts-rgb),.5);animation:fx-praise 1.3s ease both}
-.fx-warn{padding:.75rem 1.4rem .8rem 1.5rem;border-radius:.4rem;background:var(--plate2);box-shadow:inset .25rem 0 0 var(--red);font:700 1.35rem/1 var(--font);white-space:nowrap;animation:fx-warn 2.1s ease both}
 .fx-say{font:700 1.5rem/1 var(--font);letter-spacing:.1rem;color:#fff;text-shadow:0 .08rem .2rem rgba(var(--ts-rgb),.8),0 0 .8rem rgba(var(--ts-rgb),.5);white-space:nowrap;animation:fx-say 1.35s ease both}
-.fx-miss{font:700 1.5rem/1 var(--font);letter-spacing:.1rem;color:#fff;text-shadow:0 .08rem .2rem rgba(var(--ts-rgb),.8),0 0 .8rem rgba(var(--ts-rgb),.5);white-space:nowrap;animation:fx-miss 1.2s ease both}
 .hud-hint{padding:.75rem 1.4rem .8rem;border-radius:.4rem;background:var(--plate2);font:600 1.35rem/1 var(--font);white-space:nowrap}
 @keyframes fx-side{0%{transform:translateX(120%);opacity:0}9%{transform:translateX(-3%);opacity:1}14%,86%{transform:none;opacity:1}100%{transform:translateX(30%);opacity:0}}
 @keyframes fx-left{0%{transform:translateX(-120%);opacity:0}10%{transform:translateX(3%);opacity:1}16%,84%{transform:none;opacity:1}100%{transform:translateX(-30%);opacity:0}}
-@keyframes fx-warn{0%{transform:scale(.9);opacity:0}8%,88%{transform:none;opacity:1}100%{opacity:0}}
-@keyframes fx-miss{0%{transform:translateX(0);opacity:0}8%{transform:translateX(-.5rem);opacity:1}16%{transform:translateX(.5rem)}24%{transform:translateX(-.3rem)}32%,75%{transform:none;opacity:1}100%{opacity:0}}
 @keyframes fx-say{0%{transform:translateY(.5rem);opacity:0}12%,80%{transform:none;opacity:1}100%{opacity:0}}
 @keyframes fx-praise{0%{transform:scale(.4);opacity:0}18%{transform:scale(1.18);opacity:1}32%,78%{transform:scale(1);opacity:1}100%{transform:translateY(-1.2rem);opacity:0}}
 

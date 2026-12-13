@@ -53,8 +53,8 @@ const SCREENS={
   }},
   // 默认态只看常驻的东西；intro 是刚划起来（任务条亮几秒）；feedback 把几种偶发反馈一次全摆出来；
   // glide / boost / sprint / winded 是四个挡位和岔气；fx-* 是正中的一行话（驱动层都用 combo 发，短的是喝彩、长的是说明）；
-  // fx-old-* 是界面另外认的四种带样式的；bare 是数据里没有 pace；live 用 updateHud / patchHud 把一份数据改成另一份，核对就地更新
-  hud:{name:'泳中 HUD',states:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','fx-old-winded','fx-old-rushed','bare','live'],view(st){
+  // bare 是数据里没有 pace；live 用 updateHud / patchHud 把一份数据改成另一份，核对就地更新
+  hud:{name:'泳中 HUD',states:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','bare','live'],view(st){
     const d=hudData(),sp=(o,p)=>{d.speed={...d.speed,...o};d.pace={...d.pace,...p};};
     if(st==='hint'){d.hint='左右交替轻点，或向下划水';d.combo=0;sp({value:0,spm:0,zone:'glide'},{gear:0,gearName:'滑行',rhythm:0});}
     if(st==='glide'){d.combo=0;sp({value:.9,spm:0,zone:'glide'},{gear:0,gearName:'滑行',rhythm:.17});}
@@ -82,7 +82,6 @@ const SCREENS={
     if(st==='feedback')d.feedback.concat({kind:'task',...d.task}).forEach(f=>UI.hudFeedback(base,f,{sticky:true}));
     const SAY={'fx-sprint':'冲刺！','fx-winded':'岔气了，放慢缓一缓','fx-rushed':'太快了，手臂跟不上','fx-long':'每日任务完成 在落日湾触发一次水景'};
     if(SAY[st])UI.hudFeedback(base,{kind:'combo',text:SAY[st]},{sticky:true});
-    if(/^fx-old-/.test(st))UI.hudFeedback(base,{kind:st.slice(7)},{sticky:true});
     return {base};
   }},
   result:{name:'离馆结算',states:['','plain','levelup','noads'],view(st){

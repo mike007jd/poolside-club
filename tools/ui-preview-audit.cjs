@@ -19,7 +19,7 @@ const VIEWS=[{w:1280,h:576},{w:1280,h:720},{w:760,h:360},{w:1280,h:720,inset:44}
 // 全部界面的全部状态。noads = 广告不可用；launch = 真实首发状态（没有昵称、横幅、排行入口、「+」、震动和画质）
 const CASES={
   lobby:['','trial','free','locked','noticket','vip','wait','launch','noads','noads-noticket','launch-locked'],
-  hud:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','fx-old-winded','fx-old-rushed','bare','live'],
+  hud:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','bare','live'],
   result:['','plain','levelup','noads'],
   shop:['','legend','afford','source','owned','soon','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor'],
   locker:['','nail','nail-bare'],

@@ -95,24 +95,22 @@ export function updateHud(node,d){
  *   coin        金币入账 {amount}                → 右列
  *   record      新纪录 {text}                    → 左列
  *   task        任务进度 {name,value,goal}       → 左列
- *   combo       一行话 {text}                    → 正中，速度下方。四个字以内的当喝彩（强调色大字），长的当一句说明（白字）
- *   perfect 节奏完美 / sprint 进入冲刺 / winded 岔气 / rushed 乱点   {text?}  → 正中，带各自的样式；驱动层目前都用 combo 发
+ *   combo       一行话 {text}                    → 正中，速度下方。五个字以内的当喝彩（强调色大字），长的当一句说明（白字）
  * 三个落点各是一个稳定的槽位：正中同一时刻只留一条，新的顶掉旧的；左右两列里同一种也只留一条，
  * 不同种的（成就和金币、纪录和任务）在列里上下排开，不会压在一起。
  */
 const SIDE={achievement:'r',coin:'r',record:'l',task:'l'};
-const HOLD={achievement:3200,record:2600,task:4200,coin:1300,winded:2200};
-const MID={perfect:['节奏完美','praise'],sprint:['冲刺','praise'],combo:['','praise'],winded:['岔气了，慢下来换气','warn'],rushed:['太快了，手跟不上','miss']};
+const HOLD={achievement:3200,record:2600,task:4200,coin:1300};
 export function hudFeedback(node,f,{sticky=false}={}){
-  const side=SIDE[f.kind]||'c',host=node.querySelector('.fx-'+side),mid=MID[f.kind]||MID.combo;
+  const side=SIDE[f.kind]||'c',host=node.querySelector('.fx-'+side);
   if(!host)return null;
   host.querySelectorAll(side==='c'?'.fx':'.fx-k-'+f.kind).forEach(x=>x.remove());
-  const say=f.kind==='combo'&&String(f.text||'').length>5?'say':mid[1];
+  const say=String(f.text||'').length>5?'say':'praise';
   const n=el(f.kind==='achievement'?`<div class="fx fx-note fx-k-achievement"><small>成就达成</small><b>${esc(f.name)}</b>${f.reward?gain(f.reward.kind,f.reward.amount,'+'):''}</div>`
     :f.kind==='coin'?`<div class="fx fx-coin fx-k-coin n">${icon('coin')}+${f.amount}</div>`
     :f.kind==='record'?`<div class="fx fx-note fx-rec fx-k-record"><b>${esc(f.text)}</b></div>`
     :f.kind==='task'?`<div class="fx fx-note fx-task fx-k-task"><b>${esc(f.name)}</b><span class="n">${taskText(f)}</span><i class="fx-line"><i style="width:${pct(f.value,f.goal)}"></i></i></div>`
-    :`<div class="fx fx-mid fx-${say}">${esc(f.text||mid[0])}</div>`);
+    :`<div class="fx fx-mid fx-${say}">${esc(f.text)}</div>`);
   host.appendChild(n);
   if(!sticky){                         // sticky 只给预览截图用
     const done=()=>n.remove(),calm=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion:reduce)').matches;

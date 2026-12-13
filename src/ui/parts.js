@@ -53,8 +53,8 @@ export const rtag=r=>`<span class="rtag r${r}">${rgem(r)}${RARITY[r]}</span>`;
 /** 面板页眉左侧的钱包（小胶囊）。t 是数据里的 topup：t.coin / t.ticket 为真时才带「+」入口。 */
 export const wallet=(w,t)=>w?pill('coin',w.coins,{act:t&&t.coin?'topup':'',arg:'coin',small:true})+pill('ticket',w.tickets,{act:t&&t.ticket?'topup':'',arg:'ticket',small:true}):'';
 
-/** 一组奖励排成一行：金币 +50 · 经验 +40 · 物品只给图。list: [{kind,amount,gear?}] */
-export const gains=(list,prefix='+')=>(list||[]).map(r=>r.kind==='gear'&&r.gear?`<span class="gain gain-gear">${gearArt(r.gear)}</span>`:gain(r.kind,r.amount,prefix)).join('');
+/** 一组奖励排成一行：金币 +50 · 经验 +40 · 物品只给图；数量为 0 的不写。list: [{kind,amount,gear?}] */
+export const gains=(list,prefix='+')=>(list||[]).filter(r=>r.kind==='gear'&&r.gear||r.amount>0).map(r=>r.kind==='gear'&&r.gear?`<span class="gain gain-gear">${gearArt(r.gear)}</span>`:gain(r.kind,r.amount,prefix)).join('');
 
 /**
  * 整屏面板外框。页眉三段：左 = 关闭键 + tools，中 = 标题，右 = 留空。
