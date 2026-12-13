@@ -1,9 +1,9 @@
 'use strict';
-// 扫描手模（Tripo 等外部生成的写实手加前臂）接进游戏骨架：node art/scan.cjs female 打印量到的标记。
+// 扫描手模（Tripo 等外部生成的写实手加前臂）接进游戏骨架：node art/scan.cjs male|female 打印量到的标记。
 // 输入 art/hands/<手型>.glb（单网格、单张底色贴图；右手，手臂竖直、手掌摊平、五指略张、拇指外展）
 // 和可选的 art/hands/<手型>.json（覆盖自动量出的标记，见 marks()）。
 // 输出给 tools/pack.cjs：左臂的全部顶点属性（腕带接在尾部）、关节位置和底色贴图的原始字节。
-// 坐标一律换成 art/handtypes.cjs 的「静止坐标」：毫米，右手掌心朝下，x 横向（拇指在负侧），y 朝手背，z 指向指尖，腕横纹 z=0。
+// 坐标一律换成「静止坐标」：毫米，右手掌心朝下，x 横向（拇指在负侧），y 朝手背，z 指向指尖，腕横纹 z=0。
 const fs=require('fs'),path=require('path');
 const sat=x=>Math.min(1,Math.max(0,x)),smooth=x=>sat(x)**2*(3-2*sat(x));
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
@@ -37,6 +37,41 @@ function weld(pos){
     of[i]=id;
   }
   return {of,first};
+}
+// 生成器留下的小破洞：手背、掌心、甲沟里几毫米的缝，常带一片折进洞里的三角形（一条边悬空、另一条边被三个面共用）。
+// 先摘掉这种折片，再把不超过 hole 个顶点的边界圈按原面的走向扇形补上。前臂截口那一圈大得多，留给袖筒。
+function repair(pos,idx,hole=16){
+  const w=weld(pos),key=(a,b)=>a<b?a+':'+b:b+':'+a;
+  let tris=[];for(let t=0;t<idx.length;t+=3)tris.push([idx[t],idx[t+1],idx[t+2]]);
+  const edges=()=>{
+    const count=new Map();
+    for(const t of tris)for(let e=0;e<3;e++){const k=key(w.of[t[e]],w.of[t[(e+1)%3]]);count.set(k,(count.get(k)||0)+1);}
+    return count;
+  };
+  for(;;){
+    const count=edges(),fold=t=>{const c=[0,1,2].map(e=>count.get(key(w.of[t[e]],w.of[t[(e+1)%3]])));return c.includes(1)&&c.some(x=>x>2);};
+    const kept=tris.filter(t=>!fold(t));
+    if(kept.length===tris.length)break;
+    tris=kept;
+  }
+  // 补面沿边界边的反向走：原面是 a→b，补的面就是 b→a。
+  const count=edges(),next=new Map(),many=new Set();
+  for(const t of tris)for(let e=0;e<3;e++){
+    const a=w.of[t[e]],b=w.of[t[(e+1)%3]];
+    if(count.get(key(a,b))!==1)continue;
+    if(next.has(b))many.add(b);
+    next.set(b,a);
+  }
+  const done=new Set();
+  for(const start of next.keys()){
+    if(done.has(start))continue;
+    const loop=[start];
+    for(let v=next.get(start);v!==start&&v!==undefined&&loop.length<=hole;v=next.get(v))loop.push(v);
+    for(const v of loop)done.add(v);
+    if(loop.length<3||loop.length>hole||next.get(loop[loop.length-1])!==start||loop.some(v=>many.has(v)))continue;
+    for(let i=1;i+1<loop.length;i++)tris.push([w.first[loop[0]],w.first[loop[i]],w.first[loop[i+1]]]);
+  }
+  return Uint32Array.from(tris.flat());
 }
 function graph(pos,idx,w){
   const near=w.first.map(()=>new Map());
@@ -215,7 +250,7 @@ function turn(a,b){
 // 拇指不能再收：模型的拇指是张开的，收过 25° 虎口的皮就在食指根下面挤出一道缝。手型标记的 rest 可改这个方向。
 // 角度是手指轴线在掌面内偏离手臂轴线的度数，拇指是腕掌关节到指尖的方向。
 const REST={yaw:[-3.6,-.8,2,5.9],thumb:[-40,-5,85]};
-// 腕部弯折区和各关节的蒙皮过渡半径（毫米），与程序化手一致：art/handtypes.cjs 的 rig.hinge / span / reach。
+// 腕部弯折区和各关节的蒙皮过渡半径（毫米），沿用早先程序化手的取值（现行动画按它调的）。
 // web：离食指轴线多远（往拇指一侧，毫米）食指的权重收完、拇指的权重才开始。crease：掌指关节掌侧过渡带前移量。
 const RIG={hinge:11,span:35,reach:[14,6.8],saddle:18,thumbCore:11,thumbEdge:25,web:[9,14,16,27],crease:9};
 
@@ -461,7 +496,8 @@ function nails(pos,skin,L,marks,normal,frame){
   return out;
 }
 
-// 前臂截口往后接一段袖筒，补到镜头后面（程序化手臂到 z=-663）。截面沿用截口的形状，粗细按现有手臂的比例走。
+// 前臂截口往后接一段 428 毫米的袖筒，伸到镜头后面（女手截口在 z≈-235、男手 ≈-211，各泳姿取景都看不到末端）。
+// 截面沿用截口的形状，粗细按早先程序化手臂的比例走。
 // 每行：离截口的距离（毫米）、相对截口的粗细。
 const SLEEVE=[[0,1],[57,1.04],[119,.95],[150,.955],[211,1.07],[320,1.18],[377,1.16],[428,.37]];
 function sleeve(m,w,curve){
@@ -508,8 +544,8 @@ function sleeve(m,w,curve){
   return loop;
 }
 
-// 腕带（只在左臂，接在网格尾部）：带身、手背一侧的扣、压边。沿用男款带身离皮肤的间隙，套到这只手腕的实际截面上。
-function band(m,curve,male){
+// 腕带（只在左臂，接在网格尾部）：带身、手背一侧的扣、压边。造型和离皮肤的间隙见 art/handtypes.cjs，套到这只手腕的实际截面上。
+function band(m,curve,wear){
   const SEG=32,fit=new Map();
   // 手腕在 z 处的轮廓：32 个方向上离轴线的距离，取低阶傅里叶拟合，带子才是顺滑的一圈而不是跟着腱和骨起伏。
   function outline(z){
@@ -535,7 +571,7 @@ function band(m,curve,male){
     const start=m.pos.length/3;
     for(let i=0;i<=slices;i++){
       const z=rows[0][0]+(rows[rows.length-1][0]-rows[0][0])*i/slices;
-      const [cx,cy,rx,ry]=curve(rows,z),skin=curve(male.arm,z),r=outline(z);
+      const [cx,cy,rx,ry]=curve(rows,z),skin=curve(wear.arm,z),r=outline(z);
       for(let j=0;j<segs;j++){
         const th=j*2*Math.PI/segs,cos=Math.cos(th),sin=Math.sin(th);
         let x,y;
@@ -550,7 +586,7 @@ function band(m,curve,male){
       }
     }
   }
-  const {strap,clasp,trim}=male.band;
+  const {strap,clasp,trim}=wear.band;
   loft(strap,12,SEG,17);loft(clasp,8,8,25,true);loft(trim,4,SEG,18);
 }
 
@@ -559,7 +595,8 @@ async function build(type){
   const dir=path.join(__dirname,'hands'),file=path.join(dir,type+'.json');
   const marks={length:181,...(fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{})};
   const raw=readGlb(path.join(dir,type+'.glb'));
-  const {curve}=require('../src/stroke.js'),{male}=require('./handtypes.cjs');
+  raw.idx=repair(raw.pos,raw.idx);
+  const {curve}=require('../src/stroke.js'),wear=require('./handtypes.cjs');
   const frame=canonical(raw,marks);
   // 前臂收细：腕横纹处不动，往肘部渐收到 1-slim。
   if(marks.slim)for(let i=0;i<frame.pos.length;i+=3){
@@ -619,7 +656,7 @@ async function build(type){
   m.skinIndex=m.idx.slice();
   const plainIndexCount=m.idx.length,plainVertexCount=m.pos.length/3;
   for(let i=0;i<plainVertexCount;i++)m.kind.push(15);
-  band(m,curve,male);
+  band(m,curve,wear);
   const count=m.pos.length/3;
   w=weld(m.pos);
   const normal=normals(m.pos,m.idx,w);
@@ -627,13 +664,13 @@ async function build(type){
   for(let i=0;i<normal.length;i++)normal[i]=-normal[i];
   let top=0;for(let i=0;i<plainVertexCount;i++)if(m.pos[3*i+1]>m.pos[3*top+1])top=i;
   if(normal[3*top+1]<=0)throw Error('法线朝里：检查 '+type+'.glb 的面朝向');
-  // 接触遮蔽：与程序化手同一套射线烘焙，在右臂静止姿态上做。
+  // 接触遮蔽：art/contact.cjs 的射线烘焙，在右臂静止姿态上做。
   const shade=String.fromCharCode(...ambient(m,normal,plainIndexCount,plainVertexCount).map(v=>v+48));
   return {type,marks,m,skin,chart,normal,L,scan,bare,stretch,thumb,thumbFrame:tf,cuff:sample,plainIndexCount,plainVertexCount,count,shade,
     image:raw.image,mime:raw.mime,frame};
 }
 
-// 打成游戏吃的左臂属性表（与 art/hand.cjs 的 makeHand(T,-1) 同一套语义，另加图集坐标 atlas）：
+// 打成游戏吃的左臂属性表（src/swimmer.js 按 side 镜像出右臂）：
 //   position 米，(x,y,-z)；uv 静止平面坐标（米）；kind 15 皮肤、17/18/25 腕带；
 //   bakeUV 手背度（带左右手符号）、接触遮蔽、静止高度；anatomy 甲面横向、甲面纵向、贴图权重（袖筒渐变到均色）；
 //   rig 两根骨和混合值；atlas 底色贴图坐标。
@@ -659,7 +696,7 @@ function emit(b){
   return {attributes:{position,normal:norm,uv,kind,anatomy,bakeUV,rig,atlas},index,limits,thumb:b.thumb,
     plainIndexCount:b.plainIndexCount,plainVertexCount:b.plainVertexCount};
 }
-module.exports={inspect,build,emit,band,nails,sleeve,NAIL,bind,repose,normals,nearest,REST,RIG,landmarks,section,bounds,readGlb,weld,graph,geodesic,canonical,vec:{sub,add,mul,dot,cross,len,unit,sat,smooth}};
+module.exports={inspect,build,emit,band,nails,sleeve,NAIL,bind,repose,normals,nearest,REST,RIG,landmarks,section,bounds,readGlb,weld,repair,graph,geodesic,canonical,vec:{sub,add,mul,dot,cross,len,unit,sat,smooth}};
 
 // 检查图的内容，给 tools/scan-view.cjs：分指与权重、甲面、关节，各画手背和手心。
 async function inspect(type){
@@ -679,9 +716,10 @@ async function inspect(type){
   };
   const marks=[];
   for(const g of L.digits){marks.push([g.tip,[255,0,0]]);for(const j of g.joints)marks.push([j,[0,90,255]]);}
-  const mesh={pos:m.pos,idx:m.idx},box=[-75,-60,60,190];
-  return [['rig-back',mesh,owner,1,marks,box],['rig-palm',mesh,owner,-1,marks,[-60,-60,75,190]],
-    ['nail-back',mesh,plate,1,[],[-62,95,48,185],16,paint]];
+  // 取景框按女手（手长 181）定，别的手长等比放大。
+  const mesh={pos:m.pos,idx:m.idx},k=b.marks.length/181,box=a=>a.map(v=>v*k);
+  return [['rig-back',mesh,owner,1,marks,box([-75,-60,60,190])],['rig-palm',mesh,owner,-1,marks,box([-60,-60,75,190])],
+    ['nail-back',mesh,plate,1,[],box([-62,95,48,185]),16,paint]];
 }
 if(require.main===module)build(process.argv[2]||'female').then(b=>{
   const r=a=>a.map(x=>+x.toFixed(1));

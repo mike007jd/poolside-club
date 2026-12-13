@@ -109,7 +109,7 @@ function shaded(m,turn){
 async function poses(type,names){
   const built=await S.build(type),emitted=S.emit(built);
   for(const name of names){
-    const m=posed(built,emitted,SHAPES[name]),box=[-75,-45,75,190];
+    const m=posed(built,emitted,SHAPES[name]),box=[-75,-45,75,190].map(v=>v*built.marks.length/181);
     for(const [view,turn,up] of [['back',0,1],['palm',0,-1],['thumb',-Math.PI/2,1],['little',Math.PI/2,1]]){
       const g=shaded(m,turn);
       // 静止坐标的叉积朝里：朝上看时取反。

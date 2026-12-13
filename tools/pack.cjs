@@ -1,5 +1,5 @@
 'use strict';
-const fs=require('fs'),zlib=require('zlib'),vm=require('vm');
+const fs=require('fs'),zlib=require('zlib');
 const {execFileSync}=require('child_process');
 const {createHash}=require('crypto');
 
@@ -30,7 +30,7 @@ function scene(key){
   const layout=doc.accessors.map(a=>['',{SCALAR:1,VEC2:2,VEC3:3}[a.type],a.count]);
   return mesh(data,len+28,layout);
 }
-// 扫描手模：art/hands/<手型>.glb 经 art/scan.cjs 转成同一套属性表，底色贴图压成 webp 放在文件头部。
+// 手模：art/hands/<手型>.glb（Tripo 生成的写实手加前臂）经 art/scan.cjs 转成游戏的属性表，底色贴图压成 webp 放在文件头部。
 const ALBEDO=['-sharp_yuv','-q','88','-resize','2048','2048'];
 function webp(source,options,name){
   const hash=createHash('sha256').update(source).update(options.join(' ')).digest('hex').slice(0,16);
@@ -47,7 +47,7 @@ function webp(source,options,name){
   return file;
 }
 // raw：不转码（npm test 用，保持纯 Node）——原图原样带上，均色与配平留默认值；网格与正式构建逐字节相同。
-async function scanned(type,raw){
+async function hands(type,raw=false){
   const scan=require('../art/scan.cjs'),built=await scan.build(type),hand=scan.emit(built);
   const image=raw?built.image:fs.readFileSync(webp(built.image,ALBEDO,'hand-'+type));
   const tone=[.5,.5,.5],mean=[0,0,0];
@@ -78,52 +78,6 @@ async function scanned(type,raw){
   console.log('  mean albedo',mean.map(v=>v.toFixed(3)).join(' '),'tint',tint.join(' '));
   if(built.marks.style)extra.style=built.marks.style;
   return mesh(Buffer.concat(parts),parts[0].length,rows,extra);
-}
-async function hands(three,type='male',raw=false){
-  if(fs.existsSync('art/hands/'+type+'.glb'))return scanned(type,raw);
-  const {MeshoptSimplifier:opt}=await import('meshoptimizer/simplifier');
-  await opt.ready;
-  const T=vm.runInNewContext(three+';PoolThree');
-  const {makeHand,TYPES}=require('../art/hand.cjs'),spec=TYPES[type];
-  const {geom,limits,plainIndexCount,plainVertexCount}=makeHand(T,-1,spec);
-  const {position,normal,rig,kind}=geom.attributes;
-  // Preserve joint transitions, nails and their beds, silhouettes and the entire band.
-  const lock=new Uint8Array(position.count);
-  for(let i=0;i<plainVertexCount;i++){
-    const w=rig.array[3*i+2];
-    lock[i]=kind.array[i]===16||(w>0&&w<1)?1:0;
-  }
-  const [reduced]=opt.simplifyWithAttributes(
-    Uint32Array.from(geom.index.array.subarray(0,plainIndexCount)),
-    Float32Array.from(position.array),3,Float32Array.from(normal.array),3,[.003,.003,.003],lock,
-    Math.floor(plainIndexCount*spec.reduce.keep/3)*3,spec.reduce.error,['LockBorder','ErrorAbsolute']);
-  const idx=new Uint32Array(reduced.length+geom.index.count-plainIndexCount);
-  idx.set(reduced);idx.set(geom.index.array.subarray(plainIndexCount),reduced.length);
-  // Compact in original vertex order: every accessory is still in the tail.
-  const map=new Uint32Array(position.count);
-  for(const i of idx)map[i]=1;
-  const kept=map.slice();
-  let count=0,plain=0;
-  for(let j=0;j<map.length;j++)if(map[j]){
-    if(j<plainVertexCount)plain++;
-    map[j]=count++;
-  }
-  for(let j=0;j<idx.length;j++)idx[j]=map[idx[j]];
-  if(count>65535)throw Error('Hand exceeds 16-bit index range');
-  const rows=[],parts=[];
-  for(const [name,attr] of Object.entries(geom.attributes)){
-    const n=attr.itemSize,arr=new Float32Array(count*n);
-    // Retained vertices have consecutive new indices, including vertex 0.
-    for(let j=0,t=0;j<map.length;j++){
-      if(!kept[j])continue;
-      for(let c=0;c<n;c++)arr[t++]=attr.array[j*n+c];
-    }
-    rows.push([name,n,count]);parts.push(Buffer.from(arr.buffer));
-  }
-  rows.push(['index',1,idx.length]);parts.push(Buffer.from(idx.buffer));
-  console.log('Hand triangles',plainIndexCount/3,'->',reduced.length/3);
-  const extra={limits,plainIndexCount:reduced.length,plainVertexCount:plain};
-  return mesh(Buffer.concat(parts),0,rows,extra);
 }
 const lod={wave:[320,320],bay:[1600,400],finish:[128,128],loggia:[768,768]};
 function texture(key,small=false){

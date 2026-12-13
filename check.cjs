@@ -2210,25 +2210,10 @@ async function testStreams(){
       assert(Buffer.from(await unpack(packed)).equals(file));
       globalThis.DecompressionStream=ds;
     }
-    // 每种手型都要过同一套还原与蒙皮校验（循环体保持原缩进，便于合并）。
+    // 两种手型都是扫描模型：art/hands/<手型>.glb 经 art/scan.cjs 转换，底色贴图随网格文件下发。
     for(const type of ['male','female']){
-    // 第三个参数：扫描手的贴图不转码，测试不依赖 cwebp 和 out/。
-    const packed=await pack.hands(fs.readFileSync(path.join('libs','three.js'),'utf8'),type,true);
-    if(type==='male'){
-      // 包含左右手静止网格的全部属性、索引、关节和腕带分界，另锁定实际下发的压缩字节。
-      const sha=()=>require('crypto').createHash('sha256');
-      for(const side of [-1,1]){
-        const {geom,limits,plainIndexCount,plainVertexCount}=require('./art/hand.cjs').makeHand(T,side);
-        const hash=sha();
-        for(const attr of [...Object.values(geom.attributes),geom.index])hash.update(attr.array);
-        hash.update(JSON.stringify([limits,plainIndexCount,plainVertexCount]));
-        assert.strictEqual(hash.digest('hex'),side<0?
-          '3ca45ecaef298d6ae0010eec5d970b39f51133c10aa690b509575c1f1927fab6':
-          '5e1abc96faf417361af4db886e731b4be10adcc919ce1dc3be1298792c06082c','男手原始网格');
-      }
-      assert.strictEqual(sha().update(packed.bytes).digest('hex'),
-        'b6658a16e315c93a2ab23a13a0c3258a9ad8cf6b2c2b5ed6273de3af0e272820','男手打包文件');
-    }
+    // 第二个参数：贴图不转码，测试不依赖 cwebp 和 out/。
+    const packed=await pack.hands(type,true);
     const hands=await unpack(packed);
     const rigs=[];
     const swimmer=require('./src/swimmer.js').makeSwimmer(T,(geometry,palette)=>{
@@ -2248,66 +2233,80 @@ async function testStreams(){
     const left=rigs[0].geometry.attributes.position,right=rigs[1].geometry.attributes.position;
     assert(left.count>right.count);
     for(let i=0;i<right.count;i++)assert(left.getX(i)===-right.getX(i)&&left.getY(i)===right.getY(i));
-    if(type==='female'){
-      // 扫描手：art/hands/female.glb 经 art/scan.cjs 转换，底色贴图随网格文件下发。
-      assert(hands.style&&hands.style.curl.length===3,'女手的动画修饰要随网格下发');
-      // 拇指自己的朝向（单位四元数）：甲面朝桡背侧，与四指甲面成 40°–90°，掌指、指间关节按它屈曲。
-      assert(hands.thumb.length===4&&Math.abs(Math.hypot(...hands.thumb)-1)<1e-3);
-      {const [x,y,z,w]=hands.thumb,up=1-2*(x*x+z*z);assert(up>0&&up<.77,'拇指甲面朝向不对：'+up);}
-      assert(hands.albedo&&/^image\//.test(hands.albedo.type)&&hands.albedo.bytes.length>20000,'女手底色贴图要随网格下发');
-      assert(hands.tone.length===3&&hands.tint.length===3&&[...hands.tone,...hands.tint].every(v=>v>0&&Number.isFinite(v)));
-      const {attributes,index}=rigs[0].geometry,bare=rigs[1].geometry.attributes.position.count;
-      const {uv,anatomy,atlas,kind,rig,position,normal}=attributes;
-      assert(index.count/3<=25000,'女手三角形数超过 25000：'+index.count/3);
-      assert(anatomy.count===position.count&&anatomy.array.every(Number.isFinite));
-      assert(atlas.count===position.count&&atlas.array.every(v=>v>=0&&v<=1));
-      // 甲面坐标：五指各有一片落在甲板内的顶点，且都在末节（绑在指尖那根骨上）。
-      const nails=new Set();
-      for(let i=0;i<bare;i++){
-        assert(kind.getX(i)===15&&anatomy.getZ(i)>=0&&anatomy.getZ(i)<=1);
-        if(Math.abs(anatomy.getX(i))<.8&&anatomy.getY(i)>.2&&anatomy.getY(i)<.8){
-          assert((rig.getY(i)-34)%4===2&&rig.getZ(i)>.8,'甲面落到了末节之外');
-          nails.add(Math.floor((rig.getY(i)-34)/4));
-        }
+    // 手型标记里的动画修饰（女手有、男手没有）原样随网格下发。
+    const marks=JSON.parse(fs.readFileSync('art/hands/'+type+'.json','utf8'));
+    assert.deepStrictEqual(hands.style,marks.style,type+' 的动画修饰没有随网格下发');
+    // 拇指自己的朝向（单位四元数）：甲面朝桡背侧，与四指甲面成 30°–90°（女手约 47°、男手约 36°），掌指、指间关节按它屈曲。
+    assert(hands.thumb.length===4&&Math.abs(Math.hypot(...hands.thumb)-1)<1e-3);
+    {const [x,y,z,w]=hands.thumb,up=1-2*(x*x+z*z);assert(up>0&&up<.87,type+' 拇指甲面朝向不对：'+up);}
+    assert(hands.albedo&&/^image\//.test(hands.albedo.type)&&hands.albedo.bytes.length>20000,type+' 底色贴图要随网格下发');
+    assert(hands.tone.length===3&&hands.tint.length===3&&[...hands.tone,...hands.tint].every(v=>v>0&&Number.isFinite(v)));
+    const {attributes,index}=rigs[0].geometry,bare=rigs[1].geometry.attributes.position.count;
+    const {anatomy,atlas,kind,rig,position,normal}=attributes;
+    assert(index.count/3<=25000,type+' 三角形数超过 25000：'+index.count/3);
+    assert(anatomy.count===position.count&&anatomy.array.every(Number.isFinite));
+    assert(atlas.count===position.count&&atlas.array.every(v=>v>=0&&v<=1));
+    // 甲面坐标：五指各有一片落在甲板内的顶点，且都在末节（绑在指尖那根骨上）。
+    const nails=new Set();
+    for(let i=0;i<bare;i++){
+      assert(kind.getX(i)===15&&anatomy.getZ(i)>=0&&anatomy.getZ(i)<=1);
+      if(Math.abs(anatomy.getX(i))<.8&&anatomy.getY(i)>.2&&anatomy.getY(i)<.8){
+        assert((rig.getY(i)-34)%4===2&&rig.getZ(i)>.8,'甲面落到了末节之外');
+        nails.add(Math.floor((rig.getY(i)-34)/4));
       }
-      assert.strictEqual(nails.size,5);
-      // 图集接缝把一个点拆成几个顶点：同位的必须同骨、同权重、同法线，否则一弯就裂、接缝发黑。
-      const seen=new Map();
-      let seams=0;
-      for(let i=0;i<bare;i++){
-        const key=position.getX(i)+','+position.getY(i)+','+position.getZ(i);
-        const value=[rig.getX(i),rig.getY(i),rig.getZ(i),normal.getX(i),normal.getY(i),normal.getZ(i)].join(',');
-        if(!seen.has(key))seen.set(key,value);
-        else{seams++;assert.strictEqual(value,seen.get(key),'图集接缝两侧的蒙皮或法线不一致');}
-      }
-      assert(seams>1000);
-      // 过了指根的指段只跟自己那根手指的骨头。
-      const free=i=>rig.getX(i)>=33&&(rig.getX(i)-33)%4>0;
-      for(let i=0;i<index.count;i+=3){
-        const [a,b,c]=[index.array[i],index.array[i+1],index.array[i+2]];
-        if(a<bare&&b<bare&&c<bare&&free(a)&&free(b)&&free(c)){
-          const f=j=>Math.floor((rig.getX(j)-33)/4);
-          assert(f(a)===f(b)&&f(a)===f(c),'已分开的指段不能跨指绑骨');
-        }
-      }
-      // 左右手给同一组手指角度（张开、扭转按侧取反），蒙皮后逐顶点镜像：拇指朝向的左右换算不能错。
-      const pose=side=>({side,phase:.5,pose:[.2,0,.4,0,0,0,.2,0,.1],
-        bones:Float32Array.from({length:25},(_,k)=>(k%5>2?side:1)*(.2+.03*k))});
-      swimmer.update({...g.s,arms:[pose(-1),pose(1)],x:0,y:0,z:0,streamline:0,somersault:0,body:0,twist:0});
-      const skinned=({geometry,palette},i)=>{
-        const {position:P,rig:R}=geometry.attributes,a=palette[R.getX(i)].elements,b=palette[R.getY(i)].elements,k=R.getZ(i);
-        const m=a.map((v,e)=>v+(b[e]-v)*k),x=P.getX(i),y=P.getY(i),z=P.getZ(i);
-        return [m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[2]*x+m[6]*y+m[10]*z+m[14]];
-      };
-      for(let i=0;i<bare;i+=7){
-        const l=skinned(rigs[0],i),r=skinned(rigs[1],i);
-        assert(Math.abs(l[0]+r[0])<1e-5&&Math.abs(l[1]-r[1])<1e-5&&Math.abs(l[2]-r[2])<1e-5,'左右手蒙皮不镜像');
-      }
-      // 腕带三件都在尾部，只跟前臂链。
-      const parts=new Set();
-      for(let i=bare;i<position.count;i++){parts.add(kind.getX(i));assert(rig.getX(i)<=32);}
-      assert.deepStrictEqual([...parts].sort(),[17,18,25]);
     }
+    assert.strictEqual(nails.size,5);
+    // 图集接缝把一个点拆成几个顶点：同位的必须同骨、同权重、同法线，否则一弯就裂、接缝发黑。
+    const seen=new Map();
+    let seams=0;
+    for(let i=0;i<bare;i++){
+      const key=position.getX(i)+','+position.getY(i)+','+position.getZ(i);
+      const value=[rig.getX(i),rig.getY(i),rig.getZ(i),normal.getX(i),normal.getY(i),normal.getZ(i)].join(',');
+      if(!seen.has(key))seen.set(key,value);
+      else{seams++;assert.strictEqual(value,seen.get(key),'图集接缝两侧的蒙皮或法线不一致');}
+    }
+    assert(seams>1000);
+    // 生成器留下的小破洞补上了：手和袖筒连成一张皮，悬空的边只剩袖筒末端那一圈和甲沟里个别折进去的缝。
+    {
+      const id=v=>position.getX(v)+','+position.getY(v)+','+position.getZ(v),count=new Map();
+      let end=-1e9;for(let i=0;i<bare;i++)end=Math.max(end,position.getZ(i));
+      for(let i=0;i<index.count;i+=3){
+        const t=[0,1,2].map(e=>index.array[i+e]);
+        if(t.some(v=>v>=bare))continue;
+        for(let e=0;e<3;e++){
+          const [u,v]=[t[e],t[(e+1)%3]],k=[id(u),id(v)].sort().join('|');
+          if(position.getZ(u)<end-1e-4||position.getZ(v)<end-1e-4)count.set(k,(count.get(k)||0)+1);
+        }
+      }
+      const open=[...count.values()].filter(c=>c===1).length;
+      assert(open<=20,type+' 裸手上有 '+open+' 条悬空的边');
+    }
+    // 过了指根的指段只跟自己那根手指的骨头。
+    const free=i=>rig.getX(i)>=33&&(rig.getX(i)-33)%4>0;
+    for(let i=0;i<index.count;i+=3){
+      const [a,b,c]=[index.array[i],index.array[i+1],index.array[i+2]];
+      if(a<bare&&b<bare&&c<bare&&free(a)&&free(b)&&free(c)){
+        const f=j=>Math.floor((rig.getX(j)-33)/4);
+        assert(f(a)===f(b)&&f(a)===f(c),'已分开的指段不能跨指绑骨');
+      }
+    }
+    // 左右手给同一组手指角度（张开、扭转按侧取反），蒙皮后逐顶点镜像：拇指朝向的左右换算不能错。
+    const pose=side=>({side,phase:.5,pose:[.2,0,.4,0,0,0,.2,0,.1],
+      bones:Float32Array.from({length:25},(_,k)=>(k%5>2?side:1)*(.2+.03*k))});
+    swimmer.update({...g.s,arms:[pose(-1),pose(1)],x:0,y:0,z:0,streamline:0,somersault:0,body:0,twist:0});
+    const skinned=({geometry,palette},i)=>{
+      const {position:P,rig:R}=geometry.attributes,a=palette[R.getX(i)].elements,b=palette[R.getY(i)].elements,k=R.getZ(i);
+      const m=a.map((v,e)=>v+(b[e]-v)*k),x=P.getX(i),y=P.getY(i),z=P.getZ(i);
+      return [m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[2]*x+m[6]*y+m[10]*z+m[14]];
+    };
+    for(let i=0;i<bare;i+=7){
+      const l=skinned(rigs[0],i),r=skinned(rigs[1],i);
+      assert(Math.abs(l[0]+r[0])<1e-5&&Math.abs(l[1]-r[1])<1e-5&&Math.abs(l[2]-r[2])<1e-5,'左右手蒙皮不镜像');
+    }
+    // 腕带三件都在尾部，只跟前臂链。
+    const parts=new Set();
+    for(let i=bare;i<position.count;i++){parts.add(kind.getX(i));assert(rig.getX(i)<=32);}
+    assert.deepStrictEqual([...parts].sort(),[17,18,25]);
     }
   }finally{globalThis.DecompressionStream=ds;process.chdir(cwd);}
 }

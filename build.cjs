@@ -81,7 +81,7 @@ async function main(){
 
   // 手部网格：pack.hands() 每种手型生成一个文件，运行时 platform-web 的 load() 只取用到的那只，
   // 解包后交给 render.prepareSwimmer。
-  for(const [type,hand] of Object.entries(HANDS))mesh(hand.asset,await pack.hands(min,type),'手部');
+  for(const [type,hand] of Object.entries(HANDS))mesh(hand.asset,await pack.hands(type),'手部');
 
   const ads=adUnits();
   const out=await bundle({config:{assets:manifest,ads},playtest,dev});

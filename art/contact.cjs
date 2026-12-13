@@ -1,20 +1,11 @@
 'use strict';
-// 静止姿态的接触遮蔽烘焙。扫描手（art/scan.cjs）每次构建现算；
+// 静止姿态的接触遮蔽烘焙，art/scan.cjs 每次构建现算：
 // 每个裸手顶点朝法线半球按余弦分布投射短射线，记录被邻指、甲沟、掌褶挡住的比例，
-// 写成每顶点一个字符（'0' 起 40 级）。左右手和减面后的网格都按顶点顺序共用这一份。
-// 男手沿用入库的原始烘焙 src/visibility.js，这里只做对照：node art/contact.cjs
-const fs=require('fs'),path=require('path'),vm=require('vm');
-
-// 这组参数在男手上复现原始烘焙：裸手顶点相关系数 0.989，平均差不到四分之一级。
+// 写成每顶点一个字符（'0' 起 40 级）。左右手按顶点顺序共用这一份。
+// 参数沿用当初在程序化男手上复现原始烘焙的那组（相关系数 0.989）。
 const RAYS=96,REACH=.034,LIFT=.0002,NEAR=.0015,GAIN=1.07,LEVELS=40;
 
-function bake(spec){
-  const T=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../libs/three.js'),'utf8')+';PoolThree');
-  const {makeHand}=require('./hand.cjs');
-  const {geom,plainIndexCount,plainVertexCount}=makeHand(T,1,{...spec,visibility:null});
-  return occlude(geom.attributes.position.array,geom.attributes.normal.array,geom.index.array,plainIndexCount/3,plainVertexCount);
-}
-// P、N 以米计，I 的前 count 个三角形参与遮挡，给前 plainVertexCount 个顶点各算一级。art/scan.cjs 的扫描手也用它。
+// P、N 以米计，I 的前 count 个三角形参与遮挡，给前 plainVertexCount 个顶点各算一级。
 function occlude(P,N,I,count,plainVertexCount){
   // Median-split bounding volume hierarchy over the rest triangles.
   const order=new Uint32Array(count),mid=new Float32Array(count*3),box=new Float32Array(count*6);
@@ -102,17 +93,4 @@ function occlude(P,N,I,count,plainVertexCount){
   }
   return text;
 }
-module.exports={bake,occlude};
-if(require.main===module){
-  // 重烘男手并与入库的 src/visibility.js 对照。
-  const spec=require('./hand.cjs').TYPES.male;
-  const started=Date.now(),text=bake(spec),old=spec.visibility;
-  console.log(text.length,'顶点，用时',((Date.now()-started)/1000).toFixed(1),'秒');
-  let sa=0,sb=0,saa=0,sbb=0,sab=0,err=0;
-  for(let i=0;i<text.length;i++){
-    const a=text.charCodeAt(i)-48,b=old.charCodeAt(i)-48;
-    sa+=a;sb+=b;saa+=a*a;sbb+=b*b;sab+=a*b;err+=Math.abs(a-b);
-  }
-  const n=text.length,r=(n*sab-sa*sb)/Math.sqrt((n*saa-sa*sa)*(n*sbb-sb*sb));
-  console.log('与原始烘焙相关系数',r.toFixed(4),'平均绝对差',(err/n/64).toFixed(4),'均值',(sa/n/64).toFixed(4),(sb/n/64).toFixed(4));
-}
+module.exports={occlude};
