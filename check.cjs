@@ -1780,7 +1780,7 @@ function testModel(){
   assert(w.slot==='nail'&&!w.items.find(i=>i.id===model.BARE).equipped&&w.items.find(i=>i.id==='nail_nude').equipped);
   // The swimmer screen shows what the first pick will be wearing.
   let sw=model.swimmer(bare,{first:true,selected:'female'});
-  assert(sw.first&&sw.nail==='nail_nude'&&!sw.skins.length&&sw.options.length===2&&sw.nails.map(n=>n.id).join()==='nail_none,nail_nude');
+  assert(sw.first&&sw.nail==='nail_nude'&&sw.options.length===2&&sw.nails.map(n=>n.id).join()==='nail_none,nail_nude');
   assert(model.swimmer(bare,{first:true,selected:'male'}).nail===model.BARE&&model.swimmer(bare,{first:true,selected:'female',nail:model.BARE}).nail===model.BARE);
   // Achievements: one row a record, a tab for each group, timed ones without a backwards bar.
   let a=model.achievements(ads);
@@ -1830,7 +1830,7 @@ function testModel(){
   assert(a.tabs[0].badge>0&&a.tabs[0].badge<=ads.badges().achievements&&model.lobby(ads,{now:c.now()}).badges.achievements===a.tabs[0].badge);
   // Sound is on or off; the five-step slider shows the two ends.
   bare.setSetting('music',false);
-  assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,zen:false,canVibrate:false,quality:'',qualities:[],version:'',playerId:''});
+  assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,zen:false,canVibrate:false,quality:'auto',qualities:require('./src/platform/quality.js').QUALITIES,version:'',playerId:''});
   assert(model.settings(bare,{canVibrate:true}).vibrate);
   assert.deepStrictEqual(model.rewards(ads,{coins:5,xp:7,tickets:1,item:'coral_cord'}).map(x=>x.kind),['coin','ticket','xp','gear']);
   for(const why of ['unavailable','preview','busy','active','cap','cooldown','full','vip','signed','none','invalid'])assert(model.adReason(why));
@@ -1992,6 +1992,9 @@ async function testApp(){
   // Settings are the saved ones and the sound follows at once.
   t.press('open','settings');
   assert(t.layer('panel').d.music===100&&t.layer('panel').d.vibrate===true);
+  t.press('quality','eco');t.press('quality','unknown');
+  assert.equal(t.layer('panel').d.quality,'eco');
+  t.press('quality','auto');
   t.press('volume','music:0');t.press('volume','ambient:25');t.press('toggle','calm');t.press('toggle','vibrate');t.press('toggle','nope');t.press('volume','nope:0');
   assert(!club.settings.music&&club.settings.ambient&&club.settings.calm&&!club.settings.vibrate&&!t.s.music&&t.s.ambient);
   assert.deepStrictEqual([t.layer('panel').d.music,t.layer('panel').d.ambient,t.layer('panel').d.calm,t.layer('panel').d.vibrate],[0,100,true,false]);
@@ -2155,8 +2158,6 @@ async function testScreens(){
   const real=vm.runInNewContext(ui.js+';screens',{document,console,setTimeout(){}});
   const screens={updateHud(){},hudFeedback(){}};
   for(const k in real)if(k.startsWith('render'))screens[k]=d=>Object.assign(real[k](d),{d});
-  // Actions drawn by the interface layer that have nothing behind them yet (no data behind them, so the view models leave them out).
-  const DEAD=new Set(['quality','link','skin']);
   const c=clock(2026,0,5,12);
   const seen=new Set();
   function check(t,where){
@@ -2169,7 +2170,7 @@ async function testScreens(){
         const [,act,arg]=m,key=act+':'+(arg||'');
         seen.add(act);
         if(layer!==(t.view.pop?'pop':t.view.panel?'panel':'base'))continue;
-        assert(t.app.handles(act)||DEAD.has(act)||DEAD.has(key),where+': nothing answers '+key);
+        assert(t.app.handles(act),where+': nothing answers '+key);
       }
     }
     return t.layer(t.view.pop?'pop':t.view.panel?'panel':'base').markup;
@@ -2533,6 +2534,7 @@ async function run(){
   require('./tests/breaststroke.cjs')(visit);
   await require('./tests/camera.cjs')(visit);
   await require('./tests/analytics.cjs')();
+  require('./tests/quality.cjs')();
   await testClockBack();await testAdHost();testTapHost();testTapPlayer();await testAssets();
   console.log('Verified meta layer, view models, controller flows, HUD driver, interface screens on real data, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless meshes and GPU rig');
   finished=true;

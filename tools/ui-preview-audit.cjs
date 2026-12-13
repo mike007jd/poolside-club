@@ -26,7 +26,7 @@ const CASES={
   achievements:['','secret','mid','skill','club','quiet'],
   tasks:['','weekly','noads'],
   checkin:['','claimed','day7','noads'],
-  swimmer:['','edit','male','bare','skins'],
+  swimmer:['','edit','male','bare','full'],
   pause:['','trial','notask'],
   settings:['','launch','mute','novibrate'],
   reward:['','single','chest','gear','nail','levelup','unlock','vip','noads'],

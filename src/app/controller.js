@@ -588,6 +588,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     },
     settings:{
       close,link:openShortcut,
+      quality(id){club.setSetting('quality',id);},
       volume(arg){
         const [key,level]=String(arg).split(':');
         if(key!=='music'&&key!=='ambient')return;
@@ -686,7 +687,6 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         if(p.first)view.preselect?.(arg);
       },
       nail(arg){top().nail=arg;},
-      locked(){say('先在商店买下这款美甲');},
       'first-swim'(){
         const p=top();
         if(!p.first)return;
@@ -797,6 +797,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   return {act,pointer,frame,resumed,handles,invited,refresh:settle,interrupt:bar.cancel,
     // 给测试和调试看的只读状态。
     get coversPool(){return !!top()?.first||top()?.id==='print'||top()?.id==='bar';},
+    get shadesPool(){return !!panels.length&&!s.photo&&!s.fitting;},
     get view(){return {base,panel:top()?top().id:'',panels:panels.map(p=>p.id),pop:pops[0]?pops[0].screen:'',pops:pops.length,
       selected,loading:loading?loading.what:''};}};
 }

@@ -12,6 +12,7 @@ const G=require('./signin.js'),P=require('./shop.js'),L=require('./level.js'),D=
 const C=require('./competition.js'),H=require('./clubhouse.js');
 const {course}=require('../race.js');
 const {FAUNA}=require('../reef-route.js');
+const {validQuality}=require('../platform/quality.js');
 const TICKET_CAP=5;
 // Mileage: a coin every COIN_METERS, a point of experience every metre.
 const COIN_METERS=10;
@@ -43,7 +44,8 @@ function normalize(raw){
     hand:o.hand&&presets.hand(o.hand)===o.hand?o.hand:'',
     // '' until the player picks an avatar: 'host' is the account's own picture, anything else a preset id.
     avatar:o.avatar==='host'||faces.find(o.avatar)?o.avatar:'',
-    settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,zen:!!set.zen,breast:!!set.breast,vibrate:set.vibrate!==false},
+    settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,zen:!!set.zen,breast:!!set.breast,
+      vibrate:set.vibrate!==false,quality:validQuality(set.quality)?set.quality:'auto'},
     stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
     tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
   };
@@ -513,6 +515,7 @@ function createClub(host={},preview=false){
     get nail(){return look('nail').nail||'none';},
     get calm(){return d.settings.calm;},
     get breast(){return d.settings.breast;},
+    get quality(){return d.settings.quality;},
     get zen(){return d.settings.zen;},
     get fish(){return !preview&&!race?d.house.fish:0;},
     get night(){return !preview&&!race&&d.house.night;}
@@ -531,7 +534,12 @@ function createClub(host={},preview=false){
     standings:()=>{roll();const r=d.competition.records;return {
       daily:r.daily.score,sprint:r.sprint.score,lake:r.lake.score,week:Math.floor(stats.get('week','meters')+1e-7),chain:stats.get('all','chain')};},
     get race(){return race;},
-    setSetting(key,value){if(key in d.settings){d.settings[key]=!!value;save();}},
+    setSetting(key,value){
+      if(key==='quality'){if(!validQuality(value))return;}
+      else if(typeof d.settings[key]==='boolean')value=!!value;
+      else return;
+      if(d.settings[key]!==value){d.settings[key]=value;save();}
+    },
     // Views.
     wallet:()=>(roll(),{coins:d.coins,tickets:d.tickets,ticketCap:TICKET_CAP,vip:ads.vip,vipAds:Math.min(D.VIP_ADS,ads.rewarded),
       vipNeed:D.VIP_ADS,level:level.level()}),

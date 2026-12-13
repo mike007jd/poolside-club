@@ -292,21 +292,20 @@ const SWIMMERS={male:{name:'男选手',desc:'指节分明，手臂结实'},femal
 function swimmer(club,{first=false,selected='',nail=''}={}){
   const shop=club.shop(),worn=shop.slots.find(x=>x.id==='nail'),hand=selected||club.hand||'female';
   const current=worn&&worn.equipped||(first&&FIRST_NAIL[hand])||BARE;
-  const nails=[{id:BARE,color:'',finish:'',name:'本色',locked:false}].concat(
-    shop.items.filter(i=>i.slot==='nail'&&i.owned).map(i=>({id:i.id,...swatch(i),name:i.name,locked:false})));
+  const nails=[{id:BARE,color:'',finish:'',name:'本色'}].concat(
+    shop.items.filter(i=>i.slot==='nail'&&i.owned).map(i=>({id:i.id,...swatch(i),name:i.name})));
   return {first,selected:hand,
     options:club.hands().map(h=>({id:h.id,...(SWIMMERS[h.id]||{name:h.name,desc:''})})),
-    // 没有肤色可选。
-    skin:'',skins:[],
     nail:nails.some(n=>n.id===nail)?nail:current,nails};
 }
 
 // ——— 9. 设置与弹出 ———
+const {QUALITIES}=require('../platform/quality.js');
 function settings(club,{canVibrate=false,version=''}={}){
   const set=club.settings;
-  // 声音只有开关两态，界面是五格音量：开 = 100，关 = 0。
+  // 音量开关：开 = 100，关 = 0。
   return {music:set.music?100:0,ambient:set.ambient?100:0,vibrate:canVibrate&&set.vibrate,calm:set.calm,zen:set.zen,
-    canVibrate,quality:'',qualities:[],version,playerId:''};
+    canVibrate,quality:set.quality,qualities:QUALITIES,version,playerId:''};
 }
 function rewardPop(club,title,reward,{canDouble=false,doubleText=''}={}){
   return {kind:'reward',title,rewards:rewards(club,reward),canDouble,doubleText};

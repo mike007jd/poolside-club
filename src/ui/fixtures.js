@@ -174,7 +174,7 @@ export const checkin={...M.checkin(mock),island:thumb('reef')};
 
 // ——— 8. 选手 ———
 // first: 首次进入（不能关闭，只能确认）。options 跟 club.hands() 一致，desc 可选。
-// nails 是这里能直接换的甲色（本色加已经拥有的），nail 是现在选中的；skins 现在是空的（没有肤色可选），空的那一样不出。
+// nails 是这里能直接换的甲色（本色加已经拥有的），nail 是现在选中的。
 // ——— 头像 ———
 // photo 可选：账号头像地址，有才多出第一格；selected 是 'host' 或预设 id；locked 的预设写 level 几级解锁
 export const avatar={
@@ -187,7 +187,6 @@ export const swimmer={
   first:true,
   selected:'female',
   options:[{id:'male',name:'男选手',desc:'指节分明，手臂结实'},{id:'female',name:'女选手',desc:'手指修长，可以配美甲'}],
-  skin:'',skins:[],
   nail:'nail_nude',
   nails:[{id:'nail_none',color:'',name:'本色',locked:false},{id:'nail_nude',color:'#e9a3a6',name:'裸粉',locked:false},{id:'nail_tea',color:'#b08b7e',name:'奶茶',locked:false}]
 };
@@ -204,8 +203,7 @@ export const pause={
 export const settings={
   music:100,ambient:100,calm:false,zen:false,
   vibrate:true,canVibrate:true,
-  quality:'high',                // 'low' | 'mid' | 'high'
-  qualities:[{id:'low',name:'流畅'},{id:'mid',name:'均衡'},{id:'high',name:'高清'}],
+  quality:'auto',qualities:M.settings(mock).qualities,
   version:'0.6.0',playerId:'SW-204815',
   links:[{id:'privacy',name:'隐私政策'},{id:'support',name:'联系客服'}]
 };

@@ -1,5 +1,6 @@
 'use strict';
 const {createPool}=require('./platform/pool.js');
+const {createBudget}=require('./platform/quality.js');
 const {createGame}=require('./game-core.js');
 const {createApp}=require('./app/controller.js');
 const UI=require('./ui/index.js');
@@ -157,7 +158,8 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
   const render=createPool({screen,club,preview,assets,world});
   const game=createGame(sound,club);
-  let raf=0,last=0,elapsed=0,frames=0,batches=0,cap=2073600,off=false,paused=false;
+  const budget=createBudget(club.ledger.quality);
+  let raf=0,last=0,off=false,paused=false;
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
   const player=createPlayer(window,()=>{if(app)app.refresh();});
   const ui=UI.createUI(root,(act,arg,element)=>{
@@ -209,7 +211,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     if(window.innerWidth<2||window.innerHeight<2)return;
     game.s.portrait=window.innerHeight>=window.innerWidth;
     ui.portrait(game.s.portrait);
-    render.resize(window.innerWidth,window.innerHeight,Math.min(2.6,Math.max(1.15,window.devicePixelRatio||1)),cap);
+    render.resize(window.innerWidth,window.innerHeight,budget.ratio(window.devicePixelRatio),budget.limit);
     if(game.s.portrait)paint();
     capsule();
     syncPause();
@@ -222,19 +224,9 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     sound.step(d);
     while(d>0){const h=d<.017?d:1/60;game.tick(h);d-=h;}
     app.frame();
-    paint();
-    if(revealed&&!app.coversPool&&game.s.stage!=='paused'&&delta>0&&delta<1){
-      elapsed+=delta;frames++;
-      if(elapsed>1.4){
-        const fps=frames/elapsed;
-        if(fps<38&&cap>450000){
-          cap=Math.max(450000,Math.min(screen.width*screen.height*.76,cap*.72));resize();
-        }else if(batches>2&&fps>56&&cap<2040000&&screen.width*screen.height>cap*.98){
-          cap=Math.min(2073600,cap*1.12);resize();
-        }
-        elapsed=0;frames=0;batches++;
-      }
-    }
+    if(club.ledger.quality!==budget.mode){budget.reset(club.ledger.quality);resize();}
+    if(!revealed||game.s.stage==='paused'||budget.draw(ms,app.shadesPool))paint();
+    if(revealed&&!app.shadesPool&&game.s.stage!=='paused'&&budget.adapt(delta,screen.width*screen.height))resize();
     raf=window.requestAnimationFrame(tick);
   }
   let adWait,adOverlay;

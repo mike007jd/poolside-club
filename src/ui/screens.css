@@ -367,16 +367,13 @@
 .scard.on{color:#fff;box-shadow:0 0 0 .15rem #fff}
 .scard.on .scard-art{opacity:1;filter:none}
 .scard-ok{position:absolute;right:1rem;top:1rem;display:flex;align-items:center;justify-content:center;width:2.4rem;height:2.4rem;border-radius:50%;background:#fff;font-size:1.3rem;font-style:normal;color:var(--ink)}
-/* 外观一行：甲色、肤色。每一样是「标签 + 几个可点的小样」，选中的底下一道白线 */
+/* 选中的甲色下面有一道白线。 */
 .sopts{flex:none;display:flex;justify-content:center;gap:3.2rem;height:4.4rem}
 .sopt{display:flex;align-items:center;gap:.4rem}
 .sopt-h{margin-right:.8rem;font:600 1.25rem/1 var(--font);color:var(--tx2);white-space:nowrap}
 .sopt-b{position:relative;display:flex;align-items:center;justify-content:center;width:4.4rem;height:4.4rem;border-radius:.5rem;color:#fff}
 .sopt-b .art{width:2.2rem;height:3rem}
 .sopt-b.on{background:var(--face2);box-shadow:inset 0 -.2rem 0 #fff}
-.sopt-b.locked .art,.sopt-b.locked .sopt-skin{opacity:.4}
-.sopt-b.locked .ic{position:absolute;font-size:1.6rem}
-.sopt-skin{width:2.4rem;height:2.4rem;border-radius:50%;box-shadow:inset 0 0 0 .1rem rgba(255,255,255,.4)}
 .sgo{flex:none}
 .sgo .btn{min-width:20rem}
 /* 头像：一格一个圆头像，选中的白圈加勾；没到等级的压暗，下面写几级解锁 */

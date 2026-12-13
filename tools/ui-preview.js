@@ -34,7 +34,7 @@ function noAds(){
 // 没有宿主昵称和设置链接时，仍可参加本地泳赛。
 function launch(){
   F.lobby.player.name='';
-  Object.assign(F.settings,{quality:'',qualities:[],playerId:'',links:[],version:'1.0'});
+  Object.assign(F.settings,{playerId:'',links:[],version:'1.0'});
 }
 const lobbyBase=()=>UI.renderLobby(lobbyData());
 
@@ -136,11 +136,11 @@ const SCREENS={
     if(st==='day7')d.days.forEach((x,i)=>x.state=i<6?'done':'today');
     return {base:lobbyBase(),panel:UI.renderCheckin(d)};
   }},
-  swimmer:{name:'选手',states:['','edit','male','bare','skins'],view(st){
+  swimmer:{name:'选手',states:['','edit','male','bare','full'],view(st){
     const d=F.swimmer;if(st!=='keep')d.first=st!=='edit';
     if(st==='male')d.selected='male';
     if(st==='bare')d.nails=[];
-    if(st==='skins'){d.skin='s2';d.skins=[{id:'s1',color:'#f3d2bd'},{id:'s2',color:'#d9a37f'},{id:'s3',color:'#8a5a3c',locked:true}];}
+    if(st==='full'){d.first=false;d.nails=F.gear.filter(g=>g.slot==='nail');}
     return {panel:UI.renderSwimmer(d)};
   }},
   avatar:{name:'头像',states:['','photo','brokenphoto','low'],view(st){
@@ -278,7 +278,6 @@ function onAct(act,arg){
   if(act==='profile')return go('avatar');
   if(act==='avatar'){F.avatar.selected=arg;if(arg!=='host')F.lobby.player.face=arg;return rerender();}
   if(act==='nail'){F.swimmer.nail=arg;return rerender();}
-  if(act==='skin'){F.swimmer.skin=arg;return rerender();}
   if(act==='volume'){const [k,v]=arg.split(':');F.settings[k]=+v;return rerender();}
   if(act==='toggle'){F.settings[arg]=!F.settings[arg];return rerender();}
   if(act==='quality'){F.settings.quality=arg;return rerender();}
