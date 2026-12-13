@@ -53,7 +53,7 @@ function createHud({club,ui,screens,host={},sound={}}){
   }
   // 运营层通知在泳中的即时反馈。
   function notice(s,n){
-    if(s.race)return;
+    if(s.race||club.ledger.zen)return;
     if(n.type==='achievement'){
       const f=M.achievementFx(club,n);
       if(f){fx(s,f);if(s.ambient&&sound.play)sound.play('award',.54);}
@@ -89,6 +89,10 @@ function createHud({club,ui,screens,host={},sound={}}){
   function frame(s){
     const session=club.session();
     if(!session)return;
+    if(club.ledger.zen&&!s.race&&!club.preview){
+      if(!node){node=screens.renderZen();ui.show('base',node);}
+      return;
+    }
     const cue=s.race?.cue||s.entry?.tap;
     if(cue&&cue.at!==lastCue){
       lastCue=cue.at;
@@ -107,7 +111,8 @@ function createHud({club,ui,screens,host={},sound={}}){
     // 任务进度两秒看两次就够，换成下一条任务要等反馈播完再重建。
     if(!club.preview&&(s.clock-taskAt>.5||s.clock<taskAt)){
       taskAt=s.clock;
-      const next=M.hudTask(club);
+      const next=M.hudTask(club,s.seek);
+      if(s.seek&&next&&next.value>=next.goal&&task&&task.value<task.goal)praise('寻景成功，离馆后可收录');
       if(!task||!next||next.name===task.name||s.clock>=busyUntil)task=next;
       else task={...task,value:task.goal};
     }

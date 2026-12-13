@@ -44,7 +44,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     mirror:0,solar:solar.texture,baseMap:baseMap.texture,mirrorMap:mirrorMap.texture,mainMap:mainMap.texture,
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,halation:halation.texture,px:new T.Vector2(),
     droplets:Array.from({length:16},()=>new T.Vector4()),motion:new T.Vector4(),
-    waterMap,fieldInfo:vec(),wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,opened:0,
+    waterMap,fieldInfo:vec(),fish:0,fishBeat:0,night:0,wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,opened:0,
     bones:null,bandWidth:1,stepUV:new T.Vector2(),first:1,source:mainMap.texture,
     complexion:new T.Vector4(),lacquer:new T.Vector4(),sheen:new T.Vector4(),albedo:blank,tone:vec(),tint:vec(1,1,1),
     alloy:Array.from({length:8},()=>new T.Vector4())
@@ -254,7 +254,9 @@ function makeRenderer(T,renderer,textures,loadWorld){
   }
   const droplets=waterEntry();
   const glints=require('./gleam.js').makeGleam(T,mat,R);
-  let glinting=false;
+  const lanterns=require('./night.js').lanterns(T,mat);
+  const swimmersBelow=require('./companions.js').companions(T,mat);
+  let glinting=false,following=false;
   // One screen-aligned stroke per falling drop. The shader uses the same
   // world-space cell and phase as its impact ring on the surface.
   function shower(){
@@ -273,9 +275,10 @@ function makeRenderer(T,renderer,textures,loadWorld){
   }
   const rain=shower();
   let W=0,H=0,baseFov=84,arrival=1;
-  function focalLength(burst){
+  function focalLength(burst,zoom=1){
     const gallery=2*Math.atan(18/[22.7,24,18.2,20.9,20.7,20.1][venue?venue.index:0]/camera.aspect)*180/Math.PI;
-    const next=baseFov+4.32*burst+(gallery-baseFov)*arrival;
+    const fov=baseFov+4.32*burst+(gallery-baseFov)*arrival;
+    const next=zoom===1?fov:360/Math.PI*Math.atan(Math.tan(fov*Math.PI/360)/zoom);
     if(camera.fov===next&&data.lens.x===camera.aspect*data.lens.y)return;
     camera.fov=next;
     camera.updateProjectionMatrix();
@@ -312,8 +315,8 @@ function makeRenderer(T,renderer,textures,loadWorld){
       [-1.32,.87,18.84,.117,.036]
     ][venue.index];
     const sway=state.stage==='gallery'?.011*Math.sin(.32*state.time):0;
-    const pitch=at(cameraPitch(state),frame[3])*h;
-    const yaw=at(state.yaw,frame[4]+sway);
+    const pitch=(at(cameraPitch(state),frame[3])+(state.photo?.pitch||0))*h;
+    const yaw=at(state.yaw,frame[4]+sway)+(state.photo?.yaw||0);
     camera.position.set(at(state.x,frame[0]),h*at(state.y,frame[1]),at(state.z,frame[2]));
     camera.rotation.set(pitch,-yaw,(state.roll+state.twist)*h,'YXZ'); camera.updateMatrixWorld();
     data.eye.copy(camera.position);
@@ -323,6 +326,8 @@ function makeRenderer(T,renderer,textures,loadWorld){
     if(trimRoom)trimRoom(camera,refl);
     renderer.setRenderTarget(refl?mirrorMap:baseMap);renderer.clear();
     renderer.render(scene,camera);renderer.render(arms,camera);tri.material=sky;renderer.render(screen,flat);
+    if(following)renderer.render(swimmersBelow.layer,camera);
+    if(unis.night.value)renderer.render(lanterns.layer,camera);
     if(glinting)renderer.render(glints.layer,camera);
   }
   let lastFrame=null,backdrop=-1,revision=-1;
@@ -336,6 +341,8 @@ function makeRenderer(T,renderer,textures,loadWorld){
     const time=s.time;unis.now.value=time;
     unis.mineral.value=textures.mineral.image?textures.mineral:stoneMap;
     useVenue(s);
+    unis.night.value=venue===BAY&&s.club.ledger.night?1:0;
+    if(venue===BAY)data.sun.set(...(unis.night.value?[.328,.162,-.934]:SUN)).normalize();
     unis.opened.value=1;
     unis.gear.value=wear.gear;
     unis.bandWidth.value=[1,.68][wear.gear];
@@ -355,7 +362,8 @@ function makeRenderer(T,renderer,textures,loadWorld){
     const u=gallery?0:Math.max(0,Math.min(1,(s.age-.32)/1.91));
     arrival=1-u*u*(3-2*u);
     if(s.mode!=='idle')arrival*=Math.max(0,1-(s.time-s.started)/.61)**2;
-    focalLength(s.burst);
+    if(s.photo)arrival=0;
+    focalLength(s.burst,s.photo?.zoom);
     const field=s.water;
     if(waterMap.image.data!==field.pixels)waterMap.image={width:field.N,height:field.N,data:field.pixels};
     if(revision!==field.revision){
@@ -371,9 +379,10 @@ function makeRenderer(T,renderer,textures,loadWorld){
     data.motion.set(s.speed,s.roll,s.breathe,s.dive);
     const hasSpray=droplets(field.particles);
     glinting=glints.update(s);
+    following=swimmersBelow.update(s,unis);
     legs(s);
     // The chosen hand is fetched on demand; until its mesh arrives there is nothing to pose.
-    arms.visible=arrival<.72&&!!swimmers[handId];
+    arms.visible=arrival<.72&&s.photo?.hands!==false&&!!swimmers[handId];
     if(arms.visible){
       swimmers[handId].rig.update(s);
       handShadow(s);
@@ -404,8 +413,9 @@ function makeRenderer(T,renderer,textures,loadWorld){
     for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...Object.values(textures),fsGeom,...mats,blank,...Object.values(swimmers).map(s=>s.paint.map),...Object.values(gears).flatMap(g=>[g.paint.map,...Object.values(g.shapes)])])x.dispose();
     for(const layer of [scene,arms,spray])layer.traverse(obj=>{if(obj.geometry)obj.geometry.dispose();});
     for(const tex of Object.values(textures))if(tex.image&&tex.image.close)tex.image.close();
-    glints.dispose();renderer.dispose();
+    glints.dispose();swimmersBelow.dispose();lanterns.dispose();renderer.dispose();
   }
-  return {resize,draw,lens:data.lens,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,destroy};
+  function capture(s){invalidate();draw(s);return renderer.domElement;}
+  return {resize,draw,capture,lens:data.lens,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,destroy};
 }
 module.exports={makeRenderer};

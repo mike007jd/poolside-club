@@ -13,6 +13,7 @@ const {unpack}=require('./unpack.js');
 const {createAssets}=require('./platform/assets.js');
 const {createAds}=require('./platform/ads.js');
 const {createCompetitionHost}=require('./platform/competition.js');
+const {createPhotos}=require('./platform/photos.js');
 const {vibrate,canVibrate,readCapsule,createPlayer}=require('./platform/tap.js');
 
 function localClub(preview,ads,playtest){
@@ -260,8 +261,9 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   });
   const thumb=id=>{try{return assets.url('thumb_'+id);}catch(_){return '';}};
   const competition=createCompetitionHost(window,{leaderboards,shareTemplate});
+  const photos=preview?null:createPhotos(window,playtest);
   const app=createApp({club,game,ui,screens:UI,view:render,sound,host:{
-    thumb,competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
+    photos,thumb,card:id=>{try{return assets.url('card_'+id);}catch(_){return '';}},competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
     suspended:()=>paused||document.hidden,player:()=>player.get()
   }});
   if(!preview)player.start();
@@ -343,7 +345,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   listen(window,'resize',resize);listen(document,'visibilitychange',syncPause);
   listen(window,'blur',()=>game.cancel());
   function destroy(){
-    if(off)return;off=closed=true;ads.cancel();player.dismiss();
+    if(off)return;off=closed=true;ads.cancel();player.dismiss();photos?.dispose();
     window.cancelAnimationFrame(raf);for(const f of listeners)f();
     game.cancel();club.flush();sound.dispose();render.destroy();
     root.remove();probe.remove();

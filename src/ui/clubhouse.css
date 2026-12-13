@@ -1,0 +1,115 @@
+/* 泳社和水景册 */
+.lob-bottom .nav{width:clamp(4.4rem,6.5vw,5.4rem)}
+.finish-week{padding:1rem 0;min-height:4.4rem;font-size:1.35rem;font-weight:700;color:var(--txs)}
+.finish-week .ic{font-size:1.65rem}
+.photo-goto{position:absolute;left:1.3rem;top:1.3rem;min-height:4rem;padding:0 1.3rem;border-radius:.5rem;background:var(--plate2)}
+.house-wrap,.page-wrap,.album{width:100%;max-width:76rem;height:100%;max-height:32rem;display:flex;gap:1.65rem;margin:auto;min-height:0}
+.house-counter,.page-picture,.place-cover{position:relative;background-position:center;background-size:cover;border-radius:.65rem;display:flex;overflow:hidden;text-shadow:var(--ts)}
+.house-counter{flex:0 0 35%;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding:1.7rem;gap:1rem}
+.house-counter .btn{width:100%;text-shadow:none}
+.house-brand{display:flex;flex-direction:column-reverse;gap:.35rem}
+.house-cash{display:flex;gap:.4rem;align-items:center;font-size:2rem;margin-bottom:auto}
+.house-brand span{font-size:2.8rem;font-weight:850;letter-spacing:.23rem}
+.house-brand small{font-size:1.3rem}
+.house-ret{font-size:1.3rem}
+.house-column{display:flex;flex-direction:column;gap:.65rem;min-width:0;flex:1}
+.house-summary,.album-foot{display:flex;align-items:center;justify-content:space-between;min-height:2.3rem;font-size:1.5rem}
+.house-summary span,.house-note,.album-foot>span{font-size:1.2rem;color:var(--tx2)}
+.house-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:.65rem}
+.house-note{min-height:2rem;display:flex;align-items:center}
+.house-row{position:relative;display:flex;align-items:center;gap:1rem;min-height:6.35rem;flex:1 0 6.35rem;border-radius:.55rem;padding:.6rem 1.1rem;background:var(--face)}
+.guest-av,.house-ic{flex:none;position:relative;display:grid;place-items:center;width:4.55rem;height:4.55rem;overflow:hidden;border-radius:50%}
+.guest-av .art{width:100%;height:100%;position:absolute;inset:0}
+.house-ic{font-size:3rem;color:var(--txs)}
+.guest-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:.25rem;align-items:stretch;justify-content:center}
+.guest-head{display:flex;align-items:center;gap:.8rem;line-height:1.1}
+.guest-head b{font-size:1.5rem}
+.guest-head span{color:#ffd58d;font-size:1.05rem}
+.guest-head small{font-size:1.2rem;color:var(--tx2)}
+.guest-ask{font-size:1.2rem;color:var(--tx2);line-height:1.4}
+.guest-goal{display:flex;gap:.4rem;align-items:center;font-size:1.17rem;line-height:1.45rem;white-space:nowrap}
+.guest-goal .gain{font-size:1.17rem}
+.house-row .btn{padding:0 1.15rem;min-width:7.6rem;flex:none}
+.house-row .btn .sub{margin-left:.1rem;padding-left:.5rem}
+.house-row .btn .gain{font-size:1.28rem}
+.house-line{display:inline-flex;gap:.3rem;align-items:center;color:var(--tx2)}
+.house-nav .htab{padding:0 .75rem;min-width:4.95rem}
+.fish-switch{align-self:flex-start}
+.fish-switch .htab{min-width:4.4rem;padding:0 .85rem;font-size:1.25rem}
+.album{flex-direction:column;gap:.7rem}
+.album-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:.85rem}
+.place-cover{align-items:flex-end;justify-content:space-between;font-size:1.75rem;padding:1.25rem}
+.place-cover b{position:relative}
+.place-cover .dot{top:0;right:-1rem}
+.place-cover .n{font-size:1.45rem;color:var(--txs)}
+.album-foot{min-height:4.4rem}
+.page-picture{flex:1;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:2rem;gap:.95rem}
+.page-picture h3{margin:0;font-size:2.8rem;letter-spacing:.12rem}
+.page-picture>div{font-weight:600;font-size:1.43rem;line-height:1.62}
+.page-progress{font-size:1.3rem;display:flex;width:100%;align-items:center;gap:1.2rem;white-space:nowrap}
+.page-progress .bar{flex:1;background:var(--face2)}
+.page-aside{flex:0 0 36%;min-width:0;display:flex;flex-direction:column;gap:.8rem}
+.page-pick{display:flex;align-items:center;flex:1;gap:1rem;position:relative;overflow:hidden;background:var(--face);border-radius:.55rem;padding-right:1.1rem;min-height:4.4rem}
+.page-pick.on{background:var(--face2)}
+.page-pick.on:after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 .16rem #fff;border-radius:inherit}
+.page-pick .ic,.page-pick .dot{position:static;flex:none;margin-left:auto}
+.page-pick b{font-size:1.45rem}
+.page-pick i:first-child{align-self:stretch;background:center/cover;width:31%;flex:none}
+.page-act{display:flex;gap:.65rem;margin-top:.7rem}
+.page-act .btn{flex:1;padding:0 .9rem;min-width:0;font-size:1.4rem}
+.photo-bg{position:absolute;inset:0;background-position:center;background-size:cover}
+.full-card .ibtn{position:absolute;top:1.3rem;left:calc(var(--sl) + 1.5rem);background:var(--plate2)}
+.full-card section{position:absolute;left:calc(var(--sl) + 3.4rem);bottom:calc(var(--sb) + 2.5rem);max-width:58rem;display:flex;
+  flex-direction:column;gap:1rem;color:white;text-shadow:var(--ts)}
+.full-card small{font-size:1.3rem;font-weight:600;letter-spacing:.15rem}
+.full-card b{font-size:3.5rem;font-weight:850;letter-spacing:.25rem}
+.full-card section>span{font-size:1.45rem;line-height:1.6}
+@media(max-aspect-ratio:2/1){
+  .pc .lob-nav{margin-left:-.8rem}
+  .house-counter{flex-basis:31%;padding:1.3rem}
+  .house-wrap{gap:1rem}
+  .house-brand span{font-size:2.35rem}
+  .house-ret{font-size:1.19rem}
+  .house-row{gap:.75rem;padding:.6rem .9rem}
+  .house-row .btn{font-size:1.25rem;padding:0 .8rem}
+  .guest-av,.house-ic{width:4rem;height:4rem}
+  .guest-ask{font-size:1.13rem}
+  .page-act .btn{font-size:1.28rem;gap:.4rem;padding:0 .4rem}
+  .page-aside{flex-basis:38%}
+  .fish-switch .htab{padding:0 .64rem}
+}
+
+.zen .hud-pause{opacity:.42}
+.zen .hud-pause:active{opacity:1}
+.zen .hud-tl{top:1rem}
+.pc .slist{overflow-y:auto;touch-action:pan-y}
+@media(max-height:360px){.pc .slist{gap:.3rem}.pc .srow{min-height:4.4rem}}
+
+
+/* 自由泳取景，拖动直接交给场景层。宿主胶囊处留空。 */
+.cam-back,.finder-top,.finder-bottom,.finder-right,.print-actions{position:absolute;display:flex;align-items:center;gap:.85rem}
+.cam-back{left:calc(var(--sl) + 1.6rem);top:1.3rem;background:var(--plate2)}
+.finder-top{left:calc(var(--sl) + 7rem);top:1.3rem}
+.finder-right{flex-direction:column;right:calc(var(--sr) + 2rem);top:50%;transform:translateY(-3.5rem);gap:2rem}
+.shutter{display:grid;place-items:center;width:7rem;height:7rem;border-radius:50%;background:var(--plate);border:.24rem solid white}
+.shutter i{width:5.8rem;height:5.8rem;border-radius:50%;background:#fff}
+.shutter:active i,.shutter:disabled i{transform:scale(.84);background:var(--acc)}
+.finder-bottom{bottom:calc(var(--sb) + 1.2rem);left:50%;transform:translateX(-50%);flex-direction:column;font-size:1.25rem;text-shadow:var(--ts)}
+.zoom-row{display:flex;align-items:center;gap:.25rem;padding:.22rem;border-radius:3rem;background:var(--plate2)}
+.zoom{height:4.25rem;width:4.25rem;text-align:center;border-radius:50%;font:800 1.55rem var(--num)}
+.zoom.on{background:white;color:var(--ink);text-shadow:none}
+.viewfinder .btn,.print-actions .btn{background:var(--plate2)}
+.photos .board-body{flex-direction:column;align-items:center;gap:.9rem}
+.photo-roll{width:100%;max-width:78rem;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-height:0;gap:.8rem}
+.photo-frame{position:relative;min-height:0;aspect-ratio:16/9;border-radius:.5rem;overflow:hidden}
+.photo-frame img,.print-image{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.photo-frame img{object-fit:cover}
+.photo-frame span{position:absolute;bottom:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;
+  padding:2.2rem 1rem 1rem;background:linear-gradient(transparent,rgba(4,11,16,.8));text-shadow:var(--ts)}
+.photo-frame small{font-size:1.1rem}
+.photo-note{color:var(--tx2);font-size:1.25rem}
+.empty-photos{margin:auto;display:flex;flex-direction:column;align-items:center;gap:1.5rem;font-size:1.5rem;color:var(--txs)}
+.empty-photos .ic{font-size:4rem}
+.print{background:#070d12}
+.print-toggle{position:absolute;inset:max(60px,7rem) 0 0;cursor:zoom-in}
+.print-actions{bottom:calc(var(--sb) + 1.4rem);right:calc(var(--sr) + 1.6rem)}

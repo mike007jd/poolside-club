@@ -9,14 +9,14 @@ const {dayOf,weekOf,hourOf,nextDay}=require('./calendar.js');
 const {createProfile,obj,int,num}=require('./profile.js');
 const S=require('./stats.js'),A=require('./achievements.js'),T=require('./tasks.js');
 const G=require('./signin.js'),P=require('./shop.js'),L=require('./level.js'),D=require('./ads.js');
-const C=require('./competition.js');
+const C=require('./competition.js'),H=require('./clubhouse.js');
 const {course}=require('../race.js');
 const TICKET_CAP=5;
 // Mileage: a coin every COIN_METERS, a point of experience every metre.
 const COIN_METERS=10;
 // Keep the opening clean. A real swim of 50 m or two shorter swims introduces optional rewards.
 const EARLY_VISITS=2;
-const PLAY=new Set(['sample','pause','distance','time','speed','stroke','breath','turn','length','note','float']);
+const PLAY=new Set(['sample','pause','kick','distance','time','speed','stroke','breath','turn','length','note','float']);
 const TARGETED=new Set(['task_swap','venue_trial','try_on','achievement_double','task_double']);
 // Lacquer put on the first time a hand type is picked: an item every profile owns.
 const FIRST_NAIL={female:'nail_nude'};
@@ -30,7 +30,7 @@ function normalize(raw){
   return {
     day:Number.isFinite(o.day)?o.day:null,week:Number.isFinite(o.week)?o.week:null,
     coins:int(o.coins),tickets:int(o.tickets),
-    active:findVenue(o.active)?o.active:'',passes,visit,competition:C.normalize(o.competition),
+    active:findVenue(o.active)?o.active:'',passes,visit,competition:C.normalize(o.competition),house:H.normalize(o.house),
     // The mileage boost bought with an ad: 'ready' for the next visit, 'on' during it.
     boost:o.boost==='ready'||(o.boost==='on'&&findVenue(o.active))?o.boost:'',
     // The day an ad's shop discount is good for, until it is spent.
@@ -39,7 +39,7 @@ function normalize(raw){
     hand:o.hand&&presets.hand(o.hand)===o.hand?o.hand:'',
     // '' until the player picks an avatar: 'host' is the account's own picture, anything else a preset id.
     avatar:o.avatar==='host'||faces.find(o.avatar)?o.avatar:'',
-    settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,vibrate:set.vibrate!==false},
+    settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,zen:!!set.zen,vibrate:set.vibrate!==false},
     stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
     tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
   };
@@ -59,7 +59,7 @@ function createClub(host={},preview=false){
   const profile=createProfile(host,{preview,normalize});
   const d=profile.data;
   const stats=S.createStats(d.stats),level=L.createLevel(d.level),shop=P.createShop(d.shop);
-  const competition=C.createCompetition(d.competition);
+  const competition=C.createCompetition(d.competition),house=H.createHouse(d.house,read);
   const signin=G.createSignin(d.signin),ads=D.createAds(d.ads);
   function read(key){
     switch(key){
@@ -94,6 +94,7 @@ function createClub(host={},preview=false){
     // (Setting it forwards cannot be told from waiting without a server.)
     if(d.week==null||week>d.week){d.week=week;stats.resetWeek();tasks.rollWeek(week);competition.nextWeek();}
     if(d.day==null||today>d.day){
+      house.nextDay(today);
       d.day=today;stats.resetDay();ads.rollDay();tasks.rollDay(today);competition.nextDay();
       if(d.tickets<TICKET_CAP)d.tickets=TICKET_CAP;
     }
@@ -280,6 +281,33 @@ function createClub(host={},preview=false){
     return {day:c.day,reward};
   }
 
+  // The clubhouse's orders, upgrades and album are available out of the water.
+  const atDesk=()=>{roll();return !preview&&!d.active&&!pending;};
+  function serve(face){
+    if(!atDesk())return null;
+    const guest=house.serve(d.day,face);
+    if(!guest)return null;
+    d.coins+=guest.coins;save();return guest;
+  }
+  function upgrade(id,price){
+    if(!atDesk()||!house.upgrade(id,d.coins,price))return false;
+    d.coins-=price;save();return true;
+  }
+  function albumStamp(id){
+    if(!atDesk())return null;
+    const stamped=house.collect(id,d.day);
+    if(!stamped)return null;
+    d.coins+=stamped.coins;save();return stamped;
+  }
+  function decorate(kind,value){
+    if(!atDesk()||!house.select(kind,value))return false;
+    save();return true;
+  }
+  function withdraw(){
+    if(!atDesk()||!d.house.cash)return null;
+    const r=grant({coins:house.withdraw()});save();return r;
+  }
+
   // Shop.
   // The price today: an ad's discount takes a fifth off the next thing bought that day.
   const onSale=()=>d.discount!=null&&d.discount===d.day;
@@ -340,7 +368,7 @@ function createClub(host={},preview=false){
     if(d.active)return 'active';
     const why=ads.check(id,now());
     if(why)return why;
-    if(id!=='settle_double'&&id!=='race_sponsor'&&stats.get('all','visits')<EARLY_VISITS&&stats.get('all','meters')<50-1e-7)return 'early';
+    if(id!=='settle_double'&&id!=='race_sponsor'&&id!=='house_double'&&stats.get('all','visits')<EARLY_VISITS&&stats.get('all','meters')<50-1e-7)return 'early';
     if(id==='leave_break'&&stats.get('all','visits')<=EARLY_VISITS)return 'early';
     switch(id){
       case 'swim_boost':return d.boost?'held':null;
@@ -353,6 +381,7 @@ function createClub(host={},preview=false){
         return !(x&&x.done&&!x.claimed)?'invalid':(x.reward.coins||0)>=min?null:'small';
       }
       case 'tickets':return ads.vip?'vip':d.tickets>=TICKET_CAP?'full':null;
+      case 'house_double':return d.house.cash?null:'none';
       case 'race_sponsor':return settlement?.sponsor?null:'none';
       case 'settle_double':return settlement&&settlement.double?null:'none';
       case 'signin_double':return signin.can(d.day)?null:'signed';
@@ -380,6 +409,7 @@ function createClub(host={},preview=false){
   function reward(id,arg){
     switch(id){
       case 'tickets':return grant({tickets:3});
+      case 'house_double':return grant({coins:house.withdraw()},2);
       case 'race_sponsor':{const coins=settlement.sponsor;settlement.sponsor=0;return grant({coins});}
       case 'settle_double':{const coins=settlement.double;settlement.double=0;return grant({coins});}
       case 'signin_double':return signIn(2);
@@ -453,11 +483,18 @@ function createClub(host={},preview=false){
     get watch(){return look('watch').model||'';},
     get hand(){return d.hand||'male';},
     get nail(){return look('nail').nail||'none';},
-    get calm(){return d.settings.calm;}
+    get calm(){return d.settings.calm;},
+    get zen(){return d.settings.zen;},
+    get fish(){return !preview&&!race?d.house.fish:0;},
+    get night(){return !preview&&!race&&d.house.night;}
   };
   const club={preview,notices,ledger,
     // Commands.
     admit,leave,track,entry,claimAchievement,claimAchievements,claimTask,claimChest,claimLevel,signIn,
+    serve,upgrade,albumStamp,decorate,withdraw,
+    clubhouse:()=>{roll();return house.info(d.day);},
+    album:()=>house.album(),
+    houseReady:()=>{roll();return house.ready(d.day);},
     buy,equip,unequip,setHand,setAvatar,watch,offer,describe,flush:save,
     swapTask:slot=>watch('task_swap',{slot}),
     dismiss(){if(settlement&&!pending)settlement.double=settlement.sponsor=0;},

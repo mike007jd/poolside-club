@@ -5,7 +5,6 @@
 // 只会清掉目标目录里的 ui/，同目录下别的东西（截图、对照基线）不动。
 'use strict';
 const fs=require('fs'),path=require('path');
-const {execFileSync}=require('child_process');
 const root=path.join(__dirname,'..');
 const at=(...p)=>path.join(root,...p);
 const oi=process.argv.indexOf('--out');
@@ -39,12 +38,6 @@ function images(){
   copyDir(at('design','venues','thumbs'),path.join(venues,'thumbs'),f=>/\.webp$/.test(f));
   const live=at('design','venues','live');
   if(fs.existsSync(live))copyDir(live,path.join(venues,'live'),f=>/\.jpe?g$/.test(f));
-  // 赤岩温泉没有概念图：缩略图从实景截图里裁
-  const canyon=path.join(live,'canyon.jpg'),thumb=path.join(venues,'thumbs','canyon.webp');
-  if(fs.existsSync(canyon)&&!fs.existsSync(thumb)){
-    try{execFileSync('cwebp',['-quiet','-q','80','-crop','318','0','963','602','-resize','384','240',canyon,'-o',thumb]);}
-    catch(e){console.warn('cwebp 不可用，赤岩温泉缩略图留空');}
-  }
 }
 
 fs.mkdirSync(dest,{recursive:true});

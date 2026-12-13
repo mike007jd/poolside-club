@@ -41,7 +41,7 @@ async function script(contents,{minify=true,globalName,dir=src}={}){
 // dir 下的 ui/ui.css 与 ui/screens.css 合成一份；图片 url() 保持原样，由 uiImages() 复制到产物的 ui/img/。
 async function styles({minify=true,dir=src}={}){
   const out=await esbuild.build({...common,minify,external:['*.webp','*.png','*.jpg','*.jpeg','*.gif','*.svg','*.avif'],
-    stdin:{contents:"@import './ui/ui.css';\n@import './ui/screens.css';\n@import './ui/competition.css';",resolveDir:dir,sourcefile:'ui-bundle.css',loader:'css'}});
+    stdin:{contents:"@import './ui/ui.css';\n@import './ui/screens.css';\n@import './ui/competition.css';\n@import './ui/clubhouse.css';",resolveDir:dir,sourcefile:'ui-bundle.css',loader:'css'}});
   return out.outputFiles[0].text;
 }
 // dir/ui/img 下的界面图片（目录可能还不存在或正被写入：缺失时为空，跳过点开头的临时文件）。

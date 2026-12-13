@@ -12,7 +12,7 @@ import {icon} from '../icons.js';
 import {faceArt,chestArt,photoOk,bindPhoto} from '../art.js';
 import {pill,bar,badge} from '../parts.js';
 
-const NAV=[['shop','商店'],['locker','更衣室'],['tasks','任务'],['checkin','签到'],['achievements','成就'],['rank','排行'],['settings','设置']];
+const NAV=[['shop','商店'],['locker','更衣室'],['tasks','任务'],['checkin','签到'],['achievements','成就'],['rank','排行'],['club','泳社'],['settings','设置']];
 const nav=(id,label,ic,b)=>`<button class="tap nav nav-${id}" data-act="open" data-arg="${id}"><span class="nav-ic">${icon(ic)}${badge(b)}</span><span class="nav-lb">${label}</span></button>`;
 
 // 免费宝箱：实物图 + 奖励数 + 一枚强调色的「领取」；冷却中只剩倒计时。不写「免费宝箱」四个字，箱子自己会说话
@@ -68,7 +68,7 @@ export function renderLobby(d){
     <div class="vsel-strip">${d.venues.map(x=>venueCard(x,x===v)).join('')}</div>
   </div>
   <div class="lob-side">${boostEntry(d.boost)}${chestEntry(d.chest)}</div>
-  <nav class="lob-nav">${NAV.filter(([id])=>id!=='rank'||e.rank).map(([id,label])=>nav(id,label,id,b[id])).join('')}</nav>
+  <nav class="lob-nav">${NAV.filter(([id])=>id==='club'?e.club:id!=='rank'||e.rank).map(([id,label])=>nav(id,label,id==='club'?'buoy':id,b[id])).join('')}</nav>
   <div class="join"><button class="tap race-link" data-act="open" data-arg="events">${icon('dist')}泳赛</button>${joinButton(d,v,t)}</div>
 </div></div>`);
   // 昵称和头像地址来自宿主账号，不可信：昵称走 textContent，地址走属性，都不拼进 HTML。

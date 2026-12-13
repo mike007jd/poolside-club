@@ -120,3 +120,7 @@ export function hudFeedback(node,f,{sticky=false}={}){
   }
   return n;
 }
+
+export function renderZen(){
+  return el(`<div class="scr hud zen"><div class="hud-tl"><button class="tap hud-pause" data-act="pause" aria-label="暂停">${icon('pause')}</button></div></div>`);
+}

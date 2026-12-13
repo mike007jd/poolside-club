@@ -60,12 +60,9 @@ async function main(){
   }
   for(const key in pack.lod)emit('low_'+key,pack.texture(key,true),'webp','低清贴图');
 
-  // 场馆缩略图（大厅选馆条、结算页的照片），清单里是 thumb_<馆 id>。取 design/venues/thumbs 的小图；
-  // 赤岩温泉没有概念图，和界面预览页一样从实景截图里裁。
+  // 选馆小图均取自对应的实机场景。
   for(const v of VENUES){
-    const small=path.join('design','venues','thumbs',v.id+'.webp'),live=path.join('design','venues','live',v.id+'.jpg');
-    const data=fs.existsSync(small)?fs.readFileSync(small):
-      execFileSync('cwebp',['-quiet','-q','80','-crop','318','0','963','602','-resize','384','240',live,'-o','-'],{maxBuffer:1<<24});
+    const data=fs.readFileSync(path.join('design','venues','thumbs',v.id+'.webp'));
     emit('thumb_'+v.id,data,'webp','界面图片');
   }
 

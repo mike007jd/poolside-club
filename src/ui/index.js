@@ -26,6 +26,8 @@ export * from './screens/pause.js';
 export * from './screens/popups.js';
 export * from './screens/rank.js';
 export * from './screens/competition.js';
+export * from './screens/clubhouse.js';
+export * from './screens/camera.js';
 
 export function createUI(root,emit=()=>{}){
   root.classList.add('pc');
@@ -59,7 +61,10 @@ export function createUI(root,emit=()=>{}){
       const host=layers[layer],old=host.firstElementChild,keep=[...host.querySelectorAll('.scroll')].map(s=>s.scrollTop);
       if(again&&node&&old&&node.dataset.sig===old.dataset.sig){node.classList.add('still');countFrame(node,1e9);}
       host.textContent='';
-      if(layer==='panel')root.classList.toggle('has-panel',!!node);
+      if(layer==='panel'){
+        root.classList.toggle('has-panel',!!node);
+        if(node?.classList.contains('print')||node?.classList.contains('full-card'))toasts.replaceChildren();
+      }
       if(layer==='pop')root.classList.toggle('has-pop',!!node);
       if(node){
         host.appendChild(node);
@@ -74,8 +79,8 @@ export function createUI(root,emit=()=>{}){
     /** 飘字。tone: '' | 'good' | 'warn'；hold 为停留毫秒数，0 表示不自动消失。 */
     toast(text,{tone='',ic='',hold=2400}={}){
       const n=el(`<div class="toast${tone?' toast-'+tone:''}">${ic?icon(ic):''}<span>${esc(text)}</span></div>`);
-      toasts.appendChild(n);
-      while(toasts.children.length>3)toasts.firstChild.remove();
+      if(root.classList.contains('has-panel'))toasts.replaceChildren(n);
+      else{toasts.appendChild(n);while(toasts.children.length>2)toasts.firstChild.remove();}
       if(hold)setTimeout(()=>n.remove(),hold);
       return n;
     }

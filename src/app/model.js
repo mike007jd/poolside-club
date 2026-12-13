@@ -90,12 +90,12 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     vip:w.vip,ticketCost:on.free?0:1,
     venues,selected:on.id,
     // 成就红点数的是可领的条目（一次领取会把同一条里攒下的各档一起领走），和成就面板页签上的数字一致。
-    badges:{checkin:!!b.signin,tasks:b.tasks+b.chests,achievements:club.achievements().filter(a=>a.claimable).length,rank:0,shop:0,locker:0,settings:0},
+    badges:{checkin:!!b.signin,tasks:b.tasks+b.chests,achievements:club.achievements().filter(a=>a.claimable).length,rank:0,shop:0,locker:0,club:club.houseReady(),settings:0},
     chest:chest(club,now),boost:boost(club),
     banner:{text:club.standings().daily?'今日追光 · '+club.standings().daily+' 分':'今日追光 · 60 秒'},
     // 「+」只在真有获取途径时才有意义：金币是免费宝箱，泳券是看广告补券。
     topup:{coin:ads,ticket:ads&&!w.vip},
-    entries:{rank:true}
+    entries:{rank:true,club:true}
   };
 }
 
@@ -109,11 +109,13 @@ function taskProgress(t){
 // ——— 2. 泳中 HUD ———
 const GEARS=['滑行','巡航','加速','冲刺'];
 // 泳中任务条：今天第一条还没做完的任务。
-function hudTask(club){
-  const t=club.tasks().daily.find(x=>!x.done);
-  return t?{name:'每日 · '+t.name,...taskProgress(t)}:null;
+function hudTask(club,seek=''){
+  const card=seek&&club.album().find(x=>x.id===seek&&x.venue===club.active);
+  if(card)return {name:card.name+' · '+card.hint,value:card.value,goal:card.goal};
+  const t=club.tasks().daily.find(x=>!x.done&&(!club.active||!x.venue||x.venue===club.active)&&!['buys','equips','visits'].includes(x.stat));
+  return t?{name:t.name,...taskProgress(t)}:null;
 }
-// session: club.session()；本次里程、趟数、金币以运营层为准（刷新页面后 game.s 会归零，存档里的这次入馆不会）。
+// session: club.session()；本次里程、趟数、金币以运营层为准。
 function hud(s,club,{session,task=null,hint=''}={}){
   const v=s.venue,p=s.pace,visit=session||club.session()||{meters:0,lengths:0,coins:0};
   return {
@@ -139,7 +141,7 @@ function achievementFx(club,n){
 function pause(s,club){
   const visit=club.session()||{meters:0,lengths:0,coins:0,seconds:0},v=s.venue;
   return {venue:{id:v.id,name:v.name},distance:Math.floor(visit.meters+1e-7),laps:visit.lengths,coins:visit.coins,
-    seconds:visit.seconds,task:club.preview?null:hudTask(club),
+    seconds:visit.seconds,task:club.preview||s.race?null:hudTask(club,s.seek),zen:club.ledger.zen,
     // 试游：这个馆还没解锁，是凭一次试游资格进来的。
     trial:visit.paid==='pass',race:s.race?.name||'',preview:!!club.preview};
 }
@@ -164,7 +166,7 @@ function result(club,{before=null,thumb=()=>''}={}){
     // 这一趟的里程金币是不是加倍过的（入水前看过广告）：coins 已经是加倍后的数。
     boosted:!!r.boosted,
     // 翻倍实际再发的金币（有封顶，见 ads.js），不一定等于 coins。
-    double:r.double
+    double:r.double,ready:club.houseReady()
   };
 }
 
@@ -303,7 +305,7 @@ function swimmer(club,{first=false,selected='',nail=''}={}){
 function settings(club,{canVibrate=false,version=''}={}){
   const set=club.settings;
   // 声音只有开关两态，界面是五格音量：开 = 100，关 = 0。
-  return {music:set.music?100:0,ambient:set.ambient?100:0,vibrate:canVibrate&&set.vibrate,calm:set.calm,
+  return {music:set.music?100:0,ambient:set.ambient?100:0,vibrate:canVibrate&&set.vibrate,calm:set.calm,zen:set.zen,
     canVibrate,quality:'',qualities:[],version,playerId:''};
 }
 function rewardPop(club,title,reward,{canDouble=false,doubleText=''}={}){

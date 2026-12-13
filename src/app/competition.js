@@ -23,7 +23,7 @@ function rank(club,p,thumb){
     event:event?.id||'',canShare:!!own};
 }
 function podium(club,r,thumb){
-  const e=r.event,venueInfo=venue(r.venue);
+  const e=r.event,venueInfo=venue(r.venue),clubhouse=club.clubhouse();
   const delta=e.score-e.previous;
   const change=e.id==='daily'?Math.abs(delta)+' 分':(Math.abs(delta)/1000).toFixed(3)+' 秒';
   const status=!e.valid?e.expired?'已跨日，本场不计榜':'游满 10 米再计分':
@@ -35,7 +35,7 @@ function podium(club,r,thumb){
       [[r.strokes+' 划','总划数'],[r.speed.toFixed(2)+' m/s','峰值'],[r.chain+' 划','最长连划'],
         e.id==='sprint'?[e.kicks?'成功':'自动','蹬壁']:[(e.splits[9]/1000).toFixed(2)+' 秒','前 50 米']],
     coins:r.coins,xp:r.xp,prize:e.prize,milestone:e.milestone,first:e.first,stamps:e.stamps,stamped:e.stamped,
-    sponsor:club.offer('race_sponsor')?0:r.sponsor};
+    tomorrow:clubhouse.today,ready:club.houseReady(),sponsor:club.offer('race_sponsor')?0:r.sponsor};
 }
 function report(club,id,thumb,player,result){
   const b=boardOf(id),event=club.competition().events.find(e=>e.id===id);

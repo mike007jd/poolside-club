@@ -1335,6 +1335,7 @@ async function testBundle(){
     assert.deepStrictEqual(B.uiImages(dir),[]);
     fs.mkdirSync(path.join(dir,'ui','img','icons'),{recursive:true});
     fs.writeFileSync(path.join(dir,'ui','competition.css'),'');
+    fs.writeFileSync(path.join(dir,'ui','clubhouse.css'),'');
     fs.writeFileSync(path.join(dir,'ui','ui.css'),'.a{background:url(img/coin.webp)}');
     fs.writeFileSync(path.join(dir,'ui','screens.css'),'.b{background:url("img/icons/tab.png")}');
     fs.writeFileSync(path.join(dir,'ui','img','coin.webp'),'RIFF');
@@ -1757,7 +1758,7 @@ function testModel(){
     assert(row.state==='doing'&&row.best===31.3&&row.value===0&&row.desc==='落日湾最快单趟用时'&&row.unit==='s');
   }
   assert(h.pace.gear===0&&h.pace.gearName==='滑行'&&h.pace.stamina===1&&h.speed.zone==='glide'&&h.speed.max===s.pace.max);
-  assert(h.task&&h.task.name.startsWith('每日 · ')&&h.task.goal>0);
+  assert(h.task&&h.task.name&&h.task.goal>0&&!h.task.name.startsWith('每日 · 今日'));
   const p=model.pause(s,ads);
   assert(p.distance===61&&p.coins===Math.floor(61/COIN)&&p.seconds===42&&!p.trial&&!p.preview&&p.venue.name==='落日湾');
   assert.strictEqual(model.result(ads),null);
@@ -1785,7 +1786,7 @@ function testModel(){
   assert(a.tabs[0].badge>0&&a.tabs[0].badge<=ads.badges().achievements&&model.lobby(ads,{now:c.now()}).badges.achievements===a.tabs[0].badge);
   // Sound is on or off; the five-step slider shows the two ends.
   bare.setSetting('music',false);
-  assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,canVibrate:false,quality:'',qualities:[],version:'',playerId:''});
+  assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,zen:false,canVibrate:false,quality:'',qualities:[],version:'',playerId:''});
   assert(model.settings(bare,{canVibrate:true}).vibrate);
   assert.deepStrictEqual(model.rewards(ads,{coins:5,xp:7,tickets:1,item:'coral_cord'}).map(x=>x.kind),['coin','ticket','xp','gear']);
   for(const why of ['unavailable','preview','busy','active','cap','cooldown','full','vip','signed','none','invalid'])assert(model.adReason(why));
@@ -2142,7 +2143,7 @@ async function testScreens(){
     assert.strictEqual(m.includes('data-act="chest"'),ads);
     for(const id of ['rain','aurora']){t.press('venue',id);check(t,tag+' lobby '+id);}
     t.press('venue','sunset');
-    for(const panel of ['checkin','tasks','achievements','shop','locker','settings','avatar']){
+    for(const panel of ['checkin','tasks','achievements','shop','locker','settings','avatar','rank','events','club']){
       t.press('open',panel);m=check(t,tag+' '+panel);
       assert.strictEqual(t.view.panel,panel);
       if(panel==='checkin')assert.strictEqual(m.includes('checkin-double'),ads);
@@ -2160,6 +2161,18 @@ async function testScreens(){
         assert.strictEqual((m.match(/#ffd9f4/g)||[]).length,2);
         t.press('preview','nail_mermaid');assert.strictEqual((check(t,tag+' pearly nails').match(/#ffd9f4/g)||[]).length,7);
         t.press('preview','nail_red');assert.strictEqual((check(t,tag+' red nails').match(/#ffd9f4/g)||[]).length,2);
+      }
+      if(panel==='rank'){
+        assert(m.includes('个人纪录')&&m.includes('本机'));
+        for(const b of require('./src/race.js').BOARDS){t.press('tab',b.id);check(t,tag+' rank '+b.id);}
+      }
+      if(panel==='events'){
+        for(const e of ['sprint','lake','daily']){t.press('event',e);check(t,tag+' race '+e);}
+      }
+      if(panel==='club'){
+        t.press('tab','build');check(t,tag+' build');
+        t.press('tab','album');check(t,tag+' album');t.press('cards','sunset_0');check(t,tag+' cards');
+        t.press('close');
       }
       if(panel==='settings')assert(m.includes('data-act="volume"')&&m.includes('data-act="toggle"'));
       t.press('close');
@@ -2456,6 +2469,8 @@ async function run(){
   await testSwimmer();await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testEconomy();await testTrials();
   await testBundle();testModel();await testApp();testHudDriver();await testScreens();await testLoading();await testStreams();
   await require('./tests/competition.cjs')();
+  await require('./tests/clubhouse.cjs')();
+  await require('./tests/camera.cjs')(visit);
   await testClockBack();await testAdHost();testTapHost();testTapPlayer();await testAssets();
   console.log('Verified meta layer, view models, controller flows, HUD driver, interface screens on real data, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless meshes and GPU rig');
   finished=true;

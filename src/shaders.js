@@ -1,4 +1,5 @@
 'use strict';
+const evening=require('./night.js');
 const {sky,sculpture,band}=require('./atmosphere.js');
 const {windows,mosaic}=require('./baths.js');
 const {rings,rainVert,rainFrag}=require('./rain.js');
@@ -24,7 +25,7 @@ vec3 getRay(vec2 tex) {
 }
 uniform sampler2D waterMap;
 uniform vec3 fieldInfo;
-uniform float wash,glint,garden,baths,stillness,veil,opened;
+uniform float wash,glint,garden,baths,stillness,veil,opened,night;
 uniform float station,lake,canyon,orbit,eventGlow,eventAge,lights,gear;
 vec4 waveAt(vec2 xz){
   vec2 uv=(xz-vec2(0.,fieldInfo.x))*fieldInfo.y+.5+fieldInfo.z;
@@ -100,7 +101,7 @@ varying float y;
 void main(){vec2 rg=fract(vec2(1.,255.)*y);rg.x-=rg.y/255.; gl_FragColor=vec4(rg,0.,1.);}
 `;
 
-const skyFrag=root+sky+`
+const skyFrag=root+sky+evening.sky+`
 varying vec2 st;
 uniform float mirror;
 void main(){
@@ -148,6 +149,9 @@ void main(){
   vec2 ripple=texture2D(waveMap,q*.061+now*vec2(.016,-.013)).rg-.5;
   tc.y=min(.97,tc.y+sea*(.0026*ripple.x+.0017*ripple.y));
   vec3 c=textureGrad(horizon,tc,dx,dy).rgb;
+  if(night>.5){
+    gl_FragColor=vec4(hdr(eveningSky(ray,c,ripple,sea)),mirror>.5?.0:1.);return;
+  }
   float height=smoothstep(.04,.37,ray.y);
   c*=mix(vec3(.982,.982,.99),vec3(.847,.947,1.07),height);
   c*=mix(vec3(1.),vec3(.91,.948,.975),sea);
@@ -543,6 +547,7 @@ void main(){
     if(body)c=mix(c,c.gbr,.071)*vec3(.84,.939,.986);
     c=mix(c,vec3(.329,.407,.449),.21*smoothstep(6.,29.,dist));
   }
+  ${evening.lighting}
   float alpha=encodeDepth(p.y,dist);
   gl_FragColor=vec4(hdr(c),clamp(alpha,.0,1.));
 }
@@ -638,6 +643,7 @@ vec3 water(vec3 dir,vec4 raw){
   if(station>.5){transmitted=transmitted*vec3(.43,.92,1.1)+vec3(.001,.017,.032);F=min(.99,F*1.23+.117);}
   if(lake>.5){transmitted*=vec3(.13,.29,.37);F=min(.989,F*1.08+.36);}
   if(canyon>.5){transmitted*=vec3(.71,1.12,.854);F=min(.98,F*1.1+.073);}
+  if(night>.5){transmitted*=vec3(.22,.51,.82);F=min(.98,F*1.04+.17);}
   vec3 c=mix(transmitted,sky*.89,F);
   c+=vec3(.74,.94,1.06)*foam;
   float rim=pow(sat(length(push)*1.64),1.86);
@@ -647,10 +653,10 @@ vec3 water(vec3 dir,vec4 raw){
   if(garden+baths+station+lake<.5){
   float solarDisk=pow(sat(dot(refl,sun)),2130.);
   float solarBloom=pow(sat(dot(refl,sun)),167.);
-  c+=vec3(1.,.691,.389)*(solarDisk*2.56+solarBloom*.081)*visible;
+  c+=mix(vec3(1.,.691,.389),vec3(.3,.46,.73),night)*(solarDisk*2.56+solarBloom*.081)*visible;
   vec3 sunFlecks=reflect(dir,normalize(n+vec3(capillary.x,.0,capillary.y)*(.057+.27*force)));
   float facets=pow(sat(dot(sunFlecks,sun)),4080.);
-  c+=vec3(3.71,2.34,1.13)*facets*visible;
+  c+=mix(vec3(3.71,2.34,1.13),vec3(.62,1.06,1.47),night)*facets*visible;
   if(glint>.0){
     // An elongated reflection follows the real solar bearing and moving crests.
     vec3 halfV=normalize(sun-dir);
@@ -708,6 +714,7 @@ vec3 belowWater(vec3 dir,vec4 raw){
   scatter+=vec3(.13,.32,.293)*gold;
   c=c*transmission+scatter*(1.-transmission);
   if(lake>.5)return c*vec3(.51,.54,.67);
+  if(night>.5)return c*vec3(.65,.65,.84);
   // Integrate shafts of sunlight along the water path using projected caustics.
   float beams=0.;
   float lengthInWater=min(d,7.2);
@@ -861,7 +868,7 @@ void main(){
   float facing=dot(look,sun);
   vec2 solarPos=.5*vec2(dot(rightV,sun),dot(upV,sun))/max(facing,.09)/lens;
   vec2 delta=(st-.5-solarPos)*ratio;
-  float angular=(1.-garden-baths-station-lake)*smoothstep(.72,.963,facing)*smoothstep(.0,.122,eye.y);
+  float angular=(1.-night-garden-baths-station-lake)*smoothstep(.72,.963,facing)*smoothstep(.0,.122,eye.y);
   float flare=smoothstep(1.,4.7,dot(expand(texture2D(glow,solarPos+.5).rgb),vec3(.412,.447,.141)))*angular;
   linear+=vec3(1.,.437,.147)*flare*(.125*exp(-7.*length(delta))+.056*exp(-145.*abs(delta.y)-6.*abs(delta.x)));
   linear+=vec3(.037,.076,.068)*flare*exp(-29.*length((st-.5+solarPos*.83)*ratio));

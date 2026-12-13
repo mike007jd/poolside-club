@@ -7,7 +7,7 @@ const SCOPES=['all','day','week','session'];
 // How each counter folds new samples. `min` counters are absent until first set.
 const KEYS={
   meters:'sum',seconds:'sum',strokes:'sum',breaths:'sum',turns:'sum',laps:'sum',lengths:'sum',
-  notes:'sum',visits:'sum',nightMeters:'sum',buys:'sum',equips:'sum',dailyTasks:'sum',
+  notes:'sum',kicks:'sum',visits:'sum',nightMeters:'sum',buys:'sum',equips:'sum',dailyTasks:'sum',
   speed:'max',chain:'max',streak:'max',float:'max',sessionMeters:'max',sessionLengths:'max',
   fastest:'min',quick0:'sum',quick1:'sum',quick2:'sum'
 };
@@ -33,7 +33,7 @@ const LENGTH_TIMES={
 const QUICK=[2,3,4];
 SWIFT.forEach((_,i)=>{KEYS['swift'+i]='max';KEYS['fleet'+i]='sum';});
 BRISK.forEach((_,i)=>{KEYS['brisk'+i]='max';KEYS['pulse'+i]='sum';});
-const EVENTS=['enter','leave','distance','time','speed','stroke','breath','turn','length','note','float','buy','equip','task'];
+const EVENTS=['enter','leave','distance','time','speed','stroke','breath','turn','length','kick','note','float','buy','equip','task'];
 function normalize(raw){
   const o=obj(raw),out={};
   for(const k of SCOPES)out[k]=counters(o[k]);
@@ -136,6 +136,7 @@ function createStats(state){
       }
       case 'breath':put('breaths',1,v);break;
       case 'turn':put('turns',1,v);break;
+      case 'kick':if(data.grade===2)put('kicks',1,v);break;
       case 'pause':slow();ref=0;beats.fill(0);break;
       case 'length':
         put('lengths',1,v);

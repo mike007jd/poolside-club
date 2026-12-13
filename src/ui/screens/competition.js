@@ -42,7 +42,7 @@ export function renderPodium(d){
     <div class="finish-details">
       <div class="finish-metrics">${d.metrics.map(([value,label])=>`<div><b class="n">${esc(value)}</b><small>${label}</small></div>`).join('')}</div>
       <div class="finish-gain">${earnings} <span>${extras}</span></div>
-      <div class="finish-week">${icon('checkin')} 本周完赛 ${d.stamps} 天 ${d.stamped?'· 今日已打卡':''}</div>
+      <button class="tap finish-week" data-act="club">${icon('buoy')} ${d.ready?'泳社有新收获':'我的泳社'} ${d.tomorrow?' · 明日营收 '+d.tomorrow:''}${icon('next')}</button>
     </div>
     <div class="finish-actions">${actions.join('')}</div>
   </div>`}));

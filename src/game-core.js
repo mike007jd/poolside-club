@@ -115,7 +115,7 @@ function createGame(sound,club=createClub()){
       venue,rain:venue===GARDEN,baths:venue===BATHS,station:venue===STATION,lake:venue===LAKE,canyon:venue===CANYON,
       chain:0,breaths:0,flash:-12,sceneAt:-12,sceneLength:-1,
       stillness:0,quietAt:-10,age:0,streakAt:-10,
-      mode:'idle',race:null,time:0,x:0,baseY:.186,y:.186,z:venue.loop?0:end,yaw:0,body:0,roll:0,pitch:-.085,
+      mode:'idle',race:null,photo:null,seek:'',time:0,x:0,baseY:.186,y:.186,z:venue.loop?0:end,yaw:0,body:0,roll:0,pitch:-.085,
       distance:0,lengths:0,speed:0,advance:0,turn:0,heading:1,
       started:-1,glintAt:-10,glintLength:-1,glint:0,
       bank:0,burst:0,somersault:0,twist:0,tuck:0,streamline:0,entry:null,
@@ -222,7 +222,7 @@ function createGame(sound,club=createClub()){
     if(type==='down'){
       if(pointers.has(id))return;
       if(s.mode==='turn'){
-        if(!club.preview)race.push(s);
+        if(!club.preview){const tap=race.push(s);if(tap)track('kick',{grade:tap.grade});}
         return;
       }
       startRound();
