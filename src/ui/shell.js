@@ -89,6 +89,12 @@ export function createUI(root,emit=()=>{},changed){
         host.appendChild(node);
         host.querySelectorAll('.scroll').forEach((s,i)=>{const [top,key]=keep[i]||[];if(top&&s.dataset.key===key)s.scrollTop=top;});
       }
+      // Only the front layer accepts input or exposes buttons to assistive technology.
+      if(layer!=='base'){
+        const pop=!!layers.pop.firstElementChild;
+        layers.panel.toggleAttribute('inert',pop);
+        layers.base.toggleAttribute('inert',pop||!!layers.panel.firstElementChild);
+      }
       changed?.();
     },
     /** 竖屏提示：on 为真时盖住整个界面（包括面板和弹窗），横回来再收起。 */

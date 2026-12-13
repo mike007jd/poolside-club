@@ -49,31 +49,49 @@ function createAnalytics(tap,enabled){
     if(swimming)water+=dt;
     if(elapsed>=60)flush();
   }
-  // An offer counts once per appearance, after the transition and only if it can actually be tapped.
-  function offers(root,hidden){
-    if(typeof IntersectionObserver!=='function')return ignore;
+  // A tap proves the offer was visible even before the transition timer fires.
+  // Retry requests count separately, but the same on-screen offer is selected only once.
+  function offers(root,suspended){
     let observer,timer;
-    let seen=new Set();
+    const seen=new Map();
+    const buttons=()=>root.querySelectorAll('[data-layer]:not([inert]) [data-placement]:not(:disabled)');
+    function retain(ids){
+      for(const placement of seen.keys())if(!ids.has(placement))seen.delete(placement);
+    }
+    function expose(placement){
+      if(seen.has(placement))return;
+      seen.set(placement,false);
+      event('ad',{placement,step:'offer',code:0});
+    }
+    function select(placement){
+      if(!placement||state==='off'||suspended()||seen.get(placement))return;
+      expose(placement);
+      seen.set(placement,true);
+      event('ad',{placement,step:'select',code:0});
+    }
     function measure(){
-      if(state==='off'||!root.isConnected||hidden())return;
+      if(state==='off'||!root.isConnected||suspended())return;
       const current=new Set();
-      for(const button of root.querySelectorAll('[data-placement]:not(:disabled)')){
+      for(const button of buttons()){
         const r=button.getBoundingClientRect();
         if(!r.width||!r.height||r.bottom>innerHeight||r.right>innerWidth||r.top<0||r.left<0)continue;
         if(button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))current.add(button.dataset.placement);
       }
-      for(const placement of current)if(!seen.has(placement))event('ad',{placement,step:'offer',code:0});
-      seen=current;
+      retain(current);
+      for(const placement of current)expose(placement);
     }
     const queue=()=>{clearTimeout(timer);timer=setTimeout(measure,350);};
     const changed=()=>{
-      observer.disconnect();
-      for(const el of root.querySelectorAll('[data-placement]'))observer.observe(el);
+      observer?.disconnect();
+      const next=buttons();
+      if(!next.length){clearTimeout(timer);seen.clear();return;}
+      if(seen.size)retain(new Set(Array.from(next,el=>el.dataset.placement)));
+      if(observer)for(const el of next)observer.observe(el);
       queue();
     };
-    try{observer=new IntersectionObserver(queue,{threshold:[.9,1]});}catch(_){return ignore;}
+    try{observer=new IntersectionObserver(queue,{threshold:[.9,1]});}catch(_){/* Measure on panel changes. */}
     // A caller may tear down the game while an animation is still pending.
-    return Object.assign(changed,{dispose(){observer.disconnect();clearTimeout(timer);}});
+    return Object.assign(changed,{select,dispose(){observer?.disconnect();clearTimeout(timer);}});
   }
   return {event,start,calendar,tick,flush,close,offers};
 }

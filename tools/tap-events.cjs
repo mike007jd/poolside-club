@@ -15,7 +15,7 @@ const events={
   wait:['加载请求的就绪、取消、中断和超时','stage action venue wait_ms'],calendar:['跨日，区分回到前台与连续游玩','source'],play:['前台时长分段','active_ms swim_ms'],
   enter:['入水','venue mode style seek goal level'],start:['开始划水','venue mode'],
   leave:['离馆','venue mode metres seconds strokes finished medal personal_best'],
-  ad:['激励入口、请求、播放、关闭与发奖','placement step code'],
+  ad:['激励入口、首次点选、请求、播放、关闭与发奖','placement step code'],
   invited:['打开泳赛邀请','mode has_target'],share_panel:['请求打开分享板','mode opened'],
   board:['打开或切换榜单','board online near'],rival:['选择追赶对象','mode near'],goal:['设置奖牌目标','mode medal'],
   checkin:['领取签到奖励','stamp double'],island:['从结算查看鲸歌岛签到','from stage'],

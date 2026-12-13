@@ -26,6 +26,14 @@ async function verify(){
   const held=createAnalytics(tap,true);
   held.start(2,initial);held.calendar(4,'resume');held.event('load',{stage:'swim',ms:3021});ack();
   assert.deepEqual(logged.slice(-3).map(([name,p])=>[name,p.cohort_day]),[['pool_open',2],['pool_calendar',4],['pool_load',4]]);
+  // No IntersectionObserver on this host. A fast tap still counts one impression and one selection.
+  let suspended=false;
+  const offers=held.offers({querySelectorAll:()=>[]},()=>suspended);
+  offers.select('tickets');offers.select('tickets');
+  suspended=true;offers.select('free_chest');
+  offers();suspended=false;offers.select('tickets');offers.dispose();
+  assert.deepEqual(logged.filter(([name])=>name==='pool_ad').map(([,p])=>[p.placement,p.step]),
+    ['offer','select','offer','select'].map(step=>['tickets',step]));
   const {validate}=require('../tools/tap-events.cjs');
   for(const [name,props] of logged)validate(name.slice(5),props);
   assert.throws(()=>validate('enter',{goal:true}));

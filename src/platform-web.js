@@ -30,7 +30,6 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   const analytics=createAnalytics(window.tap,report);
   let lost=false,recovery,stall,hostHidden=false,returning=false;
   const hidden=()=>hostHidden||document.hidden;
-  const observeOffers=tapEnabled?analytics.offers(root,hidden):null;
   const ads=createAds({win:window,tapEnabled,event:analytics.event,
     blocked:()=>off||lost||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
@@ -46,6 +45,8 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   }});
   const budget=createBudget(club.ledger.quality);
   let raf=0,last=0,off=false,paused=false;
+  const suspended=()=>paused||hidden();
+  const observeOffers=tapEnabled?analytics.offers(root,suspended):null;
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
   const player=createPlayer(window,()=>{if(app)app.refresh();});
   const library=panelLoader(panels,screens,()=>{if(!off)app.refresh();});
@@ -60,6 +61,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
       const spot=element&&(element.querySelector('.pcard-av')||element);
       if(spot&&player.request(spot.getBoundingClientRect())){ui.toast('再点一下头像，使用 TapTap 的头像和昵称');return;}
     }
+    observeOffers?.select(element?.dataset.placement);
     player.dismiss();
     app.act(act,arg);
   },observeOffers);
@@ -71,7 +73,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     canSave:canSave(window),
     saveReport:async report=>saveJpeg(window,await render.poster(report),'晴湾泳社-'+report.title+'-'+report.date+'.jpg'),
     thumb:assetUrl('thumb_'),card:assetUrl('card_'),competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
-    suspended:()=>paused||hidden(),player:()=>player.get()
+    suspended,player:()=>player.get()
   }});
   if(!preview)player.start();
   const listeners=[];
@@ -157,7 +159,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
       paused=false;last=0;
       // A video may still be settling its claim against yesterday's ledger.
       if(report&&returning&&!club.busy)checkDay();
-      sound.resume();app.resumed();raf=window.requestAnimationFrame(tick);
+      sound.resume();app.resumed();observeOffers?.();raf=window.requestAnimationFrame(tick);
     }
   }
   // 指针先分流：按下时落在界面的可点元素或面板上（命中的不是画布），这一整段手势归界面，
