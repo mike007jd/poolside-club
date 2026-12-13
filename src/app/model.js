@@ -266,7 +266,7 @@ function checkin(club){
   const island=g.total<2&&!club.venues().find(v=>v.id==='reef').unlocked;
   const next=g.total===0?'第 2 天 · 海玻璃串'+(island?'和鲸歌岛':''):
     g.total===1?(g.signed?'明天':'今天')+'领海玻璃串'+(island?' · 解锁鲸歌岛':''):'';
-  return {streak:g.streak,next,
+  return {streak:g.streak,next,previewIsland:island,
     extra:{coins:today.coins||0,tickets:today.tickets||0},canDouble:!club.offer('signin_double'),
     days:g.days.map(x=>({day:x.day,state:x.claimed?(x.today?'claimed':'done'):x.today?'today':'future',
       reward:mainReward(club,x.reward),rewards:rewards(club,x.reward),big:x.day===7}))};

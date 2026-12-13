@@ -66,7 +66,7 @@ export function createUI(root,emit=()=>{},changed){
       host.textContent='';
       if(layer==='panel'){
         root.classList.toggle('has-panel',!!node);
-        if(node?.classList.contains('print')||node?.classList.contains('full-card'))toasts.replaceChildren();
+        if(node&&(!again||node.classList.contains('print')||node.classList.contains('full-card')))toasts.replaceChildren();
       }
       if(layer==='pop'){
         root.classList.toggle('has-pop',!!node);

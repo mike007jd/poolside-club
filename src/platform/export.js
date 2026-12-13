@@ -1,14 +1,6 @@
 'use strict';
 // Only called from an explicit save/export action. The native album requires a local file path.
-function nativeCall(obj,key,params,ms=10000){
-  return new Promise(resolve=>{
-    const done=ok=>{clearTimeout(timer);resolve(ok);};
-    const timer=setTimeout(()=>done(false),ms);
-    try{
-      obj[key]({...params,success:()=>done(true),fail:()=>done(false)})?.then?.(()=>done(true),()=>done(false));
-    }catch(_){done(false);}
-  });
-}
+const {request}=require('./native.js');
 function base64(win,blob){
   return new Promise((resolve,reject)=>{
     const reader=new win.FileReader();
@@ -30,9 +22,9 @@ async function saveAlbum(win,blob){
     const filePath=tap.env.USER_DATA_PATH+'/poolside-'+nonce+'.jpg';
     const data=await base64(win,blob);
     if(!data)return false;
-    if(!await nativeCall(fs,'writeFile',{filePath,data,encoding:'base64'}))return false;
-    try{return await nativeCall(tap,'saveImageToPhotosAlbum',{filePath},45000);}
-    finally{await nativeCall(fs,'unlink',{filePath},2000);}
+    if(!(await request(fs,'writeFile',{filePath,data,encoding:'base64'})).ok)return false;
+    try{return (await request(tap,'saveImageToPhotosAlbum',{filePath},45000)).ok;}
+    finally{await request(fs,'unlink',{filePath},2000);}
   }catch(_){return false;}
 }
 function saveJpeg(win,blob,name,src){

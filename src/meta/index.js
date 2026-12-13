@@ -478,7 +478,9 @@ function createClub(host={},preview=false){
     }
     return '';
   }
+  const firstOpen=d.house.firstDay==null;
   roll();settle(META_KEYS);notices.length=0;
+  if(firstOpen){d.house.firstDay=d.day;save();}
   // A ranked run cannot continue from a partial physics snapshot. Bank the real
   // metres but never manufacture a result. Ordinary swims resume at their position.
   if(d.active&&d.visit.event)leave();
@@ -521,7 +523,12 @@ function createClub(host={},preview=false){
     achievements:()=>achievements.list().map(({pending,...a})=>({...a,reward:payable(a.reward),due:pending.map(payable).reduce((n,r)=>
       ({coins:n.coins+(r.coins||0),xp:n.xp+(r.xp||0),items:r.item?n.items.concat(r.item):n.items}),{coins:0,xp:0,items:[]})})),
     tasks:()=>(roll(),{...tasks.list(),swapLeft:ads.left('task_swap')}),
-    signin:()=>{roll();const g=signin.status(d.day);g.days.forEach(x=>{x.reward=payable(x.reward);});return g;},
+    signin:()=>{
+      roll();const g=signin.status(d.day);
+      // Keep first-cycle gifts visible on their claimed days. Duplicates pay coins on subsequent cycles.
+      for(const x of g.days)if(!x.claimed||g.total>7)x.reward=payable(x.reward);
+      return g;
+    },
     shop:()=>(roll(),{coins:d.coins,slots:P.SLOTS.map(s=>({...s,equipped:d.shop.equipped[s.id]||null})),items:shop.list(d.trial&&d.trial.item).map(i=>{
       // `was` is the list price while an ad's discount is on.
       const price=i.onSale&&!i.owned&&onSale()?priceOf(i.id):i.price;

@@ -6,6 +6,7 @@ const {activeTarget,targetFor}=require('../src/race.js');
 const {rank,report}=require('../src/app/competition.js');
 const {createCompetitionHost}=require('../src/platform/competition.js');
 const {saveJpeg}=require('../src/platform/export.js');
+const {shortcuts}=require('../src/platform/native.js');
 
 async function goals(visit){
   let receive,outgoing;
@@ -85,8 +86,38 @@ async function photos(){
     assert.deepEqual(events,fail==='write'?['write']:['write','save','unlink']);
   }
 }
+async function desktop(){
+  const events=[];
+  let denial=0;
+  const tap={
+    hasHomeScreenWidgetAndPinned({success}){events.push('probe');success({hasWidget:false,isPinned:false});},
+    createHomeScreenWidget({success,fail}){
+      events.push('desktop');
+      denial?fail({errno:denial}):success();
+    },
+    requestReview({fail}){events.push('review');fail({code:'REVIEW_ALREADY_EXISTS'});}
+  };
+  const ios=shortcuts({tap,navigator:{userAgent:'iPhone'}});
+  assert(!ios.desktop);
+  await ios.probe();await ios.probe();
+  assert.deepEqual(events,['probe']);
+  assert(ios.desktop&&ios.links().length===2);
+  assert.match(await ios.open('desktop'),/按引导页/);
+  assert(!ios.desktop);assert(!await ios.open('desktop'));
+  assert.match(await ios.open('review'),/谢谢/);
+  assert(!ios.links().length);
+  assert.deepEqual(events,['probe','desktop','review']);
+  denial=1518006;
+  const unsupported=shortcuts({tap});
+  await unsupported.probe();await unsupported.open('desktop');
+  assert(!unsupported.desktop);
+  const pinned=shortcuts({tap:{...tap,hasHomeScreenWidgetAndPinned({success}){success({hasWidget:true,isPinned:true});}}});
+  await pinned.probe();assert(!pinned.desktop);
+  const absent=shortcuts({});
+  await absent.probe();assert(!absent.links().length&&!await absent.open('desktop'));
+}
 async function verify(visit){
-  await goals(visit);await photos();
+  await goals(visit);await photos();await desktop();
   console.log('Verified friend targets, nearest scores, no shared-score credits, and native photo export with cleanup');
 }
 module.exports=verify;

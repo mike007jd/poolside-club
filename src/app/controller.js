@@ -31,7 +31,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const thumb=id=>host.thumb?host.thumb(id):'';
   const image=c=>host.card?.(c.id)||thumb(c.venue);
   const scenic=id=>host.card?.(id+'_0')||thumb(id);
-  const network=host.competition;
+  const network=host.competition,shortcuts=host.shortcuts;
   const record=host.event||(()=>{});
   let waitingStroke=false;
   let day=club.today,lastFinish=null,invitation=null;
@@ -88,12 +88,12 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     report:p=>['renderReport',{...p.data,canInvite:p.data.canInvite&&!!network?.canInvite&&(p.data.id!=='daily'||p.data.day===club.today),canSave:host.canSave,saving:p.saving}],
     swimmer:p=>['renderSwimmer',{...M.swimmer(club,p),invited:p.first&&invitation?course(invitation.event,club.today).name:'',goal:p.first&&invitation?activeTarget(invitation.target,invitation.event,club.today)?.value:''}],
     avatar:()=>['renderAvatar',M.avatar(club,{photo:photo()})],
-    settings:()=>['renderSettings',M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''})],
+    settings:()=>['renderSettings',{...M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''}),links:shortcuts?.links()}],
     shop:p=>['renderWardrobe',M.wardrobe(club,{mode:'shop',slot:p.slot,selected:p.selected})],
     locker:p=>['renderWardrobe',M.wardrobe(club,{mode:'locker',slot:p.slot,selected:p.selected})],
     achievements:p=>['renderAchievements',M.achievements(club,{tab:p.tab})],
     tasks:p=>['renderTasks',M.tasks(club,{tab:p.tab,now:now()})],
-    checkin:()=>['renderCheckin',M.checkin(club)],
+    checkin:()=>['renderCheckin',{...M.checkin(club),island:scenic('reef'),desktop:shortcuts?.desktop}],
     pause:()=>['renderPause',{...M.pause(s,club),camera:!!host.photos&&!s.race}],
     // 结算数据在离馆那一刻定格，只有「能否翻倍」跟着广告状态变。
     result:p=>['renderResult',{...p.data,sponsor:club.offer('swim_sponsor')?0:p.data.sponsor}]
@@ -113,6 +113,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(replace)panels.pop();
     panels=panels.filter(p=>p.id!==id);
     panels.push({id,...params});
+    if(shortcuts&&(id==='checkin'||id==='settings'))shortcuts.probe().then(()=>{if(top()?.id===id)refresh();});
   }
   // 弹窗：on 是它认的动作，处理前先收起；返回 false 表示这次不收（比如广告没看完）。
   // data 给函数时每次刷新重算（带倒计时的弹窗），frame() 每秒替它刷新一次。
@@ -439,10 +440,16 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(club.entry(id)==='tickets'){open('events',{event:'daily'});return;}
     join(id,'',top()?.card||'');
   }
+  async function openShortcut(id){
+    if(!shortcuts)return;
+    const panel=top(),message=await shortcuts.open(id);
+    if(top()===panel){if(message)say(message);refresh();}
+  }
   const PANEL={
     ...camera.actions,
     club:{
       photos:camera.photos,
+      checkin(){open('checkin');},
       close,
       tab(value){if(['guests','build','album'].includes(value))top().tab=value;},
       serve(face){
@@ -562,7 +569,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       }
     },
     settings:{
-      close,
+      close,link:openShortcut,
       volume(arg){
         const [key,level]=String(arg).split(':');
         if(key!=='music'&&key!=='ambient')return;
@@ -641,6 +648,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     },
     checkin:{
       ...common,
+      desktop(){openShortcut('desktop');},
       checkin(){signed(club.signIn(),false);},
       'checkin-double'(){ad('signin_double',{},c=>signed(c,true));}
     },

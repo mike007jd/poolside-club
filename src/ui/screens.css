@@ -336,6 +336,10 @@
 .cday-big.today{background:radial-gradient(closest-side at 50% 46%,var(--rg,rgba(255,255,255,0)),rgba(255,255,255,0)),var(--face2)}
 .cday-big .cday-art{width:100%;height:7.6rem}
 .cday-name{display:flex;align-items:baseline;justify-content:center;gap:.7rem;max-width:100%;white-space:nowrap}
+.cweek-island{grid-template-columns:1fr 1.66fr repeat(4,minmax(0,1fr)) minmax(0,1.8fr)}
+.cday-island,.cday-island.today{background-size:cover;background-position:65% center;text-shadow:var(--ts)}
+.cday-island small{font-size:1.25rem;color:var(--txs);line-height:1}
+.cday-island .cday-art{width:6.8rem;height:5rem;filter:drop-shadow(0 .3rem .4rem #02131caa)}
 .cday-name b{font:800 1.4rem/1 var(--font)}
 .cfoot{display:flex;align-items:center;gap:1.2rem;flex:none}
 .cfoot-t{margin-right:auto;font:600 1.35rem/1 var(--font);color:var(--tx2);white-space:nowrap}

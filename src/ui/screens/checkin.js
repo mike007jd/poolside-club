@@ -5,11 +5,12 @@ import {el,esc,compact,cx} from '../dom.js';
 import {icon} from '../icons.js';
 import {btn,rewardArt,rtag,board} from '../parts.js';
 
-function cell(x,big){
+function cell(x,big,island){
   const got=x.state==='done'||x.state==='claimed',g=x.reward.kind==='gear'&&x.reward.gear;
-  return `<div class="${cx('cday',x.state,big&&'cday-big',g&&'r'+g.rarity)}"><b class="cday-h n">${x.day}</b>
+  return `<div class="${cx('cday',x.state,big&&'cday-big',g&&'r'+g.rarity,island&&'cday-island')}"${island?` style="background-image:linear-gradient(0deg,#04111be6,#0825362e),url('${esc(island)}')"`:''}><b class="cday-h n">${x.day}</b>
 <span class="cday-art">${rewardArt(x.reward)}</span>
 ${g?`<span class="cday-name"><b>${esc(g.name)}</b>${big?rtag(g.rarity):''}</span>`:`<b class="cday-n n">×${compact(x.reward.amount)}</b>`}
+${island?'<small>鲸歌岛</small>':''}
 ${got?`<i class="cday-ok">${icon('check')}</i>`:''}</div>`;
 }
 
@@ -19,9 +20,9 @@ export function renderCheckin(d){
   const more=extra.coins?'+'+extra.coins+' 金币'+(extra.tickets?'、'+extra.tickets+' 券':''):'';
   return el(board({
     cls:'checkin',title:'七日签到',
-    body:`<div class="cweek">${d.days.map(x=>cell(x,x===big)).join('')}</div>
+    body:`<div class="${cx('cweek',d.previewIsland&&'cweek-island')}">${d.days.map(x=>cell(x,x===big,x.day===2&&d.previewIsland&&d.island)).join('')}</div>
 <div class="cfoot"><span class="cfoot-t">${d.next||`连续 <b class="n">${d.streak}</b> 天 · 累签不重置`}</span>${today
   ?(d.canDouble?btn('领取',{kind:'plain',act:'checkin',size:'lg'})+btn('再加一份',{ad:'signin_double',act:'checkin-double',size:'lg',sub:more}):btn('领取',{act:'checkin',size:'lg'}))
-  :btn('明天再来',{kind:'off',size:'lg',disabled:true})}</div>`
+  :d.desktop?btn(d.desktop,{kind:'plain',act:'desktop',size:'lg'}):btn('明天再来',{kind:'off',size:'lg',disabled:true})}</div>`
   }));
 }

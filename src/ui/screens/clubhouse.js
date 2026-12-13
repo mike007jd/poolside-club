@@ -13,7 +13,7 @@ function counter(d){
     <div class="house-cash">${icon('coin')}<b class="n">${num(d.wallet.coins)}</b></div>
     <div class="house-brand"><span>晴湾泳社</span><small>${esc(d.coverName)}</small></div>
     <div class="house-ret">${esc(detail)}</div>
-    ${d.cash?btn('领取营收',{act:'collect',sub:gain('coin',d.cash,'+')}):''}
+    ${d.cash?btn('领取营收',{act:'collect',sub:gain('coin',d.cash,'+')}):d.checkin?btn('去签到',{act:'checkin',ic:'checkin',kind:'plain'}):''}
   </div>`;
 }
 function guests(d){
