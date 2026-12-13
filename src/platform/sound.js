@@ -1,0 +1,162 @@
+'use strict';
+// Short effects are reused and overlap. A shared local blob lets the player seek
+// even when the H5 host ignores Range requests. Keep the long music streamed.
+function samples(assets,win){
+  const clips=new Map();
+  let dead=false,generation=0;
+  function make(clip){
+    const a=new win.Audio();
+    a.preload='auto';a.src=clip.src;a.load();
+    clip.players.push(a);
+    return a;
+  }
+  function ensure(key){
+    if(clips.has(key))return clips.get(key);
+    const clip={players:[],src:'',ready:null};
+    clips.set(key,clip);
+    clip.ready=assets.blob(key).then(blob=>{
+      if(dead)return;
+      clip.objectUrl=win.URL.createObjectURL(blob.type==='audio/mpeg'?blob:blob.slice(0,blob.size,'audio/mpeg'));
+      clip.src=clip.objectUrl;
+    }).catch(()=>{
+      if(!dead)clip.src=assets.url(key);
+    }).then(()=>{if(!dead)make(clip);});
+    return clip;
+  }
+  function play(key,volume,rate){
+    if(dead)return;
+    const clip=ensure(key),token=generation;
+    let cancelled=false,voice;
+    function playNow(){
+      if(dead||cancelled||token!==generation)return;
+      const a=voice=clip.players.find(x=>x.paused)||(clip.players.length<2?make(clip):clip.players[0]);
+      if(a.readyState)a.currentTime=0;
+      a.volume=volume;
+      if(a.playbackRate!==rate)a.playbackRate=rate;
+      a.play()?.catch(()=>{});
+    }
+    if(clip.players.length)playNow();
+    else{
+      // A late network response must never replay a previous stroke.
+      const start=performance.now();
+      clip.ready.then(()=>{if(performance.now()-start<300)playNow();});
+    }
+    return ()=>{cancelled=true;voice?.pause();};
+  }
+  function stop(){
+    generation++;
+    for(const {players} of clips.values())for(const a of players)a.pause();
+  }
+  function dispose(){
+    dead=true;stop();
+    for(const {players,objectUrl} of clips.values()){
+      for(const a of players){a.removeAttribute('src');a.load();}
+      if(objectUrl)win.URL.revokeObjectURL(objectUrl);
+    }
+    clips.clear();
+  }
+  return {play,stop,dispose,warm(keys){if(!dead)keys.forEach(ensure);}};
+}
+
+function audioBank(assets,win=window){
+  // Relative mix is already in the assets so it survives fixed-volume mobile playback.
+  const gains={sweep:.86,whip:.88,pour:.98,serve:.85,touch:.94,trade_wind:.86,shoal:.88,humpback:.94,submerge:.76,shellbell:.67,breach:.68,atrium:.73,rill:.48,lazuli:.88,hull:.72,ice:.7,spring:.79,abyss:.93,boreal:.88,ochre:.86,award:.86,relay:.77,arc:1,swell:.88,drizzle:.94,eaves:.81,jade:.82,sea:.9,dusk:.9,left0:.905,left1:.87,left2:.945,right0:.905,right1:.87,right2:.945,air:.9,air2:.82,tumble:.83,plant:.89,surge:.91,dip:.9,subdip:.72,muffleL:.93,muffleR:.93,exhale:.78,surface:.69,deep:.75};
+  const beds={sunset:['sea','dusk'],rain:['drizzle','eaves','jade'],baths:['atrium','rill','lazuli'],station:['hull','abyss'],aurora:['ice','boreal'],canyon:['spring','ochre'],reef:['shoal','trade_wind']};
+  const bank={},effects=samples(assets,win),loopKeys=['deep',...Object.values(beds).flat()];
+  const songs=Object.values(beds).map(group=>group[group.length-1]);
+  let submerged=0,ambient=false,music=false,suspended=false,room='sunset',travel=null,fade=0,sunPath=0,quiet=0;
+  const wanted=k=>(songs.includes(k)?music:ambient)&&
+    (k==='deep'||beds[room].includes(k)||(travel&&beds[travel].includes(k)));
+  const levels={};
+  let disposed=false;
+  function track(key){
+    if(bank[key])return bank[key];
+    const a=new win.Audio();
+    a.preload='auto';a.loop=true;a.src=assets.url(key);a.load();
+    return bank[key]=a;
+  }
+  function levelOf(key){
+    const track=bank[key],value=levels[key]||0;
+    track.volume=Math.min(1,gains[key]*value);
+    track.muted=value<.012;
+  }
+  function depth(mix,glint=0,stillness=0){
+    sunPath=glint;quiet=stillness;
+    const weight=id=>room===id?1-fade:travel===id?fade:0;
+    const garden=weight('rain'),baths=weight('baths'),sea=weight('sunset');
+    submerged=mix;
+    const air=1-.937*mix;
+    function gain(key,level){
+      if(levels[key]===level)return;
+      levels[key]=level;
+      if(bank[key])levelOf(key);
+    }
+    gain('shoal',air*weight('reef'));
+    gain('trade_wind',weight('reef')*(1-.4*mix));
+    gain('sea',air*(1+.11*glint)*sea);
+    gain('deep',mix);
+    gain('hull',weight('station')*(1-.7*mix));
+    gain('abyss',weight('station')*(1-.25*mix));
+    gain('ice',weight('aurora')*air);
+    gain('boreal',weight('aurora')*(1-.26*mix));
+    gain('spring',weight('canyon')*air);
+    gain('ochre',weight('canyon')*(1-.19*mix));
+    gain('drizzle',air*garden*(1-.21*stillness));
+    gain('eaves',air*garden*(.175+.825*stillness));
+    gain('atrium',baths*air);
+    gain('rill',baths*air*.56);
+    gain('lazuli',baths*(1-.23*mix));
+    gain('dusk',sea);gain('jade',garden*(1-.29*stillness));
+  }
+  function play(key,factor=1,rate=1){
+    if(suspended||disposed)return;
+    if(room==='baths'&&ambient&&(key==='surface'||key==='dip')){
+      play(key==='surface'?'arc':'swell',factor*1.27,rate);
+    }
+    return effects.play(key,Math.min(1,gains[key]*factor),rate);
+  }
+  function layers(water,song,venue=room){
+    if(venue!==room){
+      travel=ambient||music?room:null;
+      fade=travel?1:0;room=venue;
+      submerged=sunPath=quiet=0;
+    }
+    ambient=water;music=song;
+    depth(submerged,sunPath,quiet);
+    for(const key of loopKeys){
+      if(wanted(key)){
+        const a=track(key);
+        levelOf(key);
+        if(!suspended&&a.paused)a.play()?.catch(()=>{});
+      }else bank[key]?.pause();
+    }
+    if(!water)effects.stop();
+  }
+  function step(dt){
+    if(!travel||suspended)return;
+    fade=Math.max(0,fade-dt/.52);
+    depth(submerged,sunPath,quiet);
+    if(fade===0){
+      for(const key of beds[travel])bank[key]?.pause();
+      travel=null;
+    }
+  }
+  function pause(){
+    suspended=true;effects.stop();
+    for(const a of Object.values(bank))a.pause();
+  }
+  function stop(){
+    effects.stop();ambient=music=false;travel=null;fade=submerged=sunPath=quiet=0;
+    for(const a of Object.values(bank)){a.pause();if(a.readyState)a.currentTime=0;}
+  }
+  function resume(){if(!disposed){suspended=false;layers(ambient,music,room);}}
+  function unlock(){
+    if(!suspended&&loopKeys.some(k=>wanted(k)&&(!bank[k]||bank[k].paused)))resume();
+  }
+  function dispose(){
+    disposed=true;stop();effects.dispose();
+    for(const a of Object.values(bank)){a.removeAttribute('src');a.load();}
+  }
+  return {play,layers,stop,pause,resume,unlock,dispose,depth,step,warm:effects.warm};
+}
+module.exports={audioBank,samples};

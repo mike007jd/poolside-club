@@ -1,0 +1,48 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {audioBank}=require('../src/platform/sound.js');
+const next=()=>new Promise(r=>setImmediate(r));
+async function verify(){
+  const sounds=[],removed=[],loads={},pending={};
+  class Audio{
+    constructor(){this.paused=true;this.count=0;this.readyState=0;sounds.push(this);}
+    load(){this.readyState=4;}
+    play(){this.count++;this.paused=false;return Promise.resolve();}
+    pause(){this.paused=true;}
+    removeAttribute(id){this[id]='';}
+  }
+  const win={Audio,URL:{createObjectURL:blob=>'blob:'+blob.key,revokeObjectURL:url=>removed.push(url)}};
+  const assets={url:key=>key+'.mp3',blob(key){
+    loads[key]=(loads[key]||0)+1;
+    return new Promise((resolve,reject)=>{pending[key]=ready=>ready?resolve({key,type:'audio/mpeg'}):reject(Error('local protocol'));});
+  }};
+  const bank=audioBank(assets,win),voices=url=>sounds.filter(a=>a.src===url);
+  bank.warm(['left0','left0','dip']);bank.layers(true,true,'sunset');
+  assert.equal(loads.left0,1);
+  bank.play('left0');bank.play('left0');
+  pending.left0(true);await next();
+  assert(voices('blob:left0').length===2&&voices('blob:left0').every(a=>!a.paused));
+  bank.play('dip');
+  bank.pause();pending.dip(true);await next();
+  assert(sounds.every(a=>a.paused));
+  bank.layers(true,true,'rain');bank.unlock();assert(sounds.every(a=>a.paused));
+  bank.resume();bank.step(.55);
+  assert(voices('jade.mp3')[0].count===1&&voices('sea.mp3')[0].paused&&voices('blob:dip')[0].count===0);
+  bank.depth(1);
+  assert(voices('deep.mp3')[0].volume>voices('drizzle.mp3')[0].volume);
+  const cancel=bank.play('pour');cancel();pending.pour(true);await next();
+  assert.equal(voices('blob:pour')[0].count,0);
+  const stop=bank.play('pour',.85);
+  assert(!voices('blob:pour')[0].paused);stop();
+  assert(voices('blob:pour')[0].paused);
+  bank.play('left0');assert.equal(loads.left0,1);
+  bank.play('touch');pending.touch(false);await next();
+  assert.equal(voices('touch.mp3')[0].count,1);
+  bank.layers(false,false);assert(sounds.every(a=>a.paused));
+  bank.warm(['late']);bank.dispose();pending.late(true);await next();
+  assert.deepEqual(removed.sort(),['blob:dip','blob:left0','blob:pour']);
+  assert(sounds.every(a=>a.paused&&!a.src));
+  console.log('Verified single-fetch effect playback, overlap, interruption, delayed loads, streaming fallback and cleanup');
+}
+module.exports=verify;
+if(require.main===module)verify().catch(e=>{console.error(e);process.exitCode=1;});

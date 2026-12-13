@@ -2538,6 +2538,7 @@ async function run(){
   await require('./tests/camera.cjs')(visit);
   await require('./tests/analytics.cjs')();
   require('./tests/quality.cjs')();
+  await require('./tests/sound.cjs')();
   await testClockBack();await testAdHost();testTapHost();testTapPlayer();await testAssets();
   console.log('Verified meta layer, view models, controller flows, HUD driver, interface screens on real data, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless meshes and GPU rig');
   finished=true;
