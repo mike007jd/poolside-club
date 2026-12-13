@@ -123,7 +123,7 @@ export const result={
   coins:262,xp:180,
   level:{level:12,xp:340,xpNext:500,gained:180},  // 领取前的等级与经验，界面自己算是否升级
   canDouble:true,                // 现在能不能看广告翻倍
-  double:30                      // 看完广告再发多少金币（翻倍封顶 30，不一定等于 coins）
+  double:25                      // 看完广告再发多少金币（翻倍封顶 25，不一定等于 coins）
 };
 
 // ——— 4. 商店 / 更衣室 ———

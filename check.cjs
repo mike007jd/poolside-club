@@ -585,7 +585,7 @@ function testProfile(){
   box.data={v:99,n:5};
   assert.strictEqual(M.profile.createProfile(box.host,{normalize:o=>({n:o.n||0})}).data.n,0);
   // So does a save from before the hand type was stored and the achievements were re-laid.
-  assert(SAVE===2&&createClub({now:c.now,load:()=>({v:1,coins:500,active:'sunset',achievements:{speed:{reached:12,claimed:12}}})}).coins===0);
+  assert(SAVE===3&&createClub({now:c.now,load:()=>({v:2,coins:500,active:'sunset',achievements:{speed:{reached:12,claimed:12}}})}).coins===0);
   assert(createClub({now:c.now,load:()=>({v:SAVE,coins:500})}).coins===500);
   const preview=M.profile.createProfile({load:()=>{throw Error('no load');},save:()=>{throw Error('no save');}},{preview:true});
   preview.touch();preview.flush();
@@ -771,8 +771,8 @@ function testAds(){
   assert.strictEqual(ads.check('nope',t),'unknown');
   assert.strictEqual(ads.check('free_chest',t),null);
   ads.record('free_chest',t);
-  assert(ads.check('free_chest',t+1799000)==='cooldown'&&ads.wait('free_chest',t+100000)===1700&&!ads.check('free_chest',t+1800000));
-  for(let i=1;i<4;i++)ads.record('free_chest',t+i*2000000);
+  assert(ads.check('free_chest',t+2399000)==='cooldown'&&ads.wait('free_chest',t+100000)===2300&&!ads.check('free_chest',t+2400000));
+  for(let i=1;i<4;i++)ads.record('free_chest',t+i*2500000);
   assert.strictEqual(ads.check('free_chest',t+1e7),'cap');
   ads.rollDay();assert(!ads.check('free_chest',t+1e7));
   assert(!ads.record('leave_break',t)&&state.rewarded===4);
@@ -881,7 +881,7 @@ async function testClubFlow(){
   while(!club.vip){
     const id=['tickets','free_chest'].find(p=>!club.offer(p));
     if(id)assert((await club.watch(id)).ok);
-    else c.add(club.offer('free_chest')==='cooldown'?1801000:86400000);
+    else c.add(club.offer('free_chest')==='cooldown'?2401000:86400000);
   }
   assert(club.wallet().vipAds===15&&club.notices.some(n=>n.type==='vip'));
   club=createClub(box.host);
@@ -990,11 +990,11 @@ async function testEconomy(){
   // Watching every ad on offer is worth a tenth to a third more coins and no experience: it opens no venue,
   // skips no level, and still does not pay for the dearest band (1400), let alone the dearest lacquer (1800).
   const watched=[];
-  for(const base of rows){
+  for(const base of [...rows,await E.session('skilled')]){
     const ads=await E.session(base.kind,{ads:true});
     watched.push(ads);
     assert(ads.coins<1400&&ads.coins>=base.coins*1.1&&ads.coins<=base.coins*1.35,base.kind+' '+base.coins+' → '+ads.coins);
-    assert(ads.xp===base.xp&&ads.level===base.level&&ads.venues===base.venues&&ads.from.ads>0&&ads.from.ads<=130,JSON.stringify(ads));
+    assert(ads.xp===base.xp&&ads.level===base.level&&ads.venues===base.venues&&ads.from.ads>0&&ads.from.ads<=3*25+40,JSON.stringify(ads));
   }
   console.log('First length, banners/coins',firsts.join(', '));
   console.log('First half hour, coins / xp / level / tiers',Object.fromEntries([...rows,...watched].map(r=>[r.kind+(r.ads?'+ads':''),[r.coins,r.xp,r.level,r.tiers].join(' / ')])));
@@ -1017,7 +1017,7 @@ async function testSettlement(){
   assert((await request).ok&&club.coins===before+5&&(await club.watch('settle_double')).reason==='none');
   assert.deepStrictEqual(calls,['settle_double:rewarded','settle_double:rewarded']);
   assert.strictEqual(club.tickets,3);
-  assert.strictEqual(walk(club,600).double,30);
+  assert.strictEqual(walk(club,600).double,25);
   club.dismiss();assert((await club.watch('settle_double')).reason==='none');
   // Interstitials follow visits of three minutes or more, respect the gap, and pay nothing.
   assert(!walk(club,10,179).interstitial);
@@ -1166,7 +1166,7 @@ async function testTrials(){
   // Free chest: random coins within the table range, with a cooldown.
   const before=club.coins,r=await club.watch('free_chest');
   assert(r.ok&&club.coins-before>=20&&club.coins-before<=40&&(await club.watch('free_chest')).reason==='cooldown');
-  assert(club.ads().find(p=>p.id==='free_chest').wait===1800);
+  assert(club.ads().find(p=>p.id==='free_chest').wait===2400);
 }
 async function testBundle(){
   // esbuild resolves modules by path: same-named files stay distinct, CommonJS and src/ui ES modules mix.
@@ -1363,7 +1363,7 @@ async function testAdHost(){
     const c=clock(),club=createClub({now:c.now,showAd:ads.show,adReady:()=>ads.ready()});
     let coins=club.coins,r=club.watch('free_chest');await settle();ad.close({isEnded:false});
     assert(!(await r).ok&&club.coins===coins);
-    c.add(2000000);coins=club.coins;r=club.watch('free_chest');await settle();ad.close({isEnded:true});
+    c.add(2500000);coins=club.coins;r=club.watch('free_chest');await settle();ad.close({isEnded:true});
     assert((await r).ok&&club.coins>coins);
   }
   // Host order: PoolsideAds bridge, then tap, then adBreak.
@@ -1552,7 +1552,7 @@ function testModel(){
     const day=M.calendar.dayOf(c.now()),states=(club,kind)=>model.topup(club,kind).offers.map(o=>[o.state,o.disabled,o.seconds]);
     assert.deepStrictEqual(states(ads,'ticket'),[['full',true,0]]);
     assert.deepStrictEqual(states(clubOf({v:SAVE,day,tickets:2}),'ticket'),[['ready',false,0]]);
-    assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:1},last:{free_chest:c.now()-60000}}}),'coin'),[['wait',true,1740]]);
+    assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:1},last:{free_chest:c.now()-60000}}}),'coin'),[['wait',true,2340]]);
     assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:4,tickets:6}}}),'coin'),[['out',true,0]]);
   }
   // Monday noon: the daily list resets at midnight, the weekly one next Monday.
@@ -1790,17 +1790,17 @@ async function testApp(){
   // The free chest pays within its range and then counts down.
   coins=club.coins;t.press('chest');await settle();
   assert(club.coins-coins>=20&&club.coins-coins<=60&&t.view.pop==='renderReward');
-  t.ok();assert(t.layer('base').d.chest.state==='wait'&&t.layer('base').d.chest.seconds===1800);
+  t.ok();assert(t.layer('base').d.chest.state==='wait'&&t.layer('base').d.chest.seconds===2400);
   t.press('chest');await settle();assert(!t.view.pop&&t.ui.toasts.pop().text.includes('后可以再开'));
   // While it does, the coin top-up lists it greyed out with the time left: the button takes no tap,
   // the countdown runs by itself, and the entry comes back when the wait is over.
   t.press('topup','coin');
   let offer=()=>t.layer('pop').d.offers[0];
-  assert(t.view.pop==='renderTopup'&&offer().state==='wait'&&offer().disabled&&offer().seconds===1800&&offer().note==='30:00 后可以再领');
+  assert(t.view.pop==='renderTopup'&&offer().state==='wait'&&offer().disabled&&offer().seconds===2400&&offer().note==='40:00 后可以再领');
   coins=club.coins;const said=t.ui.toasts.length;t.press('offer','free_chest');await settle();
   assert(!club.busy&&club.coins===coins&&t.view.pop==='renderTopup'&&t.ui.toasts.length===said);
-  c.add(4000);t.app.frame();assert(offer().seconds===1796&&offer().note==='29:56 后可以再领'&&t.ui.again.pop,'redrawn in place of itself, without the entrance');
-  c.add(1796000);t.app.frame();assert(offer().state==='ready'&&!offer().disabled&&offer().seconds===0&&offer().note.startsWith('今天还可以领 3 次'));
+  c.add(4000);t.app.frame();assert(offer().seconds===2396&&offer().note==='39:56 后可以再领'&&t.ui.again.pop,'redrawn in place of itself, without the entrance');
+  c.add(2396000);t.app.frame();assert(offer().state==='ready'&&!offer().disabled&&offer().seconds===0&&offer().note.startsWith('今天还可以领 3 次'));
   t.press('offer','free_chest');await settle();
   assert(club.coins>coins&&t.view.pop==='renderReward');t.ok();
   // An interface that can patch the pop-up is not asked to rebuild it for a second gone by, only when an entry changes state.
@@ -1809,15 +1809,15 @@ async function testApp(){
     v.press('topup','coin');
     const builds=v.calls.renders.renderTopup,was=v.layer('pop');
     c.add(1000);v.app.frame();c.add(1000);v.app.frame();v.app.frame();
-    assert.deepStrictEqual(patched,[1799,1798]);assert(v.calls.renders.renderTopup===builds&&v.layer('pop')===was);
-    c.add(1798000);v.app.frame();
+    assert.deepStrictEqual(patched,[2399,2398]);assert(v.calls.renders.renderTopup===builds&&v.layer('pop')===was);
+    c.add(2398000);v.app.frame();
     assert(v.calls.renders.renderTopup===builds+1&&v.layer('pop').d.offers[0].state==='ready');
     v.press('cancel');assert(!v.view.pop);
   }
   t.app.refresh();
   const shows=t.ui.shows;
   c.add(1000);t.app.frame();assert(t.ui.shows===shows,'the countdown alone does not rebuild the lobby every second');
-  c.add(1800000);t.app.frame();assert(t.layer('base').d.chest.state==='ad');
+  c.add(2400000);t.app.frame();assert(t.layer('base').d.chest.state==='ad');
 
   // Three minutes in the pool: the interstitial follows the leave and the settlement can then be doubled.
   const shown=[];
@@ -1832,12 +1832,12 @@ async function testApp(){
   assert(club.busy&&t.view.panel==='result'&&shown.join()==='leave_break:interstitial');
   await settle();
   let res=t.layer('panel').d;
-  assert(res.canDouble&&res.coins===46&&res.double===30&&res.distance===230&&!res.records.distance&&res.level.gained===230&&club.coins===46);
+  assert(res.canDouble&&res.coins===46&&res.double===25&&res.distance===230&&!res.records.distance&&res.level.gained===230&&club.coins===46);
   t.press('double-result');await settle();
-  assert(t.view.panel===''&&shown[1]==='settle_double:rewarded'&&t.ui.toasts.pop().text==='再领 30 金币');
+  assert(t.view.panel===''&&shown[1]==='settle_double:rewarded'&&t.ui.toasts.pop().text==='再领 25 金币');
   // The level reward waited for the settlement to close.
   assert(t.view.pop==='renderReward'&&t.layer('pop').d.kind==='levelup'&&t.layer('pop').d.level===club.level().level);
-  assert.strictEqual(club.coins,76+t.layer('pop').d.rewards.filter(x=>x.kind==='coin').reduce((n,x)=>n+x.amount,0));
+  assert.strictEqual(club.coins,71+t.layer('pop').d.rewards.filter(x=>x.kind==='coin').reduce((n,x)=>n+x.amount,0));
   assert(t.layer('pop').d.unlocks.join()==='新场馆开放 · 听雨庭');
   t.ok();assert(!club.level().claimable);
   // A venue behind a level opens once for an ad; that visit takes no ticket.
@@ -2009,7 +2009,7 @@ async function testScreens(){
     if(ads){
       // A chest just opened: the coin top-up lists it with the wait and a button that cannot be tapped.
       t.press('chest');await settle();t.ok();t.press('topup','coin');m=check(t,tag+' top-up on cooldown');
-      assert(/30:00 后可以再领/.test(m)&&/<button[^>]*data-act="offer"[^>]*disabled/.test(m)&&!/adtag/.test(m));
+      assert(/40:00 后可以再领/.test(m)&&/<button[^>]*data-act="offer"[^>]*disabled/.test(m)&&!/adtag/.test(m));
       t.press('cancel');
     }
   }

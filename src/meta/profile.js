@@ -3,7 +3,7 @@
 // at most once per `interval` ms unless flushed. Unknown versions start fresh.
 // 2: the hand type is part of the save and the achievement ladders were re-laid (a save counts tiers
 // reached, which meant other goals before); saves from before either start over.
-const VERSION=2;
+const VERSION=3;
 function createProfile(host,{preview=false,normalize=x=>x,interval=2000}={}){
   const now=()=>host.now?host.now():Date.now();
   let raw=null;
