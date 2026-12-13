@@ -175,7 +175,7 @@ const SLOT_ICON={band:'band',watch:'watch',nail:'hand'};
 const BARE='nail_none',UNWORN={nail:BARE,watch:'watch_none'};
 const EMPTY={nail:['本色','不涂甲油'],watch:['不戴','摘下手表，右腕空着']};
 function item(club,i){
-  const src=!i.owned&&SOURCE[i.source]||['',''];
+  const src=i.owned?['','']:i.id==='sea_glass'?['累计签到第 2 天赠送','checkin']:SOURCE[i.source]||['',''];
   return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,price:i.price||0,ready:i.ready,owned:i.owned,equipped:i.equipped,isNew:false,
     // was：八折生效时的原价（没有折扣为 0）；discount：现在能看广告拿今天的八折。
     was:i.was||0,discount:i.onSale&&!i.owned&&!club.offer('shop_discount'),
@@ -264,8 +264,9 @@ function tasks(club,{tab='daily',now=Date.now()}={}){
 
 // ——— 7. 七日签到 ———
 function checkin(club){
-  const g=club.signin();
-  return {streak:g.streak,canDouble:!club.offer('signin_double'),
+  const g=club.signin(),today=g.days[g.day-1]?.reward||{};
+  return {streak:g.streak,next:g.day===1&&g.signed&&!club.shop().items.find(i=>i.id==='sea_glass')?.owned?'明天领海玻璃串':'',
+    extra:{coins:today.coins||0,tickets:today.tickets||0},canDouble:!club.offer('signin_double'),
     days:g.days.map(x=>({day:x.day,state:x.claimed?(x.today?'claimed':'done'):x.today?'today':'future',
       reward:mainReward(club,x.reward),rewards:rewards(club,x.reward),big:x.day===7}))};
 }

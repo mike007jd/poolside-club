@@ -64,13 +64,16 @@ function fourier(v,h){
 }
 
 // 手腕截面：右臂游戏坐标的横截面 (X,Y)，角度 β 从手背（+Y）量起、往 +X（小指侧）为正。
-// 贴合用的是低阶傅里叶的圆顺轮廓整体外推到不低于原始截面（腱和骨的起伏不传给环，环面才不起波浪）；
+// 以低阶傅里叶轮廓为底，只在腱骨隆起附近抬高，不让最突出的骨点把整圈都撑离手腕。
 // raw 为真时给原始截面（相邻格取大），量穿模用。
+const sections=new WeakMap();
 function wrist(hand,raw=false){
-  const scan=require('./scan.cjs'),cache=new Map(),BINS=90;
+  const scan=require('./scan.cjs'),BINS=90;
+  if(!sections.has(hand))sections.set(hand,new Map());
+  const cache=sections.get(hand);
   return z=>{
     const key=Math.round(z*2);
-    if(cache.has(key))return cache.get(key);
+    if(cache.has(key))return cache.get(key)[+raw];
     const pts=scan.section(hand.m.pos,hand.m.skinIndex,key/2),bins=new Array(BINS).fill(NaN);
     for(const [x,y] of pts){
       const b=Math.floor(((Math.atan2(x,y)/TAU)%1+1)%1*BINS),r=Math.hypot(x,y);
@@ -78,10 +81,20 @@ function wrist(hand,raw=false){
     }
     const t=table(BINS,bins),f=fourier(t.v,3);
     const peak=b=>Math.max(t.v[b],t.v[(b+1)%BINS],t.v[(b+BINS-1)%BINS]);
-    let lift=0;for(let b=0;b<BINS;b++)lift=Math.max(lift,peak(b)-f((b+.5)/BINS*TAU));
-    const out=table(BINS,Array.from({length:BINS},(_,b)=>raw?peak(b):f((b+.5)/BINS*TAU)+lift));
-    cache.set(key,out.at);
-    return out.at;
+    const base=Array.from({length:BINS},(_,b)=>f((b+.5)/BINS*TAU));
+    const edge=base.map((_,i)=>peak(i));
+    const envelope=base.map((r,i)=>{
+      let lift=0;
+      for(let j=-7;j<=7;j++){
+        const b=(i+j+BINS)%BINS;
+        lift=Math.max(lift,edge[b]-base[b]-.025*j*j);
+      }
+      return r+lift;
+    });
+    const shape=envelope.map((v,i)=>Math.max(edge[i],(envelope[(i+BINS-1)%BINS]+v*2+envelope[(i+1)%BINS])/4));
+    const out=[table(BINS,shape).at,table(BINS,edge).at];
+    cache.set(key,out);
+    return out[+raw];
   };
 }
 // 一圈曲线 r(β) 外扩 gap 后的点、外法线、切线和从 β=0 量起的弧长（正负两侧各自累计）。
@@ -160,21 +173,28 @@ function fit(id,g,hand){
   const sK=side=>k*ring.arc(side*keep);
   const stretch=side=>(centre.half(side)-sK(side))/(k*ring.half(side)-sK(side));
   // 刚体段：内圈 α=0 那一点贴到手背最高处，模型的径向对到截面法线。离皮肤至少 gap：刚体段的内侧点逐个查。
-  const top=centre.point(0),e_n=top.n,e_t=top.t,r0=ring.at(0);
+  // 表壳跨过手背两侧的骨点，沿两侧支点的连线放平，避免单取中央一个采样点的斜率把整块表翘起来。
+  const top=centre.point(0),r0=ring.at(0);
+  const a=centre.point(-keep).p,b=centre.point(keep).p;
+  const length=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+  const e_t=[(b[0]-a[0])/length,(b[1]-a[1])/length],e_n=[-e_t[1],e_t[0]];
   const rigid=(x,y)=>[top.p[0]+k*((x-r0)*e_n[0]+y*e_t[0]),top.p[1]+k*((x-r0)*e_n[1]+y*e_t[1])];
+  // 新制表款的完整表带在前，连表盘底下那一段也随手腕包裹。只校正表壳本身。
+  const wrap=o.wrapVertices||0;
   let lift=0;
-  if(keep>0)for(let i=0;i<n;i++){
+  if(keep>0)for(let i=wrap;i<n;i++){
     const a=Math.atan2(P[3*i+1],P[3*i]);
     if(Math.abs(a)>keep+blend*.5)continue;
     const [X,Y]=rigid(P[3*i],P[3*i+1]),z=zOf(P[3*i+2]),b=Math.atan2(X,Y),need=section(z)(b)+o.gap*.8;
     // 沿 e_n 抬多少才让这一点离开皮肤：近似用径向差。
-    lift=Math.max(lift,need-Math.hypot(X,Y));
+    const radius=Math.hypot(X,Y);
+    lift=Math.max(lift,(need-radius)/Math.max(.5,(X*e_n[0]+Y*e_n[1])/radius));
   }
   const pos=new Float32Array(n*3),normal=new Float32Array(n*3);
   const sides={1:stretch(1),[-1]:stretch(-1)};
   for(let i=0;i<n;i++){
     const x=P[3*i],y=P[3*i+1],gz=P[3*i+2],a=Math.atan2(y,x),side=a<0?-1:1,z=zOf(gz);
-    const w=keep>0?1-smooth((Math.abs(a)-keep)/Math.max(blend,1e-6)):0;
+    const w=i>=wrap&&keep>0?1-smooth((Math.abs(a)-keep)/Math.max(blend,1e-6)):0;
     let X=0,Y=0,nx=0,ny=0;
     const [gx,gy]=[N[3*i],N[3*i+1]];
     if(w<1){

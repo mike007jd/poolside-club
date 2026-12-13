@@ -2,7 +2,7 @@
 // Wrist and nail catalog, inventory and one equipped item per slot.
 // `look.model` names a wrist model (art/gear/<id>, worn on the left wrist for bands, the right for watches),
 // `look.gear` one of the two procedural bands drawn with the arm (0 deep weave, 1 coral cord) and `look.nail`
-// a lacquer in src/hands.js; items without a look are `ready:false`.
+// a lacquer in src/hands.js.
 const {obj}=require('./profile.js');
 // `wrist` slots make up the wrist collection that achievements count; an `optional` slot may be left empty.
 // The band stays first: the canvas workshop opens on slots[0].
@@ -17,21 +17,21 @@ const CATALOG=[
   ['tide_chain','band','潮汐银链',2,'shop',360,{model:'tide_chain'}],
   ['corona','band','日冕腕甲',3,'signin',900,{model:'corona'}],
   ['aurora_trail','band','极光星轨',4,'shop',2400,{model:'aurora_trail'}],
-  ['shell_braid','band','贝壳编绳',1,'shop',40,null],
-  ['sea_glass','band','海玻璃串',2,'shop',240,null],
-  ['lantern_cord','band','渔火绳结',2,'chest',200,null],
-  ['ember_thread','band','赤岩焰绳',3,'shop',1200,null],
-  ['lighthouse','band','灯塔铜环',3,'achievement',800,null],
-  ['koi_scale','band','锦鲤鳞环',4,'level',2000,null],
+  ['shell_braid','band','贝壳编绳',1,'shop',40,{model:'shell_braid'}],
+  ['sea_glass','band','海玻璃串',2,'signin',240,{model:'sea_glass'}],
+  ['lantern_cord','band','渔火绳结',2,'chest',200,{model:'lantern_cord'}],
+  ['ember_thread','band','赤岩焰绳',3,'shop',1200,{model:'ember_thread'}],
+  ['lighthouse','band','灯塔铜环',3,'achievement',800,{model:'lighthouse'}],
+  ['koi_scale','band','锦鲤鳞环',4,'level',2000,{model:'koi_scale'}],
   ['moon_well','band','月井玉镯',5,'shop',6000,{model:'moon_well'}],
-  ['dive_basic','watch','浅滩潜水表',1,'shop',80,null],
-  ['lap_timer','watch','计圈秒表',2,'shop',260,null],
+  ['dive_basic','watch','浅滩潜水表',1,'shop',80,{model:'dive_basic'}],
+  ['lap_timer','watch','计圈秒表',2,'shop',260,{model:'lap_timer'}],
   ['rain_dial','watch','听雨表盘',3,'shop',1000,{model:'rain_dial'}],
-  ['reef_chrono','watch','珊瑚计时码表',3,'chest',900,null],
+  ['reef_chrono','watch','珊瑚计时码表',3,'chest',900,{model:'reef_chrono'}],
   ['abyss_gauge','watch','深海压力表',4,'shop',3000,{model:'abyss_gauge'}],
-  ['aurora_compass','watch','极光罗盘表',4,'achievement',2500,null],
+  ['aurora_compass','watch','极光罗盘表',4,'achievement',2500,{model:'aurora_compass'}],
   ['tide_tourbillon','watch','潮汐陀飞轮',5,'shop',8000,{model:'tide_tourbillon'}],
-  ['dawn_regatta','watch','晨赛冠军表',5,'level',5000,null],
+  ['dawn_regatta','watch','晨赛冠军表',5,'level',5000,{model:'dawn_regatta'}],
   // Nail lacquers: `nail` is the preset the renderer paints, `color` a swatch for interfaces and
   // `finish` how that swatch is drawn ('pearl' adds an iridescent sheen; plain gloss otherwise).
   ['nail_nude','nail','裸粉',1,'starter',0,{nail:'nude',color:'#e9a3a6'}],
@@ -50,7 +50,7 @@ const STARTER='deep_weave';
 // Owned by every profile from the start.
 const STARTERS=CATALOG.filter(i=>i.source==='starter').map(i=>i.id);
 const SLOT=Object.fromEntries(SLOTS.map(s=>[s.id,s]));
-// Coins paid instead of an item already owned or not yet modelled.
+// Coins paid instead of an item already owned.
 const refund=item=>Math.max(10,Math.round(item.value*.02)*10);
 function normalize(raw){
   const o=obj(raw),owned=Object.fromEntries(STARTERS.map(id=>[id,1])),equipped={};
@@ -63,7 +63,7 @@ function normalize(raw){
   return {owned,equipped};
 }
 function createShop(state){
-  const owns=id=>!!state.owned[id];
+  const owns=id=>Object.prototype.hasOwnProperty.call(state.owned,id);
   // Adds an item. Returns false when the caller should pay `refund(item)` instead.
   function grant(id){
     const item=ITEMS[id];

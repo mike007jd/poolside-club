@@ -82,6 +82,17 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw)}
 .av-lifeguard{background-image:url(img/avatar/lifeguard.webp)}
 .av-medal{background-image:url(img/avatar/medal.webp)}
 .art-gear{position:relative}
+.g-sea_glass{background-image:url(img/band-sea_glass.webp)}
+.g-shell_braid{background-image:url(img/band-shell_braid.webp)}
+.g-lantern_cord{background-image:url(img/band-lantern_cord.webp)}
+.g-ember_thread{background-image:url(img/band-ember_thread.webp)}
+.g-lighthouse{background-image:url(img/band-lighthouse.webp)}
+.g-koi_scale{background-image:url(img/band-koi_scale.webp)}
+.g-lap_timer{background-image:url(img/watch-lap_timer.webp)}
+.g-dive_basic{background-image:url(img/watch-dive_basic.webp)}
+.g-reef_chrono{background-image:url(img/watch-reef_chrono.webp)}
+.g-aurora_compass{background-image:url(img/watch-aurora_compass.webp)}
+.g-dawn_regatta{background-image:url(img/watch-dawn_regatta.webp)}
 .g-deep_weave{background-image:url(img/band-deep_weave.webp)}
 .g-coral_cord{background-image:url(img/band-coral_cord.webp)}
 .g-jade_ring{background-image:url(img/band-jade_ring.webp)}

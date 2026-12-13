@@ -174,6 +174,38 @@ def shot(name):
     for p in ob.data.polygons:
         p.use_smooth = True
 
+    studio(name, ob, c)
+
+
+def crafted(name):
+    """Render the same geometry and material table that ship in the game."""
+    c = CONF[name]
+    ob = load(name)
+    ob.data.materials.clear()
+    for entry in c['palette']:
+        paint = c['alloy'][entry['kind']]
+        rgb = tuple((k / 255) ** 2.2 for k in bytes.fromhex(entry['color'])) + (1.,)
+        mat = bpy.data.materials.new(entry['color'])
+        mat.use_nodes = True
+        node = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        args = node.inputs
+        args['Base Color'].default_value = rgb
+        args['Metallic'].default_value = paint['metal'] * .85
+        args['Roughness'].default_value = max(paint['rough'], .29) if paint['metal'] else paint['rough']
+        args['Coat Weight'].default_value = paint['coat']
+        args['Coat Roughness'].default_value = .075
+        args['Emission Color'].default_value = rgb
+        args['Emission Strength'].default_value = paint['glow']
+        ob.data.materials.append(mat)
+    uv = ob.data.uv_layers.active.data
+    for face in ob.data.polygons:
+        u, v = uv[face.loop_start].uv
+        face.material_index = int(4 * u) + 4 * int(4 * (1 - v))
+        face.use_smooth = True
+    studio(name, ob, c)
+
+
+def studio(name, ob, c):
     s = bpy.context.scene
     s.render.engine = 'CYCLES'
     device = os.environ.get('H5_BLENDER_DEVICE', 'CPU')
@@ -184,7 +216,7 @@ def shot(name):
         for d in prefs.devices:
             d.use = d.type == device
         s.cycles.device = 'GPU'
-    s.cycles.samples = 256
+    s.cycles.samples = 128 if mode == 'crafted' else 256
     s.cycles.use_denoising = True
     s.render.resolution_x = s.render.resolution_y = 1024
     s.render.film_transparent = True
@@ -237,4 +269,4 @@ def shot(name):
 
 
 for n in ids:
-    {'prep': prep, 'shot': shot}[mode](n)
+    {'prep': prep, 'shot': shot, 'crafted': crafted}[mode](n)

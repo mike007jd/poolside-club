@@ -125,7 +125,10 @@ function createClub(host={},preview=false){
     const r=reward||{},out={coins:Math.round((r.coins||0)*mult),xp:Math.round((r.xp||0)*xpMult),
       tickets:Math.round((r.tickets||0)*mult),items:[],refunds:[]};
     if(r.item&&P.ITEMS[r.item]){
-      if(shop.grant(r.item)){out.items.push(r.item);notify('item',{item:r.item});}
+      if(shop.grant(r.item)){
+        if(d.trial?.item===r.item)d.trial=null;
+        out.items.push(r.item);notify('item',{item:r.item});
+      }
       else{out.refunds.push(r.item);out.coins+=P.refund(P.ITEMS[r.item])*mult;}
     }
     d.coins+=out.coins;d.tickets+=out.tickets;
@@ -303,7 +306,9 @@ function createClub(host={},preview=false){
   }
   // Takes off what an optional slot wears: unequip('nail') goes back to bare nails.
   function unequip(slot){
-    if(!shop.unequip(slot))return false;
+    const trying=P.ITEMS[d.trial?.item]?.slot===slot;
+    if(!shop.unequip(slot)&&!trying)return false;
+    if(trying)d.trial=null;
     save();return true;
   }
   // Swimmer. The hand stays '' until the first pick; render shows the male hand until then.

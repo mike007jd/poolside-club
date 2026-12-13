@@ -552,7 +552,7 @@ function testTables(){
   const worn=CATALOG.filter(i=>i.ready&&i.look.model);
   assert.deepStrictEqual(worn.map(i=>i.look.model).sort(),Object.keys(models).sort());
   for(const i of worn)assert(i.look.model===i.id&&models[i.id].slot===i.slot,i.id+' 的模型与栏位对不上');
-  assert(CATALOG.filter(i=>i.ready&&i.slot==='watch').length===3);
+  assert(CATALOG.every(i=>i.ready)&&CATALOG.filter(i=>i.slot==='watch').length===8);
   // Lacquers: one item per preset in src/hands.js, one of them free for everybody, the rest sold from 精良 to 史诗.
   const nails=CATALOG.filter(i=>i.slot==='nail'),presets=require('./src/hands.js');
   assert.deepStrictEqual(nails.map(i=>i.look.nail).sort(),Object.keys(presets.NAILS).filter(k=>k!=='none').sort());
@@ -729,14 +729,14 @@ function testLevel(){
 function testShop(){
   const state=M.shop.normalize({owned:{corona:1,sea_glass:1,nope:1},equipped:{band:'sea_glass',watch:'corona'}});
   const shop=M.shop.createShop(state);
-  assert(shop.owns('deep_weave')&&shop.owns('corona')&&!shop.owns('sea_glass'));
-  assert.deepStrictEqual(state.equipped,{band:'deep_weave'});
+  assert(shop.owns('deep_weave')&&shop.owns('corona')&&shop.owns('sea_glass'));
+  assert.deepStrictEqual(state.equipped,{band:'sea_glass'});
   assert(shop.priceOf('coral_cord')===60&&shop.priceOf('corona')===null&&shop.priceOf('sea_glass')===null);
   assert(!shop.equip('aurora_trail')&&shop.equip('corona')&&shop.worn('band').look.model==='corona');
   assert.strictEqual(shop.worn('band','aurora_trail').look.model,'aurora_trail');
   assert(shop.worn('watch')===null&&shop.worn('watch','rain_dial').look.model==='rain_dial'&&shop.worn('band','rain_dial').look.model==='corona');
-  assert(!shop.grant('corona')&&!shop.grant('lighthouse')&&shop.grant('jade_ring'));
-  assert(shop.owned()===3&&shop.rare()===1&&shop.complete('band')===3);
+  assert(!shop.grant('corona')&&shop.grant('lighthouse')&&shop.grant('jade_ring'));
+  assert(shop.owned()===5&&shop.rare()===2&&shop.complete('band')===5);
   // Nails: an optional slot outside the wrist collection.
   const bare=M.shop.normalize({owned:{nail_red:1,nail_green:1},equipped:{nail:'nail_pearl'}}),polish=M.shop.createShop(bare);
   assert(polish.owns('nail_nude')&&polish.owns('nail_red')&&!polish.owns('nail_pearl')&&polish.worn('nail')===null);
@@ -854,9 +854,9 @@ function testSignin(){
   const days=[];
   for(let d=100;d<108;d++){days.push(g.sign(d).day);assert(!g.sign(d));}
   assert.deepStrictEqual(days,[1,2,3,4,5,6,7,1]);
-  assert.strictEqual(g.sign(110).day,1);
+  assert.strictEqual(g.sign(110).day,2);
   assert(state.total===9&&state.streak===1&&state.best===8);
-  assert(g.status(110).signed&&g.status(111).canSign&&g.status(111).day===2&&g.status(113).day===1);
+  assert(g.status(110).signed&&g.status(111).canSign&&g.status(111).day===3&&g.status(113).day===3);
 }
 async function testClubFlow(){
   const c=clock(),box=store(c);
@@ -1143,20 +1143,21 @@ async function testCalendarRules(){
   const swapped=club.tasks().daily.map(t=>t.id);
   assert((await club.swapTask(2)).reason==='cap');
   assert.deepStrictEqual(createClub(box.host).tasks().daily.map(t=>t.id),swapped);
-  // A missed day restarts the loop and keeps the total; day seven gives the rare band, then coins.
+  // A missed day resets the streak only. The second stamp and the seventh give wearable bracelets.
   c.set(2026,0,9,9);
-  assert.strictEqual(club.signin().day,1);
+  assert.strictEqual(club.signin().day,3);
+  assert(club.shop().items.find(i=>i.id==='sea_glass').owned);
   for(let d=9;d<16;d++){c.set(2026,0,d,9);assert(club.signIn());}
   assert(club.shop().items.find(i=>i.id==='corona').owned&&club.signin().total===9);
   // Views show an owned or unmodelled item reward as the coins actually paid.
   const day7=club.signin().days[6].reward;
   assert(day7.refund==='corona'&&!day7.item&&day7.coins===M.signin.CYCLE[6].coins+M.shop.refund(M.shop.ITEMS.corona));
-  for(let d=16;d<22;d++){c.set(2026,0,d,9);assert(club.signIn());}
-  c.set(2026,0,22,9);
+  for(let d=16;d<20;d++){c.set(2026,0,d,9);assert(club.signIn());}
+  c.set(2026,0,20,9);
   const cash=club.coins,seventh=club.signIn();
   assert(seventh.day===7&&seventh.reward.refunds[0]==='corona'&&club.coins===cash+M.signin.CYCLE[6].coins+M.shop.refund(M.shop.ITEMS.corona));
-  c.set(2026,0,23,9);
-  assert(club.signIn().day===1&&club.read('signin.total')===17&&club.read('signin.best')===15);
+  c.set(2026,0,21,9);
+  assert(club.signIn().day===1&&club.read('signin.total')===15&&club.read('signin.best')===13);
   // Weekly tasks and week stats reset on Monday; lifetime stats carry over.
   c.set(2026,0,26,9);
   assert(club.tasks().weekly.length===3&&club.read('week.meters')===0);
@@ -1814,13 +1815,13 @@ async function testApp(){
   // Entries without data do nothing.
   for(const [act,arg] of [['open','nope'],['quality','high'],['skin','1']]){t.press(act,arg);assert(t.view.panel===''&&!t.view.pop);}
   // Sign-in: the reward shows once and the second tap is nothing.
-  t.press('open','checkin');assert(t.view.panel==='checkin'&&t.layer('panel').d.days[0].state==='today'&&!t.ui.again.panel);
+  t.press('open','checkin');assert(t.view.panel==='checkin'&&t.layer('panel').d.days[2].state==='today'&&!t.ui.again.panel);
   t.press('checkin');
-  assert(t.view.pop==='renderReward'&&club.coins===M.signin.CYCLE[0].coins&&t.layer('pop').d.rewards[0].amount===M.signin.CYCLE[0].coins&&t.layer('panel').d.days[0].state==='claimed');
+  assert(t.view.pop==='renderReward'&&club.coins===M.signin.CYCLE[2].coins&&t.layer('pop').d.rewards[0].amount===M.signin.CYCLE[2].coins&&t.layer('panel').d.days[2].state==='claimed');
   // The panel was redrawn with new data, not opened again; the achievement line waits for the pop-up to go.
   assert(t.ui.again.panel&&!t.ui.again.pop&&!t.ui.toasts.some(x=>x.ic==='trophy'));
   t.press('checkin');t.press('close');assert(t.view.pop==='renderReward'&&t.view.panel==='checkin','a pop-up takes the taps first');
-  t.ok();t.press('checkin');assert(club.coins===M.signin.CYCLE[0].coins&&!t.view.pop&&t.ui.toasts.some(x=>x.ic==='trophy'&&x.text.includes('晨泳打卡')));
+  t.ok();t.press('checkin');assert(club.coins===M.signin.CYCLE[2].coins&&!t.view.pop&&t.ui.toasts.some(x=>x.ic==='trophy'&&x.text.includes('晨泳打卡')));
   t.press('close');assert(t.view.panel===''&&t.layer('base').d.badges.checkin===false);
   // The doubled sign-in is the ad's reward; a failed ad signs nothing.
   let adOk=false;
@@ -1935,8 +1936,8 @@ async function testApp(){
     let g=t.layer('panel').d.items.find(i=>i.id==='tide_chain');
     assert(g.price===cut&&g.was===list&&!g.discount&&club.offer('shop_discount'));
     const coins=club.coins;t.press('buy','tide_chain');t.press('buy-now','tide_chain');t.ok();
-    g=t.layer('panel').d.items.find(i=>i.id==='sea_glass');
-    assert(club.coins===coins-cut&&g.price===M.shop.ITEMS.sea_glass.price&&!g.was,'the discount is spent on one item');
+    g=t.layer('panel').d.items.find(i=>i.id==='shell_braid');
+    assert(club.coins===coins-cut&&g.price===M.shop.ITEMS.shell_braid.price&&!g.was,'the discount is spent on one item');
   }
   // The wardrobe's shortcut to the other half replaces the panel instead of stacking.
   t.press('open','locker');assert(t.view.panel==='locker'&&t.view.panels.length===1);

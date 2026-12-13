@@ -1,9 +1,9 @@
 'use strict';
-// Seven-day sign-in loop. A missed day restarts the loop at day one but keeps the total.
+// Seven stamps per cycle. Missed days only affect the consecutive-day record.
 const {obj,int}=require('./profile.js');
 const CYCLE=[
   {coins:30,xp:20},
-  {coins:40,xp:20,tickets:1},
+  {coins:40,xp:20,tickets:1,item:'sea_glass'},
   {coins:50,xp:30},
   {coins:60,xp:30,tickets:2},
   {coins:70,xp:40},
@@ -19,7 +19,7 @@ function createSignin(state){
   // Index into CYCLE for today's sign-in, or the one already taken today.
   function next(today){
     if(state.last===today)return state.step;
-    return state.last===today-1?(state.step+1)%7:0;
+    return (state.step+1)%CYCLE.length;
   }
   const can=today=>state.last!==today;
   // Returns {day, reward} or null when already signed today.

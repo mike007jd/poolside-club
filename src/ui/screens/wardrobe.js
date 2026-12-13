@@ -15,10 +15,10 @@ import {gearArt,gearHero,nailArt} from '../art.js';
 import {btn,badge,bar,rtag,wallet,board} from '../parts.js';
 
 const soon=g=>g.ready===false;
-const bare=g=>g.slot==='nail'&&!g.color;
+const bare=g=>g.slot==='nail'&&!g.color||g.id==='watch_none';
 // 各槽位的说法
 const WORD={band:['佩戴','佩戴中','试戴','试戴中'],nail:['涂上','已涂','试涂','试涂中']};
-const word=(g,i)=>bare(g)?['卸掉','当前','','',''][i]:(WORD[g.slot]||WORD.band)[i];
+const word=(g,i)=>g.id==='watch_none'?['摘下','未佩戴','',''][i]:bare(g)?['卸掉','当前','','',''][i]:(WORD[g.slot]||WORD.band)[i];
 
 function card(g,on,coins){
   const foot=soon(g)?'<span class="gcard-foot soon">即将上架</span>'
@@ -76,6 +76,6 @@ ${g.desc?`<p class="gd-desc">${esc(g.desc)}</p>`:''}
   return el(board({
     cls:'wardrobe',title:locker?'更衣室':'商店',
     tools:wallet(w,d.topup),
-    body:`<nav class="vtabs">${tabs}</nav><div class="ggrid scroll">${grid}</div>${detail}`
+    body:`<nav class="vtabs">${tabs}</nav><div class="ggrid scroll" data-key="${slot?.id||''}">${grid}</div>${detail}`
   }));
 }
