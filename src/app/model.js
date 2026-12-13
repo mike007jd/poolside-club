@@ -33,7 +33,7 @@ const swatch=i=>({color:i.look&&i.look.color||'',finish:i.look&&i.look.finish||'
 
 // ——— 奖励 ———
 function gear(i){
-  return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,ready:i.ready,...swatch(i)};
+  return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,...swatch(i)};
 }
 // 运营层奖励 {coins,xp,tickets,item|items} → 界面奖励格 [{kind,amount,gear?}]，金币在前。
 function rewards(club,r){
@@ -176,25 +176,24 @@ const BARE='nail_none',UNWORN={nail:BARE,watch:'watch_none'};
 const EMPTY={nail:['本色','不涂甲油'],watch:['不戴','摘下手表，右腕空着']};
 function item(club,i){
   const src=i.owned?['','']:i.id==='sea_glass'?['累计签到第 2 天赠送','checkin']:SOURCE[i.source]||['',''];
-  return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,price:i.price||0,ready:i.ready,owned:i.owned,equipped:i.equipped,isNew:false,
+  return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,price:i.price||0,owned:i.owned,equipped:i.equipped,
     // was：八折生效时的原价（没有折扣为 0）；discount：现在能看广告拿今天的八折。
     was:i.was||0,discount:i.onSale&&!i.owned&&!club.offer('shop_discount'),
     // trial：现在能不能看广告试戴；trying：已经试戴上了，下次入馆生效。
-    trial:i.ready&&!i.owned&&!i.trial&&!club.offer('try_on',{item:i.id}),trying:i.trial,
+    trial:!i.owned&&!i.trial&&!club.offer('try_on',{item:i.id}),trying:i.trial,
     source:src[0],go:src[1],desc:i.trial?'试戴中，下次入馆时戴上，离馆后归还':'',...swatch(i)};
 }
 function wardrobe(club,{mode='shop',slot='',selected=''}={}){
   const shop=club.shop(),w=club.wallet(),items=shop.items.map(i=>item(club,i));
   for(const s of shop.slots.filter(x=>UNWORN[x.id])){
     const at=items.findIndex(i=>i.slot===s.id),[name,desc]=EMPTY[s.id];
-    if(at>=0)items.splice(at,0,{id:UNWORN[s.id],slot:s.id,name,rarity:1,price:0,ready:true,owned:true,
-      equipped:!s.equipped,isNew:false,was:0,discount:false,trial:false,trying:false,source:'',go:'',desc,color:'',finish:''});
+    if(at>=0)items.splice(at,0,{id:UNWORN[s.id],slot:s.id,name,rarity:1,price:0,owned:true,
+      equipped:!s.equipped,was:0,discount:false,trial:false,trying:false,source:'',go:'',desc,color:'',finish:''});
   }
-  // 没有可上架商品的槽位不出页签。
-  const slots=shop.slots.filter(x=>items.some(i=>i.slot===x.id&&i.ready)).map(x=>({id:x.id,name:x.name,icon:SLOT_ICON[x.id]||'band',badge:0}));
+  const slots=shop.slots.map(x=>({id:x.id,name:x.name,icon:SLOT_ICON[x.id]||'band',badge:0}));
   const ids=slots.map(x=>x.id),ads=adsOn(club);
   return {mode,wallet:{coins:w.coins,tickets:w.tickets},slots,slot:ids.includes(slot)?slot:ids[0],
-    items:items.filter(i=>ids.includes(i.slot)),selected,topup:{coin:ads,ticket:ads&&!w.vip}};
+    items,selected,topup:{coin:ads,ticket:ads&&!w.vip}};
 }
 
 // ——— 5. 成就 ———

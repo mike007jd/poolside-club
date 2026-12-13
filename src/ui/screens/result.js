@@ -16,7 +16,7 @@ export function renderResult(d){
   <div class="res-hero">${count(d.distance,{cls:'res-dist',dur:900})}<span class="res-unit">m</span>${rec.distance?'<i class="res-new">新纪录</i>':''}</div>
   <div class="res-stats">${stat(num(d.laps),'',d.venue.loop?'圈数':'趟数')}${stat(d.topSpeed.toFixed(1),'m/s','最高速度',rec.topSpeed)}${stat(clock(d.seconds),'','时长')}</div>
   <div class="res-gain">
-    <div class="res-coin">${icon('coin')}${count(d.coins,{prefix:'+',delay:350,dur:900})}${d.boostCoins?`<small>含加倍 +${num(d.boostCoins)}</small>`:''}</div>
+    <div class="res-coin">${icon('coin')}<div>${count(d.coins,{prefix:'+',delay:350,dur:900})}${d.boostCoins?`<small>含加倍 +${num(d.boostCoins)}</small>`:''}</div></div>
     <div class="res-xp">${icon('xp')}<b class="n">+${num(d.xp)}</b>
       <span class="res-lv"><b class="n">Lv.${L.level}</b><span class="bar"><i class="bar-fill" style="width:${pct(Math.min(after,L.xpNext),L.xpNext)};--from:${pct(L.xp,L.xpNext)}"></i></span>${up?'<i class="res-up">升级</i>':''}</span></div>
   </div>

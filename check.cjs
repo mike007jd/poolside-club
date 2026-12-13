@@ -547,18 +547,18 @@ function testTables(){
     assert(SLOTS.some(s=>s.id===i.slot)&&i.rarity>=1&&i.rarity<=5&&M.shop.SOURCES.includes(i.source));
   }
   // 上架的手环：两条程序化腕带（look.gear），其余是 art/gear/ 下的腕饰模型（look.model 就是 art/gear.json 的键），手表同样只有模型款。
-  const bands=CATALOG.filter(i=>i.ready&&i.slot==='band'),models=require('./art/gear.json');
+  const bands=CATALOG.filter(i=>i.slot==='band'),models=require('./art/gear.json');
   assert.deepStrictEqual(bands.filter(i=>!i.look.model).map(i=>i.look.gear).sort(),[0,1]);
-  const worn=CATALOG.filter(i=>i.ready&&i.look.model);
+  const worn=CATALOG.filter(i=>i.look.model);
   assert.deepStrictEqual(worn.map(i=>i.look.model).sort(),Object.keys(models).sort());
   for(const i of worn)assert(i.look.model===i.id&&models[i.id].slot===i.slot,i.id+' 的模型与栏位对不上');
-  assert(CATALOG.every(i=>i.ready)&&CATALOG.filter(i=>i.slot==='watch').length===8);
+  assert(CATALOG.every(i=>i.look)&&CATALOG.filter(i=>i.slot==='watch').length===8);
   // Lacquers: one item per preset in src/hands.js, one of them free for everybody, the rest sold from 精良 to 史诗.
   const nails=CATALOG.filter(i=>i.slot==='nail'),presets=require('./src/hands.js');
   assert.deepStrictEqual(nails.map(i=>i.look.nail).sort(),Object.keys(presets.NAILS).filter(k=>k!=='none').sort());
-  assert(nails.every(i=>i.ready&&/^#[0-9a-f]{6}$/.test(i.look.color)&&(i.source==='starter'||(i.source==='shop'&&i.rarity>=2&&i.rarity<=4))));
+  assert(nails.every(i=>/^#[0-9a-f]{6}$/.test(i.look.color)&&(i.source==='starter'||(i.source==='shop'&&i.rarity>=2&&i.rarity<=4))));
   assert.deepStrictEqual(M.shop.STARTERS,['deep_weave','nail_nude']);
-  // The canvas workshop opens on slots[0]; only the band is always worn.
+  // The wardrobe opens on slots[0]; only the band is always worn.
   assert(SLOTS[0].id==='band'&&SLOTS.filter(s=>!s.optional).length===1&&!SLOTS.find(s=>s.id==='nail').wrist);
   const prices=CATALOG.filter(i=>i.price!=null).map(i=>i.price);
   assert(Math.min(...prices)<100&&Math.max(...prices)>=3000);
@@ -570,7 +570,7 @@ function testTables(){
   for(const r of [...M.signin.CYCLE,...M.tasks.CHESTS.map(c=>c.reward),...Object.values(M.tasks.CHEST_ITEMS).map(item=>({item}))])
     if(r.item)assert(ITEMS[r.item]);
   // Items that non-shop sources hand out today must be wearable.
-  assert(ITEMS[M.signin.CYCLE[6].item].ready&&ITEMS[M.signin.CYCLE[6].item].rarity===3);
+  assert(ITEMS[M.signin.CYCLE[6].item].look&&ITEMS[M.signin.CYCLE[6].item].rarity===3);
   for(const p of M.ads.PLACEMENTS)assert(p.daily>0&&['rewarded','interstitial'].includes(p.type));
   assert.strictEqual(M.ads.PLACEMENTS.filter(p=>p.type==='interstitial').length,1);
   console.log('Achievements',ACHIEVEMENTS.length,'with',TOTAL_TIERS,'tiers; catalog',CATALOG.length,'items; tasks',M.tasks.DAILY.length,'+',M.tasks.WEEKLY.length);

@@ -1,6 +1,6 @@
 // 主界面（大厅）。屏幕中间和两侧整片留给 3D 泳馆，控件只在顶上一行和底部两行：
 //   顶行   身份 · 金币 / 泳券 · 活动（到宿主胶囊左边为止，右上角什么都不放）
-//   底部左 当前场馆一行标题 + 场馆照片条；下面一条入口栏（商店 更衣室 任务 签到 成就 排行 设置）
+//   底部左 当前场馆与泳姿、场馆照片条，下方为八个入口
 //   底部右 里程加倍、免费宝箱（上下两行）；下面是入水
 // 动作：profile（换头像）/ topup(coin|ticket) / open(<系统 id>) / chest / boost / venue(<馆 id>) / join / trial / locked / banner
 // 没有数据就整块不出的东西（版面在它们缺席时照样成立）：
@@ -46,7 +46,7 @@ function joinButton(d,v,t){
     ?`<button class="tap join-btn join-go" data-act="topup" data-arg="ticket"><i class="adtag"></i><b class="join-main">领泳券</b></button>`
     // 没有补券的途径：如实写成用完了。仍然能点，点了由运营层说明明天补到几张
     :`<button class="tap join-btn join-off" data-act="topup" data-arg="ticket">${icon('ticket')}<span class="join-col"><b class="join-cond">泳券用完了</b><small>明天打开时补满</small></span></button>`;
-  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main join-word">${d.breast?'蛙泳':'自由泳'}</b><span class="join-cost n">${d.vip?'会员畅游':v.free?'试游一次':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
+  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main join-word">${d.breast?'蛙泳':'自由泳'}</b><span class="join-cost n">${d.vip?'畅游':v.free?'试游':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
 }
 
 export function renderLobby(d){

@@ -38,7 +38,7 @@ function normalize(raw){
     // Lifetime distance where the bonus ends. Stops, venue changes and midnight keep the unused metres.
     boostTo:Math.min(num(o.boostTo),num(obj(obj(o.stats).all).meters)+BOOST.meters),
     // The day an ad's shop discount is good for, until it is spent.
-    discount:Number.isFinite(o.discount)?o.discount:null,trial:item&&item.ready?{item:trial}:null,
+    discount:Number.isFinite(o.discount)?o.discount:null,trial:item?{item:trial}:null,
     // '' until the player has picked a hand.
     hand:o.hand&&presets.hand(o.hand)===o.hand?o.hand:'',
     // '' until the player picks an avatar: 'host' is the account's own picture, anything else a preset id.
@@ -150,7 +150,7 @@ function createClub(host={},preview=false){
   function payable(r){
     if(!r||!r.item)return r;
     const item=P.ITEMS[r.item];
-    if(item&&item.ready&&!shop.owns(r.item))return r;
+    if(item&&!shop.owns(r.item))return r;
     const {item:id,...rest}=r;
     return {...rest,coins:(rest.coins||0)+(item?P.refund(item):0),refund:id};
   }
@@ -418,7 +418,7 @@ function createClub(host={},preview=false){
       case 'try_on':{
         if(d.trial)return 'held';
         const item=P.ITEMS[arg.item];
-        return item&&item.ready&&!shop.owns(arg.item)?null:'invalid';
+        return item&&!shop.owns(arg.item)?null:'invalid';
       }
       // One achievement, or with `all` everything waiting; an ad is not offered for small change.
       case 'achievement_double':{

@@ -12,16 +12,16 @@
 .house-brand span{font-size:2.8rem;font-weight:850;letter-spacing:.23rem}
 .house-brand small{font-size:1.3rem}
 .house-ret{font-size:1.3rem}
-.house-column{display:flex;flex-direction:column;gap:.65rem;min-width:0;flex:1}
+.house-column{display:flex;flex-direction:column;gap:.92rem;min-width:0;flex:1}
 .house-summary,.album-foot{display:flex;align-items:center;justify-content:space-between;min-height:2.3rem;font-size:1.5rem}
 .house-summary span,.house-note,.album-foot>span{font-size:1.2rem;color:var(--tx2)}
-.house-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:.65rem}
+.house-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:.84rem}
 .house-note{min-height:2rem;display:flex;align-items:center}
-.house-row{position:relative;display:flex;align-items:center;gap:1rem;min-height:6.35rem;flex:1 0 6.35rem;border-radius:.55rem;padding:.6rem 1.1rem;background:var(--face)}
+.house-row{position:relative;display:flex;align-items:center;gap:1.24rem;min-height:5.85rem;flex:1 0 auto;border-radius:.55rem;padding:.43rem 1.1rem;background:var(--face)}
 .guest-av,.house-ic{flex:none;position:relative;display:grid;place-items:center;width:4.55rem;height:4.55rem;overflow:hidden;border-radius:50%}
 .guest-av .art{width:100%;height:100%;position:absolute;inset:0}
 .house-ic{font-size:3rem;color:var(--txs)}
-.guest-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:.25rem;align-items:stretch;justify-content:center}
+.guest-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:.19rem;align-items:stretch;justify-content:center}
 .guest-head{display:flex;align-items:center;gap:.8rem;line-height:1.1}
 .guest-head b{font-size:1.5rem}
 .guest-head span{color:#ffd58d;font-size:1.05rem}
@@ -69,10 +69,10 @@
 @media(max-aspect-ratio:2/1){
   .pc .lob-nav{margin-left:-.8rem}
   .house-counter{flex-basis:31%;padding:1.3rem}
-  .house-wrap{gap:1rem}
+  .house-wrap{gap:1.24rem}
   .house-brand span{font-size:2.35rem}
   .house-ret{font-size:1.19rem}
-  .house-row{gap:.75rem;padding:.6rem .9rem}
+  .house-row{padding:.4rem .9rem}
   .house-row .btn{font-size:1.25rem;padding:0 .8rem}
   .guest-av,.house-ic{width:4rem;height:4rem}
   .guest-ask{font-size:1.13rem}
@@ -85,7 +85,7 @@
 .zen .hud-pause:active{opacity:1}
 .zen .hud-tl{top:1rem}
 .pc .slist{overflow-y:auto;touch-action:pan-y}
-@media(max-height:360px){.pc .slist{gap:.3rem}.pc .srow{min-height:4.4rem}}
+@media(max-height:360px){.pc .slist{gap:.7rem}.pc .srow{min-height:4.4rem}}
 
 
 /* 自由泳取景，拖动直接交给场景层。宿主胶囊处留空。 */

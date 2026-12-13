@@ -1,7 +1,7 @@
 // 界面审计（在预览页里运行）：覆盖面积 + 压线。由 tools/ui-preview-audit.cjs 注入并调用 window.__uiAudit(opts)。
 // 量法不依赖界面自己的类名（只有「有意叠放」的白名单用选择器），所以新旧版本可以同法对比。
 //
-// 原子：某一层（base 或 panel）里真正画出东西的最小单位——
+// 原子：某一层（base、panel 或 pop）里真正画出东西的最小单位——
 //   text   文字（Range 的行框，竖向收到 1em，接近字面）
 //   icon   <svg>
 //   img    只有背景图、没有子内容的元素（图标位图、物品图、照片）
@@ -76,7 +76,7 @@ function audit(opt){
   const W=innerWidth,H=innerHeight,rem=parseFloat(getComputedStyle(document.documentElement).fontSize);
   const GAP=(opt.gap==null?.6:opt.gap)*rem,GROUP=(opt.group==null?1.2:opt.group)*rem,PADX=.3*rem,PADY=.12*rem,EDGE=.5*rem;
   const host=document.querySelector('#ui')||document.body;
-  const layerName=opt.layer||(host.classList.contains('has-panel')?'panel':'base');
+  const layerName=opt.layer||(host.classList.contains('has-pop')?'pop':host.classList.contains('has-panel')?'panel':'base');
   const layer=host.querySelector('[data-layer="'+layerName+'"]')||host;
   const view=R(0,0,W,H),white=opt.whitelist||[];
   const isWhite=el=>white.some(s=>el.closest&&el.closest(s));
@@ -183,6 +183,9 @@ function audit(opt){
       const a=c[i],b=c[j];
       if(a.el===b.el&&a.kind===b.kind||a.el.contains(b.el)&&a.kind!=='text'||b.el.contains(a.el)&&b.kind!=='text')continue;
       if(a.node&&a.node===b.node)continue;
+      // Check actual text and hit bounds independently. These three labels sit on their own illustration.
+      const layered=(art,label)=>a.el.matches(art)&&b.el.closest(label)||b.el.matches(art)&&a.el.closest(label);
+      if(layered('.scard-art','.scard-txt')||layered('.gstage-art .art','.g-look')||layered('.bar-glass','.bar-aim'))continue;
       if(isWhite(a.el)||isWhite(b.el))continue;
       const x=isect(a.r,b.r);
       if(x.r-x.l>1.5&&x.b-x.t>1.5)add('inner',a.el,b.el,{px:px(Math.min(x.r-x.l,x.b-x.t))});

@@ -28,12 +28,12 @@ function noAds(){
   [F.lobby,F.wardrobe].forEach(d=>{d.topup={coin:false,ticket:false};});
   F.lobby.chest=null;F.lobby.venues.forEach(v=>{if(v.state==='trial')v.state='locked';});
   F.result.sponsor=0;F.lobby.boost=null;F.checkin.canDouble=false;F.tasks.swapsLeft=0;F.popReward.canDouble=false;
-  F.gear.forEach(g=>g.trial=false);F.wardrobe.items.forEach(g=>g.trial=false);
+  F.gear.forEach(g=>g.trial=false);F.wardrobe.items.forEach(g=>{g.trial=false;g.discount=false;});
   F.topup.offers=F.topup.offers.filter(o=>!o.ad);F.tasks.list.forEach(t=>t.swap=false);
 }
-// 真实首发状态（视图模型现在给的样子）：没有昵称、活动横幅、排行入口，没有画质、编号和链接；桌面浏览器上也没有震动
+// 没有宿主昵称和设置链接时，仍可参加本地泳赛。
 function launch(){
-  F.lobby.player.name='';F.lobby.banner=null;F.lobby.entries={rank:false};F.lobby.badges.shop=0;
+  F.lobby.player.name='';
   Object.assign(F.settings,{quality:'',qualities:[],playerId:'',links:[],version:'1.0'});
 }
 const lobbyBase=()=>UI.renderLobby(lobbyData());
@@ -91,16 +91,16 @@ const SCREENS={
     if(st==='levelup'){d.xp=260;d.level.gained=260;}
     return {panel:UI.renderResult(d)};
   }},
-  shop:{name:'商店',states:['','legend','afford','source','owned','soon','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor'],view(st){
+  shop:{name:'商店',states:['','legend','afford','source','owned','stamp','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor'],view(st){
     if(st==='noads'||st==='poor')noAds();
     const d=F.wardrobe;d.mode='shop';
     const it=id=>d.items.find(g=>g.id===id);
     if(st==='legend'||st==='poor')d.selected='moon_well';
-    if(st==='watch'){Object.assign(it('dive_basic'),{ready:true,trial:true});d.slot='watch';d.selected='dive_basic';}
+    if(st==='watch'){d.slot='watch';d.selected='dive_basic';}
     if(st==='afford')d.selected='tide_chain';
     if(st==='source')d.selected='corona';
     if(st==='owned')d.selected='jade_ring';
-    if(st==='soon')d.selected='sea_glass';
+    if(st==='stamp')d.selected='sea_glass';
     if(st==='trying'){Object.assign(it('aurora_trail'),{trial:false,trying:true,desc:'试戴中，下次入馆时戴上，离馆后归还'});}
     if(/^nail/.test(st)){d.slot='nail';d.selected=st==='nail-owned'?'nail_tea':st==='nail-worn'?'nail_nude':st==='nail-none'?'nail_none':'nail_mermaid';}
     if(st==='nail-bare'){it('nail_nude').equipped=false;it('nail_none').equipped=true;d.selected='';}
@@ -132,7 +132,7 @@ const SCREENS={
   checkin:{name:'签到',states:['','claimed','day7','noads'],view(st){
     if(st==='noads')noAds();
     const d=F.checkin;
-    if(st==='claimed')d.days[3].state='claimed';
+    if(st==='claimed')d.days.find(x=>x.state==='today').state='claimed';
     if(st==='day7')d.days.forEach((x,i)=>x.state=i<6?'done':'today');
     return {base:lobbyBase(),panel:UI.renderCheckin(d)};
   }},
@@ -182,10 +182,25 @@ const SCREENS={
     return {base:lobbyBase(),pop:UI.renderTopup(d)};
   }},
   busy:{name:'等待',states:[''],view(){return {base:lobbyBase(),pop:UI.renderBusy(F.busy)};}},
-  rank:{name:'排行榜',states:['','speed'],view(st){
-    const d=F.rank;
-    if(st==='speed'){d.tab='speed';d.unit='m/s';d.rows.forEach((r,i)=>r.value=3.2-i*.07);d.me.value=2.4;}
+  rank:{name:'排行榜',states:['','sprint','local'],view(st){
+    const d=st==='local'?F.personal:st==='sprint'?F.sprint:F.rank;
     return {base:lobbyBase(),panel:UI.renderRank(d)};
+  }},
+  events:{name:'泳赛',states:['','sprint','lake'],view(st){
+    return {panel:UI.renderEvents(F.events[st==='lake'?2:st==='sprint'?1:0])};
+  }},
+  podium:{name:'完赛',states:['','noads'],view(st){
+    if(st==='noads')F.podium.sponsor=0;
+    return {panel:UI.renderPodium(F.podium)};
+  }},
+  report:{name:'战报',states:[''],view(){return {panel:UI.renderReport(F.report)};}},
+  club:{name:'泳社',states:['','build','album'],view(st){return {panel:UI.renderClubhouse({...F.club,tab:st||'guests'})};}},
+  postcards:{name:'水景册',states:[''],view(){return {panel:UI.renderPostcards(F.postcards)};}},
+  drink:{name:'咖啡吧',states:['','served'],view(st){return {panel:UI.renderBar(st==='served'?F.served:F.drink)};}},
+  camera:{name:'取景',states:[''],view(){return {panel:UI.renderCamera({zoom:1,hands:true})};}},
+  fitting:{name:'上手预览',states:['','bought'],view(st){
+    const item=F.gear.find(g=>g.id===(st==='bought'?'jade_ring':'tide_chain'));
+    return {panel:UI.renderFitting({item,coins:F.walletData.coins,many:true,zoom:1})};
   }},
   portrait:{name:'竖屏提示',states:[''],view(){return {portrait:true};}},
   loading:{name:'加载中',states:['','progress','fail','fail-only'],view(st){
@@ -200,13 +215,15 @@ const SCREENS={
 };
 
 function render(){
-  const def=SCREENS[S.screen]||SCREENS.lobby;
+  if(!SCREENS[S.screen])S.screen='lobby';
+  const def=SCREENS[S.screen];
   let v;
-  try{v=def.view(S.state);}catch(e){console.error(e);v={};ui.toast('渲染出错：'+e.message,{tone:'warn'});}
+  delete ui.root.dataset.error;
+  try{v=def.view(S.state);}catch(e){console.error(e);ui.root.dataset.error=e.message;v={};}
   ui.root.querySelectorAll('.toast').forEach(n=>n.remove());
   ui.show('base',v.base||null);ui.show('panel',v.panel||null);ui.show('pop',v.pop||null);ui.portrait(!!v.portrait);
-  const live='venues/live/'+S.venue+'.jpg';
-  bgEl.style.backgroundImage=`url(${S.bg==='concept'&&S.venue!=='canyon'?'venues/'+S.venue+'.webp':live})`;
+  const live=S.venue==='reef'?'venues/card_reef_0.webp':'venues/live/'+S.venue+'.jpg';
+  bgEl.style.backgroundImage=`url(${S.bg==='concept'&&!['canyon','reef'].includes(S.venue)?'venues/'+S.venue+'.webp':live})`;
   document.getElementById('ui').style.setProperty('--inset',S.inset+'px');
   S.bottom?document.getElementById('ui').style.setProperty('--sb',S.bottom+'px'):document.getElementById('ui').style.removeProperty('--sb');
   document.body.classList.toggle('pv-still',S.still);
@@ -238,14 +255,16 @@ function freeze(){
 function go(screen,state=''){if(SCREENS[screen]){S.screen=screen;S.state=state;reset();render();}}
 
 // 最小串联：让预览能点着走一圈。真正的规则在运营层，这里只是演示数据变了界面跟着变。
-const OPEN={shop:'shop',locker:'locker',achievements:'achievements',tasks:'tasks',checkin:'checkin',rank:'rank',settings:'settings',swimmer:'swimmer'};
+const OPEN={club:'club',events:'events',shop:'shop',locker:'locker',achievements:'achievements',tasks:'tasks',checkin:'checkin',rank:'rank',settings:'settings',swimmer:'swimmer'};
 function onAct(act,arg){
   ui.toast(arg?act+' · '+arg:act);
   const w=F.wardrobe;
   if(act==='open'&&OPEN[arg])return go(OPEN[arg]);
   if(act==='close'||act==='cancel')return go(['pause'].includes(S.screen)||S.screen==='confirm'&&!S.state?'hud':S.screen==='confirm'?'shop':'lobby');
   if(act==='venue'){S.venue=arg;return S.screen==='lobby'?(S.state='asis',render()):render();}
-  if(act==='join'||act==='resume'||act==='trial')return go('hud');
+  if(act==='style'){F.lobby.breast=!F.lobby.breast;return rerender();}
+  if(act==='banner')return go('events');
+  if(act==='join'||act==='resume'||act==='trial'||act==='first-swim')return go('hud');
   if(act==='pause')return go('pause');
   if(act==='leave')return go(S.screen==='pause'?'confirm':'result');
   if(act==='claim-result'||act==='swim-sponsor'||act==='confirm-swimmer')return go('lobby');

@@ -5,7 +5,7 @@
 // a lacquer in src/hands.js.
 const {obj}=require('./profile.js');
 // `wrist` slots make up the wrist collection that achievements count; an `optional` slot may be left empty.
-// The band stays first: the canvas workshop opens on slots[0].
+// The wardrobe opens with the always-worn band.
 const SLOTS=[{id:'band',name:'手环',wrist:true},{id:'watch',name:'手表',wrist:true,optional:true},{id:'nail',name:'美甲',optional:true}];
 const RARITY=['','普通','精良','稀有','史诗','传说'];
 const SOURCES=['starter','shop','signin','achievement','level','chest'];
@@ -43,9 +43,10 @@ const CATALOG=[
   ['nail_pearl','nail','珠光白',4,'shop',2400,{nail:'pearl',color:'#f1ece6',finish:'pearl'}],
   ['nail_mermaid','nail','人鱼姬',4,'shop',3000,{nail:'mermaid',color:'#4fc4b4',finish:'pearl'}]
 ].map(([id,slot,name,rarity,source,value,look])=>({
-  id,slot,name,rarity,source,value,price:source==='shop'?value:null,look,ready:!!look
+  id,slot,name,rarity,source,value,price:source==='shop'?value:null,look
 }));
-const ITEMS=Object.fromEntries(CATALOG.map(i=>[i.id,i]));
+const ITEMS=Object.create(null);
+for(const item of CATALOG)ITEMS[item.id]=item;
 const STARTER='deep_weave';
 // Owned by every profile from the start.
 const STARTERS=CATALOG.filter(i=>i.source==='starter').map(i=>i.id);
@@ -54,7 +55,7 @@ const SLOT=Object.fromEntries(SLOTS.map(s=>[s.id,s]));
 const refund=item=>Math.max(10,Math.round(item.value*.02)*10);
 function normalize(raw){
   const o=obj(raw),owned=Object.fromEntries(STARTERS.map(id=>[id,1])),equipped={};
-  for(const id of Object.keys(obj(o.owned)))if(ITEMS[id]&&ITEMS[id].ready)owned[id]=1;
+  for(const id of Object.keys(obj(o.owned)))if(ITEMS[id])owned[id]=1;
   for(const s of SLOTS){
     const id=obj(o.equipped)[s.id],item=ITEMS[id];
     if(item&&item.slot===s.id&&owned[id])equipped[s.id]=id;
@@ -67,16 +68,16 @@ function createShop(state){
   // Adds an item. Returns false when the caller should pay `refund(item)` instead.
   function grant(id){
     const item=ITEMS[id];
-    if(!item||!item.ready||owns(id))return false;
+    if(!item||owns(id))return false;
     state.owned[id]=1;return true;
   }
   function priceOf(id){
     const item=ITEMS[id];
-    return item&&item.ready&&item.price!=null&&!owns(id)?item.price:null;
+    return item&&item.price!=null&&!owns(id)?item.price:null;
   }
   function equip(id){
     const item=ITEMS[id];
-    if(!item||!owns(id)||!item.ready)return false;
+    if(!item||!owns(id))return false;
     state.equipped[item.slot]=id;return true;
   }
   // Empties an optional slot. False for the band, which is always worn, and for a slot already empty.
@@ -86,21 +87,20 @@ function createShop(state){
   }
   function worn(slot,trial){
     const t=ITEMS[trial];
-    return t&&t.slot===slot&&t.ready?t:ITEMS[state.equipped[slot]]||null;
+    return t&&t.slot===slot?t:ITEMS[state.equipped[slot]]||null;
   }
   // The wrist collection: lacquers are owned and worn like the rest but are not counted here.
   const ownedItems=()=>CATALOG.filter(i=>owns(i.id)&&SLOT[i.slot].wrist);
-  const readyIn=slot=>CATALOG.filter(i=>i.slot===slot&&i.ready);
   function list(trial){
     return CATALOG.map(i=>({
       id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,rarityName:RARITY[i.rarity],source:i.source,
-      price:i.price,ready:i.ready,onSale:i.ready&&i.price!=null,owned:owns(i.id),
-      equipped:state.equipped[i.slot]===i.id,trial:trial===i.id,look:i.look&&{...i.look}
+      price:i.price,onSale:i.price!=null,owned:owns(i.id),
+      equipped:state.equipped[i.slot]===i.id,trial:trial===i.id,look:{...i.look}
     }));
   }
-  return {owns,grant,priceOf,equip,unequip,worn,list,readyIn,
+  return {owns,grant,priceOf,equip,unequip,worn,list,
     owned:()=>ownedItems().length,
     rare:()=>ownedItems().filter(i=>i.rarity>=3).length,
-    complete:slot=>readyIn(slot).filter(i=>owns(i.id)).length};
+    complete:slot=>CATALOG.filter(i=>i.slot===slot&&owns(i.id)).length};
 }
 module.exports={createShop,normalize,CATALOG,ITEMS,SLOTS,RARITY,SOURCES,STARTER,STARTERS,refund};

@@ -44,13 +44,11 @@ export const gearHero=(item,cls='')=>item.slot==='nail'?nailSet(item.color,item.
 
 /**
  * 腕饰 / 美甲图。item 需要 id 和 slot('band'|'watch'|'nail')；美甲读 color 和 finish。
- * ready 为 false（还没有模型的款）显示同类剪影。
  * 新增一款腕饰 = 放一张 img/band-<id>.webp 或 img/watch-<id>.webp（art/gear.py shot 渲染），在 ui.css 加一条 .g-<id>。
  */
 export function gearArt(item,cls=''){
   if(item.slot==='nail')return nailArt(item.color,item.finish,cls);
-  const k=item.ready===false?'g-soon g-soon-'+item.slot:'g-'+item.id;
-  return `<i class="art art-gear ${k}${cls?' '+cls:''}"></i>`;
+  return `<i class="art art-gear g-${item.id}${cls?' '+cls:''}"></i>`;
 }
 
 /** 宝箱。tier 0 木 / 1 青漆 / 2 金 / 3 紫；open 为已开启。 */

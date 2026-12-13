@@ -53,9 +53,9 @@
 .bar-price{color:var(--txs);font-size:1.4rem}
 .bar-price>span+span{margin-left:.5rem}
 .bar-price .gain{color:#fff;font-size:1.72rem}
-.bar-hint{justify-content:space-between;margin-top:auto;padding-top:1.6rem;border-top:.1rem solid var(--line);height:5rem}
+.bar-hint{justify-content:space-between;margin-top:auto;padding:1.6rem .35rem 0;border-top:.1rem solid var(--line);height:5rem}
 .bar-read{font-size:2rem;color:white}
-.bar-actions{margin-top:1.1rem}
+.bar-actions{margin-top:1.24rem}
 .bar-actions .btn{flex:1;min-height:5rem;padding:0 1.2rem;font-size:1.55rem}
 .bar-actions .btn+.btn{flex:2}
 .bar-actions .pour-key{touch-action:none;-webkit-touch-callout:none;user-select:none;transition:none}

@@ -15,13 +15,13 @@ if(!/^https?:/.test(url)){console.error('用法：node tools/ui-preview-audit.cj
 const shots=flag('--shots'),jsonOut=flag('--json'),only=flag('--only'),list=args.includes('--list');
 
 // 后两个是附加的最紧情形：16:9 再扣两侧刘海；小屏带刘海和底部横条（iPhone 横屏）
-const VIEWS=[{w:1280,h:576},{w:1280,h:720},{w:760,h:360},{w:1280,h:720,inset:44},{w:760,h:360,inset:44,bottom:21}];
-// 全部界面的全部状态。noads = 广告不可用；launch = 真实首发状态（没有昵称、横幅、排行入口、「+」、震动和画质）
+const VIEWS=[{w:1280,h:576},{w:640,h:320},{w:844,h:390,inset:47,bottom:21},{w:1280,h:720},{w:760,h:360},{w:1280,h:720,inset:44},{w:760,h:360,inset:44,bottom:21}];
+// 全部界面的全部状态。noads = 广告不可用；launch = 真实首发状态（没有昵称、编号和外部链接）
 const CASES={
   lobby:['','trial','free','locked','noticket','vip','wait','launch','noads','noads-noticket','launch-locked'],
   hud:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','bare','live'],
   result:['','plain','levelup','noads'],
-  shop:['','legend','afford','source','owned','soon','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor'],
+  shop:['','legend','afford','source','owned','stamp','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor'],
   locker:['','nail','nail-bare'],
   achievements:['','secret','mid','skill','club','quiet'],
   tasks:['','weekly','noads'],
@@ -33,7 +33,9 @@ const CASES={
   confirm:['','buy','nail','danger'],
   topup:['','ticket','empty'],
   busy:[''],
-  rank:['','speed'],
+  rank:['','sprint','local'],
+  events:['','sprint','lake'],podium:['','noads'],report:[''],
+  club:['','build','album'],postcards:[''],drink:['','served'],camera:[''],fitting:['','bought'],
   portrait:[''],
   loading:['','progress','fail','fail-only'],
   toasts:['','panel','pop','reward']
@@ -63,9 +65,10 @@ const audit=fs.readFileSync(path.join(__dirname,'ui-preview-audit.js'),'utf8');
     const ctx=await browser.newContext({viewport:{width:v.w,height:v.h},deviceScaleFactor:1});
     const page=await ctx.newPage();
     const open=async(screen,state,extra='')=>{
-      await page.goto(`${url}?screen=${screen}${state?'&state='+state:''}&venue=${/venue=/.test(extra)?extra.match(/venue=(\w+)/)[1]:'sunset'}&capsule=1&chrome=0&still=1${v.inset?'&inset='+v.inset:''}${v.bottom?'&bottom='+v.bottom:''}${extra}`,{waitUntil:'networkidle'});
+      await page.goto(`${url}?screen=${screen}${state?'&state='+state:''}&venue=${/venue=/.test(extra)?extra.match(/venue=(\w+)/)[1]:'sunset'}&capsule=1&chrome=0&still=1${v.inset?'&inset='+v.inset:''}${v.bottom?'&bottom='+v.bottom:''}${extra}`,{waitUntil:'load'});
       await page.evaluate(()=>document.fonts.ready);
-      await page.waitForTimeout(120);
+      if(await page.locator('#ui[data-error]').count())throw Error(screen+' / '+state+' 渲染失败');
+      await page.waitForTimeout(65);
     };
     for(const [screen,states] of Object.entries(CASES)){
       if(only&&!only.split(',').includes(screen))continue;

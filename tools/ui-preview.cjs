@@ -24,6 +24,9 @@ function copyDir(from,to,filter=()=>true){
 function sync(){
   fs.rmSync(path.join(dest,'ui'),{recursive:true,force:true});
   copyDir(at('src','ui'),path.join(dest,'ui'));
+  // Compile the preview examples against the game's CommonJS view models.
+  require('esbuild').buildSync({entryPoints:[at('src','ui','fixtures.js')],bundle:true,format:'esm',charset:'utf8',
+    outfile:path.join(dest,'ui','fixtures.js')});
   fs.copyFileSync(at('tools','ui-preview.html'),path.join(dest,'index.html'));
   fs.copyFileSync(at('tools','ui-preview.js'),path.join(dest,'preview.js'));
   const audit=at('tools','ui-preview-audit.js');
@@ -36,6 +39,7 @@ function images(){
   for(const f of fs.readdirSync(at('design','venues')))
     if(/\.webp$/.test(f)&&!/portrait/.test(f))fs.copyFileSync(at('design','venues',f),path.join(venues,f));
   copyDir(at('design','venues','thumbs'),path.join(venues,'thumbs'),f=>/\.webp$/.test(f));
+  for(const f of fs.readdirSync(at('assets')))if(/^card_.*\.webp$/.test(f))fs.copyFileSync(at('assets',f),path.join(venues,f));
   const live=at('design','venues','live');
   if(fs.existsSync(live))copyDir(live,path.join(venues,'live'),f=>/\.jpe?g$/.test(f));
 }
@@ -47,6 +51,6 @@ console.log('界面预览已更新 → '+(served.startsWith('..')?dest:'http://l
 if(process.argv.includes('--watch')){
   let timer;
   const again=()=>{clearTimeout(timer);timer=setTimeout(()=>{try{sync();console.log(new Date().toLocaleTimeString(),'已同步');}catch(e){console.error(e.message);}},80);};
-  fs.watch(at('src','ui'),{recursive:true},again);
+  fs.watch(at('src'),{recursive:true},again);
   fs.watch(at('tools'),(_,f)=>{if(/^ui-preview(-audit)?\.(html|js)$/.test(f||''))again();});
 }

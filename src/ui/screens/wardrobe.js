@@ -1,10 +1,10 @@
 // 商店 / 更衣室：整屏面板。左侧槽位页签，中间商品格，右侧是选中那件的大图和购买操作。
 // 物品图不加框，撑场面的是图本身；稀有度只占卡片底下一条细线、详情里一个小标签和大图背后一团很淡的底光。
-// 「预览」= 点了卡片在右侧看大图；「佩戴」= 真正换上。还没有模型的款（ready:false）只给剪影和「即将上架」。
-// 槽位：手环 / 手表 / 美甲。商店里没有可上架商品的槽位不出页签。
+// 「预览」= 点了卡片在右侧看大图；「佩戴」= 真正换上。点大图在当前场馆看上手效果。
+// 槽位：手环 / 手表 / 美甲。
 // 商品字段跟视图模型（src/app/model.js 的 wardrobe）一致：
 //   price 为 0 表示不卖，这时 source 是一句来源、go 是「去看看」打开的界面；trial 现在能看广告试戴；discount 现在能看广告拿今天的八折（动作 discount）；was 是八折生效时的原价（0 为没有折扣）；trying 已经试戴上了；
-//   color 美甲的甲色，finish 质感（'pearl' 珠光）；desc 一句说明；isNew 新品角标。
+//   color 美甲的甲色，finish 质感（'pearl' 珠光）；desc 一句说明。
 // 美甲槽里没有甲色的那一件（模型里叫「本色」）就是卸下：画成没涂的本甲，排在第一格，佩戴它等于卸掉；
 // 已经涂着别的颜色时，详情里的「卸掉」发的也是佩戴它。
 // 金币不够时的「领金币」读 d.topup.coin，为假不画。
@@ -14,28 +14,25 @@ import {icon} from '../icons.js';
 import {gearArt,gearHero,nailArt} from '../art.js';
 import {btn,badge,bar,rtag,wallet,board} from '../parts.js';
 
-const soon=g=>g.ready===false;
 const bare=g=>g.slot==='nail'&&!g.color||g.id==='watch_none';
 // 各槽位的说法
 const WORD={band:['佩戴','佩戴中','试戴','试戴中'],nail:['涂上','已涂','试涂','试涂中']};
 const word=(g,i)=>g.id==='watch_none'?['摘下','未佩戴','',''][i]:bare(g)?['卸掉','当前','','',''][i]:(WORD[g.slot]||WORD.band)[i];
 
 function card(g,on,coins){
-  const foot=soon(g)?'<span class="gcard-foot soon">即将上架</span>'
-    :g.equipped?`<span class="gcard-foot worn">${icon('check')}${word(g,1)}</span>`
+  const foot=g.equipped?`<span class="gcard-foot worn">${icon('check')}${word(g,1)}</span>`
     :g.trying?`<span class="gcard-foot worn">${word(g,3)}</span>`
     :bare(g)?'<span class="gcard-foot own">卸掉</span>'
     :g.owned?'<span class="gcard-foot own">已拥有</span>'
     :!g.price?'<span class="gcard-foot src">活动获得</span>'
     :`<span class="gcard-foot n${g.price>coins?' short':''}">${icon('coin')}${num(g.price)}${g.was?`<s class="gd-was">${num(g.was)}</s>`:''}</span>`;
-  return `<button class="${cx('tap gcard','r'+g.rarity,on&&'on',g.equipped&&'equipped',soon(g)&&'soon')}" data-act="preview" data-arg="${g.id}">
+  return `<button class="${cx('tap gcard','r'+g.rarity,on&&'on',g.equipped&&'equipped')}" data-act="preview" data-arg="${g.id}">
 <span class="gcard-art">${gearArt(g)}</span>
-<span class="gcard-name">${esc(g.name)}</span>${foot}${g.isNew&&!g.owned&&!soon(g)?'<i class="flag">新</i>':''}</button>`;
+<span class="gcard-name">${esc(g.name)}</span>${foot}</button>`;
 }
 
 function actions(g,none,d){
   const coins=d.wallet.coins;
-  if(soon(g))return `<div class="gd-btns">${btn('即将上架',{kind:'off',disabled:true,wide:true})}</div>`;
   if(g.equipped)return `<div class="gd-btns">${none&&none!==g?btn('卸掉',{kind:'plain',act:'equip',arg:none.id,wide:true}):btn(word(g,1),{kind:'off',ic:'check',disabled:true,wide:true})}</div>`;
   if(g.owned)return `<div class="gd-btns">${btn(word(g,0),{act:'equip',arg:g.id,wide:true})}</div>`;
   // 八折：能看广告拿的时候按钮上方多一行可点的字（不占按钮位，三枚并排在窄屏会把「购买」挤出去）；已经生效时价格旁边划掉原价
@@ -57,8 +54,7 @@ const slotIcon=(s,items)=>{
 
 export function renderWardrobe(d){
   const locker=d.mode==='locker',w=d.wallet;
-  // 商店：有可上架商品的槽位才出页签；更衣室：有东西的槽位才出
-  const slots=d.slots.filter(s=>d.items.some(g=>g.slot===s.id&&(locker?g.owned:g.ready!==false)));
+  const slots=locker?d.slots.filter(s=>d.items.some(g=>g.slot===s.id&&g.owned)):d.slots;
   const slot=slots.find(s=>s.id===d.slot)||slots[0];
   const inSlot=slot?d.items.filter(g=>g.slot===slot.id&&(!locker||g.owned)):[];
   const g=inSlot.find(x=>x.id===d.selected)||inSlot.find(x=>x.equipped)||inSlot[0];
@@ -67,8 +63,8 @@ export function renderWardrobe(d){
   const none=inSlot.find(bare);
   const grid=inSlot.map(x=>card(x,x===g,w.coins)).join('')
     +(locker?`<button class="tap gcard gcard-more" data-act="open" data-arg="shop"><span class="gcard-art">${icon('shop')}</span><span class="gcard-name">去商店</span></button>`:'');
-  const state=g&&(soon(g)?['soon','','即将上架']:g.equipped?['worn','check',word(g,1)]:g.trying?['worn','',word(g,3)]:['view','eye','预览中']);
-  const detail=g?`<aside class="${cx('gdetail','r'+g.rarity,soon(g)&&'soon')}">
+  const state=g&&(g.equipped?['worn','check',word(g,1)]:g.trying?['worn','',word(g,3)]:['view','eye','预览中']);
+  const detail=g?`<aside class="${cx('gdetail','r'+g.rarity)}">
 <button class="tap gstage gstage-${g.slot}" data-act="inspect" data-arg="${g.id}" aria-label="上手看看${esc(g.name)}">
   <span class="gstage-art">${gearHero(g)}</span><span class="g-look">${icon('eye')}上手看看</span></button>
 <div class="gd-head"><b class="gd-name">${esc(g.name)}</b>${bare(g)?'':rtag(g.rarity)}<span class="gstate ${state[0]}">${state[1]?icon(state[1]):''}${state[2]}</span></div>
