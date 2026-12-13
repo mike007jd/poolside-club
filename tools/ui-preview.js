@@ -12,9 +12,9 @@ const q=new URLSearchParams(location.search);
 const S={screen:q.get('screen')||'lobby',state:q.get('state')||'',venue:q.get('venue')||'sunset',bg:q.get('bg')||'live',inset:+q.get('inset')||0,bottom:+q.get('bottom')||0,chrome:q.get('chrome')!=='0',still:q.get('still')==='1',
   capsule:q.get('capsule')||'',hands:q.get('hands')==='1',look:q.get('look')||'',t:q.has('t')?+q.get('t'):null,press:q.get('press')||''};
 // look=v2：备选外观（暖金、徽章体图标、圆徽章场馆）；vsel=pin|photo、icons=line|badge 可单独覆盖其中一项
-if(S.look==='v2'){UI.lobbyLook.venues='pin';UI.lobbyLook.icons='badge';document.getElementById('ui').classList.add('look-v2');}
-if(q.get('vsel'))UI.lobbyLook.venues=q.get('vsel');
-if(q.get('icons'))UI.lobbyLook.icons=q.get('icons');
+if(S.look)UI.setLook(S.look);
+if(q.get('vsel'))UI.look.venues=q.get('vsel');
+if(q.get('icons'))UI.look.icons=q.get('icons');
 let F;
 const reset=()=>{F=JSON.parse(JSON.stringify({...FX}));};
 reset();

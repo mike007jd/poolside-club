@@ -1,14 +1,16 @@
 // 图标。三类：
-//   实物（金币、泳券、宝箱、腕饰…）是生成的写实位图，放在 img/ 下，由 ui.css 里的 .ic-<名字> 以背景图给出，
-//     这里只输出带类名的 <i>，不写图片地址（地址跟着样式表走，构建时好处理）。
-//   入口与控制符号（商店、任务、关闭、勾、加号…）是同一套单色粗线字形，颜色跟随文字（currentColor），不带底托和色块。
-//     主界面入口栏、泳中 HUD、商店用的是这一套：bag 商店 / hanger 更衣室 / todo 任务 / calendar 签到 / cup 成就 /
-//     podium 排行 / cog 设置 / padlock 锁 / pausebars 暂停 / next 前进。
-//   徽章体（e-* 和 venuePin）：备选外观 look-v2 用的入口图标、锁，以及六个场馆的圆徽章。和最早那版 canvas 界面
-//     （src/hud.js 的 pin / round）是同一套画法：48 格、只有平涂色块、三种颜色（--milk 主体 / --trim 点睛 / --deep 压在主体上的暗纹），
-//     方形件一律切角不倒圆，每个图标里有且只有一颗 0.72 宽高比的菱形，环和齿的粗细统一 6.5，米白与金之间留 2 格缝。
+//   实物（金币、泳券、经验、活跃度、宝箱、礼物、腕饰、手）是生成的写实位图，放在 img/ 下，由 ui.css 里的 .ic-<名字> 以背景图给出，
+//     这里只输出带类名的 <i>，不写图片地址（地址跟着样式表走，构建时好处理）。实物以外的东西不用位图。
+//   线形字形：入口、分类、控制符号，同一套单色粗线，颜色跟随文字（currentColor），不带底托和色块。
+//   徽章体（e-*）和场馆圆徽章 venuePin：备选外观用。和最早那版 canvas 界面（src/hud.js 的 pin / round）是同一套画法：
+//     48 格、只有平涂色块、三种颜色（--milk 主体 / --trim 点睛 / --deep 压在主体上的暗纹），方形件一律切角不倒圆，
+//     每个图标里有且只有一颗 0.72 宽高比的菱形，环和齿的粗细统一 6.5，米白与金之间留 2 格缝。
+// 各界面一律用语义名取图标（shop / locker / tasks / checkin / achievements / rank / settings / lock…），
+// 由 SYS 按当前外观解析成线形字形或徽章体；数据里带来的图标名（成就、任务的 icon 字段）也走这里。
+// 取不到的名字画成问号并带 .ic-missing，审计要求全部界面里一个都没有。
 // 全部用 icon(name) 取字符串；尺寸由外层 font-size 决定（1em 见方）。
-const BITMAP=['coin','ticket','xp','checkin','tasks','trophy','rank','shop','locker','gear','chest','gift','ad','lock','pause','crown','medal','buoy','time','bolt','watch','goggles','drop','mystery','band','hand'];
+import {look} from './look.js';
+const BITMAP=['coin','ticket','xp','bolt','chest','gift','band','watch','hand'];
 
 const F='fill="currentColor" stroke="none"';
 const G={
@@ -42,6 +44,11 @@ const G={
   podium:'<path d="M4 42h40"/><path d="M9 42V27h10v15M19 42V11h10v31M29 42V20h10v22"/>',
   cog:'<circle cx="24" cy="24" r="4.500"/><circle cx="24" cy="24" r="12.500"/><path d="M38.500 24h4.500M5 24h4.500M24 38.500v4.500M24 5v4.500M34.300 34.300l3.100 3.100M13.700 34.300l-3.100 3.100M13.700 13.700l-3.100-3.100M34.300 13.700l3.100-3.100"/>',
   padlock:'<rect x="9" y="21" width="30" height="21" rx="5"/><path d="M15 21v-6a9 9 0 0 1 18 0v6"/>',
+  crown:'<path d="M8 37L5 15l11 9 8-14 8 14 11-9-3 22z"/>',
+  medal:'<path d="M15 4l9 13 9-13"/><circle cx="24" cy="30" r="12.500"/>',
+  buoy:'<circle cx="24" cy="24" r="19"/><circle cx="24" cy="24" r="8"/><path d="M10.500 10.500l7.800 7.800M37.500 10.500l-7.800 7.800M10.500 37.500l7.800-7.800M37.500 37.500l-7.800-7.800"/>',
+  time:'<circle cx="24" cy="27" r="16"/><path d="M24 27v-9M18 5h12M24 5v6"/>',
+  drop:'<path d="M24 5c8 11 13 17.500 13 24.500a13 13 0 0 1-26 0C11 22.500 16 16 24 5z"/>',
   pausebars:`<rect x="11" y="8" width="9.500" height="32" rx="2.500" ${F}/><rect x="27.500" y="8" width="9.500" height="32" rx="2.500" ${F}/>`,
   next:'<path d="M18 9l15 15-15 15"/>'
 };
@@ -92,12 +99,18 @@ export function venuePin(id){
     +`<circle r="36" fill="url(#vp-${k})"/><g clip-path="url(#vp-clip)">${p.art}<path d="M34.3 11A36 36 0 0 1-34.3 11z" fill="#125268"/>${rc(-33,11,66,2,'#fff9d1')}${rc(-14,18,28,2,b)}${rc(-7,24,14,2,b)}</g><circle class="vpin-dim" r="36"/><circle class="vpin-ring" r="38"/></svg>`;
 }
 
+// 语义名 → [线形字形, 徽章体]
+const SYS={shop:['bag','e-shop'],locker:['hanger','e-locker'],tasks:['todo','e-tasks'],checkin:['calendar','e-checkin'],
+  achievements:['cup','e-medal'],trophy:['cup','e-medal'],rank:['podium','e-rank'],settings:['cog','e-gear'],gear:['cog','e-gear'],
+  lock:['padlock','e-lock'],pause:['pausebars','pausebars'],mystery:['question','question'],ad:['play','play']};
+
 /** 取图标。cls 追加到 class 上。位图返回 <i>，字形返回 <svg>，两者都带 .ic。 */
 export function icon(name,cls=''){
   const c=cls?' '+cls:'';
+  if(SYS[name])name=SYS[name][look.icons==='badge'?1:0];
   if(BITMAP.indexOf(name)>=0)return `<i class="ic ic-b ic-${name}${c}"></i>`;
   if(E[name])return `<svg class="ic ic-e${c}" viewBox="0 0 48 48" aria-hidden="true">${E[name]}</svg>`.replace(/(\d\.\d)00\b/g,'$1');
-  return `<svg class="ic ic-g${c}" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${G[name]||G.question}</svg>`.replace(/(\d\.\d)00\b/g,'$1');
+  return `<svg class="ic ic-g${G[name]?'':' ic-missing'}${c}" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${G[name]||G.question}</svg>`.replace(/(\d\.\d)00\b/g,'$1');
 }
 
-export const ICON_NAMES=BITMAP.concat(Object.keys(G),Object.keys(E));
+export const ICON_NAMES=BITMAP.concat(Object.keys(SYS),Object.keys(G),Object.keys(E));

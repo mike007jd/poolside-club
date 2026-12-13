@@ -5,15 +5,11 @@
 // 动作：profile / topup(coin|ticket) / open(<系统 id>) / chest / venue(<馆 id>) / join / trial / locked / banner
 import {el,esc,num,clock,cx} from '../dom.js';
 import {icon,venuePin} from '../icons.js';
+import {look} from '../look.js';
 import {handArt,chestArt} from '../art.js';
 import {pill,bar,badge} from '../parts.js';
 
-// 每个入口：id / 名字 / 线形字形 / 徽章体图标（备选外观用）
-const NAV=[['shop','商店','bag','e-shop'],['locker','更衣室','hanger','e-locker'],['tasks','任务','todo','e-tasks'],['checkin','签到','calendar','e-checkin'],['achievements','成就','cup','e-medal'],['rank','排行','podium','e-rank'],['settings','设置','cog','e-gear']];
-/** 外观开关。定稿是 photo + line（照片瓦片、线形字形）；备选外观 look-v2 是 pin + badge（圆徽章、徽章体图标），
- *  同时要在界面根节点上加 .look-v2（换色）。预览页用 ?look=v2 一起切。 */
-export const lobbyLook={venues:'photo',icons:'line'};
-const lockIcon=()=>icon(lobbyLook.icons==='badge'?'e-lock':'padlock');
+const NAV=[['shop','商店'],['locker','更衣室'],['tasks','任务'],['checkin','签到'],['achievements','成就'],['rank','排行'],['settings','设置']];
 const nav=(id,label,ic,b)=>`<button class="tap nav nav-${id}" data-act="open" data-arg="${id}"><span class="nav-ic">${icon(ic)}${badge(b)}</span><span class="nav-lb">${label}</span></button>`;
 
 // 免费宝箱：实物图 + 奖励数 + 一枚强调色的「领取」；冷却中只剩倒计时。不写「免费宝箱」四个字，箱子自己会说话
@@ -27,18 +23,18 @@ function chestEntry(c){
 
 // 场馆，圆徽章（备选外观）：一馆一枚，不带字（馆名只在上面的大标题里出现一次）。未解锁压暗、右下角一把锁；可试游的右下角一个播放标
 function venuePinCard(v,on){
-  const mark=v.state==='locked'?`<i class="vpin-st">${lockIcon()}</i>`:v.state==='trial'?'<i class="vpin-st"><i class="adtag"></i></i>':'';
+  const mark=v.state==='locked'?`<i class="vpin-st">${icon('lock')}</i>`:v.state==='trial'?'<i class="vpin-st"><i class="adtag"></i></i>':'';
   return `<button class="${cx('tap vpin',v.state,on&&'on')}" data-act="venue" data-arg="${v.id}" aria-label="${esc(v.name)}">${venuePin(v.id)}${mark}</button>`;
 }
 // 场馆，照片瓦片：名字压在左下角；状态只用一个小角标
 function venueCard(v,on){
-  const mark=v.state==='locked'?`<i class="vcard-st">${lockIcon()}</i>`:v.state==='trial'?'<i class="vcard-st"><i class="adtag"></i>试游</i>':'';
+  const mark=v.state==='locked'?`<i class="vcard-st">${icon('lock')}</i>`:v.state==='trial'?'<i class="vcard-st"><i class="adtag"></i>试游</i>':'';
   return `<button class="${cx('tap vcard',v.state,on&&'on')}" data-act="venue" data-arg="${v.id}" style="background-image:url('${esc(v.thumb)}')"><span class="vcard-name">${esc(v.name)}</span>${mark}</button>`;
 }
 
 // 入水。四种状态都只有一行主字；只有试游多一行小字交代这个馆什么时候才算解锁
 function joinButton(d,v){
-  if(v.state==='locked')return `<button class="tap join-btn join-off" data-act="locked" data-arg="${v.id}">${lockIcon()}<b class="join-cond">${esc(v.unlock)}</b></button>`;
+  if(v.state==='locked')return `<button class="tap join-btn join-off" data-act="locked" data-arg="${v.id}">${icon('lock')}<b class="join-cond">${esc(v.unlock)}</b></button>`;
   if(v.state==='trial')return `<button class="tap join-btn join-go" data-act="trial" data-arg="${v.id}"><i class="adtag"></i><span class="join-col"><b class="join-main">试游</b><small>${esc(v.unlock)}</small></span></button>`;
   if(!d.vip&&d.wallet.tickets<d.ticketCost)return `<button class="tap join-btn join-go" data-act="topup" data-arg="ticket"><i class="adtag"></i><b class="join-main">领泳券</b></button>`;
   return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main join-word">入水</b><span class="join-cost n">${d.vip?'会员畅游':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
@@ -46,7 +42,7 @@ function joinButton(d,v){
 
 export function renderLobby(d){
   const v=d.venues.find(x=>x.id===d.selected)||d.venues[0],p=d.player,b=d.badges||{};
-  const pins=lobbyLook.venues==='pin',ik=lobbyLook.icons==='badge'?3:2;
+  const pins=look.venues==='pin';
   const node=el(`<div class="scr lobby">
 <div class="lob-top">
   <button class="tap pcard" data-act="profile">
@@ -64,7 +60,7 @@ export function renderLobby(d){
     <div class="${pins?'vsel-strip vsel-pins':'vsel-strip'}">${d.venues.map(x=>(pins?venuePinCard:venueCard)(x,x===v)).join('')}</div>
   </div>
   <div class="lob-side">${chestEntry(d.chest)}</div>
-  <nav class="lob-nav">${NAV.map(n=>nav(n[0],n[1],n[ik],b[n[0]])).join('')}</nav>
+  <nav class="lob-nav">${NAV.map(([id,label])=>nav(id,label,id,b[id])).join('')}</nav>
   <div class="join">${joinButton(d,v)}</div>
 </div></div>`);
   // 窄屏下场馆条可横向滑动：挂上页面后、以及横竖屏或窗口尺寸变化后，把选中的馆滚到可见处

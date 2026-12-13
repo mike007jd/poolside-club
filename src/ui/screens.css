@@ -14,7 +14,7 @@
 /* ============ 1. 主界面 ============ */
 /* 上下各一层很淡的暗角，只为白字在亮场景（落日湾、赤岩温泉）里立得住；中间整片不碰 */
 .lobby::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;
-  background:linear-gradient(180deg,rgba(0,10,16,.4),rgba(0,10,16,0)) top/100% 5.6rem no-repeat,linear-gradient(0deg,rgba(0,10,16,.52),rgba(0,10,16,0)) bottom/100% 13rem no-repeat}
+  background:linear-gradient(180deg,rgba(var(--shade-rgb),.4),rgba(var(--shade-rgb),0)) top/100% 5.6rem no-repeat,linear-gradient(0deg,rgba(var(--shade-rgb),.52),rgba(var(--shade-rgb),0)) bottom/100% 13rem no-repeat}
 /* 顶行到胶囊左边为止；右上角什么都不放 */
 .lob-top{position:absolute;top:.6rem;left:calc(var(--sl) + 1.6rem);right:calc(var(--capx) + 1.6rem);display:flex;align-items:center;gap:1.5rem;height:4.4rem}
 .pcard{display:flex;align-items:center;gap:.8rem;flex:none;height:4.4rem;text-shadow:var(--ts)}
@@ -66,14 +66,14 @@
 .vpin:active,.vpin.is-press{transform:scale(.94)}
 
 /* 入口栏：七个同一套字形的入口排成一行，没有底板 */
-.nav{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;width:5.4rem;height:4.4rem;color:#fff;text-shadow:var(--ts)}
-.nav-ic{position:relative;display:flex;font-size:2.2rem}
+.nav{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--nav-gap);width:var(--nav-w);height:var(--nav-h);color:#fff;text-shadow:var(--ts)}
+.nav-ic{position:relative;display:flex;font-size:var(--nav-ic)}
 .nav-ic .ic{filter:drop-shadow(0 .06rem .18rem rgba(0,8,14,.6))}
 .nav-lb{font:700 1.15rem/1 var(--font)}
 .nav:active .nav-ic,.nav.is-press .nav-ic{transform:scale(.9)}
 .nav .dot{top:-.25rem;right:-.45rem}
 .nav .dot-n{top:-.55rem;right:-1.15rem}
-.nav .flag{top:-.55rem;right:auto;left:1.35rem}
+.nav .flag{top:var(--nav-flag-t);right:auto;left:var(--nav-flag-l)}
 
 /* 免费宝箱：实物图 + 奖励数 + 一枚强调色的「领取」 */
 .chest{display:flex;align-items:center;gap:.7rem;height:4.4rem;text-shadow:var(--ts)}
@@ -92,7 +92,7 @@
 .join-main{font:800 2rem/1 var(--font)}
 .join-word{font-size:2.6rem;letter-spacing:.5rem;margin-right:-.5rem}
 .join-cost{position:relative;display:inline-flex;align-items:center;gap:.2rem;margin-left:.5rem;padding-left:1.3rem;font-size:1.6rem;line-height:1}
-.join-cost::before{content:"";position:absolute;left:0;top:-.4rem;bottom:-.4rem;width:.15rem;background:rgba(18,26,4,.28);transform:skewX(-14deg)}
+.join-cost::before{content:"";position:absolute;left:0;top:-.4rem;bottom:-.4rem;width:.15rem;background:rgba(var(--acc-ink-rgb),.28);transform:skewX(-14deg)}
 .join-cost .ic{font-size:1.9rem}
 .join-col{display:flex;flex-direction:column;align-items:flex-start;gap:.45rem}
 .join-col small{font:600 1.1rem/1 var(--font);opacity:.78}
@@ -155,7 +155,7 @@
 /* ============ 2. 泳中 HUD ============ */
 /* 只用顶上一条窄带。底部正中是玩家的双手，两个下角是拇指，都不放东西。除了暂停键和偶发提示条，没有任何底板。 */
 .hud{color:#fff}
-.hud::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,10,16,.36),rgba(0,10,16,0)) top/100% 6.4rem no-repeat}
+.hud::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;background:linear-gradient(180deg,rgba(var(--shade-rgb),.36),rgba(var(--shade-rgb),0)) top/100% 6.4rem no-repeat}
 .hud-tl{position:absolute;left:calc(var(--sl) + 1.4rem);top:.8rem;display:flex;align-items:flex-start;gap:1rem;text-shadow:var(--ts)}
 .hud-pause{position:relative;display:flex;align-items:center;justify-content:center;flex:none;width:4rem;height:4rem;border-radius:50%;background:var(--plate);font-size:1.6rem;color:#fff;transition:transform .08s,filter .08s}
 .hud-pause::after{content:"";position:absolute;left:-.4rem;right:-.4rem;top:-.4rem;bottom:-.4rem}
@@ -176,13 +176,14 @@
 .spd-spm b{color:#fff}
 .spd-ticks{display:flex;gap:.16rem;height:.9rem;margin-top:.5rem;transform:skewX(-18deg);filter:drop-shadow(0 .05rem .14rem rgba(0,8,14,.5))}
 .spd-ticks i{position:relative;flex:1;background:rgba(255,255,255,.34)}
-.spd-ticks i.hot{background:rgba(214,245,58,.42)}
+.spd-ticks i.hot{background:rgba(var(--acc-rgb),.42)}
 .spd-ticks i.on{background:#fff}
 .spd-ticks i.hot.on{background:var(--acc)}
 .spd-ticks i.best::before{content:"";position:absolute;left:0;right:0;bottom:-.42rem;height:.2rem;background:#fff}
 .spd-res{height:.2rem;margin-top:.8rem;background:rgba(255,255,255,.26)}
 .spd-res i{display:block;height:100%;background:var(--acc)}
-.zone-sprint .spd-v,.zone-sprint .spd-zone{color:var(--acc)}
+.zone-sprint .spd-v{color:var(--hud-acc)}
+.zone-sprint .spd-zone{padding:.22rem .3rem .24rem .42rem;margin:-.22rem -.42rem -.24rem -.42rem;border-radius:.25rem;background:var(--zone-bg);color:var(--zone-fg);text-shadow:var(--zone-ts)}
 /* 连划：速度右侧 */
 .hud-combo{position:absolute;left:calc(50% + 9rem);top:1.2rem;display:flex;align-items:baseline;gap:.35rem;opacity:0;transform:scale(.7);transform-origin:left center;transition:transform .15s,opacity .15s;font:700 1.15rem/1 var(--font);text-shadow:var(--ts);white-space:nowrap}
 .hud-combo.show{opacity:1;transform:none}
@@ -210,7 +211,7 @@
 .fx-line i{display:block;height:100%;background:var(--acc)}
 .fx-coin{display:flex;align-items:center;gap:.25rem;font-size:1.6rem;line-height:1;text-shadow:var(--ts);animation:pc-rise 1.1s ease-out both}
 .fx-coin .ic{font-size:1.7rem}
-.fx-praise{font:800 1.9rem/1 var(--font);letter-spacing:.4rem;margin-right:-.4rem;color:var(--acc);text-shadow:0 .08rem .2rem rgba(0,8,14,.8),0 0 .8rem rgba(0,8,14,.5);animation:fx-praise 1.3s ease both}
+.fx-praise{font:800 1.9rem/1 var(--font);letter-spacing:.4rem;margin-right:-.4rem;color:var(--hud-acc);text-shadow:0 .08rem .2rem rgba(0,8,14,.8),0 0 .8rem rgba(0,8,14,.5);animation:fx-praise 1.3s ease both}
 .hud-hint{padding:.75rem 1.4rem .8rem;border-radius:.4rem;background:var(--plate2);font:600 1.35rem/1 var(--font);white-space:nowrap}
 @keyframes fx-side{0%{transform:translateX(120%);opacity:0}9%{transform:translateX(-3%);opacity:1}14%,86%{transform:none;opacity:1}100%{transform:translateX(30%);opacity:0}}
 @keyframes fx-left{0%{transform:translateX(-120%);opacity:0}10%{transform:translateX(3%);opacity:1}16%,84%{transform:none;opacity:1}100%{transform:translateX(-30%);opacity:0}}
@@ -572,25 +573,9 @@
 .krow.me .krow-n{color:#ffe7a6}
 
 /* ============ 备选外观 look-v2 ============ */
-/* 界面根节点带 .look-v2 时换成这一套：深青蓝的底、白字、一个暖金（都取自最早那版 canvas 界面，src/hud.js 顶上的常量和主按钮的渐变）。
-   强调色仍然只以实心色块出现，只给主操作和「可领取」；--trim 是沉一档的沙金，只做图标里的点睛和选中圈。
-   图标和场馆选择的换法在 screens/lobby.js 的 lobbyLook。目前只把主界面做到了可看的程度。 */
-.pc.look-v2{--ink:#041a26;--acc:#ffd572;--acc-ink:#492813;--red:#f4553a;--plate:rgba(4,26,38,.5);--plate2:rgba(4,26,38,.7);
-  --ts:0 .06rem .18rem rgba(2,16,26,.7),0 0 .7rem rgba(2,16,26,.45);
-  --sun1:#fff3b0;--sun2:#ffd572;--sun3:#c68738;--sun4:#492813;--mint1:#fff3b0;--mint2:#ffd572;--mint3:#c68738;--mint4:#492813}
-.look-v2 .r5{--rc:#ff9a3c;--rl:#ffe0bd;--rg:rgba(255,154,60,.24)}
-.look-v2 .board{background:rgba(4,24,35,.96)}
-@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){.look-v2 .board,.look-v2 .dialog{background:rgba(4,24,35,.82)}}
-.look-v2 .lobby::before{background:linear-gradient(180deg,rgba(3,21,36,.4),rgba(3,21,36,0)) top/100% 5.6rem no-repeat,linear-gradient(0deg,rgba(3,21,36,.52),rgba(3,21,36,0)) bottom/100% 13rem no-repeat}
-.look-v2 .join-go{animation-name:pc-ping-v2}
-.look-v2 .join-cost::before{background:rgba(73,40,19,.3)}
-@keyframes pc-ping-v2{0%{box-shadow:0 0 0 0 rgba(255,213,114,.55)}70%,100%{box-shadow:0 0 0 1.1rem rgba(255,213,114,0)}}
-/* 入口：徽章体图标比线形的大一号，裸放（圆的留给场馆，一眼分得出哪排是去处、哪排是系统） */
-.look-v2 .nav{gap:.4rem;width:5.6rem;height:4.6rem}
-.look-v2 .nav-ic{font-size:2.6rem}
-.look-v2 .nav .flag{left:1.5rem;top:-.35rem}
-/* HUD：金字压在亮的天上看不清，冲刺档的读数留白字，档位变成一小块强调色；夸奖用白字 */
-.look-v2 .spd-ticks i.hot{background:rgba(255,213,114,.45)}
-.look-v2 .zone-sprint .spd-v{color:#fff}
-.look-v2 .zone-sprint .spd-zone{padding:.22rem .3rem .24rem .42rem;margin:-.22rem -.3rem -.24rem -.42rem;border-radius:.25rem;background:var(--acc);color:var(--acc-ink);text-shadow:none}
-.look-v2 .fx-praise{color:#fff}
+/* 界面根节点带 .look-v2 时换成这一组变量：深青蓝的底、白字、一个暖金（都取自最早那版 canvas 界面，src/hud.js 顶上的常量和主按钮的渐变）。
+   这里只许放变量；图标组和场馆选择器跟着 look.js 走。要把它变成默认，改 look.js 的 DEFAULT，并把这组值搬到 ui.css 的 .pc 上。 */
+.pc.look-v2{--ink:#041a26;--bg-rgb:4,24,35;--shade-rgb:3,21,36;--ts-rgb:2,16,26;
+  --acc-rgb:255,213,114;--acc-ink-rgb:73,40,19;--red:#f4553a;--r5-rgb:255,154,60;
+  --hud-acc:#fff;--zone-fg:var(--acc-ink);--zone-bg:var(--acc);--zone-ts:none;
+  --nav-ic:2.6rem;--nav-w:5.6rem;--nav-h:4.6rem;--nav-gap:.4rem;--nav-flag-l:1.5rem;--nav-flag-t:-.35rem}
