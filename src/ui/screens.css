@@ -479,7 +479,7 @@
 .dialog-cost .gain{font-size:1.9rem;color:#fff}
 .dialog-f{display:flex;gap:1.2rem}
 .dialog-close{position:absolute;left:1rem;top:1rem}
-.offers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.offers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.65rem}
 .offer{display:flex;align-items:center;gap:1.2rem;height:5.6rem;border-top:.1rem solid var(--line)}
 .offer-art{display:flex;flex:none;width:3.6rem;height:3.6rem;font-size:3.6rem}
 .offer-n{flex:1;font-size:2rem;line-height:1}
