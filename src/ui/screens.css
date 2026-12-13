@@ -264,6 +264,7 @@
 .ahead,.trow-top{display:flex;align-items:baseline;gap:.8rem;min-width:0}
 .aname,.trow-name{flex:1;min-width:0;font:700 1.4rem/1.2 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .aname i{font-style:normal;font-weight:600;color:var(--tx2)}
+.ainfo>.aname{flex:none;align-self:flex-start;max-width:100%}
 .aval,.trow-val{flex:none;font-size:1.2rem;line-height:1;color:var(--tx2);white-space:nowrap}
 .adesc{font:500 1.15rem/1.2 var(--font);color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ainfo .bar,.trow-prog .bar{height:.3rem}
