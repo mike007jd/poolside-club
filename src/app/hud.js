@@ -71,7 +71,12 @@ function createHud({club,ui,screens,host={},sound={}}){
     if(s.sceneAt!==b.sceneAt){b.sceneAt=s.sceneAt;if(!s.reef&&s.time-s.sceneAt<1)praise('发现 · '+v.note);}
     if(s.sighting&&b.sighting!==s.sighting.at){
       b.sighting=s.sighting.at;
-      if(s.time-b.sighting<1){praise('遇见 '+s.sighting.name+' · '+s.seen.length+'/'+FAUNA.length);buzz('light');}
+      if(s.time-b.sighting<1){
+        const {name,added}=s.sighting;
+        praise(name+' · '+(added?'手记 '+added:'本圈 '+s.seen.length)+'/'+FAUNA.length);
+        if(added===FAUNA.length)praise('星潮夜游已解锁 · 暂停打开手记');
+        buzz('light');
+      }
     }
     const gliding=s.mode==='turn'&&s.turn>2;
     if(gliding&&!b.gliding){praise('蹬壁滑行');buzz('medium');}
