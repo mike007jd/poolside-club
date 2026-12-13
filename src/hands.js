@@ -11,7 +11,7 @@ const NAILS={
   none:{name:'本色',color:[0,0,0],cover:0,gloss:0,pearl:0},
   nude:{name:'裸粉',color:[.82,.35,.37],cover:.93,gloss:1,pearl:.1},
   red:{name:'正红',color:[.6,.022,.03],cover:1,gloss:1,pearl:0},
-  tea:{name:'奶茶',color:[.52,.28,.18],cover:1,gloss:.9,pearl:0},
+  tea:{name:'奶茶',color:[.43,.255,.21],cover:1,gloss:.9,pearl:0},
   green:{name:'墨绿',color:[.012,.08,.052],cover:1,gloss:1,pearl:0},
   pearl:{name:'珠光白',color:[.86,.83,.8],cover:1,gloss:1,pearl:1}
 };
