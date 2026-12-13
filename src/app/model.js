@@ -172,8 +172,9 @@ function result(club,{before=null,thumb=()=>''}={}){
 // ——— 4. 商店 / 更衣室 ———
 const SOURCE={signin:['七日签到第七天赠送','checkin'],achievement:['成就奖励','achievements'],chest:['活跃宝箱掉落','tasks'],level:['泳社等级奖励','']};
 const SLOT_ICON={band:'band',watch:'watch',nail:'hand'};
-// 卸下美甲在界面里是一件叫「本色」的物品。
-const BARE='nail_none';
+// 可以空着的槽位在界面里各有一件「空」物品：卸下美甲是「本色」，摘下手表是「不戴」。
+const BARE='nail_none',UNWORN={nail:BARE,watch:'watch_none'};
+const EMPTY={nail:['本色','不涂甲油'],watch:['不戴','摘下手表，右腕空着']};
 function item(club,i){
   const src=!i.owned&&SOURCE[i.source]||['',''];
   return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,price:i.price||0,ready:i.ready,owned:i.owned,equipped:i.equipped,isNew:false,
@@ -185,10 +186,12 @@ function item(club,i){
 }
 function wardrobe(club,{mode='shop',slot='',selected=''}={}){
   const shop=club.shop(),w=club.wallet(),items=shop.items.map(i=>item(club,i));
-  const nail=shop.slots.find(x=>x.id==='nail');
-  if(nail)items.splice(items.findIndex(i=>i.slot==='nail'),0,{id:BARE,slot:'nail',name:'本色',rarity:1,price:0,ready:true,owned:true,
-    equipped:!nail.equipped,isNew:false,was:0,discount:false,trial:false,trying:false,source:'',go:'',desc:'不涂甲油',color:'',finish:''});
-  // 没有可上架商品的槽位（目前是手表）不出页签。
+  for(const s of shop.slots.filter(x=>UNWORN[x.id])){
+    const at=items.findIndex(i=>i.slot===s.id),[name,desc]=EMPTY[s.id];
+    if(at>=0)items.splice(at,0,{id:UNWORN[s.id],slot:s.id,name,rarity:1,price:0,ready:true,owned:true,
+      equipped:!s.equipped,isNew:false,was:0,discount:false,trial:false,trying:false,source:'',go:'',desc,color:'',finish:''});
+  }
+  // 没有可上架商品的槽位不出页签。
   const slots=shop.slots.filter(x=>items.some(i=>i.slot===x.id&&i.ready)).map(x=>({id:x.id,name:x.name,icon:SLOT_ICON[x.id]||'band',badge:0}));
   const ids=slots.map(x=>x.id),ads=adsOn(club);
   return {mode,wallet:{coins:w.coins,tickets:w.tickets},slots,slot:ids.includes(slot)?slot:ids[0],
@@ -337,4 +340,4 @@ function topup(club,kind){
 }
 
 module.exports={face,avatar,lobby,chest,boost,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,
-  rewardPop,gearPop,levelPop,topup,rewards,adsOn,adReason,clock,BARE,GEARS,ROMAN};
+  rewardPop,gearPop,levelPop,topup,rewards,adsOn,adReason,clock,BARE,UNWORN,GEARS,ROMAN};

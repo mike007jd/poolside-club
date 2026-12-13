@@ -89,10 +89,14 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw)}
 .g-corona{background-image:url(img/band-corona.webp)}
 .g-aurora_trail{background-image:url(img/band-aurora_trail.webp)}
 .g-moon_well{background-image:url(img/band-moon_well.webp)}
+.g-rain_dial{background-image:url(img/watch-rain_dial.webp)}
+.g-abyss_gauge{background-image:url(img/watch-abyss_gauge.webp)}
+.g-tide_tourbillon{background-image:url(img/watch-tide_tourbillon.webp)}
 /* 还没有模型的款：用同类物品压成剪影 */
 .pc .art.g-soon{opacity:.5;filter:brightness(0) invert(.32)}
 .g-soon-band{background-image:url(img/band-jade_ring.webp)}
-.g-soon-watch,.g-watch{background-image:url(img/watch-dive.webp)}
+.g-soon-watch{background-image:url(img/watch-dive.webp)}
+.art.g-watch_none{background-image:url(img/watch-dive.webp);opacity:.28;filter:grayscale(1)}
 /* 传说级的流光：一道高光只扫过物品本身（用物品图当遮罩），不是整格发白 */
 .g-moon_well::after{content:"";position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;
   -webkit-mask:url(img/band-moon_well.webp) center/contain no-repeat;mask:url(img/band-moon_well.webp) center/contain no-repeat;

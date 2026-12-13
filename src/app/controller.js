@@ -266,8 +266,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     pop('renderReward',M.gearPop(club,id),{ok(){},equip(arg){wear(arg);}});
   }
   function wear(id){
-    const ok=id===M.BARE?(club.unequip('nail'),true):club.equip(id);
-    if(ok){const i=club.shop().items.find(x=>x.id===id);say('已佩戴 '+(i?i.name:'本色'),'good','check');}
+    const off=Object.keys(M.UNWORN).find(s=>M.UNWORN[s]===id);
+    const ok=off?(club.unequip(off),true):club.equip(id);
+    if(ok){const i=club.shop().items.find(x=>x.id===id);say(off==='watch'?'已摘下手表':'已佩戴 '+(i?i.name:'本色'),'good','check');}
     return ok;
   }
   const sum=list=>list.reduce((n,x)=>({coins:n.coins+x.coins,xp:n.xp+x.xp,tickets:n.tickets+x.tickets,items:n.items.concat(x.items)}),

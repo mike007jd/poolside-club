@@ -146,7 +146,9 @@ def shot(name):
     base = bpy.data.images.new(f'{name}-base', size, size, alpha=False)
     base.pixels.foreach_set(np.dstack([np.clip(rgb * tint, 0, 1), np.ones(cls.shape)]).astype(np.float32).ravel())
     base.pack()
-    maps = {k: plane([a[k] for a in alloy], k) for k in ('metal', 'rough', 'coat', 'glow')}
+    # 棚拍环境大半是暗的，镜面金属照出来发黑：金属略带漫反射、略毛一点，读得出金色和银色。
+    look = [dict(a, metal=a['metal'] * .8, rough=max(a['rough'], .34) if a['metal'] else a['rough']) for a in alloy]
+    maps = {k: plane([a[k] for a in look], k) for k in ('metal', 'rough', 'coat', 'glow')}
     mat = bpy.data.materials.new('gear')
     mat.use_nodes = True
     nt = mat.node_tree
@@ -192,11 +194,11 @@ def shot(name):
     env = w.node_tree.nodes.new('ShaderNodeTexEnvironment')
     env.image = bpy.data.images.load(os.path.join(bpy.utils.system_resource('DATAFILES'), 'studiolights', 'world', 'studio.exr'))
     bg = w.node_tree.nodes['Background']
-    bg.inputs[1].default_value = 1.1
+    bg.inputs[1].default_value = 1.8
     w.node_tree.links.new(env.outputs['Color'], bg.inputs['Color'])
     # 主光：左上方的柔光箱，金属上留一道亮边。
     key = bpy.data.objects.new('key', bpy.data.lights.new('key', 'AREA'))
-    key.data.energy = 60; key.data.size = 1.2
+    key.data.energy = 90; key.data.size = 1.2
     key.location = (-1.6, -1.4, 2.2)
     key.rotation_euler = (key.location * -1).to_track_quat('-Z', 'Y').to_euler()
     s.collection.objects.link(key)
@@ -211,31 +213,24 @@ def shot(name):
         # 轴竖直（z），装饰面朝镜头（-y）。
         ob.rotation_euler = (math.pi / 2, 0, -math.pi / 2)
     bpy.context.view_layer.update()
+    from mathutils import Vector
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
     s.collection.objects.link(cam)
     s.camera = cam
-    cam.data.type = 'PERSP'
-    cam.data.lens = 120
+    cam.data.type = 'ORTHO'
     el = math.radians(14 if watch else 30)
     az = math.radians(-18 if watch else -8)
-    d = 6.0
-    cam.location = (d * math.cos(el) * math.sin(az), -d * math.cos(el) * math.cos(az), d * math.sin(el))
-    cam.rotation_euler = (-cam.location).to_track_quat('-Z', 'Y').to_euler() if hasattr(cam.location, 'to_track_quat') else (0, 0, 0)
-    from mathutils import Vector
-    cam.rotation_euler = (Vector((0, 0, 0)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
-    # 取景：按投影后的包围盒定焦距，主体约占画面 86%。
+    cam.location = Vector((6 * math.cos(el) * math.sin(az), -6 * math.cos(el) * math.cos(az), 6 * math.sin(el)))
+    cam.rotation_euler = (-cam.location).to_track_quat('-Z', 'Y').to_euler()
     bpy.context.view_layer.update()
-    import bpy_extras
-    pts = [ob.matrix_world @ Vector(v.co) for v in ob.data.vertices]
-    for _ in range(3):
-        bpy.context.view_layer.update()
-        co = [bpy_extras.object_utils.world_to_camera_view(s, cam, p) for p in pts]
-        xs = [q.x for q in co]; ys = [q.y for q in co]
-        span = max(max(xs) - min(xs), max(ys) - min(ys))
-        cx = (max(xs) + min(xs)) / 2 - .5; cy = (max(ys) + min(ys)) / 2 - .5
-        cam.data.lens *= .86 / span
-        cam.data.shift_x += cx * span / .86 * 0 + cx
-        cam.data.shift_y += cy
+    # 取景：按镜头平面上的投影包围盒居中，主体占画面 86%。
+    rot = cam.matrix_world.to_3x3()
+    right, up = rot.col[0], rot.col[1]
+    pts = [ob.matrix_world @ v.co for v in ob.data.vertices]
+    xs = [p.dot(right) for p in pts]; ys = [p.dot(up) for p in pts]
+    cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+    cam.data.ortho_scale = max(max(xs) - min(xs), max(ys) - min(ys)) / .86
+    cam.location += right * (cx - cam.location.dot(right)) + up * (cy - cam.location.dot(up))
     s.render.filepath = os.path.abspath(f'out/{name}-shot.png')
     bpy.ops.render.render(write_still=True)
     print('SHOT', name, flush=True)

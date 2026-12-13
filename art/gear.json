@@ -9,7 +9,7 @@
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.16, "coat": 0.6, "glow": 0},
       {"tint": [1.05, 0.95, 0.7], "metal": 1, "rough": 0.24, "coat": 0, "glow": 0}
     ],
-    "fit": {"edge": -27, "gap": 1.2}
+    "fit": {"edge": -27, "gap": 0.8}
   },
   "tide_chain": {
     "slot": "band", "tris": 2500, "texture": 512,
@@ -21,7 +21,7 @@
       {"tint": [1, 1, 1.03], "metal": 1, "rough": 0.22, "coat": 0, "glow": 0},
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.12, "coat": 0.8, "glow": 0}
     ],
-    "fit": {"edge": -27, "gap": 1.2}
+    "fit": {"edge": -27, "gap": 0.8}
   },
   "corona": {
     "slot": "band", "tris": 2000, "texture": 512,
@@ -31,7 +31,7 @@
     "alloy": [
       {"tint": [1.05, 0.92, 0.62], "metal": 1, "rough": 0.26, "coat": 0, "glow": 0}
     ],
-    "fit": {"edge": -27, "gap": 1.0}
+    "fit": {"edge": -27, "gap": 0.8}
   },
   "aurora_trail": {
     "slot": "band", "tris": 2000, "texture": 512,
@@ -43,7 +43,7 @@
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.14, "coat": 0.7, "glow": 0},
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.2, "coat": 0.5, "glow": 1.6}
     ],
-    "fit": {"edge": -27, "gap": 1.0}
+    "fit": {"edge": -27, "gap": 0.8}
   },
   "moon_well": {
     "slot": "band", "tris": 2500, "texture": 1024,
@@ -57,7 +57,7 @@
       {"tint": [1.05, 0.95, 0.7], "metal": 1, "rough": 0.24, "coat": 0, "glow": 0},
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.06, "coat": 1, "glow": 0.25}
     ],
-    "fit": {"edge": -27, "gap": 1.2}
+    "fit": {"edge": -27, "gap": 0.8}
   },
   "rain_dial": {
     "slot": "watch", "tris": 3500, "texture": 1024,
@@ -87,7 +87,7 @@
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.3, "coat": 1, "glow": 0},
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.3, "coat": 1, "glow": 0.9}
     ],
-    "fit": {"edge": -27, "gap": 1.0, "keep": 34, "blend": 22}
+    "fit": {"edge": -27, "gap": 1.0, "scale": 0.92, "keep": 34, "blend": 22}
   },
   "tide_tourbillon": {
     "slot": "watch", "tris": 4000, "texture": 1024,
@@ -101,6 +101,6 @@
       {"tint": [1.04, 0.88, 0.8], "metal": 1, "rough": 0.2, "coat": 0, "glow": 0},
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.2, "coat": 1, "glow": 0.05}
     ],
-    "fit": {"edge": -27, "gap": 1.0, "keep": 34, "blend": 22}
+    "fit": {"edge": -27, "gap": 1.0, "scale": 0.95, "keep": 34, "blend": 22}
   }
 }

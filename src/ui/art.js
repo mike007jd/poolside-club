@@ -44,15 +44,12 @@ export const gearHero=(item,cls='')=>item.slot==='nail'?nailSet(item.color,item.
 
 /**
  * 腕饰 / 美甲图。item 需要 id 和 slot('band'|'watch'|'nail')；美甲读 color 和 finish。
- * ready 为 false（运营层里还没有模型的款）或还没有图时显示剪影。
- * 新增一款腕饰 = 放一张 img/band-<id>.webp，在 ui.css 加一条 .g-<id>，并把 id 记进 HAS_ART。
+ * ready 为 false（还没有模型的款）显示同类剪影。
+ * 新增一款腕饰 = 放一张 img/band-<id>.webp 或 img/watch-<id>.webp（art/gear.py shot 渲染），在 ui.css 加一条 .g-<id>。
  */
-const HAS_ART=['deep_weave','coral_cord','jade_ring','tide_chain','corona','aurora_trail','moon_well'];
 export function gearArt(item,cls=''){
   if(item.slot==='nail')return nailArt(item.color,item.finish,cls);
-  const watch=item.slot==='watch',has=HAS_ART.indexOf(item.id)>=0;
-  // 有模型但还没单独出图的手表先用通用的那张表；手环没有图就只能给剪影
-  const k=item.ready===false||!has&&!watch?'g-soon g-soon-'+(watch?'watch':'band'):has?'g-'+item.id:'g-watch';
+  const k=item.ready===false?'g-soon g-soon-'+item.slot:'g-'+item.id;
   return `<i class="art art-gear ${k}${cls?' '+cls:''}"></i>`;
 }
 

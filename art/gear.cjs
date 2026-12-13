@@ -64,20 +64,22 @@ function fourier(v,h){
 }
 
 // 手腕截面：右臂游戏坐标的横截面 (X,Y)，角度 β 从手背（+Y）量起、往 +X（小指侧）为正。
-// 和 art/scan.cjs 的腕带一样取低阶傅里叶的圆顺轮廓，并且不小于原始截面（不往皮肤里吃）。
-function wrist(hand){
+// 贴合用的是低阶傅里叶的圆顺轮廓整体外推到不低于原始截面（腱和骨的起伏不传给环，环面才不起波浪）；
+// raw 为真时给原始截面（相邻格取大），量穿模用。
+function wrist(hand,raw=false){
   const scan=require('./scan.cjs'),cache=new Map(),BINS=90;
   return z=>{
     const key=Math.round(z*2);
     if(cache.has(key))return cache.get(key);
-    const pts=scan.section(hand.m.pos,hand.m.skinIndex,key/2),raw=new Array(BINS).fill(NaN);
+    const pts=scan.section(hand.m.pos,hand.m.skinIndex,key/2),bins=new Array(BINS).fill(NaN);
     for(const [x,y] of pts){
       const b=Math.floor(((Math.atan2(x,y)/TAU)%1+1)%1*BINS),r=Math.hypot(x,y);
-      if(!(raw[b]>=r))raw[b]=r;
+      if(!(bins[b]>=r))bins[b]=r;
     }
-    const t=table(BINS,raw),f=fourier(t.v,3);
-    const r=b=>Math.max(f((b+.5)/BINS*TAU),t.v[b],t.v[(b+1)%BINS],t.v[(b+BINS-1)%BINS]);
-    const out=table(BINS,Array.from({length:BINS},(_,b)=>r(b)));
+    const t=table(BINS,bins),f=fourier(t.v,3);
+    const peak=b=>Math.max(t.v[b],t.v[(b+1)%BINS],t.v[(b+BINS-1)%BINS]);
+    let lift=0;for(let b=0;b<BINS;b++)lift=Math.max(lift,peak(b)-f((b+.5)/BINS*TAU));
+    const out=table(BINS,Array.from({length:BINS},(_,b)=>raw?peak(b):f((b+.5)/BINS*TAU)+lift));
     cache.set(key,out.at);
     return out.at;
   };
@@ -121,7 +123,9 @@ function inner(g){
     const a=Math.atan2(g.pos[i+1],g.pos[i]),b=Math.floor(((a/TAU)%1+1)%1*BINS),r=Math.hypot(g.pos[i],g.pos[i+1]);
     if(!(raw[b]<=r))raw[b]=r;
   }
-  const t=table(BINS,raw),f=fourier(t.v,6);
+  // 稀疏的格子里可能只落了外圈的点：先在相邻 ±2 格里取最小（不让外表面被当成内圈拉进去，表面起伏不平），再三格平均。
+  const filled=table(BINS,raw).v,low=Array.from(filled,(_,b)=>Math.min(...[-2,-1,0,1,2].map(d=>filled[(b+d+BINS)%BINS])));
+  const t=table(BINS,low.map((_,b)=>(low[(b+BINS-1)%BINS]+low[b]+low[(b+1)%BINS])/3)),f=fourier(t.v,6);
   // 弧长取平滑后的内圈（链节的凹凸不算长度）；从 α=0 往两侧各自累计。
   const len=new Float64Array(STEPS+1);
   let prev=[f(0),0];
@@ -192,7 +196,7 @@ function fit(id,g,hand){
     pos[3*i]=m*X*.001;pos[3*i+1]=Y*.001;pos[3*i+2]=Z*.001;
     normal[3*i]=m*nx/l;normal[3*i+1]=ny/l;normal[3*i+2]=nz/l;
   }
-  return {pos,normal,report:measure(pos,left,section,{k,width,edge:o.edge,stretch:[sides[1],sides[-1]],lift})};
+  return {pos,normal,report:measure(pos,left,wrist(hand,true),{k,width,edge:o.edge,stretch:[sides[1],sides[-1]],lift})};
 }
 // 量度：每个顶点离皮肤多远（按它所在 z 的原始截面）。clear 最小值（负数即穿模），
 // float 是手背和两侧（|β|<110°）每个方向上最贴近皮肤的那个顶点离皮肤的距离，取最大的那个方向：悬空的程度。
