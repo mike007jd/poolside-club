@@ -13,6 +13,8 @@
 //   --hand <id>         手型，默认 female。male / female。
 //   --nail <id>         甲色，默认 none（不涂）。id 见 src/hands.js 的 NAILS（nude red tea green pearl …）。
 //   --moment <名>       默认五个全拍：entry,catch,recover,float,turn。
+//                       另有查蒙皮的定格手型 fist 握拳、curl 半卷、splay 张开、rest 骨架静止姿态，须点名才拍；
+//                       配 --view back|palm|side|edge 把手背、手心、拇指侧、小指侧翻向镜头（默认 back）。
 //   --arm <L|R>         划水相位和特写对准哪只手，默认 L。
 //   --zoom <倍数>       特写的拉近倍数，默认用每个时刻各自的值（2.4 或 2.6）。
 //   --ahead <米>        特写瞄准点从手腕沿手的指向前移多少，默认每个时刻各自的值（0.10 或 0.12）。
@@ -41,6 +43,8 @@
 'use strict';
 const fs=require('fs'),path=require('path'),os=require('os'),http=require('http'),{spawn}=require('child_process');
 const MOMENTS=['entry','catch','recover','float','turn'];
+// 查蒙皮用的定格手型，不在默认的五个时刻里，要用 --moment 点名。
+const POSES=['fist','curl','splay','rest'];
 const sleep=ms=>new Promise(done=>setTimeout(done,ms));
 
 // 以下函数在页面里执行（源码经 DevTools 协议注入），只能用页面里的全局：game.debug 与 PoolThree。
@@ -95,6 +99,29 @@ async function capture(opt){
     float:{zoom:2.6,ahead:.1,go:()=>{swim(4,null);step(260);}},
     turn:{zoom:2.4,ahead:.1,go:()=>turn(2.4)}
   };
+  // 蒙皮检查：漂浮时把两只手的指关节直接摆成给定角度（弧度：四指的掌指、近指间、远指间屈曲和张开量，
+  // 拇指的三节屈曲、外展、旋前），手腕按 --view 翻到手背、手心或侧面对着镜头。
+  const shapes={
+    fist:{flex:[1.45,1.7,1.25],fan:0,thumb:[.45,.6,.85,-.12,.5]},
+    curl:{flex:[.7,.95,.65],fan:.3,thumb:[.3,.35,.45,.1,.3]},
+    splay:{flex:[-.1,0,0],fan:1.4,thumb:[0,0,0,.55,0]},
+    rest:{flex:[0,0,0],fan:0,thumb:[0,0,0,0,0]}
+  };
+  function shape(name){
+    swim(4,null);step(260);
+    const g=shapes[name],fan=[.094,.016,-.067,-.167],turn={back:0,palm:Math.PI,side:Math.PI/2,edge:-Math.PI/2}[opt.view||'back'];
+    for(const a of s.arms){
+      // 相位放在划水中段：漂浮时手型描述会把屈曲打折（src/swimmer.js 的 style），这里要原值。
+      a.phase=.5;
+      for(let f=0;f<4;f++){
+        for(let j=0;j<3;j++)a.bones[5*f+j]=g.flex[j]*(1+.04*f);
+        a.bones[5*f+3]=a.side*fan[f]*g.fan;a.bones[5*f+4]=0;
+      }
+      for(let j=0;j<5;j++)a.bones[20+j]=g.thumb[j]*(j>2?a.side:1);
+      a.pose[1]+=.05;a.pose[4]=-.25;a.pose[5]=turn*a.side*.92;
+    }
+  }
+  for(const name in shapes)moments[name]={zoom:4.6,ahead:.09,go:()=>shape(name)};
   const m=moments[opt.moment];
   if(!m)throw Error('没有这个时刻：'+opt.moment);
   const type=opt.format==='jpg'?'image/jpeg':'image/png';
@@ -133,7 +160,7 @@ function options(argv){
   const [width,height]=o.size.split('x').map(Number);
   if(!(width>height&&height>0))throw Error('--size 要写成 宽x高 且为横屏，如 1280x640');
   const moments=list(o.moment),arms=list(o.arm).map(a=>a.toUpperCase());
-  for(const m of moments)if(!MOMENTS.includes(m))throw Error('没有这个时刻：'+m+'（可用 '+MOMENTS.join(' ')+'）');
+  for(const m of moments)if(!MOMENTS.includes(m)&&!POSES.includes(m))throw Error('没有这个时刻：'+m+'（可用 '+MOMENTS.concat(POSES).join(' ')+'）');
   for(const a of arms)if(a!=='L'&&a!=='R')throw Error('--arm 只能是 L 或 R');
   if(o.format!=='png'&&o.format!=='jpg')throw Error('--format 只能是 png 或 jpg');
   return {...o,width,height,scale:Number(o.scale)||2,venues:list(o.venue),hands:list(o.hand),nails:list(o.nail),moments,arms,
@@ -246,8 +273,8 @@ async function main(){
       }
       if(state==='plain')throw Error('页面里没有 game.debug：这份产物不是 node build.cjs --dev 出的开发构建');
       if(state!=='ready')throw Error('60 秒内页面没有载入完成：'+url.href);
-      const r=await evaluate(source+'('+JSON.stringify({moment,arm,format:o.format,zoom:o.zoom,ahead:o.ahead})+')');
-      const name=[venue,hand,nail,(MOMENTS.indexOf(moment)+1)+moment,arm].join('_');
+      const r=await evaluate(source+'('+JSON.stringify({moment,arm,format:o.format,zoom:o.zoom,ahead:o.ahead,view:o.view})+')');
+      const name=[venue,hand,nail,POSES.includes(moment)?moment+'-'+(o.view||'back'):(MOMENTS.indexOf(moment)+1)+moment,arm].join('_');
       for(const view of ['full','close'])fs.writeFileSync(path.join(o.out,name+'_'+view+'.'+o.format),Buffer.from(r[view],'base64'));
       count+=2;
       console.log(name+'  '+r.width+'x'+r.height+'  '+JSON.stringify(r.state));

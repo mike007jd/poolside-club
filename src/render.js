@@ -45,7 +45,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     droplets:Array.from({length:16},()=>new T.Vector4()),motion:new T.Vector4(),
     waterMap,fieldInfo:vec(),wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,opened:0,
     bones:null,bandWidth:1,stepUV:new T.Vector2(),first:1,source:mainMap.texture,
-    complexion:new T.Vector4(),lacquer:new T.Vector4(),sheen:new T.Vector4()
+    complexion:new T.Vector4(),lacquer:new T.Vector4(),sheen:new T.Vector4(),albedo:blank,tone:vec(),tint:vec(1,1,1)
   };
   const unis={};
   for(const key of Object.keys(data))unis[key]={value:data[key]};
@@ -104,21 +104,43 @@ function makeRenderer(T,renderer,textures,loadWorld){
   let handId='male';
   function prepareSwimmer(source,id='male'){
     if(swimmers[id])return;
-    // Compile the extra digit chart only for the female mesh. Keep the
-    // male shader and the scene (including legs) on the original inputs.
-    const female=id==='female';
-    const skin=mat('#define HAND\n'+S.roomVert(female),S.roomFrag(female));
+    // A scanned hand (art/scan.cjs) carries its own colour texture and a nail chart: compile the
+    // extra inputs only for it. The procedural hand and the scene (including legs) keep the original ones.
+    const scan=!!source.albedo;
+    const skin=mat('#define HAND\n'+S.roomVert(scan),S.roomFrag(scan));
+    const flat=source.tone||[0,0,0],paint=scan?colourMap(source.albedo,flat):{map:blank},tone=vec(...flat),tint=vec(...(source.tint||[1,1,1]));
     const meshes=[];
     const rig=require('./swimmer.js').makeSwimmer(T,(g,palette)=>{
       const arm=new T.Mesh(g,skin);
       arm.onBeforeRender=(renderer,scene,camera,geometry,material)=>{
-        unis.bones.value=palette;
+        unis.bones.value=palette;unis.albedo.value=paint.map;unis.tone.value=tone;unis.tint.value=tint;
         material.uniformsNeedUpdate=true;
       };
       arm.visible=id===handId;
       arms.add(arm);meshes.push(arm);return arm;
     },source);
-    swimmers[id]={rig,meshes};
+    swimmers[id]={rig,meshes,paint};
+  }
+  // The texture travels inside the hand's mesh file as a compressed image. It decodes in the background;
+  // until then the arm is drawn in the flat tone of the forearm.
+  function colourMap(image,tone){
+    const flat=new T.DataTexture(Uint8Array.from([...tone.map(v=>Math.round(v*255)),255]),1,1,T.RGBAFormat);
+    flat.needsUpdate=true;
+    const paint={map:flat},blob=new Blob([image.bytes],{type:image.type});
+    const show=picture=>{
+      const map=new T.Texture(picture);
+      map.flipY=false;map.anisotropy=4;map.needsUpdate=true;
+      paint.map=map;flat.dispose();invalidate();
+    };
+    const fallback=()=>{
+      const picture=new Image(),url=URL.createObjectURL(blob);
+      picture.onload=()=>{URL.revokeObjectURL(url);show(picture);};
+      picture.src=url;
+    };
+    if(typeof createImageBitmap==='function')
+      createImageBitmap(blob,{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'}).then(show,fallback);
+    else fallback();
+    return paint;
   }
   // An unknown or empty id leaves the nails bare.
   function setNail(id){
@@ -317,7 +339,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     quad(post,null);
   }
   function destroy(){
-    for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...Object.values(textures),fsGeom,...mats,blank])x.dispose();
+    for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...Object.values(textures),fsGeom,...mats,blank,...Object.values(swimmers).map(s=>s.paint.map)])x.dispose();
     for(const layer of [scene,arms,spray])layer.traverse(obj=>{if(obj.geometry)obj.geometry.dispose();});
     for(const tex of Object.values(textures))if(tex.image&&tex.image.close)tex.image.close();
     renderer.dispose();

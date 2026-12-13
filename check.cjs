@@ -1741,25 +1741,49 @@ async function testStreams(){
     assert(left.count>right.count);
     for(let i=0;i<right.count;i++)assert(left.getX(i)===-right.getX(i)&&left.getY(i)===right.getY(i));
     if(type==='female'){
+      // 扫描手：art/hands/female.glb 经 art/scan.cjs 转换，底色贴图随网格文件下发。
       assert(hands.style&&hands.style.curl.length===3,'女手的动画修饰要随网格下发');
-      const {attributes,index}=rigs[1].geometry;
-      const {uv,anatomy,kind,rig,position}=attributes;
+      assert(hands.albedo&&hands.albedo.type==='image/webp'&&hands.albedo.bytes.length>20000,'女手底色贴图要随网格下发');
+      assert.strictEqual(Buffer.from(hands.albedo.bytes.slice(0,4)).toString('latin1'),'RIFF');
+      assert(hands.tone.length===3&&hands.tint.length===3&&[...hands.tone,...hands.tint].every(v=>v>0&&Number.isFinite(v)));
+      const {attributes,index}=rigs[0].geometry,bare=rigs[1].geometry.attributes.position.count;
+      const {uv,anatomy,atlas,kind,rig,position,normal}=attributes;
+      assert(index.count/3<=25000,'女手三角形数超过 25000：'+index.count/3);
       assert(anatomy.count===position.count&&anatomy.array.every(Number.isFinite));
-      // 甲板与甲襞拆了法线，接缝两边仍须同位、同权重，否则一弯指就裂开。
-      const finger=i=>Math.floor((rig.getY(i)-34)/4);
-      const key=i=>[position.getX(i),position.getY(i),position.getZ(i),rig.getX(i),rig.getY(i),rig.getZ(i)].join(',');
-      const skin=new Set(),nails=new Set();
-      for(let i=0;i<position.count;i++)if(kind.getX(i)===15&&uv.getY(i)>.1)skin.add(key(i));
-      for(let i=0;i<position.count;i++)if(kind.getX(i)===16){
-        nails.add(finger(i));
-        if(Math.abs(anatomy.getX(i))===1||[0,1].includes(anatomy.getY(i)))assert(skin.has(key(i)),'甲板边界没有贴合皮肤');
+      assert(atlas.count===position.count&&atlas.array.every(v=>v>=0&&v<=1));
+      // 甲面坐标：五指各有一片落在甲板内的顶点，且都在末节（绑在指尖那根骨上）。
+      const nails=new Set();
+      for(let i=0;i<bare;i++){
+        assert(kind.getX(i)===15&&anatomy.getZ(i)>=0&&anatomy.getZ(i)<=1);
+        if(Math.abs(anatomy.getX(i))<.8&&anatomy.getY(i)>.2&&anatomy.getY(i)<.8){
+          assert((rig.getY(i)-34)%4===2&&rig.getZ(i)>.8,'甲面落到了末节之外');
+          nails.add(Math.floor((rig.getY(i)-34)/4));
+        }
       }
       assert.strictEqual(nails.size,5);
-      for(let i=0;i<index.count;i+=3){
-        const a=index.array[i],b=index.array[i+1],c=index.array[i+2];
-        if(Math.min(uv.getY(a),uv.getY(b),uv.getY(c))>.112)
-          assert(finger(a)===finger(b)&&finger(a)===finger(c),'已分开的指段不能跨指绑骨');
+      // 图集接缝把一个点拆成几个顶点：同位的必须同骨、同权重、同法线，否则一弯就裂、接缝发黑。
+      const seen=new Map();
+      let seams=0;
+      for(let i=0;i<bare;i++){
+        const key=position.getX(i)+','+position.getY(i)+','+position.getZ(i);
+        const value=[rig.getX(i),rig.getY(i),rig.getZ(i),normal.getX(i),normal.getY(i),normal.getZ(i)].join(',');
+        if(!seen.has(key))seen.set(key,value);
+        else{seams++;assert.strictEqual(value,seen.get(key),'图集接缝两侧的蒙皮或法线不一致');}
       }
+      assert(seams>1000);
+      // 过了指根的指段只跟自己那根手指的骨头。
+      const free=i=>rig.getX(i)>=33&&(rig.getX(i)-33)%4>0;
+      for(let i=0;i<index.count;i+=3){
+        const [a,b,c]=[index.array[i],index.array[i+1],index.array[i+2]];
+        if(a<bare&&b<bare&&c<bare&&free(a)&&free(b)&&free(c)){
+          const f=j=>Math.floor((rig.getX(j)-33)/4);
+          assert(f(a)===f(b)&&f(a)===f(c),'已分开的指段不能跨指绑骨');
+        }
+      }
+      // 腕带三件都在尾部，只跟前臂链。
+      const parts=new Set();
+      for(let i=bare;i<position.count;i++){parts.add(kind.getX(i));assert(rig.getX(i)<=32);}
+      assert.deepStrictEqual([...parts].sort(),[17,18,25]);
     }
     }
   }finally{globalThis.DecompressionStream=ds;process.chdir(cwd);}
