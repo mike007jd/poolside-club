@@ -157,7 +157,11 @@ function createMotion(sound,s){
       }
     }
     a.variant=(a.variant+1+Math.floor(random()*2))%3;
-    if(s.wet)emit(i?'muffleR':'muffleL',.62+.11*random());
+    if(s.wet){
+      const diving=s.reef&&s.depth>.29;
+      const voice=diving&&a.variant!==1?'eddy':'muffle';
+      emit(voice+(i?'R':'L'),(diving?.5+.09*a.power:.62)+.11*random(),diving?.915+.081*a.variant:1);
+    }
     else emit((i===0?'left':'right')+a.variant,.83+.11*random());
 
   }
@@ -419,7 +423,11 @@ function createMotion(sound,s){
       discover();s.quietAt=t;
     }
     if(!atEaves)s.quietAt=-10;
-    if(sound.depth)sound.depth(ease(clamp((.087-s.y)/.142)),s.glint,s.stillness);
+    if(sound.depth){
+      const call=t-s.whaleAt;
+      const whale=s.reef&&s.whaleLap===s.lengths?ease(clamp(Math.min(call/.42,(6.9-call)/1.64))):0;
+      sound.depth(ease(clamp((.087-s.y)/.142)),s.glint,s.stillness,whale);
+    }
     s.water.tick(s,dt);
     for(const a of s.arms)if(a.hit){
       a.hit=false;

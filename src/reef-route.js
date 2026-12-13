@@ -70,7 +70,7 @@ function observe(s,oldLap,emit,track,discover){
     s.seen.push(f.id);
     const added=track('sighting',{seen:s.seen});
     s.sighting={at:s.time,id:f.id,name:f.name,added};
-    emit('shellbell',.67,1+.06*s.seen.length);
+    emit('shellbell',f.id==='whale'?.31:.67,1+.06*s.seen.length);
   }
 }
 function hint(s){

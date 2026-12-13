@@ -5,7 +5,7 @@ const next=()=>new Promise(r=>setImmediate(r));
 async function verify(){
   const sounds=[],removed=[],loads={},pending={};
   class Audio{
-    constructor(){this.paused=true;this.count=0;this.readyState=0;sounds.push(this);}
+    constructor(){this.preservesPitch=true;this.paused=true;this.count=0;this.readyState=0;sounds.push(this);}
     load(){this.readyState=4;}
     play(){this.count++;this.paused=false;return Promise.resolve();}
     pause(){this.paused=true;}
@@ -38,9 +38,20 @@ async function verify(){
   bank.play('left0');assert.equal(loads.left0,1);
   bank.play('touch');pending.touch(false);await next();
   assert.equal(voices('touch.mp3')[0].count,1);
+  bank.layers(true,true,'reef');bank.step(.65);bank.depth(1);
+  const music=voices('trade_wind.mp3')[0],water=voices('deep.mp3')[0];
+  const base=music.volume,under=water.volume;
+  assert(voices('shoal.mp3')[0].muted&&under>0);
+  bank.depth(1,0,0,1);
+  assert(music.volume<base*.6&&water.volume<under*.65);
+  bank.pause();bank.resume();assert(music.volume<base*.6);
+  bank.depth(1);assert.equal(music.volume,base);
+  bank.play('eddyL',.5,.93);
+  pending.eddyL(true);await next();
+  assert.equal(voices('blob:eddyL')[0].preservesPitch,false);
   bank.layers(false,false);assert(sounds.every(a=>a.paused));
   bank.warm(['late']);bank.dispose();pending.late(true);await next();
-  assert.deepEqual(removed.sort(),['blob:dip','blob:left0','blob:pour']);
+  assert.deepEqual(removed.sort(),['blob:dip','blob:eddyL','blob:left0','blob:pour']);
   assert(sounds.every(a=>a.paused&&!a.src));
   console.log('Verified single-fetch effect playback, overlap, interruption, delayed loads, streaming fallback and cleanup');
 }
