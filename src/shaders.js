@@ -799,7 +799,7 @@ void main(){
 }
 `;
 const postFrag=root+`
-uniform sampler2D mainMap,glow,hud,halation;
+uniform sampler2D mainMap,glow,halation;
 uniform vec4 droplets[16];
 uniform vec2 px;
 varying vec2 st;
@@ -880,8 +880,7 @@ void main(){
     vec3 deep=vec3(.053,.256,.286)+.073*w.x+.08*st.y;
     c=mix(c,deep,smoothstep(-.124,.064,level))+.269*exp(-sq((level+.056)*32.));
   }
-  vec4 ui=texture2D(hud,st);
-  gl_FragColor=vec4(mix(c,ui.rgb,ui.a),1.);
+  gl_FragColor=vec4(c,1.);
 }
 `;
 const sprayVert=`

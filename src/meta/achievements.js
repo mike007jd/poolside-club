@@ -95,7 +95,7 @@ def('notes','水光收藏','发现的水景','explore','meta.notes','景',[2,3,4
 // Collection. Goals track items that can be worn today.
 def('owned','腕间藏家','拥有的腕饰件数','collect','shop.owned','件',[2,3,4,5,6]);
 def('rare','珍藏一抹霞','拥有稀有及以上腕饰','collect','shop.rare','件',[1,2],{weight:2,shift:4});
-def('band_set','六环俱全','集齐全部可佩戴手环','collect','shop.band','件',[6],{weight:2,shift:8});
+def('band_set','六环收藏家','收藏六件不同的手环','collect','shop.band','件',[6],{weight:2,shift:8});
 // Club life.
 def('signin_total','晨泳打卡','累计签到天数','club','signin.total','天',[3,7,14,30,60,100,180,365]);
 def('signin_streak','风雨无阻','最长连续签到','club','signin.best','天',[3,7,14,30,60]);

@@ -17,7 +17,7 @@ const shown=(v,unit)=>!Number.isFinite(v)?0:unit==='m/s'?Math.round(v*100)/100:N
 const untilTomorrow=now=>Math.max(0,Math.ceil((nextDay(now)-now)/1000));
 // 周一零点换周。
 const untilNextWeek=now=>untilTomorrow(now)+(6-(dayOf(now)+3)%7)*DAY;
-// 这个宿主此刻有没有广告可播（没配置广告位、单馆预览、新号头两趟没游完都算没有：头两趟只露结算再领）。具体点位还要各自问 club.offer。
+// 具体点位的目标、上限和冷却交给 club.offer。
 function adsOn(club){
   const why=club.offer('free_chest');
   return why!=='unavailable'&&why!=='preview'&&why!=='early';
@@ -64,7 +64,7 @@ function venue(club,v,thumb){
     unlock:v.unlocked?'':'泳社 '+v.unlockLevel+' 级开放',
     thumb:thumb(v.id),hint:!v.unlocked&&v.pass?'试游一次，这次不用泳券':v.hint,
     // 手里有这个馆的一次试游资格：入馆不扣券。
-    free:!v.unlocked&&v.pass};
+    free:v.pass};
 }
 // 免费宝箱只有看广告一条路：没有广告就没有入口。
 function chest(club,now){
@@ -92,10 +92,10 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     // 成就红点数的是可领的条目（一次领取会把同一条里攒下的各档一起领走），和成就面板页签上的数字一致。
     badges:{checkin:!!b.signin,tasks:b.tasks+b.chests,achievements:club.achievements().filter(a=>a.claimable).length,rank:0,shop:0,locker:0,settings:0},
     chest:chest(club,now),boost:boost(club),
-    banner:null,
+    banner:{text:club.standings().daily?'今日追光 · '+club.standings().daily+' 分':'今日追光 · 60 秒'},
     // 「+」只在真有获取途径时才有意义：金币是免费宝箱，泳券是看广告补券。
     topup:{coin:ads,ticket:ads&&!w.vip},
-    entries:{rank:false}
+    entries:{rank:true}
   };
 }
 
@@ -138,11 +138,10 @@ function achievementFx(club,n){
 // ——— 3. 暂停与离馆结算 ———
 function pause(s,club){
   const visit=club.session()||{meters:0,lengths:0,coins:0,seconds:0},v=s.venue;
-  const info=club.venues().find(x=>x.id===v.id);
   return {venue:{id:v.id,name:v.name},distance:Math.floor(visit.meters+1e-7),laps:visit.lengths,coins:visit.coins,
     seconds:visit.seconds,task:club.preview?null:hudTask(club),
     // 试游：这个馆还没解锁，是凭一次试游资格进来的。
-    trial:!club.preview&&!!info&&!info.unlocked,preview:!!club.preview};
+    trial:visit.paid==='pass',race:s.race?.name||'',preview:!!club.preview};
 }
 // 离馆后调用。before 是入水时的快照 {level:club.level(), speed, meters}（刷新页面后是接着游那一刻的）：
 // 经验条从快照画到现在，新纪录和快照里的最好成绩比；快照里还没有成绩（新号第一次入馆）就没有可比的，不标新纪录。
@@ -152,7 +151,7 @@ function result(club,{before=null,thumb=()=>''}={}){
   if(!r)return null;
   const v=club.venues().find(x=>x.id===r.venue),top=club.read('session.speed');
   // 泳中的经验只来自里程，1 米 1 点。
-  const xp=Math.floor(r.meters+1e-7);
+  const xp=r.xp;
   const cap=x=>x.level>=x.max;
   const from=before?before.level:l;
   return {
@@ -160,7 +159,7 @@ function result(club,{before=null,thumb=()=>''}={}){
     distance:Math.floor(r.meters+1e-7),laps:r.lengths,topSpeed:top,seconds:r.seconds,
     records:{distance:!!before&&before.meters>0&&r.meters>before.meters+.5,topSpeed:!!before&&before.speed>0&&top>before.speed+.005},
     coins:r.coins,xp,
-    level:{level:from.level,xp:cap(from)?1:from.into,xpNext:cap(from)?1:from.need,gained:before&&!cap(from)?Math.max(0,l.xp-from.xp):0},
+    level:{level:from.level,maxed:cap(from),xp:cap(from)?1:from.into,xpNext:cap(from)?1:from.need,gained:before&&!cap(from)?Math.max(0,l.xp-from.xp):0},
     canDouble:!club.offer('settle_double'),
     // 这一趟的里程金币是不是加倍过的（入水前看过广告）：coins 已经是加倍后的数。
     boosted:!!r.boosted,

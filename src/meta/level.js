@@ -26,7 +26,7 @@ function rewardOf(level){
 const unlockOf=id=>(VENUES.find(v=>v.id===id)||{unlockLevel:Infinity}).unlockLevel;
 function normalize(raw){
   const o=obj(raw);
-  return {xp:num(o.xp),claimed:Math.min(MAX,Math.max(1,int(o.claimed)||1))};
+  return {xp:num(o.xp),claimed:Math.min(levelOf(num(o.xp)),Math.max(1,int(o.claimed)))};
 }
 function createLevel(state){
   const level=()=>levelOf(state.xp);

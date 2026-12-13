@@ -8,6 +8,7 @@
 //   ready        Promise：带 ?hold 打开时，等平台层开场的收尾（首帧之后两帧）做完、帧循环停稳后兑现。
 //   tick(dt)     推进模拟一步（游戏里是 1/60 秒一步）。
 //   input(type,x,y,id)  同平台层转给 game-core 的指针事件，type 为 down / up / move / cancel，x y 为 0..1。
+//   frame()      把模拟结果交给真实的界面与结算系统。
 //   draw()       按当前状态重画一帧。
 //   state / render / club  game-core 的状态对象、渲染器（setHand、setNail、resize…）、运营层门面。
 'use strict';
@@ -29,7 +30,7 @@ module.exports=function debugHandle(mounted){
       parked.clear();
     }
     const debug={kind:'poolside-frame-stepper',state:game.s,render,club,tick:step,input:game.input,
-      draw:()=>render.draw(game.s),hold,ready:Promise.resolve()};
+      draw:()=>render.draw(game.s),frame:app.app.frame,hold,ready:Promise.resolve()};
     if(new URLSearchParams(window.location.search).has('hold')){
       held=true;
       debug.ready=new Promise(done=>raf(()=>raf(()=>{parking=true;done();})));

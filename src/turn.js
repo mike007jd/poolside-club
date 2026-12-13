@@ -40,7 +40,8 @@ function stepTurn(s,dt,emit){
       for(const side of [-1,1])s.water.impulse(.15*side,(.16-wall)*h,.23,.028,.71,side*.48,h);
     }
     // A quarter second of leg extension followed by quadratic drag.
-    const lock=.264,peak=2.86,drag=.73;
+    const grade=e.tap?.grade||0;
+    const lock=.264+.035*grade,peak=2.86+.22*grade,drag=.73-.075*grade;
     if(elapsed<lock){
       const r=elapsed/lock;
       s.speed=peak*r*(2-r);

@@ -46,7 +46,7 @@ function joinButton(d,v,t){
     ?`<button class="tap join-btn join-go" data-act="topup" data-arg="ticket"><i class="adtag"></i><b class="join-main">领泳券</b></button>`
     // 没有补券的途径：如实写成用完了。仍然能点，点了由运营层说明明天补到几张
     :`<button class="tap join-btn join-off" data-act="topup" data-arg="ticket">${icon('ticket')}<span class="join-col"><b class="join-cond">泳券用完了</b><small>明天打开时补满</small></span></button>`;
-  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main join-word">入水</b><span class="join-cost n">${d.vip?'会员畅游':v.free?'试游一次':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
+  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main join-word">自由泳</b><span class="join-cost n">${d.vip?'会员畅游':v.free?'试游一次':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
 }
 
 export function renderLobby(d){
@@ -59,7 +59,7 @@ export function renderLobby(d){
       <span class="pcard-row"><b class="pcard-lv n">Lv.${p.level}</b>${bar(p.xp,p.xpNext,{kind:'xp'})}</span></span>
   </button>
   ${pill('coin',d.wallet.coins,{act:t.coin?'topup':''})}${d.vip?pill('ticket',0,{text:'畅游'}):pill('ticket',d.wallet.tickets,{act:t.ticket?'topup':''})}
-  ${d.banner?`<button class="tap lob-banner" data-act="banner"><span>${esc(d.banner.text)}</span><b class="n">${clock(d.banner.seconds)}</b></button>`:''}
+  ${d.banner?`<button class="tap lob-banner" data-act="banner">${icon('medal')}<span>${esc(d.banner.text)}</span>${icon('next')}</button>`:''}
 </div>
 <div class="lob-bottom">
   <div class="vsel">
@@ -69,7 +69,7 @@ export function renderLobby(d){
   </div>
   <div class="lob-side">${boostEntry(d.boost)}${chestEntry(d.chest)}</div>
   <nav class="lob-nav">${NAV.filter(([id])=>id!=='rank'||e.rank).map(([id,label])=>nav(id,label,id,b[id])).join('')}</nav>
-  <div class="join">${joinButton(d,v,t)}</div>
+  <div class="join"><button class="tap race-link" data-act="open" data-arg="events">${icon('dist')}泳赛</button>${joinButton(d,v,t)}</div>
 </div></div>`);
   // 昵称和头像地址来自宿主账号，不可信：昵称走 textContent，地址走属性，都不拼进 HTML。
   // 账号头像是跨域图，只当 <img> 显示；取不到就摘掉，露出底下的预设头像。

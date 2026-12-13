@@ -14,6 +14,8 @@
 // 三层：base 是大厅或泳中 HUD；panels 是面板栈（暂停 → 设置，关闭后回到上一层）；pops 是弹窗队列，逐个处理。
 // 按需加载时弹窗层是「加载中」（不进队列，队列里有弹窗时让弹窗先）；取不到就排一张「载入失败」。
 const M=require('./model.js');
+const Cup=require('./competition.js');
+const {BOARDS,course}=require('../race.js');
 const {createHud}=require('./hud.js');
 const {VENUES,venue:findVenue}=require('../venues.js');
 // 「加载中」整屏没有按钮：一步等这么久还没有结果就当作失败，玩家至少能重试或取消。
@@ -25,6 +27,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   // 宿主账号的头像地址，没有为空。
   const photo=()=>{const u=host.player&&host.player();return u&&u.avatar||'';};
   const thumb=id=>host.thumb?host.thumb(id):'';
+  const network=host.competition;
+  let day=club.today,lastFinish=null,invitation='';
   const hud=createHud({club,ui,screens,host,sound});
   const shown={},drawn={},nodes={},swipes=new Map(),held=[];
   let base='',panels=[],pops=[],selected=s.venue.id,loading=null,retry=null,serial=0,before=null,lobbyNode=null,lobbySeconds=-1,tickAt=0;
@@ -65,6 +69,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     ui.show('base',lobbyNode);
   }
   const PANELS={
+    events:p=>['renderEvents',Cup.menu(club,p.event,thumb)],
+    rank:p=>['renderRank',Cup.rank(club,p,thumb)],
+    podium:p=>['renderPodium',Cup.podium(club,p.result,thumb)],
+    report:p=>['renderReport',{...p.data,canInvite:p.data.canInvite&&!!network?.canInvite}],
     swimmer:p=>['renderSwimmer',M.swimmer(club,p)],
     avatar:()=>['renderAvatar',M.avatar(club,{photo:photo()})],
     settings:()=>['renderSettings',M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''})],
@@ -117,7 +125,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   // 升级奖励没有单独的入口：回到大厅（或在面板里领奖升了级）就发，并弹一次升级。
   function levelUp(){
-    if(preview||base!=='lobby'||pops.length||(top()&&top().id==='result')||club.level().claimable<=0)return;
+    if(preview||base!=='lobby'||pops.length||panels.some(p=>['result','podium','report','rank','events'].includes(p.id))||club.level().claimable<=0)return;
     const list=club.claimLevel();
     if(!list.length)return;
     chime(.85);buzz('medium');
@@ -127,7 +135,17 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function firstRun(){
     if(!preview&&base==='lobby'&&!club.hand&&!panels.length&&!pops.length&&!loading)open('swimmer',{first:true,selected:'female',nail:''});
   }
-  function settle(){levelUp();firstRun();drain();refresh();}
+  function settle(){
+    levelUp();firstRun();
+    if(invitation&&club.hand&&base==='lobby'&&!loading&&!panels.length&&!pops.length){
+      open('events',{event:invitation});invitation='';
+    }
+    drain();refresh();
+  }
+  function invited(id){
+    if(preview||!course(id,club.today))return;
+    invitation=id;settle();
+  }
 
   // ——— 广告 ———
   // 所有看广告的入口都走这里：先问 club.offer，不可用就说明原因，绝不发奖；只有 watch 明确成功才执行 done。
@@ -135,7 +153,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const why=club.offer(id,arg);
     if(why){say(M.adReason(why),'warn');return false;}
     const r=await club.watch(id,arg);
-    if(!r.ok){say('广告没有看完，奖励没有发放','warn');settle();return false;}
+    if(!r.ok){say(r.reason==='incomplete'?'视频未完成，奖励未发放':'暂时没有视频，请稍后再试','warn');settle();return false;}
     chime(.85);
     done(r.reward);settle();
     return true;
@@ -196,8 +214,12 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function snapshot(){
     before=preview?null:{level:club.level(),speed:club.read('all.speed'),meters:club.read('all.sessionMeters')};
   }
-  function join(id){
-    const v=findVenue(id)||findVenue(selected),state=club.entry(v.id);
+  function startRace(id){
+    const event=course(id,club.today);
+    if(event)join(event.venue,id);
+  }
+  function join(id,event=''){
+    const v=findVenue(id)||findVenue(selected),state=club.entry(v.id,event);
     if(s.stage!=='gallery'||state==='elsewhere'||state==='busy'||state==='unknown')return;
     selected=v.id;
     if(state==='locked'){
@@ -206,12 +228,12 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       return;
     }
     if(state==='tickets'){noTickets();return;}
-    ready('join:'+v.id,[[v,false],[v,true]],()=>{
+    ready((event?'race:'+event+':':'join:')+v.id,[[v,false],[v,true]],()=>{
       if(s.stage!=='gallery')return;
       if(s.venue!==v)game.show(v);
       // 扣券在这里：资源备好之后、入水之前。
-      if(!club.admit(v.id)){say('现在进不了这个馆','warn');return;}
-      snapshot();
+      if(!club.admit(v.id,event)){say(event?'赛道已更新，请重新入水':'现在进不了这个馆','warn');return;}
+      lastFinish=null;snapshot();
       panels=[];base='hud';shown.base='';hud.reset();
       game.dive();buzz('medium');
     });
@@ -231,7 +253,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     });
   }
   function pause(){
-    if(!game.pause())return;
+    if(s.race?.done||!game.pause())return;
     club.flush();
     open('pause');
   }
@@ -247,10 +269,33 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     game.show(v);
     selected=v.id;base='lobby';panels=[];hud.reset();shown.base='';
     // 没游出去就不弹结算。
-    if(r&&r.meters>=1)open('result',{data:M.result(club,{before,thumb})});
+    if(r?.event){
+      open('podium',{result:r});chime(.88);buzz('heavy');
+    }else if(r&&r.meters>=1)open('result',{data:M.result(club,{before,thumb})});
+    if(r?.meters>=1&&network)network.submit(club.standings(),club.today);
     before=null;
     // 游满三分钟的离馆插屏：先把大厅和结算画出来再播，播完再刷新，结算上的「翻倍」这时才可用。
     if(r&&r.interstitial){settle();club.watch('leave_break').then(settle);}
+  }
+
+  // Score requests can outlive tab changes. A late response must never repopulate a different table.
+  function loadRank(tab){
+    const p=top();
+    if(p?.id!=='rank'||!BOARDS.some(b=>b.id===tab))return;
+    p.tab=tab;
+    if(!network?.available(tab)){p.data=null;return;}
+    const request=p.data={state:'loading',rows:[]};
+    network.load(tab).then(data=>{
+      if(request!==p.data)return;
+      p.data=data;
+      if(top()===p)refresh();
+    });
+  }
+  function ranking(tab='daily'){
+    open('rank');loadRank(tab);
+  }
+  function report(id,result){
+    open('report',{data:Cup.report(club,id,thumb,host.player?.(),result)});
   }
 
   // ——— 领奖 ———
@@ -276,12 +321,17 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   // 能看广告把金币翻倍的领取（成就、每周任务、活跃宝箱；小额的不问，见 ads.js 的 min）。双倍是发奖本身：要在领取之前问。
   // due 是不看广告会到手的奖励，claim() 照常领并返回到手的；of 把看完广告的返回值换成到手的奖励。
   function claimOrDouble(title,due,id,arg,claim,of=r=>r){
-    const take=()=>{const r=claim();if(r)granted(title,r);};
+    const claimDay=club.today;
+    const take=()=>{if(id==='task_double'&&claimDay!==club.today){say('任务已刷新');return;}const r=claim();if(r)granted(title,r);};
     if(club.offer(id,arg)){take();return;}
     pop('renderReward',M.rewardPop(club,title,due,{canDouble:true,doubleText:'金币双倍'}),{
       ok:take,
-      double(){ad(id,arg,r=>{pops.shift();if(r)granted(title+' · 金币双倍',of(r));});return false;}
+      double(){
+        if(id==='task_double'&&claimDay!==club.today){say('任务已刷新');return;}
+        ad(id,arg,r=>{pops.shift();if(r)granted(title+' · 金币双倍',of(r));});return false;
+      }
     });
+    if(id==='task_double')pops[pops.length-1].calendar=true;
   }
   function claimAchievement(id){
     const a=club.achievements().find(x=>x.id===id);
@@ -308,9 +358,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
 
   // ——— 动作表 ———
-  const OPEN=new Set(['checkin','tasks','settings','achievements','shop','locker','swimmer','avatar']);
+  const OPEN=new Set(['rank','events','checkin','tasks','settings','achievements','shop','locker','swimmer','avatar']);
   function openPanel(arg,opts){
-    if(!OPEN.has(arg))return;                         // 排行榜等没有数据的入口：不响应
+    if(!OPEN.has(arg))return;
+    if(arg==='rank'){ranking();return;}
     if(arg==='swimmer')open('swimmer',{first:false,selected:club.hand||'female',nail:''},opts);
     else open(arg,{},opts);
   }
@@ -323,6 +374,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     lobby:{
       ...common,
       profile:()=>openPanel('avatar'),
+      banner:()=>openPanel('events'),
       venue:choose,
       join,
       trial:join,
@@ -341,14 +393,41 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     hud:{pause}
   };
   const PANEL={
+    events:{
+      close,
+      event(id){if(course(id,club.today))top().event=id;},
+      race:startRace,
+      standings:ranking
+    },
+    rank:{
+      close,tab:loadRank,
+      retry(){loadRank(top().tab);},
+      full(){network?.open(top().tab).then(ok=>{if(!ok)say('暂时无法打开完整榜单');});},
+      compete(id){open('events',{event:id});},
+      report(){report(top().tab);}
+    },
+    podium:{
+      close(){club.dismiss();close();},
+      race:startRace,
+      standings:ranking,
+      report(){const {result}=top();report(result.mode,result);},
+      sponsor(){ad('race_sponsor',{},r=>say('赞助金  +'+r.coins,'good','coin'));}
+    },
+    report:{
+      close,
+      copy(){network?.copy(top().data.message).then(ok=>say(ok?'战报已复制':'可截屏保存战报'));},
+      invite(){network?.invite(top().data.id).then(ok=>{if(!ok)say('暂时无法分享，可截屏保存战报');});}
+    },
     pause:{
       resume,
       open:arg=>{if(arg==='settings')open('settings');},
       leave(){
         if(preview){leave();return;}
         const visit=club.session(),w=club.wallet(),trial=M.pause(s,club).trial;
-        pop('renderConfirm',{title:'现在离馆？',text:'已游 '+Math.floor(visit?visit.meters:0)+' m。'+(trial?'试游只有这一次。':w.vip?'':'再入馆要用 1 张泳券。'),
-          ok:'离馆结算',cancel:'继续游',tone:'normal',act:'leave-now'},{'leave-now':leave,cancel(){}});
+        const note=visit.event?'中途离开保留里程，不计比赛成绩。':!visit.started?'还没划水，本次不消耗泳券或试游资格。':
+          trial?'试游只有这一次。':w.vip?'':'再入馆要用 1 张泳券。';
+        pop('renderConfirm',{title:visit.event?'结束本场挑战？':'现在离馆？',text:'已游 '+Math.floor(visit.meters)+' m。'+note,
+          ok:visit.event?'退出挑战':'离馆结算',cancel:'继续游',tone:'normal',act:'leave-now'},{'leave-now':leave,cancel:resume});
       }
     },
     settings:{
@@ -382,7 +461,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
           cost:{kind:'coin',amount:i.price},gear:M.gear(i)},{
           cancel(){},
           'buy-now'(){
-            if(!club.buy(i.id)){say('没有买成','warn');return;}
+            if(!club.buy(i.id,i.price)){say('价格或余额有变化，请重新确认','warn');return;}
             chime();buzz('light');
             const p=top();if(p)p.selected=i.id;
             gearPop(i.id);
@@ -447,6 +526,12 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       },
       nail(arg){top().nail=arg;},
       locked(){say('先在商店买下这款美甲');},
+      'first-swim'(){
+        const p=top();
+        if(!p.first)return;
+        PANEL.swimmer['confirm-swimmer'](p.selected);
+        const event=invitation||'sprint';invitation='';startRace(event);
+      },
       'confirm-swimmer'(arg){
         const p=top(),id=arg||p.selected;
         // 先定手型，再处理美甲：第一次选女手时运营层会顺手涂上裸粉，玩家自己选的甲色要盖在它后面。
@@ -454,7 +539,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         if(p.nail===M.BARE)club.unequip('nail');
         else if(p.nail)club.equip(p.nail);
         close();
-        if(p.first)say('选好了，挑一个馆入水吧','good','check');
+
       }
     }
   };
@@ -493,11 +578,24 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function frame(){
     drain();
     if(loading&&now()-loading.at>LOAD_TIMEOUT&&!(host.suspended&&host.suspended()))loading.expire();
-    if(s.stage==='swim'&&base==='hud'&&!s.portrait)hud.frame(s);
+    if(s.stage==='swim'&&base==='hud'&&!s.portrait){
+      if(s.race?.done){
+        if(lastFinish==null)lastFinish=s.clock;
+        if(s.clock-lastFinish>=.65){leave();settle();return;}
+      }
+      hud.frame(s);
+    }
     else if(!club.busy){
       const t=Math.floor(now()/1000);
       if(t===tickAt)return;
       tickAt=t;
+      if(day!==club.today){
+        day=club.today;
+        pops=pops.filter(q=>!q.calendar);
+        if(top()?.id==='rank')loadRank(top().tab);
+        refresh();return;
+      }
+      if(top()?.id==='tasks'||top()?.id==='checkin')refresh();
       // 每秒一次：大厅的宝箱倒计时，和开着的领取弹窗里的冷却倒计时。
       if(pops[0]&&typeof pops[0].data==='function')refresh();
       else if(base==='lobby'&&!panels.length&&!pops.length)drawLobby();
@@ -526,7 +624,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const q=pops[0],p=top(),table=q?q.on:p?PANEL[p.id]:BASE[base];
     return !!(table&&table[name]);
   }
-  return {act,pointer,frame,resumed,handles,refresh:settle,
+  return {act,pointer,frame,resumed,handles,invited,refresh:settle,
     // 给测试和调试看的只读状态。
     get view(){return {base,panel:top()?top().id:'',panels:panels.map(p=>p.id),pop:pops[0]?pops[0].screen:'',pops:pops.length,
       selected,loading:loading?loading.what:''};}};

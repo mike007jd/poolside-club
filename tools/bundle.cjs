@@ -20,7 +20,7 @@ const common={bundle:true,write:false,charset:'utf8',legalComments:'none',logLev
 const inflateLicense=fs.readFileSync(path.join(root,'libs','tiny-inflate.js'),'utf8').match(/^\/\*[\s\S]*?\*\//)[0].replace(/^\/\*/,'/*!');
 const imageLoaders=Object.fromEntries(['.webp','.png','.jpg','.jpeg','.gif','.svg','.avif'].map(e=>[e,'file']));
 
-// config 原样交给 platform-web 的 boot()：{assets: 资源清单, ads: {rewarded, interstitial}}。
+// config 原样交给 platform-web 的 boot()：{assets: 资源清单, tapEnabled: 是否开通广告变现}。
 // 试玩版在入口前多一行模拟广告宿主；发行入口里没有这一行，playtest.cjs 不会进入发行脚本。
 // 开发版（dev）把 boot() 的结果交给逐帧步进句柄 tools/debug-handle.cjs，取景工具 tools/closeup.cjs 靠它定格；
 // 发行入口同样没有这一层，句柄不会进入发行脚本。
@@ -41,7 +41,7 @@ async function script(contents,{minify=true,globalName,dir=src}={}){
 // dir 下的 ui/ui.css 与 ui/screens.css 合成一份；图片 url() 保持原样，由 uiImages() 复制到产物的 ui/img/。
 async function styles({minify=true,dir=src}={}){
   const out=await esbuild.build({...common,minify,external:['*.webp','*.png','*.jpg','*.jpeg','*.gif','*.svg','*.avif'],
-    stdin:{contents:"@import './ui/ui.css';\n@import './ui/screens.css';",resolveDir:dir,sourcefile:'ui-bundle.css',loader:'css'}});
+    stdin:{contents:"@import './ui/ui.css';\n@import './ui/screens.css';\n@import './ui/competition.css';",resolveDir:dir,sourcefile:'ui-bundle.css',loader:'css'}});
   return out.outputFiles[0].text;
 }
 // dir/ui/img 下的界面图片（目录可能还不存在或正被写入：缺失时为空，跳过点开头的临时文件）。

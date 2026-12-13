@@ -25,17 +25,7 @@ const DIST=outArg>=0?process.argv[outArg+1]:'out/dist',ROOT=path.join(DIST,NAME)
 const ZIP_WARN=25*1024*1024;// TapTap 上同厂商约 30 MB 的 H5 包可正常上架，留出余量提前预警。
 const min=fs.readFileSync('libs/three.js','utf8');
 
-// TapTap 广告位只在构建时注入：环境变量优先，其次被 .gitignore 忽略的 .env.taptap（KEY=VALUE）。
-// 取值只用 `taptap-cli game-service ad-config get` 返回的 selected_space_id；没有就留空，游戏内广告入口全部关闭。
-function adUnits(){
-  const file={};
-  if(fs.existsSync('.env.taptap'))for(const line of fs.readFileSync('.env.taptap','utf8').split('\n')){
-    const m=line.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/);
-    if(m)file[m[1]]=m[2].replace(/^(['"])(.*)\1$/,'$2');
-  }
-  const pick=k=>String(process.env[k]??file[k]??'').trim();
-  return {rewarded:pick('TAPTAP_AD_REWARDED'),interstitial:pick('TAPTAP_AD_INTERSTITIAL')};
-}
+const {tapConfig}=require('./tools/taptap.cjs');
 
 async function main(){
   try{fs.statSync('out');}catch(_){throw Error('out 指向 /Volumes/T5/out/poolside-club，外置盘未挂载');}
@@ -85,8 +75,8 @@ async function main(){
   // 腕饰模型：每件一个文件 gear_<id>（两种手型的贴合都在里面），戴上或试戴时才取。
   for(const id of Object.keys(require('./art/gear.json')))mesh('gear_'+id,await pack.gear(id),'腕饰');
 
-  const ads=adUnits();
-  const out=await bundle({config:{assets:manifest,ads},playtest,dev});
+  const tap=release?tapConfig():{};
+  const out=await bundle({config:{assets:manifest,...tap},playtest,dev});
   const problems=release?forbidden(out.js):[];
   if(problems.length)throw Error('发行脚本含不该有的内容：\n'+problems.join('\n'));
   const threeFile=hashed(min,'three','js'),gameFile=hashed(out.js,'game','js'),cssFile=hashed(out.css,'ui/ui','css');
@@ -140,8 +130,9 @@ async function main(){
   const label=s=>s+' '.repeat(Math.max(1,12-[...s].reduce((w,c)=>w+(c.charCodeAt(0)>255?2:1),0)));
   for(const [kind,n] of Object.entries(sizes).sort((a,b)=>b[1]-a[1])){total+=n;console.log('  '+label(kind)+mb(n).padStart(9));}
   console.log('  '+label('合计')+mb(total).padStart(9),'（'+Object.keys(manifest).length+' 个运行时资源）');
-  console.log('  TapTap 激励视频广告位',ads.rewarded?'已注入':'未配置（广告入口关闭）','；插屏',ads.interstitial?'已注入':'未配置');
+  if(release)console.log('  TapTap 横屏激励视频',tap.tapEnabled?'已开通':'未开启');
   if(!release)return;
+  console.log('  TapTap 公开榜单 '+Object.keys(tap.leaderboards).length+'/5，分享模板'+(tap.shareTemplate?'已通过':'未启用'));
 
   fs.rmSync(ZIP,{force:true});
   execFileSync('zip',['-r','-X','-q','-9',path.basename(ZIP),NAME,'-x','*.DS_Store','*/._*'],{cwd:DIST});

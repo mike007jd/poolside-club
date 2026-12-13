@@ -12,12 +12,13 @@ const {createClub}=require('./meta/index.js');
 const {unpack}=require('./unpack.js');
 const {createAssets}=require('./platform/assets.js');
 const {createAds}=require('./platform/ads.js');
+const {createCompetitionHost}=require('./platform/competition.js');
 const {vibrate,canVibrate,readCapsule,createPlayer}=require('./platform/tap.js');
 
 function localClub(preview,ads,playtest){
   const key=playtest?'poolside.playtest.v1':'poolside.club.v1';
   return createClub({
-    showAd:ads.show,adReady:()=>ads.ready(),
+    showAd:ads.show,adReady:ads.ready,
     load(){
       try{return JSON.parse(window.localStorage.getItem(key))||{};}catch(_){return {};}
     },
@@ -135,7 +136,7 @@ function audioBank(assets){
 }
 // Stroke, breath and turn effects, fetched once the first venue is interactive.
 const EFFECTS=['left0','left1','left2','right0','right1','right2','air','air2','surface','exhale','dip','subdip','muffleL','muffleR','award'];
-async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
+async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leaderboards,shareTemplate}={}){
   const welcome=document.getElementById('launch'),screen=document.createElement('canvas');
   screen.id='drift';
   screen.setAttribute('aria-label','晴湾泳社，横屏左右滑动选馆。入水后左右交替轻点或下划，左上角暂停。');
@@ -150,7 +151,7 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
     return;
   }
   // own：广告弹出后玩家又点到了游戏自己的画面（画布或界面），见 platform/ads.js 的兜底。
-  const ads=createAds({win:window,units,
+  const ads=createAds({win:window,tapEnabled,
     blocked:()=>off||document.hidden||game.s.portrait,
     closed:()=>off,changed:()=>syncPause(),own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets),club=localClub(preview,ads,playtest);
@@ -258,12 +259,14 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
     app.act(act,arg);
   });
   const thumb=id=>{try{return assets.url('thumb_'+id);}catch(_){return '';}};
+  const competition=createCompetitionHost(window,{leaderboards,shareTemplate});
   const app=createApp({club,game,ui,screens:UI,view:render,sound,host:{
-    thumb,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
+    thumb,competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
     suspended:()=>paused||document.hidden,player:()=>player.get()
   }});
   if(!preview)player.start();
   const listeners=[];
+  if(!preview)listeners.push(competition.listen(app.invited));
   function listen(o,e,f){o.addEventListener(e,f,{passive:false});listeners.push(()=>o.removeEventListener(e,f));}
   // 宿主右上角的菜单胶囊（TapTap）：界面据此让位。安全区从 env() 读，不在 TapTap 里得到 null，界面按没有胶囊排。
   const probe=document.createElement('div');
@@ -371,7 +374,7 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   // 返回值只有开发构建的逐帧步进句柄（tools/debug-handle.cjs）在用，发行入口不接。
   return {game,render,club,app};
 }
-// Page entry. config comes from build.cjs: {assets: manifest, ads: {rewarded, interstitial}, playtest}.
+// Page entry. config comes from build.cjs: {assets: manifest, tapEnabled, playtest}.
 // ?venue=<id> opens that venue directly as a preview that neither reads nor writes the save.
 function boot(config){
   const welcome=document.getElementById('launch');
@@ -379,7 +382,7 @@ function boot(config){
   const venue=VENUES.find(v=>v.id===id),preview=venue?venue.id:false;
   if(venue)document.title=venue.name+' · 独立预览 · 晴湾泳社';
   const assets=createAssets(config.assets||{});
-  return mount(assets,preview,{playtest:!!config.playtest,ads:config.ads||{}}).catch(function(error){
+  return mount(assets,preview,{playtest:!!config.playtest,tapEnabled:config.tapEnabled===true,leaderboards:config.leaderboards,shareTemplate:config.shareTemplate}).catch(function(error){
     console.error(error);
     welcome.message('场馆载入失败，轻点重试');
     window.addEventListener('pointerdown',function(){window.location.reload();},{once:true});

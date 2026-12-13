@@ -6,7 +6,7 @@
 // 输入都带种子，同一份代码两次运行结果相同。
 'use strict';
 const {createGame}=require('../src/game-core.js');
-const {createClub,COIN_METERS}=require('../src/meta/index.js');
+const {createClub}=require('../src/meta/index.js');
 const P=require('../src/meta/shop.js');
 const {VENUES}=require('../src/venues.js');
 const A=require('../src/meta/achievements.js'),D=require('../src/meta/ads.js');
@@ -95,9 +95,9 @@ function trial(venue,plan,seconds=60,hz=60){
 const SOUND={layers(){},stop(){},play(){}};
 
 // 新存档。ads 为真时宿主有广告可播，每次都看完。
-function fresh({ads=false,start=new Date(2026,0,5,12).getTime()}={}){
+function fresh({ads=false,start=Date.UTC(2026,0,5,4)}={}){
   let t=start,data=null;
-  const host={now:()=>t,load:()=>data,save:v=>{data=v;}};
+  const host={now:()=>t,random:rng(4),load:()=>data,save:v=>{data=v;}};
   if(ads)host.showAd=()=>true;
   const club=createClub(host),game=createGame(SOUND,club);
   // 水面波纹只给画面用，占模拟九成时间：这里不算。
@@ -189,7 +189,7 @@ async function sitting(w,plan,log,{minutes=30,stint=300,lobby=45,ads=false}={}){
     const out=swim(w,v.id,plan,{seconds:Math.min(stint,left())});
     if(!out)break;
     log.visits++;log.swum+=out.seconds;
-    const paid=out.settlement.coins,plain=Math.floor(out.settlement.meters/COIN_METERS+1e-7);
+    const paid=out.settlement.coins,plain=out.settlement.mileage/(out.settlement.boosted?2:1);
     log.mileage+=plain;log.ads+=paid-plain;if(paid>plain)log.by.swim_boost=(log.by.swim_boost||0)+paid-plain;
     const tier=id=>club.achievements().find(a=>a.id===id).tier;
     log.steps.push(v.id+' '+tier('speed')+'/'+tier('cadence'));

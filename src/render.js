@@ -34,7 +34,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
   textures.summits.wrapS=T.RepeatWrapping;
   const waterMap=new T.DataTexture(new Uint8Array(4),1,1,T.RGBAFormat);
   waterMap.magFilter=waterMap.minFilter=T.LinearFilter;waterMap.generateMipmaps=false;
-  // The interface is DOM above the canvas (src/ui). The post pass still blends a `hud` layer: keep it empty.
+  // Blank sampler for hands with no albedo map.
   const blank=new T.DataTexture(new Uint8Array(4),1,1,T.RGBAFormat);
   blank.needsUpdate=true;
   const data={
@@ -42,7 +42,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     horizon:textures.bay,dermis,pores,stoneMap,teakMap,finishMap,handDepth:contact.texture,handCenter:vec(),
     mineral:stoneMap,rockMap:stoneMap,summits:textures.summits,firMap:textures.spruce,
     mirror:0,solar:solar.texture,baseMap:baseMap.texture,mirrorMap:mirrorMap.texture,mainMap:mainMap.texture,
-    underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,hud:blank,halation:halation.texture,px:new T.Vector2(),
+    underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,halation:halation.texture,px:new T.Vector2(),
     droplets:Array.from({length:16},()=>new T.Vector4()),motion:new T.Vector4(),
     waterMap,fieldInfo:vec(),wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,opened:0,
     bones:null,bandWidth:1,stepUV:new T.Vector2(),first:1,source:mainMap.texture,
@@ -253,6 +253,8 @@ function makeRenderer(T,renderer,textures,loadWorld){
     };
   }
   const droplets=waterEntry();
+  const glints=require('./gleam.js').makeGleam(T,mat,R);
+  let glinting=false;
   // One screen-aligned stroke per falling drop. The shader uses the same
   // world-space cell and phase as its impact ring on the surface.
   function shower(){
@@ -321,6 +323,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     if(trimRoom)trimRoom(camera,refl);
     renderer.setRenderTarget(refl?mirrorMap:baseMap);renderer.clear();
     renderer.render(scene,camera);renderer.render(arms,camera);tri.material=sky;renderer.render(screen,flat);
+    if(glinting)renderer.render(glints.layer,camera);
   }
   let lastFrame=null,backdrop=-1,revision=-1;
   function invalidate(){backdrop=-1;lastFrame=null;}
@@ -367,6 +370,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     unis.wash.value=Math.min(5,s.time-s.emerged);
     data.motion.set(s.speed,s.roll,s.breathe,s.dive);
     const hasSpray=droplets(field.particles);
+    glinting=glints.update(s);
     legs(s);
     // The chosen hand is fetched on demand; until its mesh arrives there is nothing to pose.
     arms.visible=arrival<.72&&!!swimmers[handId];
@@ -400,7 +404,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...Object.values(textures),fsGeom,...mats,blank,...Object.values(swimmers).map(s=>s.paint.map),...Object.values(gears).flatMap(g=>[g.paint.map,...Object.values(g.shapes)])])x.dispose();
     for(const layer of [scene,arms,spray])layer.traverse(obj=>{if(obj.geometry)obj.geometry.dispose();});
     for(const tex of Object.values(textures))if(tex.image&&tex.image.close)tex.image.close();
-    renderer.dispose();
+    glints.dispose();renderer.dispose();
   }
   return {resize,draw,lens:data.lens,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,destroy};
 }

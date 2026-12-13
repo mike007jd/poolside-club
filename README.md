@@ -42,7 +42,7 @@
 宿主适配在 [`src/platform/ads.js`](src/platform/ads.js)，按类型依次选用：
 
 1. 通用桥 `window.PoolsideAds.showRewarded({placement, onRewarded, onClose, onError})`：广告结束并确认获得奖励后调用 `onRewarded()`，未完成关闭调用 `onClose()`，加载失败调用 `onError()`；插屏用 `showInterstitial({placement, onClose, onError})`。一次请求只接受首个终态。
-2. TapTap 全局 `tap`：激励视频 `tap.createRewardedVideoAd({adUnitId, orientation:'landscape'})`，只有 `onClose` 的 `isEnded === true` 才发奖，素材未就绪时 `load()` 后再 `show()` 一次；插屏 `tap.createInterstitialAd({adUnitId})`（官方文档标注 H5 暂不支持，宿主没有该函数时不可用）。广告位 ID 只在构建时注入：环境变量或被忽略的 `.env.taptap` 中的 `TAPTAP_AD_REWARDED`、`TAPTAP_AD_INTERSTITIAL`，取值为 `taptap-cli game-service ad-config get` 返回的 `selected_space_id`。没有 ID 时该类型不走 `tap`。
+2. [TapTap H5 激励视频](https://developer.taptap.cn/minigameapidoc/dev/api/ad/tap.createRewardedVideoAd/)调用 `tap.createRewardedVideoAd({orientation:'landscape'})`，只在发行构建核实应用已开通变现且宿主提供接口时展示入口。只认 `onClose` 的 `isEnded === true`，素材未就绪时 `load()` 后再 `show()` 一次。TapTap H5 不接插屏。
 3. [Google H5 Ad Placement API](https://developers.google.com/ad-placement/apis/adbreak) 的 `window.adBreak`，核对 `adViewed` 与最终的 `viewed` 状态。
 
 正式包不内置渠道密钥或模拟广告，三条都不可用时运营层把所有广告入口当作不可用。[`src/platform/tap.js`](src/platform/tap.js) 另有 TapTap 振动与右上角菜单胶囊位置，供界面层取用。

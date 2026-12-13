@@ -1,0 +1,63 @@
+import {el,esc} from '../dom.js';
+import {icon} from '../icons.js';
+import {board,btn,gain} from '../parts.js';
+
+const photo=url=>`background-image:linear-gradient(0deg,rgba(3,12,19,.93),rgba(3,12,19,.19) 95%),url('${esc(url)}')`;
+
+export function renderEvents(d){
+  const e=d.selected;
+  const tabs=d.events.map(x=>`<button class="tap swim-event ${x.id===e.id?'on':''}" data-act="event" data-arg="${x.id}">
+    <span class="evt-image" style="background-image:url('${esc(x.thumb)}')"></span>
+    <span class="evt-tab"><b>${esc(x.name)}</b><small>${x.today?icon('check'):''}${esc(x.bestText)} ${x.medalName}</small></span>
+    ${icon('next')}</button>`).join('');
+  const stamps=d.milestones.map(m=>`<span class="${m.days<=d.stamps?'won':''}">${m.days} 天 ${m.days<=d.stamps?icon('check'):gain('coin',m.coins,'+')}</span>`).join('');
+  return el(board({cls:'events',title:'晴湾泳赛',body:`
+  <div class="evt-wrap">
+    <div class="evt-list">${tabs}</div>
+    <section class="evt-hero" style="${photo(e.thumb)}">
+      <div class="evt-kicker">${e.id==='daily'?'今日同场 · ':''}${esc(e.venueName)}<span>${e.today?'今日已完赛':'今日首场 '+gain('coin',30,'+')}</span></div>
+      <b class="evt-title">${esc(e.name)}</b>
+      <span class="evt-rule">${esc(e.rule)}</span>
+      <div class="evt-goals">${e.goals.map((t,i)=>`<span class="${e.medal>i?'won':''}">${icon('medal')}${t.name} ${t.score}</span>`).join('')}</div>
+      <div class="evt-actions">${btn('排行榜',{kind:'plain',act:'standings',arg:e.id,ic:'rank'})}${btn('开始挑战',{act:'race',arg:e.id,sub:'免券',wide:true})}</div>
+    </section>
+    <div class="evt-week"><b>本周完赛 ${d.stamps} 天</b>${stamps}<span>明日追光 · ${esc(d.tomorrow)}</span></div>
+  </div>`}));
+}
+
+export function renderPodium(d){
+  const actions=[btn('排行榜',{act:'standings',kind:'plain',arg:d.id,ic:'rank'})];
+  if(d.valid)actions.push(btn('战报',{act:'report',kind:'plain',ic:'camera'}));
+  if(d.sponsor)actions.push(btn('赞助金',{act:'sponsor',ad:true,kind:'plain',sub:gain('coin',d.sponsor,'+')}));
+  actions.push(btn('再游一次',{act:'race',arg:d.id,ic:'refresh',wide:true}));
+  const earnings=`${gain('coin',d.coins,'+')} ${gain('xp',d.xp,'+')}`;
+  const extras=[d.first?'含首场 +30':'',d.milestone?'周奖励 +'+d.milestone:''].filter(Boolean).join(' · ');
+  return el(board({cls:'podium',title:d.title,body:`
+  <div class="finish-sheet">
+    <div class="finish-scene" style="${photo(d.photo)}">
+      <span class="finish-medal medal-${d.tier}">${d.medal?icon('medal')+d.medal:esc(d.venue)}</span>
+      <b class="finish-time n">${esc(d.value)}<small>${d.unit}</small></b>
+      <span class="finish-status">${esc(d.status)}</span>
+    </div>
+    <div class="finish-details">
+      <div class="finish-metrics">${d.metrics.map(([value,label])=>`<div><b class="n">${esc(value)}</b><small>${label}</small></div>`).join('')}</div>
+      <div class="finish-gain">${earnings} <span>${extras}</span></div>
+      <div class="finish-week">${icon('checkin')} 本周完赛 ${d.stamps} 天 ${d.stamped?'· 今日已打卡':''}</div>
+    </div>
+    <div class="finish-actions">${actions.join('')}</div>
+  </div>`}));
+}
+
+export function renderReport(d){
+  return el(board({cls:'report',title:'泳赛战报',body:`
+    <div class="report-image" style="${photo(d.photo)}">
+      <div class="report-top"><b>晴湾泳社</b><span class="n">${d.date}</span></div>
+      <div class="report-title">${esc(d.title)}</div>
+      <b class="report-value n">${esc(d.score)}<small>${d.unit}</small></b>
+      <div class="report-bottom">${icon('stroke')}<b>${esc(d.player)}</b><span>${esc(d.venue)}</span></div>
+    </div>
+    <div class="report-acts"><span>截屏留念，约泳友来挑战</span>
+      ${btn('复制战报',{kind:d.canInvite?'plain':'main',act:'copy'})}
+      ${d.canInvite?btn('邀请泳友',{act:'invite'}):''}
+    </div>`}));
+}

@@ -13,6 +13,7 @@
 import {el,esc,num,pct,cx} from '../dom.js';
 import {icon} from '../icons.js';
 import {bar,gain} from '../parts.js';
+import {guide} from './race-hud.js';
 
 const TICKS=24,PIPS=6;                 // 速度刻度格数；节奏格数（均匀的拍子一拍攒六分之一）
 const ZONE={glide:'滑行',cruise:'巡航',sprint:'冲刺'};
@@ -47,7 +48,7 @@ export function renderHud(d){
   <div class="hud-dist"><div class="hud-m"><b class="hud-mv n">${num(d.distance)}</b><span>m</span></div>
     <div class="hud-lap">${bar(d.lap.value,d.lap.length)}<span class="hud-lapt n">${lapText(d)}</span></div></div>
 </div>
-${gauge(d)}
+${gauge(d)}${guide}
 <div class="${cx('hud-combo',d.combo>=3&&'show',d.combo>=8&&'hot')}"><b class="n">${d.combo}</b><span>连划</span></div>
 <div class="hud-tr">${icon('coin')}<b class="hud-coins n">+${num(d.coins)}</b></div>
 <div class="hud-fx"><div class="fx-l"></div><div class="fx-c">${d.hint?`<div class="hud-hint">${esc(d.hint)}</div>`:''}</div><div class="fx-r"></div></div>

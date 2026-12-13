@@ -42,24 +42,29 @@ function normalize(raw){
 function createStats(state){
   let streak=0,rest=0,ref=0,clock=0,paceAt=-1,span=0,metres=0;
   // [seconds, metres] of each frame in the last SMOOTH seconds of swimming, and the stretch and run under way per threshold.
-  const frames=[],far=SWIFT.map(()=>0),beats=BRISK.map(()=>0);
-  function slow(){frames.length=0;span=metres=0;far.fill(0);paceAt=-1;}
+  let sampled=0;
+  const paid=SWIFT.map(()=>0),frames=[],far=SWIFT.map(()=>0),beats=BRISK.map(()=>0);
+  function slow(){frames.length=0;span=metres=sampled=0;far.fill(0);paid.fill(0);paceAt=-1;}
   const touched=new Set();
-  function fold(scope,key,value){
-    const map=state[scope],mode=KEYS[key.split(':')[0]],old=map[key];
+  function fold(scope,key,mode,value){
+    const map=state[scope],old=map[key];
     if(mode==='sum')map[key]=(old||0)+value;
-    else if(mode==='max'){if(old===undefined||value>old)map[key]=value;}
-    else if(old===undefined||value<old)map[key]=value;
+    else if(mode==='max'){if(old===undefined||value>old)map[key]=value;else return false;}
+    else if(old===undefined||value<old)map[key]=value;else return false;
+    // Only timed lengths have fractional goals. Keep full precision but avoid re-evaluating
+    // every task and achievement three times a frame between consecutive whole numbers.
+    return mode==='min'||Math.floor(map[key]+1e-7)!==Math.floor((old||0)+1e-7);
   }
-  // Write one sample to every scope (or a subset) and to the venue variant.
   function put(key,value,venue,scopes=SCOPES){
     if(!Number.isFinite(value))return;
+    const mode=KEYS[key],local=venue&&key+':'+venue;
+    let globalChanged=false,localChanged=false;
     for(const scope of scopes){
-      fold(scope,key,value);
-      if(venue)fold(scope,key+':'+venue,value);
+      if(fold(scope,key,mode,value))globalChanged=true;
+      if(local&&fold(scope,local,mode,value))localChanged=true;
     }
-    touched.add('all.'+key);
-    if(venue)touched.add('all.'+key+':'+venue);
+    if(globalChanged)touched.add('all.'+key);
+    if(localChanged)touched.add('all.'+local);
   }
   function get(scope,key,venue){
     const map=state[scope]||{},v=map[venue?key+':'+venue:key];
@@ -76,7 +81,7 @@ function createStats(state){
         put('visits',1,v);break;
       case 'leave':resetRun();break;
       case 'distance':{
-        const m=Math.max(0,+data.meters||0);
+        const m=Number.isFinite(data.meters)?Math.max(0,data.meters):0;
         if(!m)return;
         put('meters',m,v);
         if(ctx.night)put('nightMeters',m,v);
@@ -93,12 +98,13 @@ function createStats(state){
         break;
       }
       case 'speed':{
-        const mps=+data.mps||0;
+        const mps=Number.isFinite(data.mps)?Math.max(0,data.mps):0;
         put('speed',mps,v);
         // Samples come once a frame while swimming; a gap (a turn, a pause) ends the stretch.
         const dt=Math.max(0,+data.dt||0);
+        if(!(dt>0&&Number.isFinite(dt)))break;
         if(paceAt>=0&&clock-paceAt>dt+.05)slow();
-        paceAt=clock;
+        paceAt=clock;sampled+=mps*dt;
         frames.push([dt,mps*dt]);span+=dt;metres+=mps*dt;
         while(span-frames[0][0]>=SMOOTH){span-=frames[0][0];metres-=frames[0][1];frames.shift();}
         const mean=span>=SMOOTH?metres/span:0;
@@ -107,7 +113,9 @@ function createStats(state){
           // The stretch starts with the seconds that brought the mean up.
           const more=far[i]?mps*dt:metres;
           far[i]+=more;
-          put('swift'+i,far[i],v);put('fleet'+i,more,v);
+          put('swift'+i,far[i],v);
+          // Adjacent qualifying windows can overlap after a small dip in speed.
+          put('fleet'+i,Math.min(more,sampled-paid[i]),v);paid[i]=sampled;
         });
         break;
       }
@@ -128,6 +136,7 @@ function createStats(state){
       }
       case 'breath':put('breaths',1,v);break;
       case 'turn':put('turns',1,v);break;
+      case 'pause':slow();ref=0;beats.fill(0);break;
       case 'length':
         put('lengths',1,v);
         if(info&&info.loop)put('laps',1,v);
@@ -147,7 +156,7 @@ function createStats(state){
   }
   // Lifetime keys changed since the last call, as `all.name[:venue]`.
   function take(){const out=[...touched];touched.clear();return out;}
-  return {apply,get,take,
+  return {apply,get,take,get changed(){return touched.size>0;},
     resetDay(){state.day={};},resetWeek(){state.week={};},
     get continuous(){return streak;}};
 }

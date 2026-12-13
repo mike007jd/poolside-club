@@ -9,6 +9,7 @@ const {BAY,GARDEN,BATHS,STATION,LAKE,CANYON,VENUES}=require('./venues.js');
 const {createClub}=require('./meta/index.js');
 const {makeWater}=require('./ripples.js');
 const turn=require('./turn.js');
+const race=require('./race.js');
 // Stroke tempo, rhythm and sprint. `tempo` scales both arm cycles: 1 is the cruise stroke.
 const PACE={
   cruise:2.24,top:3.3,         // swim speed limit at the cruise tempo and at any tempo, m/s
@@ -70,6 +71,15 @@ function createGame(sound,club=createClub()){
     const venue=VENUES.find(v=>v.id===(active||club.preview))||BAY;
     enter(venue);
     if(club.preview&&!active)club.admit(venue.id);
+    if(active&&!club.preview){
+      const v=club.session(),m=v.meters;
+      s.race=club.race;
+      s.distance=m;s.lengths=Math.floor(m/venue.length);s.advance=m-s.lengths*venue.length;
+      s.heading=s.lake||s.lengths%2===0?1:-1;
+      s.body=s.heading<0?PI:0;s.yaw=s.body;
+      s.z=s.lake?-m:s.heading*(venue.length/2-.82)*(1-2*s.advance/venue.length);
+      s.pace.top=v.speed;
+    }
     s.stage=club.preview?'swim':active?'paused':'gallery';
     sound.stop();
   }
@@ -82,14 +92,14 @@ function createGame(sound,club=createClub()){
   // Into the water of the venue on screen, or back into it from a pause. The club must have admitted the player.
   function dive(){
     if(club.active!==s.venue.id||s.stage==='swim')return false;
-    if(s.stage==='gallery')s.age=0;
+    if(s.stage==='gallery'){s.age=0;s.race=club.race;}
     cancel();s.stage='swim';
     sound.layers(s.ambient,s.music,s.venue.id);
     return true;
   }
   function pause(){
     if(s.stage!=='swim')return false;
-    cancel();s.stage='paused';
+    cancel();track('pause');s.stage='paused';
     return true;
   }
   // Re-reads the sound settings.
@@ -105,7 +115,7 @@ function createGame(sound,club=createClub()){
       venue,rain:venue===GARDEN,baths:venue===BATHS,station:venue===STATION,lake:venue===LAKE,canyon:venue===CANYON,
       chain:0,breaths:0,flash:-12,sceneAt:-12,sceneLength:-1,
       stillness:0,quietAt:-10,age:0,streakAt:-10,
-      mode:'idle',time:0,x:0,baseY:.186,y:.186,z:venue.loop?0:end,yaw:0,body:0,roll:0,pitch:-.085,
+      mode:'idle',race:null,time:0,x:0,baseY:.186,y:.186,z:venue.loop?0:end,yaw:0,body:0,roll:0,pitch:-.085,
       distance:0,lengths:0,speed:0,advance:0,turn:0,heading:1,
       started:-1,glintAt:-10,glintLength:-1,glint:0,
       bank:0,burst:0,somersault:0,twist:0,tuck:0,streamline:0,entry:null,
@@ -124,7 +134,7 @@ function createGame(sound,club=createClub()){
   }
   function startRound(){
     if(s.mode!=='idle'||s.stage!=='swim'||club.active!==s.venue.id)return;
-    s.mode='swim';s.started=s.time;lengthAt=s.time;
+    s.mode='swim';s.started=s.time;lengthAt=s.advance>0?null:s.time;
     sound.layers(s.ambient,s.music,s.venue.id);
   }
   // Every stroke input is one beat, whether or not an arm is free to take it. Two short
@@ -154,7 +164,13 @@ function createGame(sound,club=createClub()){
   function launch(i,power,asked){
     const a=s.arms[i],p=s.pace;
     if(s.mode!=='swim'||(!s.lake&&s.advance>s.venue.length-1.04))return;
-    if(asked)beat(a.side);
+    if(asked){
+      const gap=s.time-beatAt;
+      beat(a.side);
+      // Judge the player's input, even if the finishing arm queues the next pull.
+      // Tapping both hands or spamming is never an extra collection attempt.
+      if(s.race&&gap>=PACE.rush-1e-6&&race.collect(s,a.side))emit('relay',.42,1+Math.min(.45,.035*s.race.combo));
+    }
     const other=s.arms[1-i];
     if(!a.active&&other.active&&other.phase<.34){
       a.queued=Math.max(power,a.queued);return;
@@ -202,10 +218,13 @@ function createGame(sound,club=createClub()){
     if(s.station||s.lake)emit('relay',.8);
   }
   function input(type,x,y,id){
-    if(club.busy||s.portrait||s.stage!=='swim')return;
+    if(club.busy||s.portrait||s.stage!=='swim'||s.race?.done)return;
     if(type==='down'){
       if(pointers.has(id))return;
-      if(s.mode==='turn')return;
+      if(s.mode==='turn'){
+        if(!club.preview)race.push(s);
+        return;
+      }
       startRound();
       const i=x>.5?1:0;
       launch(i,.69,true);
@@ -242,6 +261,8 @@ function createGame(sound,club=createClub()){
       if(s.stage==='gallery')s.time+=dt;
       return;
     }
+    if(s.race?.done)return;
+    if(s.race?.id==='daily'&&s.started>=0)dt=Math.min(dt,race.DAY_SECONDS-(s.time-s.started));
     const length=s.venue.length,wall=length/2,end=wall-.82;
     const oldDistance=s.distance,oldLengths=s.lengths;
     s.time+=dt;s.age+=dt;
@@ -291,7 +312,9 @@ function createGame(sound,club=createClub()){
       if(!s.lake&&s.advance>length-1.16)s.speed=Math.max(s.speed,.54);
       if(s.lake){
         // The camera stays tangent. Rotate the circular scenery around it.
-        s.distance+=s.speed*dt;s.z=-s.distance;
+        s.distance+=s.speed*dt;
+        if(s.race?.meters)s.distance=Math.min(s.distance,s.race.meters);
+        s.z=-s.distance;
         s.lengths=Math.floor(s.distance/length);s.advance=s.distance-s.lengths*length;
         if(s.lengths!==oldLengths)s.breaths=0;
       }else{
@@ -306,15 +329,14 @@ function createGame(sound,club=createClub()){
       p.top=Math.max(p.top,s.speed);
     }
     if(s.mode==='turn')turn.stepTurn(s,dt,emit);
+    race.tick(s,oldDistance,dt);
     if(t-previous>1.6)s.chain=0;
     const moving=s.speed>.23||s.mode==='turn';
-    if(s.distance>oldDistance)track('distance',{meters:s.distance-oldDistance});
-    track('time',{dt,moving});
-    if(s.mode==='swim')track('speed',{mps:s.speed,dt});
+    if(s.started>=0)track('sample',{meters:s.distance-oldDistance,dt,moving,mps:s.mode==='swim'?s.speed:null});
     if(s.lengths!==oldLengths){
       // One length (a lap on the lake), timed in swim time from the previous one.
       track('length',{seconds:lengthAt==null?0:s.time-lengthAt});lengthAt=s.time;
-      if(!s.lake)track('turn');
+      if(!s.lake&&!s.race?.done)track('turn');
     }
     // Gear, stamina and the cues the interface shows.
     const stroking=s.mode==='swim'&&(s.arms[0].active||s.arms[1].active||t-previous<1.6);

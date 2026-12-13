@@ -19,6 +19,6 @@ ${o.id===d.selected?`<i class="scard-ok">${icon('check')}</i>`:''}</button>`).jo
     cls:'swimmer',title:d.first?'选择你的选手':'更换选手',close:d.first?'':'close',
     body:`<div class="scards">${cards}</div>
 ${opts?`<div class="sopts">${opts}</div>`:''}
-<div class="sgo">${btn(d.first?'就它了，下水':'确认更换',{act:'confirm-swimmer',arg:d.selected,size:'lg'})}</div>`
+<div class="sgo">${d.first?btn('先选泳馆',{act:'confirm-swimmer',kind:'plain',arg:d.selected})+btn('初游 50 米',{act:'first-swim',size:'lg',ic:'stroke'}):btn('确认更换',{act:'confirm-swimmer',arg:d.selected,size:'lg'})}</div>`
   }));
 }

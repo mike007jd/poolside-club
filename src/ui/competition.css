@@ -1,0 +1,146 @@
+/* 泳赛。入口只占大厅顶栏和入水键旁，榜单与战报在水外看。 */
+.pc .lob-banner{margin-left:auto;font-size:1.45rem;gap:.85rem;min-width:7rem}
+.lob-banner .ic-medal{font-size:2.2rem}
+.pc .join{gap:1rem}
+.pc .join-word{font-size:2.1rem;letter-spacing:.18rem;margin-right:-.18rem}
+.race-link{display:flex;align-items:center;justify-content:center;gap:.65rem;height:5rem;min-width:8.5rem;font-size:1.7rem;font-weight:800;letter-spacing:.15rem;
+  background:var(--plate2);color:#fff;border-radius:.5rem}
+.race-link .ic{font-size:2.1rem}
+.pc .sgo{display:flex;align-items:center;gap:1rem}
+.pc .sgo .btn-plain{min-width:12rem}
+.evt-wrap,.finish-sheet{display:grid;width:100%;max-width:78rem;margin:auto;height:100%;max-height:32rem;align-self:center;
+  grid-template-columns:31% minmax(0,1fr);grid-template-rows:minmax(0,1fr) 4.5rem;gap:1.2rem 1.6rem}
+.evt-list{display:flex;flex-direction:column;justify-content:space-between;gap:.65rem}
+.swim-event{position:relative;display:flex;gap:1rem;align-items:center;flex:1;min-height:4.4rem;background:var(--face);border-radius:.55rem;overflow:hidden;
+  padding:0 .65rem 0 0}
+.swim-event.on{background:var(--face2)}
+.swim-event.on:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 .17rem #fff}
+.evt-image{position:relative;align-self:stretch;width:26%;flex:none;background:center/cover}
+.evt-tab{display:flex;flex-direction:column;flex:1;align-items:flex-start;gap:.65rem;white-space:nowrap}
+.evt-tab b{font:750 1.55rem/1.3 var(--font)}
+.evt-tab small{display:flex;align-items:center;gap:.4rem;color:var(--tx2);font-size:1.15rem}
+.swim-event>.ic{opacity:.45}
+.swim-event.on>.ic{opacity:1}
+.evt-hero,.finish-scene,.report-image,.kempty{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;
+  background-size:cover;background-position:center;border-radius:.6rem;text-shadow:var(--ts);overflow:hidden;isolation:isolate}
+.evt-hero{padding:1.6rem 2rem;gap:1rem}
+.evt-kicker{width:100%;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:1.4rem;margin-bottom:auto}
+.evt-kicker>span{display:inline-flex;align-items:center;gap:.4rem}
+.evt-title{font-size:3.2rem;line-height:1.1;letter-spacing:.08rem}
+.evt-rule{font-size:1.45rem}
+.evt-goals{display:flex;font-size:1.2rem;gap:1.3rem;flex-wrap:wrap}
+.evt-goals span,.evt-week span{display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap}
+.evt-goals .ic{font-size:1.65rem}
+.evt-goals span:nth-child(1) .ic,.medal-1 .ic{color:#efb688}
+.evt-goals span:nth-child(2) .ic,.medal-2 .ic{color:#e0efff}
+.evt-goals span:nth-child(3) .ic,.medal-3 .ic{color:#ffdb8d}
+.evt-actions,.finish-actions,.kr-actions,.report-acts{display:flex;align-items:center;justify-content:center;gap:1rem;width:100%;text-shadow:none}
+.evt-actions{margin-top:.4rem}
+.evt-week,.finish-actions{grid-column:1/-1}
+.evt-week{display:flex;gap:2.2rem;align-items:center;color:var(--tx2);font-size:1.25rem;border-top:.1rem solid var(--line)}
+.evt-week b,.evt-week .won{color:#fff}
+.evt-week>span:last-child{margin-left:auto}
+.finish-sheet{grid-template-columns:1.1fr 1fr;gap:1.5rem 2rem;max-width:68rem}
+.finish-scene{padding:2.2rem;gap:1.2rem}
+.finish-medal,.finish-week,.finish-gain{display:flex;align-items:center;gap:.6rem}
+.finish-medal{font-size:2rem;font-weight:800}
+.finish-medal .ic{font-size:3rem}
+.finish-time,.report-value{line-height:1;font-size:6rem;font-weight:850;letter-spacing:-.1rem}
+.finish-time small,.report-value small{margin-left:.8rem;font:700 2rem/1 var(--font);letter-spacing:0}
+.finish-status{font-size:1.55rem}
+.finish-details{display:flex;flex-direction:column;justify-content:center;gap:1.2rem}
+.finish-metrics{display:grid;grid-template-columns:1fr 1fr;gap:1.6rem;align-items:center}
+.finish-metrics>div{display:flex;flex-direction:column;gap:.4rem}
+.finish-metrics b{font-size:2.15rem;line-height:1.15}
+.finish-metrics small,.finish-week{font-size:1.25rem;color:var(--tx2)}
+.finish-gain{gap:1rem;flex-wrap:wrap;padding-top:1.4rem;border-top:.1rem solid var(--line);color:var(--tx2);font-size:1.15rem}
+.finish-gain .gain{font-size:1.65rem;color:#fff}
+.finish-actions .btn{min-width:10rem}
+.pc .rank .khead{justify-content:center}
+.pc .khead .htabs{width:100%}
+.pc .khead .htab{flex:1}
+.kempty{flex:1;min-height:0;justify-content:center;gap:1rem;padding:2rem 3rem;width:100%;max-width:60rem}
+.kempty>b{font-size:4.8rem}
+.kempty small{font-size:1.7rem}
+.kr-actions{flex:none}
+.krow-av{display:grid;place-items:center}
+.krow-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.report .board-body{align-items:center;justify-content:center}
+.report-image{height:100%;aspect-ratio:16/9;max-width:66%;padding:2rem;gap:1rem}
+.report-acts{flex-direction:column;max-width:20rem;color:var(--tx2)}
+.report-acts .btn{width:100%}
+.report-top,.report-bottom{display:flex;gap:.7rem;align-items:center;width:100%;font-size:1.45rem}
+.report-top{margin-bottom:auto}
+.report-top b{font-size:2.1rem;letter-spacing:.3rem}
+.report-top span,.report-bottom span{margin-left:auto}
+.report-title{font-size:2rem}
+.report-bottom{border-top:.1rem solid rgba(255,255,255,.4);padding-top:1rem}
+.report-bottom b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-aspect-ratio:19/10){
+  .pc .nav{width:4.65rem}
+  .pc .lob-bottom{column-gap:1rem}
+  .pc .lob-nav{margin-left:-.8rem}
+  .pc .join{gap:.75rem}
+  .pc .join-btn{min-width:0;width:14.6rem;padding:0 1rem}
+  .pc .race-link{min-width:7rem;font-size:1.5rem}
+  .pc .evt-goals{gap:.85rem;font-size:1.15rem}
+  .pc .evt-week{gap:1.25rem}
+  .evt-hero{padding:1.4rem;gap:.9rem}
+  .evt-tab b{font-size:1.35rem}
+  .evt-image{width:22%}
+  .evt-tab small{font-size:1.1rem}
+  .swim-event{gap:.65rem}
+  .evt-title{font-size:2.8rem}
+  .finish-time,.report-value{font-size:5rem}
+  .finish-actions .btn{padding:0 1.1rem;min-width:8.5rem}
+}
+
+/* 同场挑战只显示追光或计时读数。手势提示不接管触摸。 */
+.racing{text-shadow:var(--ts)}
+.race-clock,.race-speed,.race-read{display:flex;flex-direction:column;gap:.6rem;font-size:1.25rem;white-space:nowrap}
+.race-clock,.race-speed{position:absolute;top:1rem}
+.race-clock{left:50%;width:14rem;transform:translateX(-50%);align-items:center}
+.race-speed{right:calc(var(--capx) + 1.8rem);align-items:flex-end}
+.race-metric{display:flex;align-items:baseline;gap:.5rem;height:3.4rem}
+.race-metric>b{font-size:3.4rem;font-style:italic;line-height:1;letter-spacing:.03rem}
+.race-metric .ic{align-self:center;font-size:1.9rem}
+.race-metric small{font-size:1.25rem;color:var(--txs)}
+.race-speed .race-metric>b{font-size:2.7rem}
+.race-speed .race-metric{align-items:baseline;gap:.4rem;padding-top:.3rem}
+.race-speed .race-metric span{margin-left:.4rem}
+.race-power{display:inline-flex;gap:.6rem;align-items:center;font-size:1.12rem;color:var(--txs)}
+.race-power i,.race-line{display:block;width:7.2rem;position:relative;height:.35rem;background:rgba(255,255,255,.27);box-shadow:0 0 .35rem #0004}
+.race-line{width:100%;margin-top:.45rem}
+.race-power b,.race-line i{display:block;width:100%;height:100%;transform-origin:left center;background:#fff}
+.race-line em{position:absolute;top:-.32rem;height:1rem;width:.24rem;background:#9cd7ff;box-shadow:0 0 .3rem #275b9c}
+.racing.low .race-power b{background:#ff845c}
+.racing.urgent .race-clock,.racing.finished .race-clock{color:var(--acc)}
+.racing.urgent .race-line i,.racing.finished .race-line i{background:var(--acc)}
+.race-tip{position:absolute;top:8rem;left:50%;transform:translateX(-50%);font-size:1.45rem;padding:.68rem 1.3rem;background:var(--plate2);border-radius:.4rem;white-space:nowrap}
+.race-tip:empty{display:none}
+.finished .race-tip{top:42%;font-weight:850;font-size:2.5rem;letter-spacing:.4rem;animation:pc-fade .16s ease-out}
+.learn-sides{position:absolute;inset:54% 17% auto}
+.learn-sides i{position:absolute;width:4rem;height:4rem;border-radius:50%;border:.12rem solid rgba(255,255,255,.7);
+  text-align:center;font:700 1.6rem/3.7rem var(--font);background:var(--plate);animation:learn-pull 1.65s infinite ease-in-out}
+.learn-sides i:nth-child(2){right:0;animation-delay:-.825s}
+@keyframes learn-pull{0%{opacity:.3;transform:translateY(-.8rem)}22%{opacity:1}46%{transform:translateY(3rem);opacity:.9}62%,100%{opacity:.3;transform:translateY(3rem)}}
+.aim,.aim-fx{position:absolute;transform:translate(-50%,-50%);text-shadow:var(--ts)}
+.aim-left{left:25%}.aim-right{left:75%}.aim-wall{left:50%}
+.aim{top:51%;width:4rem;height:4rem;line-height:3.7rem;border-radius:50%;background:var(--plate2);text-align:center;
+  border:.15rem solid rgba(255,255,255,.72);color:#fff;font-size:1.7rem}
+.aim.aim-wall{width:5.6rem;height:5.6rem;line-height:5.25rem;font-size:1.55rem}
+.aim i{position:absolute;inset:-.15rem;border-radius:50%;border:.14rem solid #fff;box-shadow:0 0 .5rem #082e4270;transform:scale(var(--aim))}
+.aim.ready{background:var(--acc);color:var(--acc-ink);text-shadow:none;border-color:transparent}
+.aim.ready i{border-color:var(--acc)}
+.aim.perfect{box-shadow:0 0 1.55rem #e0ff6abb}
+.aim-fx{top:39%;font-size:1.9rem;font-weight:850;white-space:nowrap}
+.aim-fx b{display:block;animation:pc-rise 1s ease-out both}
+.aim-fx.perfect{color:var(--acc)}
+@media(max-width:700px){
+  .race-speed{right:calc(var(--capx) + .65rem)}
+  .race-clock{width:11rem}
+  .race-speed .race-metric{font-size:1.1rem}
+  .race-speed .race-metric>b{font-size:2.25rem}
+}
+@media(prefers-reduced-motion:reduce){.learn-sides i,.aim-fx b{animation:none}}
+

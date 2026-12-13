@@ -8,7 +8,7 @@ import {btn,count,board} from '../parts.js';
 const stat=(value,unit,label,isNew)=>`<div class="${cx('res-stat',isNew&&'new')}"><b class="n">${value}<small>${unit}</small></b><span>${label}${isNew?'<i class="res-new">新纪录</i>':''}</span></div>`;
 
 export function renderResult(d){
-  const L=d.level,after=L.xp+L.gained,up=after>=L.xpNext,rec=d.records||{};
+  const L=d.level,after=L.xp+L.gained,up=!L.maxed&&after>=L.xpNext,rec=d.records||{};
   return runCounts(el(board({
     cls:'result',title:'离馆结算',close:'',
     body:`<div class="res-photo" style="background-image:url('${esc(d.venue.thumb)}')"><b>${esc(d.venue.name)}</b></div>

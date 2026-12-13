@@ -15,6 +15,7 @@ export {motion,countFrame,runCounts} from './dom.js';
 export * from './screens/lobby.js';
 export * from './screens/wardrobe.js';
 export * from './screens/hud.js';
+export * from './screens/race-hud.js';
 export * from './screens/result.js';
 export * from './screens/achievements.js';
 export * from './screens/tasks.js';
@@ -24,6 +25,7 @@ export * from './screens/avatar.js';
 export * from './screens/pause.js';
 export * from './screens/popups.js';
 export * from './screens/rank.js';
+export * from './screens/competition.js';
 
 export function createUI(root,emit=()=>{}){
   root.classList.add('pc');
@@ -61,7 +63,7 @@ export function createUI(root,emit=()=>{}){
       if(layer==='pop')root.classList.toggle('has-pop',!!node);
       if(node){
         host.appendChild(node);
-        host.querySelectorAll('.scroll').forEach((s,i)=>{if(keep[i])s.scrollTop=keep[i];});
+        host.querySelectorAll('.scroll').forEach((s,i)=>{if(again&&keep[i]&&s.dataset.key===old?.querySelectorAll('.scroll')[i]?.dataset.key)s.scrollTop=keep[i];});
       }
     },
     /** 竖屏提示：on 为真时盖住整个界面（包括面板和弹窗），横回来再收起。 */

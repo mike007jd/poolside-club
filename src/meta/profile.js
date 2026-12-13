@@ -1,9 +1,8 @@
 'use strict';
 // One JSON document per player. Loads through host.load, saves through host.save,
 // at most once per `interval` ms unless flushed. Unknown versions start fresh.
-// 2: the hand type is part of the save and the achievement ladders were re-laid (a save counts tiers
-// reached, which meant other goals before); saves from before either start over.
-const VERSION=3;
+// 4: swims carry their own ledger and event, with a shared UTC+8 calendar for the club.
+const VERSION=4;
 function createProfile(host,{preview=false,normalize=x=>x,interval=2000}={}){
   const now=()=>host.now?host.now():Date.now();
   let raw=null;
@@ -20,7 +19,8 @@ function createProfile(host,{preview=false,normalize=x=>x,interval=2000}={}){
   }
   function touch(){
     dirty=true;
-    if(now()-last>=interval)flush();
+    const t=now();
+    if(t<last||t-last>=interval)flush();
   }
   return {data,touch,flush,get dirty(){return dirty;},version:VERSION};
 }
@@ -30,7 +30,7 @@ const int=n=>Math.floor(num(n));
 const obj=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:{};
 function counters(o){
   const out={};
-  for(const [k,v] of Object.entries(obj(o)))if(Number.isFinite(v))out[k]=v;
+  for(const [k,v] of Object.entries(obj(o)))if(Number.isFinite(v)&&v>=0)out[k]=v;
   return out;
 }
 module.exports={createProfile,VERSION,num,int,obj,counters};

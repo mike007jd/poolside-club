@@ -4,13 +4,14 @@
 // Ads are the fast lane: a player who watches what is on offer earns about three times the coins of one who
 // watches none (check.cjs holds this to simulated players), and every single ad is worth minutes of swimming.
 // What holds them is a daily count or a cooldown each. No ad pays experience: levels come from the water.
-// Until the second visit is over only the settlement offer shows (the facade's `early`).
+// The facade checks each placement against its context before offering it.
 const {obj,int,num}=require('./profile.js');
 const VIP_ADS=15;
 const PLACEMENTS=[
   // id, type, daily cap, cooldown seconds (minimum gap for interstitials), reward description
-  ['tickets','rewarded',6,0,{tickets:3},'补充 3 张泳券'],
-  ['settle_double','rewarded',12,0,{double:'session_coins',cap:300},'离馆结算：本次里程金币再领一份'],
+  ['race_sponsor','rewarded',5,0,{cap:100},'泳赛赞助金，随奖牌和个人纪录增加'],
+  ['tickets','rewarded',5,0,{tickets:3},'补充 3 张泳券'],
+  ['settle_double','rewarded',10,0,{double:'session_coins',cap:300},'离馆结算：本次里程金币再领一份'],
   ['swim_boost','rewarded',6,0,{boost:2},'下一次入馆里程金币 ×2'],
   ['free_chest','rewarded',8,600,{coins:[100,140]},'免费宝箱：随机金币'],
   ['signin_double','rewarded',1,0,{double:'signin'},'签到金币与泳券双倍（经验、腕饰不翻倍）'],

@@ -1,0 +1,183 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {createClub}=require('../src/meta/index.js');
+const {dayOf}=require('../src/meta/calendar.js');
+const {createGame}=require('../src/game-core.js');
+const {createStats,normalize}=require('../src/meta/stats.js');
+const {course,begin,BOARDS,collect,push}=require('../src/race.js');
+const {createCompetitionHost}=require('../src/platform/competition.js');
+const {tapConfig}=require('../tools/taptap.cjs');
+const {fresh}=require('../tools/economy.cjs');
+const {run}=require('../tools/race-check.cjs');
+
+function mechanics(){
+  const places=new Set();
+  for(let day=0;day<6;day++){
+    const w=fresh();w.wait(86400*day);
+    const e=course('daily',w.club.today),r=begin(e);
+    places.add(e.venue);
+    assert.deepEqual(r.marks,begin(course('daily',w.club.today)).marks);
+    assert.notDeepEqual(r.marks,begin(course('daily',w.club.today+6)).marks);
+    const s={race:r,distance:r.marks[0].at,time:0};
+    assert(!collect(s,1)&&collect(s,-1).perfect&&!collect(s,-1));
+    assert.equal(r.bonus,100);
+    const skill=run(w,'daily','skilled',{collect:true});
+    assert.equal(w.club.tickets,5);
+    assert.equal(skill.event.elapsed,60);
+    assert(skill.event.valid&&skill.event.record&&skill.event.tier>=2);
+    const mash=run(w,'daily','mashpull',{collect:true});
+    assert(skill.event.score>mash.event.score*1.45);
+    assert(!mash.event.first&&!mash.event.record);
+    assert.equal(w.club.standings().daily,skill.event.score);
+    assert.equal(w.club.competition().stamps,1);
+  }
+  assert.equal(places.size,6);
+  const kick={mode:'turn',entry:{},turn:1.52};
+  assert(push(kick).grade===2&&!push(kick));
+  const time=wall=>run(fresh(),'sprint','casual',{wall}).event.score;
+  assert(time(0)<time(-.2)&&time(-.2)<time(null)&&time(null)===time(-.65));
+  assert(time(0)<33000);
+  const sprint=run(fresh(),'sprint','steady');
+  assert.equal(sprint.meters,50);
+  assert(sprint.event.score>20000&&sprint.event.score<=27500);
+  const lake=run(fresh(),'lake','steady');
+  assert.equal(lake.meters,100);
+  assert(lake.event.score>=30000&&lake.event.score<=46000);
+  assert.equal(lake.event.splits.length,20);
+  assert.equal(lake.event.splits.at(-1),lake.event.score);
+  assert(lake.event.splits.every((ms,i)=>ms>(lake.event.splits[i-1]||0)));
+}
+async function history(){
+  const w=fresh({ads:true}),{club}=w;
+  assert(!club.admit('sunset','lake')&&!club.admit('aurora','sprint')&&!club.admit('rain','fake'));
+  const w1=run(w,'lake','casual'),coins=club.coins,score=club.standings().lake;
+  assert(w1.sponsor>0&&w1.event.first&&w1.event.stamped);
+  w.host.showAd=()=>false;
+  assert(!(await club.watch('race_sponsor')).ok&&club.coins===coins);
+  w.host.showAd=()=>true;
+  assert((await club.watch('race_sponsor')).ok&&club.coins===coins+w1.sponsor);
+  assert(!(await club.watch('race_sponsor')).ok&&club.standings().lake===score);
+  const loaded=createClub(w.host);
+  assert.equal(loaded.standings().lake,score);
+  assert(loaded.admit('aurora','lake'));
+  assert.deepEqual(loaded.race.ghost,w1.event.splits);
+  loaded.track('distance',{meters:53});
+  loaded.flush();
+  const reloaded=createClub(w.host);
+  assert(!reloaded.active&&reloaded.standings().lake===score&&reloaded.standings().week===153);
+  const next=run(w,'lake','skilled');
+  assert(!next.event.first&&next.event.record&&!next.event.stamped&&next.event.score<score);
+  for(let i=1;i<7;i++){
+    w.wait(86400-120);
+    // Use the actual calendar instead of assuming the previous swim lasted 120 seconds.
+    const r=run(w,'sprint','casual');
+    assert(r.event.stamped&&r.event.first);
+    assert.equal(r.event.milestone,[0,60,0,110,0,200,0][i]);
+  }
+  w.wait(86400);
+  assert.equal(club.standings().week,0);
+  assert.equal(club.competition().stamps,0);
+  assert(club.standings().sprint>0&&club.standings().chain>0);
+  const cross=fresh({start:Date.UTC(2026,0,5,15,59,45)});
+  const result=run(cross,'daily','casual');
+  assert(result.event.expired&&!result.event.valid&&!cross.club.standings().daily&&!cross.club.competition().stamps);
+  const idle=fresh();
+  const race=course('daily',idle.club.today);
+  idle.game.show(require('../src/venues.js').venue(race.venue));
+  idle.club.admit(race.venue,'daily');idle.game.dive();
+  for(let i=0;i<600;i++)idle.game.tick(1/60);
+  assert(!idle.club.race.elapsed&&idle.club.session().seconds===0);
+  idle.game.input('down',.2,.3,1);idle.game.tick(.1);idle.game.pause();
+  const frozen=idle.game.s.time;idle.game.tick(2);
+  assert.equal(idle.game.s.time,frozen);
+  assert(!idle.club.leave().event);
+}
+async function accounting(){
+  const {club,host,wait}=fresh({ads:true});
+  assert(club.admit('sunset'));club.leave();
+  assert.equal(club.tickets,5);assert.equal(club.read('all.visits'),0);
+  for(const m of [9.5,1.5]){
+    assert(club.admit('sunset'));club.track('distance',{meters:m});
+    const r=club.leave();
+    if(m===1.5)assert(r.xp===2&&r.coins===1&&r.coins===club.coins);
+  }
+  assert((await club.watch('swim_boost')).ok);
+  assert((await club.watch('try_on',{item:'nail_red'})).ok);
+  assert.equal(club.offer('try_on',{item:'nail_green'}),'held');
+  const tickets=club.tickets;
+  assert(club.admit('sunset'));club.leave();
+  assert(club.boost==='ready'&&club.ledger.nail==='red'&&club.tickets===tickets);
+  assert(club.admit('sunset'));club.track('distance',{meters:32.75});club.flush();
+  const restored=createClub(host);
+  const game=createGame({layers(){},stop(){},play(){}},restored);
+  assert.equal(game.s.distance,32.75);assert.equal(game.s.heading,-1);
+  assert.equal(restored.session().coins,6);assert.equal(restored.leave().coins,6);
+  assert(restored.boost===''&&restored.ledger.nail==='none');
+  const st=createStats(normalize({}));
+  let meters=0;
+  for(let i=0;i<1000;i++){
+    const mps=i%29<14?1.1:2.45;
+    st.apply('time',{moving:true,dt:.1});
+    st.apply('speed',{mps,dt:.1});
+    meters+=mps*.1;
+  }
+  assert(st.get('all','fleet0')>1&&st.get('all','fleet0')<=meters+1e-6);
+  let resolve;
+  host.showAd=()=>new Promise(r=>resolve=r);
+  const day=restored.today;
+  const video=restored.watch('signin_double');
+  wait(86400);assert.equal(restored.today,day);
+  resolve(true);
+  assert((await video).ok&&restored.today===day+1&&restored.signin().canSign);
+  assert.equal(restored.signIn().day,2);
+}
+async function platform(){
+  const list=BOARDS.map(b=>({title:b.title,leaderboard_open_id:'test-'+b.id,whitelist_only:false,
+    period_type:b.id==='daily'?'daily':b.id==='week'?'weekly':'always',period_time:'00:00:00',calc_type:'best',
+    score_type:b.time?'time':'numeric',score_order:b.time?'asc':'desc',score_unit:b.unit}));
+  const config=()=>tapConfig(service=>service==='leaderboard'?{list}:service==='share-template'?
+    {list:[{status:'approved',contents:'来晴湾游一场',template_code:'template'}]}:{status:'active',app_id:1157284});
+  const cfg=config();
+  assert(cfg.tapEnabled&&cfg.shareTemplate==='template'&&Object.keys(cfg.leaderboards).length===5);
+  list[0].whitelist_only=true;list[1].calc_type='sum';list[2].score_order='desc';
+  assert.deepEqual(Object.keys(config().leaderboards),['lake','chain']);
+  const empty=createCompetitionHost({},cfg);
+  assert.equal((await empty.load('daily')).state,'local');
+  assert(!await empty.invite('sprint')&&!await empty.copy('text'));
+  const sent=[];
+  let onShow,invited,template;
+  const manager={
+    submitScores({scores,callback}){
+      sent.push(scores);
+      callback.onSuccess({results:scores.map(({leaderboardId,score})=>({leaderboardId,scoreResult:{rawScore:score}}))});
+    },
+    loadLeaderboardScores({leaderboardId,collection,callback}){
+      assert.equal(collection,'public');
+      if(leaderboardId==='test-week')return callback.onFailure(1,'offline');
+      const me={rank:2,score:32333,user:{name:'泳友',openid:'hidden',avatar:{url:'data:bad'}}};
+      callback.onSuccess({leaderboard:{score:me},scores:[{},me]});
+    },
+    openLeaderboard({callback}){callback.onSuccess({});}
+  };
+  const win={tap:{getLeaderboardManager:()=>manager,onShow(f){onShow=f;},offShow(f){assert.equal(f,onShow);onShow=null;},
+    showShareboard({templateId,sceneParam,success}){template=[templateId,sceneParam];success();}}};
+  const live=createCompetitionHost(win,cfg);
+  const marks={daily:700,week:303,sprint:32333,chain:25,lake:42012};
+  await Promise.all([live.submit(marks,dayOf(Date.now())),live.submit(marks,dayOf(Date.now()))]);
+  assert.equal(sent.length,1);assert.equal(sent[0].length,5);
+  const board=await live.load('sprint');
+  assert.equal(board.rows.length,1);
+  assert.deepEqual(board.me,{rank:2,value:32333,name:'泳友',photo:''});
+  assert.equal((await live.load('week')).state,'error');
+  assert(await live.open('sprint')&&await live.invite('sprint'));
+  assert.deepEqual(template,['template','race=sprint']);
+  const off=live.listen(id=>invited=id);
+  onShow({query:{sceneParam:'race=other'}});assert(!invited);
+  onShow({query:{sceneParam:template[1]}});assert.equal(invited,'sprint');off();assert(!onShow);
+}
+async function verify(){
+  mechanics();await history();await accounting();await platform();
+  console.log('Verified timed swims, glints, wall bonus, ghosts, stamps, visit ledger, midnight and TapTap callback contracts');
+}
+module.exports=verify;
+if(require.main===module)verify().catch(e=>{console.error(e);process.exitCode=1;});

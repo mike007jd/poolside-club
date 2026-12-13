@@ -1,17 +1,11 @@
 'use strict';
-// Local calendar days as integers, so consecutive days differ by exactly one.
-const DAY=86400000;
-function dayOf(ms){
-  const d=new Date(ms);
-  return Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()))/DAY);
-}
+// 同场挑战和泳社日课都按北京时间结算。设备所在时区、夏令时切换不影响赛道。
+const DAY=86400000,OFFSET=8*3600000;
+const dayOf=ms=>Math.floor((ms+OFFSET)/DAY);
 // Weeks start on Monday. Day 0 (1970-01-01) was a Thursday.
 const weekOf=day=>Math.floor((day+3)/7);
-const hourOf=ms=>new Date(ms).getHours();
-function nextDay(ms){
-  const d=new Date(ms);
-  return new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();
-}
+const hourOf=ms=>Math.floor((ms+OFFSET-dayOf(ms)*DAY)/3600000);
+const nextDay=ms=>(dayOf(ms)+1)*DAY-OFFSET;
 // Deterministic 32-bit hash for seeded draws.
 function hash(...parts){
   let h=2166136261;

@@ -5,7 +5,7 @@
 //
 // env: {
 //   win        window 或测试替身（PoolsideAds / tap / adBreak / setTimeout / clearTimeout / add/removeEventListener）
-//   units      构建时注入的 TapTap 广告位 {rewarded, interstitial}；没有对应 ID 时该类型不走 tap
+//   tapEnabled 该应用已在 TapTap 开通广告变现。H5 激励视频只传横屏方向。
 //   blocked()  竖屏、页面隐藏或已销毁时为 true：不开播
 //   closed()   已销毁：即使完成也不发奖
 //   changed()  busy 变化
@@ -16,15 +16,13 @@ const BREAK_START_MS=10000;// adBreak：等到 beforeAd/beforeReward 的上限�
 const PLAY_MS=180000;     // 广告开始播放后，宿主一直不回调时的兜底
 const TAP_LOAD_MS=20000;  // tap：show（含失败后 load 再 show）到真正弹出的上限
 
-function createAds({win,units={},blocked=()=>false,closed=()=>false,changed=()=>{},own=()=>false}){
+function createAds({win,tapEnabled=false,blocked=()=>false,closed=()=>false,changed=()=>{},own=()=>false}){
   let busy=false,cancel=null;
-  const unit=type=>typeof units[type]==='string'&&units[type].trim()?units[type].trim():'';
   const bridgeFn=type=>type==='interstitial'?'showInterstitial':'showRewarded';
-  const tapFn=type=>type==='interstitial'?'createInterstitialAd':'createRewardedVideoAd';
   function route(type){
     const host=win.PoolsideAds,tap=win.tap;
     if(host&&typeof host[bridgeFn(type)]==='function')return 'bridge';
-    if(tap&&typeof tap[tapFn(type)]==='function'&&unit(type))return 'tap';
+    if(tapEnabled&&type==='rewarded'&&typeof tap?.createRewardedVideoAd==='function')return 'tap';
     if(typeof win.adBreak==='function')return 'adbreak';
     return null;
   }
@@ -32,18 +30,17 @@ function createAds({win,units={},blocked=()=>false,closed=()=>false,changed=()=>
   // TapTap 广告组件是单例（多次 create 返回同一实例），onClose/onError 只注册一次，
   // 回调交给当前请求 slot.req。超时只放开游戏，slot 保持占用直到这次播放真正收尾，
   // 迟到的 isEnded:true 不会算到下一次请求上。
-  const slots={};
-  function slot(type){
-    if(slots[type])return slots[type];
-    const opts=type==='interstitial'?{adUnitId:unit(type)}:{adUnitId:unit(type),orientation:'landscape'};
-    const s={ad:win.tap[tapFn(type)](opts),req:null};
+  let tapSlot;
+  function slot(){
+    if(tapSlot)return tapSlot;
+    const s={ad:win.tap.createRewardedVideoAd({orientation:'landscape'}),req:null};
     s.ad.onClose(res=>{if(s.req)s.req.close(res);});
     if(typeof s.ad.onError==='function')s.ad.onError(err=>{if(s.req)s.req.error(err);});
-    slots[type]=s;
+    tapSlot=s;
     return s;
   }
-  function tapShow(type,{finish,arm,settled}){
-    const s=slot(type),ad=s.ad,reward=type!=='interstitial';
+  function tapShow({finish,arm,settled}){
+    const s=slot(),ad=s.ad;
     if(s.req)return finish(false);
     const req={shown:false};
     s.req=req;
@@ -53,15 +50,15 @@ function createAds({win,units={},blocked=()=>false,closed=()=>false,changed=()=>
       if(s.req===req){s.req=null;win.removeEventListener('pointerdown',touch,true);}
       finish(ok);
     }
-    req.close=res=>release(req.shown&&(!reward||!!res&&res.isEnded===true));
+    req.close=res=>release(req.shown&&res?.isEnded===true);
     // 弹出前的拉取失败由 show() 的 rejection 处理；弹出后或已超时的报错结束这次播放。
     req.error=()=>{if(req.shown||settled())release(false);};
     arm(TAP_LOAD_MS);
     (async()=>{
       try{await ad.show();}
       catch(_){
-        // 官方建议：素材未就绪时 load() 后再 show() 一次。插屏没有文档化 load()。
-        if(!reward||typeof ad.load!=='function'||settled())return release(false);
+        // 官方建议：素材未就绪时 load() 后再 show() 一次。
+        if(typeof ad.load!=='function'||settled())return release(false);
         await ad.load();
         if(settled()||blocked())return release(false);
         await ad.show();
@@ -74,12 +71,12 @@ function createAds({win,units={},blocked=()=>false,closed=()=>false,changed=()=>
   }
   function ready(type='rewarded'){
     const via=route(type);
-    return !!via&&!(via==='tap'&&slots[type]&&slots[type].req);
+    return !!via&&!(via==='tap'&&tapSlot?.req);
   }
   function show(placement,type='rewarded'){
     const via=route(type),interstitial=type==='interstitial';
     if(busy||!via||closed()||blocked())return false;
-    if(via==='tap'&&slots[type]&&slots[type].req)return false;
+    if(via==='tap'&&tapSlot?.req)return false;
     busy=true;changed();
     return new Promise(resolve=>{
       let done=false,timer=0;
@@ -99,7 +96,7 @@ function createAds({win,units={},blocked=()=>false,closed=()=>false,changed=()=>
             host.showRewarded({placement,onRewarded:()=>finish(true),onClose:cancel,onError:cancel});
           if(run&&typeof run.catch==='function')run.catch(cancel);
         }else if(via==='tap'){
-          tapShow(type,{finish,arm,settled:()=>done});
+          tapShow({finish,arm,settled:()=>done});
         }else if(interstitial){
           arm(BREAK_START_MS);
           win.adBreak({type:'next',name:placement,

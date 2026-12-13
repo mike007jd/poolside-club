@@ -12,7 +12,7 @@ const tile=(label,value,unit='')=>`<div class="ptile"><b class="n">${value}<smal
 
 export function renderPause(d){
   return el(board({
-    cls:'pause',title:'暂停',close:'resume',
+    cls:'pause',title:d.race||'暂停',close:'resume',
     body:`<div class="pstats">
   <div class="phero"><b class="n">${num(d.distance)}</b><span>m</span><i class="pvenue">${esc(d.venue.name)}${d.trial?' · 试游':''}</i></div>
   <div class="ptiles">${tile('趟数',num(d.laps))}${tile('金币','+'+num(d.coins))}${tile('时长',clock(d.seconds))}</div>
@@ -21,7 +21,7 @@ export function renderPause(d){
 <div class="pacts">
   ${btn('继续游',{act:'resume',size:'lg'})}
   ${btn('设置',{kind:'plain',act:'open',arg:'settings'})}
-  ${btn(d.trial?'结束试游':'离馆结算',{kind:'plain',act:'leave'})}
+  ${btn(d.race?'退出挑战':d.trial?'结束试游':'离馆结算',{kind:'plain',act:'leave'})}
 </div>`
   }));
 }

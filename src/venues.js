@@ -11,5 +11,5 @@ const VENUES=[
   ({id,name,en,length,edge,hint,note,unlockLevel,index,origin:index===0?10/3.55:0,loop:index===4}));
 const BY_ID=Object.fromEntries(VENUES.map(v=>[v.id,v]));
 const [BAY,GARDEN,BATHS,STATION,LAKE,CANYON]=VENUES;
-const venue=id=>BY_ID[id]||null;
+const venue=id=>typeof id==='string'&&Object.prototype.hasOwnProperty.call(BY_ID,id)?BY_ID[id]:null;
 module.exports={VENUES,BY_ID,venue,BAY,GARDEN,BATHS,STATION,LAKE,CANYON};
