@@ -1,6 +1,6 @@
 import {el,esc} from '../dom.js';
 import {icon} from '../icons.js';
-import {board,btn,gain} from '../parts.js';
+import {board,btn,gain,wishLink} from '../parts.js';
 
 const photo=url=>`background-image:linear-gradient(0deg,rgba(3,12,19,.93),rgba(3,12,19,.19) 95%),url('${esc(url)}')`;
 
@@ -35,7 +35,9 @@ export function renderPodium(d){
   if(d.sponsor)actions.push(btn('赞助金',{act:'sponsor',ad:'race_sponsor',kind:'plain',sub:gain('coin',d.sponsor,'+')}));
   actions.push(btn('再游一次',{act:'race',arg:d.id,ic:'refresh',wide:true}));
   const earnings=`${gain('coin',d.coins,'+')} ${gain('xp',d.xp,'+')} ${d.ticket?gain('ticket',1,'+'):''}`;
-  const extras=[d.first?'含首场 +30':'',d.milestone?'周奖励 +'+d.milestone:''].filter(Boolean).join(' · ');
+  const extras=[d.first?'含首场 +30':'',d.milestone?'周奖 +'+d.milestone:''].filter(Boolean).join('<br>');
+  const clubLink=d.wish?`<span>${icon('buoy')}${esc(d.welcome)}${icon('next')}</span>${d.invitation?`<small>${esc(d.invitation)}</small>`:''}`:
+    `<span>${icon('buoy')}${esc([d.welcome,d.invitation].filter(Boolean).join(' · '))}${icon('next')}</span>`;
   return el(board({cls:'podium',title:d.title,body:`
   <div class="finish-sheet">
     <div class="finish-scene" style="${photo(d.photo)}">
@@ -46,8 +48,11 @@ export function renderPodium(d){
     </div>
     <div class="finish-details">
       <div class="finish-metrics">${d.metrics.map(([value,label])=>`<div><b class="n">${esc(value)}</b><small>${label}</small></div>`).join('')}</div>
-      <div class="finish-gain">${earnings} <span>${extras}</span></div>
-      <button class="tap finish-week" data-act="club">${icon('buoy')} ${esc(d.welcome)} ${d.tomorrow?' · 明日营收 '+d.tomorrow:''}${icon('next')}</button>
+      <div class="finish-gain${d.ticket?' refill':''}">${earnings}${extras?`<span class="finish-extra">${extras}</span>`:''}</div>
+      <div class="finish-links">
+        ${wishLink(d.wish,d.sponsor)}
+        <button class="tap finish-week" data-act="club">${clubLink}</button>
+      </div>
     </div>
     <div class="finish-actions">${actions.join('')}</div>
   </div>`}));

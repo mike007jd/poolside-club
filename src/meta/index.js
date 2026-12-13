@@ -393,6 +393,16 @@ function createClub(host={},preview=false){
     const price=shop.priceOf(id);
     return price!=null&&onSale()?Math.round(price*D.PLACEMENT.shop_discount.reward.discount):price;
   }
+  function wish(){
+    if(!d.shop.wish)return null;
+    roll();
+    const {id,name,slot}=P.ITEMS[d.shop.wish],price=priceOf(id);
+    return {id,name,slot,price,need:Math.max(0,price-d.coins)};
+  }
+  function setWish(id){
+    if(!atDesk()||typeof id!=='string'||id===d.shop.wish||id!==''&&priceOf(id)==null)return false;
+    d.shop.wish=id;save();return true;
+  }
   function buy(id,quotedPrice){
     roll();
     const price=priceOf(id);
@@ -597,7 +607,7 @@ function createClub(host={},preview=false){
     },
     mailbox:()=>{roll();return mail.list(d.day);},openLetter,claimLetter,
     invitation:()=>d.active&&d.visit.letter?mail.letter(d.visit.letter,d.day):null,
-    buy,equip,unequip,setHand,setAvatar,watch,offer,describe,flush:save,
+    wish,setWish,buy,equip,unequip,setHand,setAvatar,watch,offer,describe,flush:save,
     swapTask:slot=>watch('task_swap',{slot}),
     dismiss(){if(settlement&&!pending)settlement.sponsor=0;},
     competition:()=>{roll();return competition.view(d.day);},

@@ -7,8 +7,8 @@
 //   color 美甲的甲色，finish 质感（'pearl' 珠光）；desc 一句说明。
 // 美甲槽里没有甲色的那一件（模型里叫「本色」）就是卸下：画成没涂的本甲，排在第一格，佩戴它等于卸掉；
 // 已经涂着别的颜色时，详情里的「卸掉」发的也是佩戴它。
-// 金币不够时的「领金币」读 d.topup.coin，为假不画。
-// 动作：slot(<槽位>) / preview(<商品>) / buy / equip / tryon / discount / topup(coin) / open(swimmer|shop|checkin|tasks|achievements) / close
+// 金币不足时可以设一个心愿，回到商店会直接定位。
+// 动作：slot(<槽位>) / preview(<商品>) / wish(<商品>) / buy / equip / tryon / discount / topup(coin) / open(swimmer|shop|checkin|tasks|achievements) / close
 import {el,esc,num,cx} from '../dom.js';
 import {icon} from '../icons.js';
 import {gearArt,gearHero,nailArt} from '../art.js';
@@ -28,7 +28,7 @@ function card(g,on,coins){
     :`<span class="gcard-foot n${g.price>coins?' short':''}">${icon('coin')}${num(g.price)}${g.was?`<s class="gd-was">${num(g.was)}</s>`:''}</span>`;
   return `<button class="${cx('tap gcard','r'+g.rarity,on&&'on',g.equipped&&'equipped')}" data-act="preview" data-arg="${g.id}">
 <span class="gcard-art">${gearArt(g)}</span>
-<span class="gcard-name">${esc(g.name)}</span>${foot}</button>`;
+<span class="gcard-name${g.wished?' pinned':''}">${g.wished?icon('heart'):''}${esc(g.name)}</span>${foot}</button>`;
 }
 
 function actions(g,none,d){
@@ -36,12 +36,14 @@ function actions(g,none,d){
   if(g.equipped)return `<div class="gd-btns">${none&&none!==g?btn('卸掉',{kind:'plain',act:'equip',arg:none.id,wide:true}):btn(word(g,1),{kind:'off',ic:'check',disabled:true,wide:true})}</div>`;
   if(g.owned)return `<div class="gd-btns">${btn(word(g,0),{act:'equip',arg:g.id,wide:true})}</div>`;
   // 八折：能看广告拿的时候按钮上方多一行可点的字（不占按钮位，三枚并排在窄屏会把「购买」挤出去）；已经生效时价格旁边划掉原价
-  const off=g.discount?`<button class="tap gd-deal" data-act="discount" data-placement="shop_discount" data-arg="${esc(g.id)}"><i class="adtag"></i>看广告，今天下一件八折</button>`:'';
+  const offer=g.discounted<=coins&&g.price>coins?'看视频，今天打八折就够了':'看视频，今天下一件八折';
+  const off=g.discount?`<button class="tap gd-deal" data-act="discount" data-placement="shop_discount" data-arg="${esc(g.id)}"><i class="adtag"></i>${offer}</button>`:'';
   const was=g.was?`<s class="gd-was n">${num(g.was)}</s>`:'';
   const tryon=g.trying?btn(word(g,3),{kind:'off',disabled:true}):g.trial?btn(word(g,2),{kind:'plain',ad:'try_on',act:'tryon',arg:g.id}):'';
   if(!g.price)return `${g.source?`<p class="gd-note">${icon('gift')}${esc(g.source)}</p>`:''}<div class="gd-btns">${tryon}${g.go?btn('去看看',{kind:tryon?'plain':'main',act:'open',arg:g.go,wide:true}):''}</div>`;
+  const earn=d.earnCoins?btn('领金币',{act:'topup',arg:'coin',wide:true}):btn('去做任务',{act:'open',arg:'tasks',wide:true});
   if(g.price>coins)return `<div class="gd-short">${icon('coin')}<span class="gd-short-t">还差 <b class="n">${num(g.price-coins)}</b></span>${bar(coins,g.price,{kind:'acc'})}</div>
-${off}<div class="gd-btns">${tryon}${d.topup&&d.topup.coin?btn('领金币',{act:'topup',arg:'coin',wide:true}):btn('金币不够',{kind:'off',disabled:true,wide:true})}</div>`;
+${off}<div class="gd-btns">${tryon}${earn}</div>`;
   return `${off}<div class="gd-btns">${tryon}${btn('购买',{act:'buy',arg:g.id,wide:true,sub:icon('coin')+num(g.price)+was})}</div>`;
 }
 
@@ -64,17 +66,22 @@ export function renderWardrobe(d){
   const grid=inSlot.map(x=>card(x,x===g,w.coins)).join('')
     +(locker?`<button class="tap gcard gcard-more" data-act="open" data-arg="shop"><span class="gcard-art">${icon('shop')}</span><span class="gcard-name">去商店</span></button>`:'');
   const state=g&&(g.equipped?['worn','check',word(g,1)]:g.trying?['worn','',word(g,3)]:['view','eye','预览中']);
+  const pin=g=>`<button class="tap gstate gwish" data-act="wish" data-arg="${esc(g.id)}" aria-pressed="${!!g.wished}">${icon('heart')}${g.wished?'取消心愿':'设心愿'}</button>`;
   const detail=g?`<aside class="${cx('gdetail','r'+g.rarity)}">
 <button class="tap gstage gstage-${g.slot}" data-act="inspect" data-arg="${g.id}" aria-label="上手看看${esc(g.name)}">
   <span class="gstage-art">${gearHero(g)}</span><span class="g-look">${icon('eye')}上手看看</span></button>
-<div class="gd-head"><b class="gd-name">${esc(g.name)}</b>${bare(g)?'':rtag(g.rarity)}<span class="gstate ${state[0]}">${state[1]?icon(state[1]):''}${state[2]}</span></div>
+<div class="gd-head"><b class="gd-name">${esc(g.name)}</b>${bare(g)?'':rtag(g.rarity)}${g.price&&!g.owned?pin(g):`<span class="gstate ${state[0]}">${state[1]?icon(state[1]):''}${state[2]}</span>`}</div>
 ${g.desc?`<p class="gd-desc">${esc(g.desc)}</p>`:''}
 <div class="gd-foot">${actions(g,none,d)}</div></aside>`:'<aside class="gdetail gd-empty"><p class="gd-note">这里还是空的</p></aside>';
-  return el(board({
+  const boardNode=el(board({
     cls:'wardrobe',title:locker?'更衣室':'商店',
     tools:wallet(w,d.topup),
     body:`<nav class="vtabs">${tabs}</nav><div class="ggrid scroll" data-key="${slot?.id||''}">${grid}</div>${detail}`
   }));
+  if(g?.wished)queueMicrotask(()=>{
+    if(boardNode.isConnected)boardNode.querySelector('.gcard.on')?.scrollIntoView({block:'nearest'});
+  });
+  return boardNode;
 }
 
 // This preview changes only the on-screen pose. Applying an item uses the
@@ -84,7 +91,7 @@ export function renderFitting({item:g,coins,many,zoom}){
   const take=g.equipped||g.trying?btn(g.trying?'试戴中':word(g,1),{disabled:true,kind:'plain',ic:'check'})
     :g.owned?btn(word(g,0),{act:'equip',arg:g.id})
     :g.price&&g.price<=coins?btn('购买',{act:'buy',arg:g.id,sub:icon('coin')+num(g.price)})
-    :g.price?`<span class="fit-note">还差 ${icon('coin')}${num(g.price-coins)}</span>`
+    :g.price?btn(g.wished?'取消心愿':'设心愿',{kind:'plain',act:'wish',arg:g.id,ic:'heart',sub:'差 '+icon('coin')+num(g.price-coins)})
     :`<span class="fit-note">${esc(g.source)}</span>`;
   return el(`<div class="scr fitting">
     <button class="tap ibtn cam-back" data-act="close" aria-label="返回">${icon('back')}</button>

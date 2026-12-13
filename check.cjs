@@ -2202,7 +2202,7 @@ async function testScreens(){
   const node=markup=>({markup,querySelector:()=>null,querySelectorAll:()=>[]});
   const document={createElement:()=>{const t={content:{firstElementChild:null}};
     Object.defineProperty(t,'innerHTML',{set(v){t.content.firstElementChild=node(v);}});return t;}};
-  const real=vm.runInNewContext(ui.js+';screens',{document,console,setTimeout(){}});
+  const real=vm.runInNewContext(ui.js+';screens',{document,console,queueMicrotask,setTimeout(){}});
   const screens={updateHud(){},hudFeedback(){}};
   for(const k in real)if(k.startsWith('render'))screens[k]=d=>Object.assign(real[k](d),{d});
   const c=clock(2026,0,5,12);
@@ -2255,6 +2255,7 @@ async function testScreens(){
         assert.deepStrictEqual(t.layer('panel').d.items.filter(i=>i.finish==='pearl').map(i=>i.id),['nail_pearl','nail_mermaid']);
         assert.strictEqual((m.match(/#ffd9f4/g)||[]).length,2);
         t.press('preview','nail_mermaid');assert.strictEqual((check(t,tag+' pearly nails').match(/#ffd9f4/g)||[]).length,7);
+        t.press('wish','nail_mermaid');assert(check(t,tag+' saved wish').includes('取消心愿'));
         t.press('preview','nail_red');assert.strictEqual((check(t,tag+' red nails').match(/#ffd9f4/g)||[]).length,2);
       }
       if(panel==='rank'){
@@ -2284,6 +2285,7 @@ async function testScreens(){
     t.press('leave');check(t,tag+' leave?');t.press('leave-now');await settle();
     m=check(t,tag+' result');assert(t.view.panel==='result'&&m.includes('claim-result'));
     assert.strictEqual(m.includes('swim-sponsor'),ads);
+    assert(m.includes('人鱼姬')&&m.includes('see-wish'));
     t.press('claim-result');
     assert(t.view.pop==='renderReward'&&t.layer('pop').d.kind==='levelup');check(t,tag+' level up');t.ok();
     t.press('open','achievements');m=check(t,tag+' achievements to claim');
@@ -2319,7 +2321,7 @@ async function testScreens(){
     assert(m.includes('准备入水 · 落日湾')&&m.includes('width:50.0%')&&!m.includes('idle'));
   }
   for(const act of ['retry','profile','topup','open','venue','join','trial','locked','chest','pause','resume','leave','volume','toggle','close','claim-result','swim-sponsor',
-    'slot','preview','buy','equip','tryon','tab','claim-ach','claim-all','claim-task','go','swap','claim-node','checkin','checkin-double','pick','nail',
+    'slot','preview','wish','see-wish','buy','equip','tryon','tab','claim-ach','claim-all','claim-task','go','swap','claim-node','checkin','checkin-double','pick','nail',
     'confirm-swimmer','ok','double','cancel','offer','buy-now','leave-now'])assert(seen.has(act),'never drawn: '+act);
 }
 async function testStreams(){
@@ -2582,6 +2584,7 @@ async function run(){
   require('./tests/goals.cjs')(visit);
   await require('./tests/cafe.cjs')(visit);
   await require('./tests/fitting.cjs')(visit);
+  await require('./tests/wish.cjs')(visit);
   require('./tests/reef.cjs')(T,visit);
   require('./tests/breaststroke.cjs')(visit);
   await require('./tests/camera.cjs')(visit);

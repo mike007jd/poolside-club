@@ -89,7 +89,7 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     vip:w.vip,ticketCost:on.free?0:1,breast:club.ledger.breast,
     venues,selected:on.id,
     // 成就红点数的是可领的条目（一次领取会把同一条里攒下的各档一起领走），和成就面板页签上的数字一致。
-    badges:{checkin:!!b.signin||!!club.logbook().due,tasks:b.tasks+b.chests,achievements:club.achievements().filter(a=>a.claimable).length,rank:0,shop:0,locker:0,club:club.houseReady(),settings:0},
+    badges:{checkin:!!b.signin||!!club.logbook().due,tasks:b.tasks+b.chests,achievements:club.achievements().filter(a=>a.claimable).length,rank:0,shop:club.wish()?.need===0,locker:0,club:club.houseReady(),settings:0},
     chest:chest(club,now),boost:boost(club),
     banner:mail?{text:mail.name+(mail.due?'的回礼':'来信了'),mail:mail.face}:
       {text:'今日追光',detail:score?score+' 分':'60 秒'},
@@ -184,7 +184,8 @@ function item(club,i){
   const src=i.owned?['','']:i.id==='sea_glass'?['累计签到第 2 天赠送','checkin']:SOURCE[i.source]||['',''];
   return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,price:i.price||0,owned:i.owned,equipped:i.equipped,
     // was：八折生效时的原价（没有折扣为 0）；discount：现在能看广告拿今天的八折。
-    was:i.was||0,discount:i.onSale&&!i.owned&&!club.offer('shop_discount'),
+    was:i.was||0,discount:i.onSale&&!i.owned&&!club.offer('shop_discount'),wished:i.wished,
+    discounted:i.onSale?Math.round(i.price*PLACEMENT.shop_discount.reward.discount):0,
     // trial：现在能不能看广告试戴；trying：已经试戴上了，下次入馆生效。
     trial:!i.owned&&!i.trial&&!club.offer('try_on',{item:i.id}),trying:i.trial,
     source:src[0],go:src[1],desc:i.trial?'试戴中，下次入馆时戴上，离馆后归还':'',...swatch(i)};
@@ -199,7 +200,7 @@ function wardrobe(club,{mode='shop',slot='',selected=''}={}){
   const slots=shop.slots.map(x=>({id:x.id,name:x.name,icon:SLOT_ICON[x.id]||'band',badge:0}));
   const ids=slots.map(x=>x.id),ads=adsOn(club);
   return {mode,wallet:{coins:w.coins,tickets:w.tickets},slots,slot:ids.includes(slot)?slot:ids[0],
-    items,selected,topup:{coin:ads,ticket:ads&&!w.vip}};
+    items,selected,earnCoins:!club.offer('free_chest'),topup:{coin:ads,ticket:ads&&!w.vip}};
 }
 
 // ——— 5. 成就 ———

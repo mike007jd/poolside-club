@@ -122,8 +122,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     tasks:p=>['renderTasks',M.tasks(club,{tab:p.tab,now:now()})],
     checkin:()=>['renderCheckin',{...M.checkin(club),island:scenic('reef'),desktop:shortcuts?.desktop,progress:club.logbook().due}],
     pause:()=>['renderPause',{...M.pause(s,club),camera:!!host.photos&&!s.race}],
-    // 结算数据在离馆那一刻定格，只有「能否翻倍」跟着广告状态变。
-    result:p=>['renderResult',{...p.data,goal:club.logbook().today,sponsor:club.offer('swim_sponsor')?0:p.data.sponsor}]
+    // 离馆成绩定格。心愿差额、泳历和赞助资格随领取进度更新。
+    result:p=>['renderResult',{...p.data,wish:club.wish(),goal:club.logbook().today,sponsor:club.offer('swim_sponsor')?0:p.data.sponsor}]
   };
   function refresh(){
     // 广告播放中各个点位都答「正忙」，这时重画会把试游、双倍这些入口闪成不可用：等它结束（结束时必有一次刷新）。
@@ -138,6 +138,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function open(id,params={},{replace=false}={}){
     if(!PANELS[id])return;
     if(replace)panels.pop();
+    if(id==='shop'&&!params.selected&&!params.slot){
+      const wish=club.wish();
+      if(wish)params={selected:wish.id,slot:wish.slot};
+    }
     panels=panels.filter(p=>p.id!==id);
     panels.push({id,...params});
     if(shortcuts&&(id==='checkin'||id==='settings'))shortcuts.probe().then(()=>{if(top()?.id===id)refresh();});
@@ -585,6 +589,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       report(){report(top().tab);}
     },
     podium:{
+      'see-wish'(){if(club.wish())open('shop');},
       club(){open('club');},
       close(){club.dismiss();close();},
       race:startRace,
@@ -653,17 +658,30 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       }
     },
     result:{
+      'see-wish'(){if(club.wish())open('shop');},
       nature:nature.enter,logbook:logbook.enter,
       mail:letters.enter,
       club(){open('club');},
       'claim-result'(){club.dismiss();close();},
-      'swim-sponsor'(){ad('swim_sponsor',{},r=>{say('赞助金  +'+r.coins,'good','coin');close();});}
+      'swim-sponsor'(){ad('swim_sponsor',{},r=>{
+        say('赞助金  +'+r.coins,'good','coin');
+        if(!club.wish())close();
+      });}
     },
     wardrobe:{
       ...common,
       inspect:fitting.inspect,
       open(arg){openPanel(arg,{replace:arg!=='swimmer'});},
-      slot(arg){const p=top();p.slot=arg;p.selected='';},
+      slot(arg){
+        const p=top(),w=p.id==='shop'&&club.wish();
+        p.slot=arg;p.selected=w&&w.slot===arg?w.id:'';
+      },
+      wish(id){
+        const next=club.wish()?.id===id?'':id;
+        if(!club.setWish(next))return;
+        record('wish',{item:id,selected:!!next});
+        say(next?'心愿已设为'+club.wish().name:'已取消心愿','good','heart');
+      },
       preview(arg){top().selected=arg;},
       equip(arg){if(wear(arg))top().selected=arg;},
       buy(arg){
@@ -675,7 +693,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
           cancel(){},
           'buy-now'(){
             if(!club.buy(i.id,i.price)){say('价格或余额有变化，请重新确认','warn');return;}
-            record('gear',{slot:i.slot,rarity:i.rarity});chime();buzz('light');
+            record('gear',{slot:i.slot,rarity:i.rarity,wish:i.wished});chime();buzz('light');
             const p=top();if(p)p.selected=i.id;
             gearPop(i.id);
           }
@@ -764,8 +782,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     }
   };
   PANEL.shop=PANEL.locker=PANEL.wardrobe;
-  const {buy,equip,tryon}=PANEL.wardrobe;
-  PANEL.fitting={...fitting.controls,buy,equip,tryon};
+  const {buy,equip,tryon,wish}=PANEL.wardrobe;
+  PANEL.fitting={...fitting.controls,buy,equip,tryon,wish};
 
   // 界面上报的动作。
   function act(name,arg=''){

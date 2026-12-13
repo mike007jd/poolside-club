@@ -44,7 +44,7 @@
 .evt-week>span:last-child{margin-left:auto}
 .finish-sheet{grid-template-columns:1.1fr 1fr;gap:1.5rem 2rem;max-width:68rem}
 .finish-scene{padding:2.2rem;gap:1.2rem}
-.finish-medal,.finish-week,.finish-gain{display:flex;align-items:center;gap:.6rem}
+.finish-medal,.finish-gain{display:flex;align-items:center;gap:.6rem}
 .finish-medal{font-size:2rem;font-weight:800}
 .finish-medal small{margin-left:.6rem;font-size:1.3rem;color:var(--txs);white-space:nowrap}
 .finish-tip{font-size:1.25rem;line-height:1.25;color:var(--txs)}
@@ -53,12 +53,16 @@
 .finish-time small,.report-value small{margin-left:.8rem;font:700 2rem/1 var(--font);letter-spacing:0}
 .finish-status{font-size:1.55rem}
 .finish-details{display:flex;flex-direction:column;justify-content:center;gap:1.2rem}
-.finish-metrics{display:grid;grid-template-columns:1fr 1fr;gap:1.6rem;align-items:center}
+.finish-links,.finish-metrics{display:grid;grid-template-columns:1fr 1fr;gap:1.6rem;align-items:center}
+.finish-week:only-child{grid-column:1/-1;align-items:flex-start}
 .finish-metrics>div{display:flex;flex-direction:column;gap:.4rem}
 .finish-metrics b{font-size:2.15rem;line-height:1.15}
-.finish-metrics small,.finish-week{font-size:1.25rem;color:var(--tx2)}
+.finish-metrics small{font-size:1.25rem;color:var(--tx2)}
 .finish-gain{gap:1rem;flex-wrap:wrap;padding-top:1.4rem;border-top:.1rem solid var(--line);color:var(--tx2);font-size:1.15rem}
 .finish-gain .gain{font-size:1.65rem;color:#fff}
+.finish-gain.refill{gap:.74rem}
+.finish-gain.refill .gain{font-size:1.5rem}
+.finish-extra{white-space:nowrap;line-height:1.2}
 .finish-actions .btn{min-width:10rem}
 .pc .rank .khead{justify-content:center}
 .pc .khead .htabs{width:100%}

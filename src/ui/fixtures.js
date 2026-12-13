@@ -24,6 +24,9 @@ const mock=createClub({now:()=>now,random:()=>.42,showAd:()=>false,load:()=>({
 })});
 export const lobby=M.lobby(mock,{now,thumb,player:{name:'阿澈'}});
 export const {venues,player,wallet:walletData,topup:topupOn}=lobby;
+mock.setWish('tide_tourbillon');
+export const wish=mock.wish();
+mock.setWish('');
 export const wardrobe=M.wardrobe(mock,{selected:'aurora_trail'});
 export const gear=wardrobe.items;
 const gearById=id=>gear.find(g=>g.id===id);

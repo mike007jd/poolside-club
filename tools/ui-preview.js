@@ -25,6 +25,7 @@ const hudData=()=>{const d=F.hud,v=venueOf(S.venue);d.venue={id:v.id,name:v.name
 
 // 广告不可用时各界面拿到的数据：所有「看广告」的入口都靠各自的数据标志关掉，界面不会留下点了没反应的按钮
 function noAds(){
+  F.wardrobe.earnCoins=false;
   [F.lobby,F.wardrobe].forEach(d=>{d.topup={coin:false,ticket:false};});
   F.lobby.chest=null;F.lobby.venues.forEach(v=>{if(v.state==='trial')v.state='locked';});
   F.result.sponsor=0;F.lobby.boost=null;F.checkin.canDouble=false;F.tasks.swapsLeft=0;F.popReward.canDouble=false;
@@ -84,18 +85,20 @@ const SCREENS={
     if(SAY[st])UI.hudFeedback(base,{kind:'combo',text:SAY[st]},{sticky:true});
     return {base};
   }},
-  result:{name:'离馆结算',states:['','plain','levelup','noads'],view(st){
+  result:{name:'离馆结算',states:['','plain','levelup','noads','wish','wish-ready'],view(st){
     if(st==='noads')noAds();
     const d=F.result,v=venueOf(S.venue);d.venue={id:v.id,name:v.name,thumb:v.thumb};
+    if(st.startsWith('wish'))d.wish={...F.wish,need:st==='wish'?F.wish.need:0};
     if(st==='plain'){d.records={distance:false,topSpeed:false};d.distance=310;d.laps=12;d.coins=62;d.xp=40;d.level.xp=380;}
     if(st==='levelup'){d.xp=260;d.level={from:4,level:5,start:0,xp:123,xpNext:1600};}
     return {panel:UI.renderResult(d)};
   }},
-  shop:{name:'商店',states:['','legend','afford','source','owned','stamp','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor'],view(st){
+  shop:{name:'商店',states:['','legend','afford','source','owned','stamp','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor','wish'],view(st){
     if(st==='noads'||st==='poor')noAds();
     const d=F.wardrobe;d.mode='shop';
     const it=id=>d.items.find(g=>g.id===id);
     if(st==='legend'||st==='poor')d.selected='moon_well';
+    if(st==='wish'){d.slot=F.wish.slot;d.selected=F.wish.id;it(d.selected).wished=true;}
     if(st==='watch'){d.slot='watch';d.selected='dive_basic';}
     if(st==='afford')d.selected='tide_chain';
     if(st==='source')d.selected='corona';
@@ -193,8 +196,10 @@ const SCREENS={
   events:{name:'泳赛',states:['','sprint','lake','pacer'],view(st){
     return {panel:UI.renderEvents(st==='pacer'?F.pacer:F.events[st==='lake'?2:st==='sprint'?1:0])};
   }},
-  podium:{name:'完赛',states:['','noads'],view(st){
+  podium:{name:'完赛',states:['','noads','wish','wish-ready','wish-guest'],view(st){
     if(st==='noads')F.podium.sponsor=0;
+    if(st.startsWith('wish'))F.podium.wish={...F.wish,need:st==='wish'?F.wish.need:0};
+    if(st==='wish-guest')Object.assign(F.podium,{coins:252,xp:100,milestone:200,ticket:true,wish:{...F.wish,need:82},welcome:'小满的姐姐',invitation:'接待 +80 金币'});
     return {panel:UI.renderPodium(F.podium)};
   }},
   nature:{name:'观海手记',states:['','trial','part','full','active'],view(st){return {panel:UI.renderNature(F.nature[st]||F.nature.locked)};}},
@@ -204,8 +209,9 @@ const SCREENS={
   postcards:{name:'水景册',states:[''],view(){return {panel:UI.renderPostcards(F.postcards)};}},
   drink:{name:'咖啡吧',states:['','served'],view(st){return {panel:UI.renderBar(st==='served'?F.served:F.drink)};}},
   camera:{name:'取景',states:[''],view(){return {panel:UI.renderCamera({zoom:1,hands:true})};}},
-  fitting:{name:'上手预览',states:['','bought'],view(st){
-    const item=F.gear.find(g=>g.id===(st==='bought'?'jade_ring':'tide_chain'));
+  fitting:{name:'上手预览',states:['','bought','wish'],view(st){
+    const item=F.gear.find(g=>g.id===(st==='wish'?F.wish.id:st==='bought'?'jade_ring':'tide_chain'));
+    if(st==='wish')item.wished=true;
     return {panel:UI.renderFitting({item,coins:F.walletData.coins,many:true,zoom:1})};
   }},
   portrait:{name:'竖屏提示',states:[''],view(){return {portrait:true};}},

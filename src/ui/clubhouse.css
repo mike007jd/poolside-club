@@ -1,7 +1,5 @@
 /* 泳社和水景册 */
 .lob-bottom .nav{width:clamp(4.4rem,6.5vw,5.4rem)}
-.finish-week{padding:1rem 0;min-height:4.4rem;font-size:1.35rem;font-weight:700;color:var(--txs)}
-.finish-week .ic{font-size:1.65rem}
 .photo-goto{position:absolute;left:1.3rem;top:1.3rem;min-height:4rem;padding:0 1.3rem;border-radius:.5rem;background:var(--plate2)}
 .house-wrap,.page-wrap,.album{width:100%;max-width:76rem;height:100%;max-height:32rem;display:flex;gap:1.65rem;margin:auto;min-height:0}
 .house-counter,.page-picture,.place-cover{position:relative;background-position:center;background-size:cover;border-radius:.65rem;display:flex;overflow:hidden;text-shadow:var(--ts)}

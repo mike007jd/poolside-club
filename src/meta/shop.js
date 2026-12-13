@@ -61,7 +61,9 @@ function normalize(raw){
     if(item&&item.slot===s.id&&owned[id])equipped[s.id]=id;
   }
   if(!equipped.band)equipped.band=STARTER;
-  return {owned,equipped};
+  // A wish points to one purchasable item. No currency is reserved for it.
+  const wish=typeof o.wish==='string'&&ITEMS[o.wish]?.price&&!owned[o.wish]?o.wish:'';
+  return {owned,equipped,wish};
 }
 function createShop(state){
   const owns=id=>Object.prototype.hasOwnProperty.call(state.owned,id);
@@ -69,7 +71,9 @@ function createShop(state){
   function grant(id){
     const item=ITEMS[id];
     if(!item||owns(id))return false;
-    state.owned[id]=1;return true;
+    state.owned[id]=1;
+    if(state.wish===id)state.wish='';
+    return true;
   }
   function priceOf(id){
     const item=ITEMS[id];
@@ -95,7 +99,7 @@ function createShop(state){
     return CATALOG.map(i=>({
       id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,rarityName:RARITY[i.rarity],source:i.source,
       price:i.price,onSale:i.price!=null,owned:owns(i.id),
-      equipped:state.equipped[i.slot]===i.id,trial:trial===i.id,look:{...i.look}
+      equipped:state.equipped[i.slot]===i.id,trial:trial===i.id,wished:i.id===state.wish,look:{...i.look}
     }));
   }
   return {owns,grant,priceOf,equip,unequip,worn,list,

@@ -144,6 +144,14 @@
 .gstate{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:.4rem;font:600 1.15rem/1 var(--font);color:var(--tx2);white-space:nowrap}
 .gstate .ic{font-size:1.4rem}
 .gstate.worn{color:#fff}
+.gwish{min-height:3.4rem;margin-block:-.65rem;color:var(--txs)}
+.gwish[aria-pressed=true] .ic,.gcard-name.pinned .ic{fill:currentColor}
+.gcard-name.pinned{display:inline-flex;align-items:center;gap:.24rem;font-size:1.06rem}
+.finish-week,.wish-link{display:flex;flex:none;flex-direction:column;gap:.52rem;align-items:flex-start;justify-content:center;white-space:nowrap;color:white;min-height:4.4rem}
+.finish-week>span,.wish-link>span{display:flex;align-items:center;gap:.6rem;font-size:1.38rem}
+.finish-week small,.wish-link small{font:500 1.12rem/1.2 var(--font);color:var(--txs)}
+.wish-link.ready small{color:var(--acc)}
+.res-photo .wish-link{position:absolute;left:1.3rem;bottom:8.8rem;padding:.84rem 1rem;border-radius:.48rem;background:var(--plate2)}
 .gd-head{display:flex;align-items:baseline;gap:1rem;flex:none;min-width:0}
 .gd-name{font:800 2.1rem/1.15 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gd-desc{flex:none;margin:0;font:500 1.2rem/1.45 var(--font);color:var(--tx2)}
@@ -162,6 +170,8 @@
 .gd-empty{align-items:center;justify-content:center}
 @media (max-aspect-ratio:17/9){
   .gdetail{width:22rem}
+  .gd-head{gap:.65rem}
+  .gd-name{font-size:1.84rem}
 }
 
 /* ============ 2. 泳中 HUD ============ */

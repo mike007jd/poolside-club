@@ -35,6 +35,13 @@ export function bar(value,max,{kind='',cls=''}={}){
   return `<span class="${cx('bar',kind&&'bar-'+kind,cls)}"><i class="bar-fill" style="width:${pct(value,max)}"></i></span>`;
 }
 
+// Comes after the automatic payout. A sponsored amount is optional and not yet in the wallet.
+export function wishLink(w,sponsor=0){
+  if(!w)return '';
+  const label=!w.need?'已攒够 · 去看看':sponsor>=w.need?'差 '+num(w.need)+' · 赞助可补齐':'还差 '+num(w.need)+' 枚';
+  return `<button class="tap wish-link${w.need?'':' ready'}" data-act="see-wish"><span>${icon('heart')}${esc(w.name)}${icon('next')}</span><small>${label}</small></button>`;
+}
+
 const REWARD_ICON={coin:'coin',ticket:'ticket',xp:'xp',bolt:'bolt'};
 /** 奖励的图：实物位图 / 腕饰或美甲 / 宝箱。r: {kind:'coin'|'ticket'|'xp'|'gear'|'chest', amount, gear?, tier?} */
 export const rewardArt=r=>r.kind==='gear'&&r.gear?gearArt(r.gear):r.kind==='chest'?chestArt(r.tier||0):icon(REWARD_ICON[r.kind]||'gift');
