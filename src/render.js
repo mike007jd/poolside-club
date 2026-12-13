@@ -347,6 +347,11 @@ function makeRenderer(T,renderer,textures,loadWorld){
   }
   let lastFrame=null,backdrop=-1,revision=-1;
   function invalidate(){backdrop=-1;lastFrame=null;}
+  function restore(){
+    // Render targets have lost their contents, including the static venue shadow.
+    renderer.autoClear=false;renderer.setClearColor(0,0);
+    revision=-1;venue=null;invalidate();
+  }
   function draw(s){
     const gallery=s.stage==='gallery';
     // A paused pool does not change: one frame is enough.
@@ -434,6 +439,6 @@ function makeRenderer(T,renderer,textures,loadWorld){
     reef?.dispose();glints.dispose();swimmersBelow.dispose();lanterns.dispose();renderer.dispose();
   }
   function capture(s){invalidate();draw(s);return renderer.domElement;}
-  return {resize,draw,capture,lens:data.lens,prepareReef,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,destroy};
+  return {resize,draw,capture,lens:data.lens,prepareReef,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,restore,destroy};
 }
 module.exports={makeRenderer};

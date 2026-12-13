@@ -1,9 +1,7 @@
 // esbuild 打包：游戏脚本（CommonJS 源码与 src/ui 的 ES module 混用，按解析后的路径识别模块）和界面样式。
 // build.cjs 写盘，check.cjs 在内存里打包做断言。
 //
-// 产物里界面层的布局与 src/ui 相同：样式在 ui/ui.<hash>.css，界面图片原样在 ui/img/。
-// 所以 CSS 里的 url(img/x.webp)、JS 里 import/require('./img/x.webp') 和相对页面的 'ui/img/x.webp'
-// 在产物里都指向同一个文件（与 tools/ui-preview 的目录布局一致）。
+// CSS 以 ui/ 为基准编译，page.cjs 内联时改写图片路径，界面图片原样放在 ui/img/。
 'use strict';
 const fs=require('fs'),path=require('path'),esbuild=require('esbuild');
 const root=path.join(__dirname,'..'),src=path.join(root,'src');
@@ -97,4 +95,4 @@ function forbidden(code){
   for(const m of fixtureMarks())if(code.includes(m))found.push('界面假数据 fixtures.js：'+m);
   return found;
 }
-module.exports={bundle,worldScript,script,styles,uiImages,entry,forbidden,PLAYTEST_MARKS,DEV_MARKS};
+module.exports={bundle,worldScript,script,styles,uiImages,entry,forbidden,inflateLicense,PLAYTEST_MARKS,DEV_MARKS};

@@ -149,8 +149,9 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   // own：广告弹出后玩家又点到了游戏自己的画面（画布或界面），见 platform/ads.js 的兜底。
   const analytics=createAnalytics(window.tap,report);
   const observeOffers=tapEnabled?analytics.offers(root):null;
+  let lost=false,recovery,stall;
   const ads=createAds({win:window,tapEnabled,event:analytics.event,
-    blocked:()=>off||document.hidden||game.s.portrait,
+    blocked:()=>off||lost||document.hidden||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets),club=localClub(preview,ads,playtest);
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
@@ -160,6 +161,10 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
   const player=createPlayer(window,()=>{if(app)app.refresh();});
   const ui=UI.createUI(root,(act,arg,element)=>{
+    if(lost){
+      if(act==='restart-graphics'&&!club.busy)window.location.reload();
+      return;
+    }
     if(act==='profile'&&!preview&&!club.busy&&!game.s.portrait){
       const spot=element&&(element.querySelector('.pcard-av')||element);
       if(spot&&player.request(spot.getBoundingClientRect())){ui.toast('再点一下头像，使用 TapTap 的头像和昵称');return;}
@@ -190,7 +195,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   }
   let revealed=false,entered=false;
   function paint(){
-    if(revealed&&app.coversPool)return;
+    if(lost||revealed&&app.coversPool)return;
     if(!render.draw(game.s))return;
     if(!revealed){
       revealed=true;screen.style.opacity='';welcome.remove();
@@ -246,7 +251,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   }
   function syncPause(){
     if(off)return;
-    const stop=document.hidden||ads.busy||game.s.portrait;
+    const stop=lost||document.hidden||ads.busy||game.s.portrait;
     if(stop===paused)return;
     if(stop){paused=true;window.cancelAnimationFrame(raf);sound.pause();app.interrupt();game.cancel();club.flush();analytics.flush();uiPointers.clear();}
     else{paused=false;last=0;sound.resume();app.resumed();raf=window.requestAnimationFrame(tick);}
@@ -283,6 +288,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   listen(window,'blur',()=>{game.cancel();app.interrupt();});
   function destroy(){
     if(off)return;off=true;ads.cancel();player.dismiss();photos?.dispose();
+    clearTimeout(stall);clearTimeout(adWait);
     window.cancelAnimationFrame(raf);for(const f of listeners)f();
     observeOffers?.dispose?.();analytics.flush();analytics.close();
     game.cancel();club.flush();assets.close();sound.dispose();render.destroy();
@@ -290,8 +296,35 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   }
   document.body.appendChild(probe);
   listen(window,'pagehide',e=>{if(!e.persisted)destroy();});
-  listen(screen,'webglcontextlost',e=>{e.preventDefault();sound.pause();window.cancelAnimationFrame(raf);});
-  listen(screen,'webglcontextrestored',()=>window.location.reload());
+  // A WebView may evict its WebGL context behind a video or when switching apps.
+  // Keep the visit, the running race and the original admission in memory.
+  function stalled(){
+    if(!lost||off)return;
+    recovery.remove();
+    recovery=UI.renderLoadFail({title:'泳池画面中断',act:'restart-graphics',ok:'重新打开',
+      text:game.s.race?'可以继续等待。重新打开会结束这次挑战，已游里程保留。':'可以继续等待，或重新打开恢复进度。'});
+    recovery.classList.add('pop-busy');
+    root.appendChild(recovery);
+  }
+  listen(screen,'webglcontextlost',e=>{
+    e.preventDefault();
+    if(lost||off)return;
+    lost=true;syncPause();
+    recovery=UI.renderBusy({text:'正在恢复泳池画面…'});
+    root.appendChild(recovery);
+    stall=setTimeout(stalled,8000);
+  });
+  // Run after Three's own context-restored listener has rebuilt the GL state.
+  listen(screen,'webglcontextrestored',()=>setTimeout(()=>{
+    if(off||!lost)return;
+    clearTimeout(stall);
+    try{
+      render.renderer?.restore();
+      lost=false;paint();
+    }catch(e){lost=true;console.warn(e);stalled();return;}
+    recovery.remove();recovery=null;
+    syncPause();interactive();
+  }));
   const initial=game.s.venue;
   if(preview)await render.open(initial);
   if(off)return;
@@ -305,7 +338,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   // Hidden tabs and the portrait prompt are not an interactive game screen.
   let visible=false,painted=false;
   function interactive(){
-    if(!painted||visible||off||document.hidden||game.s.portrait)return;
+    if(!painted||visible||off||lost||document.hidden||game.s.portrait)return;
     visible=true;performance.mark('pool:interactive');
     const costTime=Math.round(performance.now());
     if(report&&typeof window.tap?.reportScene==='function'){

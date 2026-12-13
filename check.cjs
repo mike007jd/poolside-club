@@ -1340,6 +1340,11 @@ async function testBundle(){
   assert(html.includes('ui/img/bay.webp')&&!html.includes('url(img/')&&!html.includes('<script src='));
   assert.equal(html.match(/<\/script>/g).length,2);
   assert.deepStrictEqual(B.forbidden(html),[]);
+  const sheet=require('./tools/page.cjs').stylesheet(release.css);
+  const head={appendChild(node){this.text=node.textContent;}};
+  vm.runInNewContext(sheet,{atob,TextDecoder,document:{head,createElement:()=>({})}});
+  assert.equal(head.text,release.css.replace(/url\((["']?)img\//g,'url($1ui/img/'));
+  assert(sheet.includes('Devon Govett')&&sheet.length<release.css.length/2);
   assert(release.css.includes('.pc')&&release.css.length>20000);
   // CommonJS modules and the interface layer's ES modules resolve into one script.
   const probe=await B.script(`module.exports={ui:require('./ui/index.js'),app:require('./app/controller.js'),
