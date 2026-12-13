@@ -7,6 +7,7 @@ const {createApp}=require('./app/controller.js');
 const UI=require('./ui/index.js');
 const {VENUES}=require('./venues.js');
 const presets=require('./hands.js');
+const {ITEMS}=require('./meta/shop.js');
 const {createClub}=require('./meta/index.js');
 const {unpack}=require('./unpack.js');
 const {createAssets}=require('./platform/assets.js');
@@ -157,14 +158,22 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   const textures={},tasks={},worlds={},loaded=new Set();
   const common=['wave','finish','marble_01','teak_veneer','bay'];
   const required={sunset:['sunset','loggia'],rain:['rain','court','grove'],baths:['baths','vault'],aurora:['ridges','spruce','summits','gneiss'],canyon:['strata']};
-  // 手型和甲色跟随存档（club.hand、club.ledger.nail，后者含试戴）；?hand=f&nail=red 只是盖过存档里的选择，不写存档。
+  // 手型、甲色和腕饰跟随存档（club.hand、club.ledger 的 nail / gear / band / watch，含试戴）；
+  // ?hand=f&nail=red&band=<物品 id>&watch=<物品 id 或 none> 只是盖过存档里的选择，不写存档。
   // 每种手型一个网格文件，只取要显示的那只：换手时才取另一只，取到后才切过去。还没选手型时按男手显示。
+  // 腕饰模型每件一个文件（gear_<模型 id>），戴上或试戴时才取，入水前和手一起备好。
   const query=new URLSearchParams(window.location.search);
-  const forced={hand:presets.hand(query.get('hand')),nail:presets.nail(query.get('nail'))};
+  const lookOf=id=>id==='none'?{}:ITEMS[id]&&ITEMS[id].look;
+  const forced={hand:presets.hand(query.get('hand')),nail:presets.nail(query.get('nail')),band:lookOf(query.get('band')),watch:lookOf(query.get('watch'))};
   const handOf=Object.fromEntries(Object.entries(presets.HANDS).map(([type,h])=>[h.asset,type]));
   let picked=null,nail=null,idle=false;
   const hand=()=>picked||'male';
-  const skin=()=>[presets.HANDS[hand()].asset,'dermis','pores'];
+  const wear=()=>{
+    const band=forced.band||{gear:club.ledger.gear,model:club.ledger.band};
+    return {gear:band.gear||0,band:band.model||'',watch:forced.watch?forced.watch.model||'':club.ledger.watch};
+  };
+  const gearKeys=w=>[w.band,w.watch].filter(Boolean).map(id=>'gear_'+id);
+  const skin=()=>[presets.HANDS[hand()].asset,'dermis','pores',...gearKeys(wear())];
   for(const key of [...common,'mineral','spruce','summits','strata','gneiss','loggia','court','grove','vault','dermis','pores'])textures[key]=new T.Texture();
   let render;
   const progressive=['bay','loggia','wave','finish'];
@@ -197,6 +206,10 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
       const bytes=await assets.bytes(id);
       if(closed)return;
       worlds.aurora=bytes;
+    }else if(key.startsWith('gear_')){
+      const source=await unpack(await assets.mesh(key));
+      if(closed)return;
+      render.prepareGear(key.slice(5),source);
     }else if(handOf[key]){
       const source=await unpack(await assets.mesh(id));
       if(closed)return;
@@ -219,8 +232,10 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   // 每帧比对一次存档里的选择，变了才动渲染层：界面只管调 club.setHand / equip / unequip。
   // 网格取失败时不在这里重试，留在原来那只手上，等下次改选或入水前的 render.prepare 再取。
   function dress(){
-    const n=forced.nail||club.ledger.nail,h=forced.hand||club.hand;
+    const n=forced.nail||club.ledger.nail,h=forced.hand||club.hand,w=wear();
     if(n!==nail)render.setNail(nail=n);
+    render.setWear(w);
+    if(idle)for(const key of gearKeys(w))if(!loaded.has(key)&&!tasks[key]){const work=prepare([key]);if(work)work.catch(err=>console.warn(err));}
     if(h===picked)return;
     picked=h;
     const key=presets.HANDS[hand()].asset;

@@ -269,20 +269,12 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
   return mix(c,air,haze);
 }
 `;
+// The procedural coral cord (gear 1); the deep weave (gear 0) is drawn in shaders.js. Every other band is a model.
 const band=`
 vec3 wristwear(vec3 p,vec3 n,vec3 V,vec3 R,vec2 chart,float k){
   float along=chart.y*1000.,across=chart.x*1000.;
-  vec3 c=gear==1.?vec3(.76,.029,.012):gear==2.?vec3(.016,.37,.219):
-    gear==3.?vec3(.422,.55,.629):gear==4.?vec3(.91,.431,.076):vec3(.096,.035,.32);
-  vec3 trim=gear==5.?vec3(.055,1.4,1.34):gear==3.?vec3(.048,.195,.41):vec3(.942,.54,.132);
-  float edge=abs(along+41.5);
-  float inlay=0.;
-  if(gear==1.)inlay=step(.88,sin(along*.77+sin(across*1.64)));
-  if(gear==2.)c*=.92+.28*sin(along*.53+sin(across*.47));
-  if(gear==3.)inlay=step(.84,abs(sin((along+sin(across*.69))*.427)));
-  if(gear==4.)inlay=step(.71,sin(across*.79+abs(along+41.)*.57));
-  if(gear==5.)inlay=1.-smoothstep(.69,1.28,abs(along+41.+sin(across*.42-now*2.)*3.8));
-  inlay=max(inlay,smoothstep(7.88,8.52,edge));
+  vec3 c=vec3(.76,.029,.012),trim=vec3(.942,.54,.132);
+  float inlay=max(step(.88,sin(along*.77+sin(across*1.64))),smoothstep(7.88,8.52,abs(along+41.5)));
   c=mix(c,trim,k==18.?1.:inlay);
   if(k==25.){
     float facet=abs(across)+abs(along+41.);
@@ -292,7 +284,6 @@ vec3 wristwear(vec3 p,vec3 n,vec3 V,vec3 R,vec2 chart,float k){
   float glint=pow(sat(dot(R,normalize(vec3(.18,.89,-.45)))),28.);
   vec3 lit=c*(.47+.72*sat(n.y)+.57*sat(dot(n,sun)));
   lit+=vec3(.91,.83,.74)*(glint+.41*pow(1.-sat(abs(dot(n,V))),3.));
-  if(gear==5.)lit+=trim*inlay;
   return lit*mix(vec3(.613,.828,.92),vec3(1.),smoothstep(-.18,.05,p.y));
 }
 `;

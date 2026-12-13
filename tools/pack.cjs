@@ -79,6 +79,21 @@ async function hands(type,raw=false){
   if(built.marks.style)extra.style=built.marks.style;
   return mesh(Buffer.concat(parts),parts[0].length,rows,extra);
 }
+// 腕饰：art/gear/<id>.glb 经 art/gear.cjs 按两种手型各贴合一遍，两套位置和法线、共用的贴图坐标和索引；
+// 底色贴图（RGB 底色、A 材质类别）本来就是 webp，原样放在文件头部，所以 npm test 与正式构建逐字节相同。
+// 数值先落到 2 的幂次网格上（位置 2^-17 米≈8 微米、法线 2^-10、贴图坐标 2^-14），浮点数的低位全是 0，压缩后小一半多。
+const grid=(a,bits)=>Buffer.from(Float32Array.from(a,v=>Math.round(v*2**bits)/2**bits).buffer);
+async function gear(id){
+  const b=await require('../art/gear.cjs').build(id),n=b.g.pos.length/3;
+  const rows=[],parts=[Buffer.concat([b.image,Buffer.alloc(-b.image.length&3)])];
+  for(const [type,f] of Object.entries(b.fitted)){
+    rows.push(['position_'+type,3,n],['normal_'+type,3,n]);
+    parts.push(grid(f.pos,17),grid(f.normal,10));
+  }
+  rows.push(['atlas',2,n],['index',1,b.g.idx.length]);
+  parts.push(grid(b.g.uv,14),Buffer.from(b.g.idx.buffer));
+  return mesh(Buffer.concat(parts),parts[0].length,rows,{slot:b.slot,alloy:b.alloy,albedo:{type:'image/webp',size:b.image.length}});
+}
 const lod={wave:[320,320],bay:[1600,400],finish:[128,128],loggia:[768,768]};
 function texture(key,small=false){
   // Do not subsample RGB channels which encode different physical quantities.
@@ -100,4 +115,4 @@ function texture(key,small=false){
   }
   return fs.readFileSync(file);
 }
-module.exports={scene,hands,texture,lod};
+module.exports={scene,hands,gear,texture,lod};

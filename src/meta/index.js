@@ -392,12 +392,16 @@ function createClub(host={},preview=false){
   }
   roll();settle(META_KEYS);notices.length=0;
   if(!preview&&profile.dirty)save();
-  // Read-only view kept for rendering: render.js selects the band shader by `gear`, and the
-  // platform passes `hand` and `nail` (ids in src/hands.js, try-on included) to render.setHand / setNail.
+  // Read-only view kept for rendering, try-on included: the platform passes `hand` and `nail` (ids in src/hands.js)
+  // to render.setHand / setNail, and `band` / `watch` (model ids, '' for none) with `gear` (the procedural band
+  // drawn when the band has no model) to render.setWear.
+  const look=slot=>{const i=shop.worn(slot,d.trial&&d.trial.item);return i&&i.look||{};};
   const ledger={
-    get gear(){const b=shop.worn('band',d.trial&&d.trial.item);return b&&b.look?b.look.gear:0;},
+    get gear(){return look('band').gear||0;},
+    get band(){return look('band').model||'';},
+    get watch(){return look('watch').model||'';},
     get hand(){return d.hand||'male';},
-    get nail(){const n=shop.worn('nail',d.trial&&d.trial.item);return n&&n.look?n.look.nail:'none';},
+    get nail(){return look('nail').nail||'none';},
     get calm(){return d.settings.calm;}
   };
   const club={preview,notices,ledger,

@@ -1,7 +1,8 @@
 'use strict';
 // Wrist and nail catalog, inventory and one equipped item per slot.
-// `look.gear` selects the band shader variant and `look.nail` a lacquer in src/hands.js;
-// items without a model are `ready:false`.
+// `look.model` names a wrist model (art/gear/<id>, worn on the left wrist for bands, the right for watches),
+// `look.gear` one of the two procedural bands drawn with the arm (0 deep weave, 1 coral cord) and `look.nail`
+// a lacquer in src/hands.js; items without a look are `ready:false`.
 const {obj}=require('./profile.js');
 // `wrist` slots make up the wrist collection that achievements count; an `optional` slot may be left empty.
 // The band stays first: the canvas workshop opens on slots[0].
@@ -10,26 +11,26 @@ const RARITY=['','普通','精良','稀有','史诗','传说'];
 const SOURCES=['starter','shop','signin','achievement','level','chest'];
 const CATALOG=[
   // id, slot, name, rarity, source, price (shop) or coin value, look
-  ['deep_weave','band','深海织带',1,'starter',0,{gear:0,base:'#283d4c',trim:'#c5d9de'}],
-  ['coral_cord','band','珊瑚红绳',1,'shop',60,{gear:1,base:'#d4352c',trim:'#ffd176'}],
-  ['jade_ring','band','碧玉金环',2,'shop',180,{gear:2,base:'#159e86',trim:'#ffdb83'}],
-  ['tide_chain','band','潮汐银链',2,'shop',360,{gear:3,base:'#ccddea',trim:'#4483a9'}],
-  ['corona','band','日冕腕甲',3,'signin',900,{gear:4,base:'#dc8b24',trim:'#ffeda7'}],
-  ['aurora_trail','band','极光星轨',4,'shop',2400,{gear:5,base:'#493f96',trim:'#5bf9ea'}],
+  ['deep_weave','band','深海织带',1,'starter',0,{gear:0}],
+  ['coral_cord','band','珊瑚红绳',1,'shop',60,{gear:1}],
+  ['jade_ring','band','碧玉金环',2,'shop',180,{model:'jade_ring'}],
+  ['tide_chain','band','潮汐银链',2,'shop',360,{model:'tide_chain'}],
+  ['corona','band','日冕腕甲',3,'signin',900,{model:'corona'}],
+  ['aurora_trail','band','极光星轨',4,'shop',2400,{model:'aurora_trail'}],
   ['shell_braid','band','贝壳编绳',1,'shop',40,null],
   ['sea_glass','band','海玻璃串',2,'shop',240,null],
   ['lantern_cord','band','渔火绳结',2,'chest',200,null],
   ['ember_thread','band','赤岩焰绳',3,'shop',1200,null],
   ['lighthouse','band','灯塔铜环',3,'achievement',800,null],
   ['koi_scale','band','锦鲤鳞环',4,'level',2000,null],
-  ['moon_well','band','月井玉镯',5,'shop',6000,null],
+  ['moon_well','band','月井玉镯',5,'shop',6000,{model:'moon_well'}],
   ['dive_basic','watch','浅滩潜水表',1,'shop',80,null],
   ['lap_timer','watch','计圈秒表',2,'shop',260,null],
-  ['rain_dial','watch','听雨表盘',3,'shop',1000,null],
+  ['rain_dial','watch','听雨表盘',3,'shop',1000,{model:'rain_dial'}],
   ['reef_chrono','watch','珊瑚计时码表',3,'chest',900,null],
-  ['abyss_gauge','watch','深海压力表',4,'shop',3000,null],
+  ['abyss_gauge','watch','深海压力表',4,'shop',3000,{model:'abyss_gauge'}],
   ['aurora_compass','watch','极光罗盘表',4,'achievement',2500,null],
-  ['tide_tourbillon','watch','潮汐陀飞轮',5,'shop',8000,null],
+  ['tide_tourbillon','watch','潮汐陀飞轮',5,'shop',8000,{model:'tide_tourbillon'}],
   ['dawn_regatta','watch','晨赛冠军表',5,'level',5000,null],
   // Nail lacquers: `nail` is the preset the renderer paints, `color` a swatch for interfaces and
   // `finish` how that swatch is drawn ('pearl' adds an iridescent sheen; plain gloss otherwise).

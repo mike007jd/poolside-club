@@ -17,13 +17,14 @@
 //                       pNN 定格在划臂相位 0.NN（如 p05,p20,p35），连拍几张看一整个周期；
 //                       另有查蒙皮的定格手型 fist 握拳、wrap 同一只拳但拇指尽量往指背上扣、curl 半卷、splay 张开、rest 骨架静止姿态，须点名才拍；
 //                       配 --view back|palm|side|edge 把手背、手心、拇指侧、小指侧翻向镜头（默认 back）。
-//   --gear <0..5>       腕带款式（src/meta/shop.js 的 look.gear），默认用存档里戴着的那款（预览里是 0）。
+//   --band <物品 id>    左腕戴哪件手环（src/meta/shop.js 的 id，如 jade_ring、deep_weave），默认预览里的初始织带。
+//   --watch <物品 id>   右腕戴哪块表（如 rain_dial），默认不戴。两项都可用逗号写多个值。
 //   --arm <L|R>         划水相位和特写对准哪只手，默认 L。
 //   --zoom <倍数>       特写的拉近倍数，默认用每个时刻各自的值（2.4 或 2.6）。
 //   --ahead <米>        特写瞄准点从手腕沿手的指向前移多少，默认每个时刻各自的值（0.10 或 0.12）。
 //                       看指尖和甲周可以加大，例如 --zoom 5 --ahead 0.15。
 //   --out <目录>        输出目录，默认 out/closeup。
-//                       文件名 <场馆>_<手型>_<甲色>_<序号><时刻>_<L|R>_full.png 和 …_close.png。
+//                       文件名 <场馆>_<手型>_<甲色>[_<手环>][_<手表>]_<序号><时刻>_<L|R>_full.png 和 …_close.png。
 //   --size <宽x高>      视口，默认 1280x640，须横屏。--scale <数> 设备像素比，默认 2。
 //                       画布像素受游戏 1920×1080 总像素上限约束，默认得到 2036×1018。
 //   --format <png|jpg>  默认 png（无损，便于逐像素对比）。
@@ -56,7 +57,6 @@ async function capture(opt){
   const d=game.debug,s=d.state,T=PoolThree;
   await Promise.race([d.ready,new Promise(done=>setTimeout(done,3000))]);
   d.hold(true);
-  if(opt.gear!==null)Object.defineProperty(s.club.ledger,'gear',{get:()=>opt.gear,configurable:true});
   // 镜头：渲染器每帧自己算视角，这里在投影矩阵更新时把视角收窄 zoom 倍，眼位和着色都不变。
   const proto=T.PerspectiveCamera.prototype,update=proto.updateProjectionMatrix;
   let zoom=1,camera=null;
@@ -182,7 +182,7 @@ async function capture(opt){
 }
 
 function options(argv){
-  const o={venue:'sunset',hand:'female',nail:'none',moment:MOMENTS.join(','),arm:'L',out:'out/closeup',size:'1280x640',scale:'2',format:'png'};
+  const o={venue:'sunset',hand:'female',nail:'none',band:'',watch:'',moment:MOMENTS.join(','),arm:'L',out:'out/closeup',size:'1280x640',scale:'2',format:'png'};
   for(let i=0;i<argv.length;i+=2){
     const key=argv[i].replace(/^--/,'');
     if(!argv[i].startsWith('--')||argv[i+1]===undefined)throw Error('参数要成对写：--名称 值（看文件开头的用法）');
@@ -197,6 +197,7 @@ function options(argv){
   for(const a of arms)if(a!=='L'&&a!=='R')throw Error('--arm 只能是 L 或 R');
   if(o.format!=='png'&&o.format!=='jpg')throw Error('--format 只能是 png 或 jpg');
   return {...o,width,height,scale:Number(o.scale)||2,venues:list(o.venue),hands:list(o.hand),nails:list(o.nail),moments,arms,
+    bands:o.band?list(o.band):[''],watches:o.watch?list(o.watch):[''],
     zoom:o.zoom?Number(o.zoom):0,ahead:o.ahead===undefined?null:Number(o.ahead)};
 }
 
@@ -293,9 +294,9 @@ async function main(){
     fs.mkdirSync(o.out,{recursive:true});
     const source='('+capture.toString()+')';
     let count=0;
-    for(const venue of o.venues)for(const hand of o.hands)for(const nail of o.nails)for(const moment of o.moments)for(const arm of o.arms){
+    for(const venue of o.venues)for(const hand of o.hands)for(const nail of o.nails)for(const band of o.bands)for(const watch of o.watches)for(const moment of o.moments)for(const arm of o.arms){
       const url=new URL(base);
-      for(const [k,v] of [['venue',venue],['hand',hand],['nail',nail]])url.searchParams.set(k,v);
+      for(const [k,v] of [['venue',venue],['hand',hand],['nail',nail],['band',band],['watch',watch]])if(v)url.searchParams.set(k,v);
       await page('Page.navigate',{url:url.href+'&hold'});
       let state='';
       for(let i=0;i<600&&state!=='ready';i++){
@@ -306,8 +307,8 @@ async function main(){
       }
       if(state==='plain')throw Error('页面里没有 game.debug：这份产物不是 node build.cjs --dev 出的开发构建');
       if(state!=='ready')throw Error('60 秒内页面没有载入完成：'+url.href);
-      const r=await evaluate(source+'('+JSON.stringify({moment,arm,format:o.format,zoom:o.zoom,ahead:o.ahead,view:o.view,gear:o.gear===undefined?null:Number(o.gear)})+')');
-      const name=[venue,hand,nail,POSES.includes(moment)?moment+'-'+(o.view||'back'):MOMENTS.includes(moment)?(MOMENTS.indexOf(moment)+1)+moment:moment,arm].join('_');
+      const r=await evaluate(source+'('+JSON.stringify({moment,arm,format:o.format,zoom:o.zoom,ahead:o.ahead,view:o.view})+')');
+      const name=[venue,hand,nail,...[band,watch].filter(Boolean),POSES.includes(moment)?moment+'-'+(o.view||'back'):MOMENTS.includes(moment)?(MOMENTS.indexOf(moment)+1)+moment:moment,arm].join('_');
       for(const view of ['full','close'])fs.writeFileSync(path.join(o.out,name+'_'+view+'.'+o.format),Buffer.from(r[view],'base64'));
       count+=2;
       console.log(name+'  '+r.width+'x'+r.height+'  '+JSON.stringify(r.state));

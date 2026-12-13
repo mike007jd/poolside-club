@@ -514,7 +514,8 @@ void main(){
       float bark=fract(p.y*7.4+s*.21+.11*cork);
       c=vec3(.046,.021,.011)*(.42+.56*bark)*pow(cork/.52,2.)*(key*nl*sunVis+.18);
     }
-  }else {
+  }else {${scan?`
+    if(k==26.)c=jewel(p,n,V,L);else`:''}{
     if(k==25.&&gear<.5)discard;
     if((k==17.||k==18.||k==25.)&&gear>.5)c=wristwear(p,n,V,R,T,k);
     else if(k==17.||k==18.){
@@ -526,18 +527,20 @@ void main(){
       c=web*(.58+1.54*sat(n.y)+key*nl)+skyHit(p,R)*(.016+.025*grain)+key*glint*.046;
       if(k==18.)c=metal(p,n,V,R,.66,nl)*vec3(.66,.721,.751)*(.795+.124*grain);
     }else c=skin(p,n,V,k,T,L);
-  }
+  }}
   if(k<30.)c=haze(c,dist);
-  if((k>=15.&&k<=19.)||k==25.){
+  // The swimmer (arms, legs, wristwear) takes each venue's grade.
+  bool body=(k>=15.&&k<=19.)||k==25.||k==26.;
+  if(body){
     if(station>.5)c*=vec3(.554,.844,1.08);
     if(lake>.5)c=c*vec3(.405,.61,.811)+vec3(.0,.032,.037);
   }
   if(baths>.5){
-    if((k>=15.&&k<=19.)||k==25.)c*=vec3(.852,.946,1.);
+    if(body)c*=vec3(.852,.946,1.);
     c=mix(c,vec3(.414,.425,.45),1.-exp(-.0042*dist));
   }
   if(garden>.5){
-    if((k>=15.&&k<=19.)||k==25.)c=mix(c,c.gbr,.071)*vec3(.84,.939,.986);
+    if(body)c=mix(c,c.gbr,.071)*vec3(.84,.939,.986);
     c=mix(c,vec3(.329,.407,.449),.21*smoothstep(6.,29.,dist));
   }
   float alpha=encodeDepth(p.y,dist);

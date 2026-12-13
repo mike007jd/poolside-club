@@ -271,5 +271,56 @@ ${scan?`
   if(leg)c=mix(c*vec3(.496,.611,.69),vec3(.018,.077,.098),.11);
   return c;
 }
+${scan?`
+// 腕饰模型（kind 26，art/gear.cjs）：底色贴图的 A 是材质类别（255 - 80×类别号），alloy 每类两格：
+// 底色乘数 rgb 与金属度；粗糙度、自发光、清漆（表镜、珐琅、玉的那层亮面）。光照、接触阴影、出水湿亮和水下焦散与手同一套。
+// meta.y 是朝向前臂轴线的内侧面，压在手臂的阴影里。
+uniform vec4 alloy[8];
+vec3 jewel(vec3 p,vec3 n,vec3 v,vec2 meta){
+  vec4 tex=texture2D(albedo,A);
+  vec3 col=tex.rgb*tex.rgb*(.4+.6*tex.rgb);
+  float cls=(1.-tex.a)*3.1875;
+  vec4 m0=vec4(0.),m1=vec4(0.);
+  for(int i=0;i<4;i++){float w=max(0.,1.-abs(cls-float(i)));m0+=w*alloy[2*i];m1+=w*alloy[2*i+1];}
+  col*=m0.rgb;
+  float metal=m0.a,rough=m1.x,glow=m1.y,coat=m1.z;
+  float sunken=1.-smoothstep(-.022,.002,p.y);
+  float through=sunken*(.111+.767*smoothstep(.032,.174,-p.y));
+  // Fresh out of the water the film makes every surface a little sharper.
+  rough*=1.-.35*(1.-sunken)*(1.-smoothstep(1.,5.,wash));
+  vec3 Ld=normalize(mix(sun,keyDir,through));
+  float facingKey=sat(dot(n,keyDir));
+  float exposed=visibilityAt(p+n*.0016,facingKey);
+  float ambient=1.-.82*sat(meta.y);
+  float nl=sat(dot(n,Ld)),nv=max(dot(n,v),.03),up=sat(.49+.51*n.y);
+  vec3 skylight=mix(vec3(.078,.168,.206),vec3(.312,.366,.461),up)+vec3(.117,.217,.227)*sat(-n.y)+vec3(.063,.234,.23)*up*through;
+  vec3 direct=mix(vec3(2.08,1.01,.376),vec3(.879,.691,.483),through);
+  vec3 specLight=mix(vec3(2.07,1.32,.613),vec3(1.24,1.33,1.35),through);
+  vec3 R=reflect(-v,n);
+  vec3 sky=skyHit(p,R);
+  sky=mix(sky,vec3(.037,.297,.363),1.-smoothstep(-.14,.101,R.y));
+  // Polished metal needs contrast: a bright band above the horizon over a dark floor, blurred with roughness.
+  float strip=smoothstep(.05,.3,R.y)*(1.-smoothstep(.62,.9,R.y));
+  vec3 env=sky*(.45+.8*strip)+vec3(.62,.6,.56)*pow(sat(1.-abs(R.y-.22)*3.2),4.)*(1.-.6*through);
+  env=mix(env,skylight*1.2,sat(rough*1.7-.15));
+  vec3 F0=mix(vec3(.04),col,metal);
+  vec3 F=F0+(1.-F0)*pow(1.-nv,5.)*(1.-.6*rough);
+  vec3 h=normalize(Ld+v);
+  float nh=sat(dot(n,h)),a=max(rough*rough,.003),a2=a*a;
+  float D=a2/(3.141593*sq(nh*nh*(a2-1.)+1.));
+  float vis=.5/max(.001,nl*mix(nv,1.,a)+nv*mix(nl,1.,a));
+  vec3 Fh=F0+(1.-F0)*pow(1.-sat(dot(v,h)),5.);
+  vec3 c=col*(1.-metal)*(skylight*ambient+direct*exposed*pow(sat((dot(n,Ld)+.2)/1.2),1.3));
+  c+=env*F*ambient+specLight*Fh*min(D*vis*nl,24.)*exposed;
+  // Clear coat: a near-mirror layer over dials, enamel and jade.
+  float Fc=coat*(.04+.96*pow(1.-nv,5.));
+  float Dc=.0001/(3.141593*sq(nh*nh*(.0001-1.)+1.));
+  c=c*(1.-Fc)+sky*Fc*ambient+coat*specLight*.04*min(Dc*.25*nl,60.)*exposed;
+  c+=col*glow*(.6+.4*(1.-through));
+  float shimmer=caustic(p.xz*2.72+vec2(.411*p.y,p.y*1.78));
+  vec3 bent=c*vec3(.634,.83,.925)*(.771+min(shimmer,1.76)*.429);
+  bent+=vec3(.076,.245,.267)*sat(n.y)*(.14+shimmer)*sat(-p.y*3.8)*ambient*(1.-metal);
+  return mix(c,bent,smoothstep(.04,.16,-p.y));
+}`:''}
 `;
 module.exports={skinning,lightFrame,contactVert,materials};

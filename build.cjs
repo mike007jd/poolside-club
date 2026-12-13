@@ -82,6 +82,8 @@ async function main(){
   // 手部网格：pack.hands() 每种手型生成一个文件，运行时 platform-web 的 load() 只取用到的那只，
   // 解包后交给 render.prepareSwimmer。
   for(const [type,hand] of Object.entries(HANDS))mesh(hand.asset,await pack.hands(type),'手部');
+  // 腕饰模型：每件一个文件 gear_<id>（两种手型的贴合都在里面），戴上或试戴时才取。
+  for(const id of Object.keys(require('./art/gear.json')))mesh('gear_'+id,await pack.gear(id),'腕饰');
 
   const ads=adUnits();
   const out=await bundle({config:{assets:manifest,ads},playtest,dev});

@@ -1,0 +1,106 @@
+{
+  "jade_ring": {
+    "slot": "band", "tris": 2000, "texture": 512,
+    "classes": [
+      {"name": "jade"},
+      {"name": "gold", "hue": [30, 75], "sat": [0.4, 1], "val": [0.45, 1]}
+    ],
+    "alloy": [
+      {"tint": [1, 1, 1], "metal": 0, "rough": 0.16, "coat": 0.6, "glow": 0},
+      {"tint": [1.05, 0.95, 0.7], "metal": 1, "rough": 0.24, "coat": 0, "glow": 0}
+    ],
+    "fit": {"edge": -27, "gap": 1.2}
+  },
+  "tide_chain": {
+    "slot": "band", "tris": 2500, "texture": 512,
+    "classes": [
+      {"name": "silver"},
+      {"name": "enamel", "hue": [180, 250], "sat": [0.25, 1], "val": [0, 1]}
+    ],
+    "alloy": [
+      {"tint": [1, 1, 1.03], "metal": 1, "rough": 0.22, "coat": 0, "glow": 0},
+      {"tint": [1, 1, 1], "metal": 0, "rough": 0.12, "coat": 0.8, "glow": 0}
+    ],
+    "fit": {"edge": -27, "gap": 1.2}
+  },
+  "corona": {
+    "slot": "band", "tris": 2000, "texture": 512,
+    "classes": [
+      {"name": "gold"}
+    ],
+    "alloy": [
+      {"tint": [1.05, 0.92, 0.62], "metal": 1, "rough": 0.26, "coat": 0, "glow": 0}
+    ],
+    "fit": {"edge": -27, "gap": 1.0}
+  },
+  "aurora_trail": {
+    "slot": "band", "tris": 2000, "texture": 512,
+    "classes": [
+      {"name": "enamel"},
+      {"name": "glow", "hue": [165, 205], "sat": [0.35, 1], "val": [0.55, 1]}
+    ],
+    "alloy": [
+      {"tint": [1, 1, 1], "metal": 0, "rough": 0.14, "coat": 0.7, "glow": 0},
+      {"tint": [1, 1, 1], "metal": 0, "rough": 0.2, "coat": 0.5, "glow": 1.6}
+    ],
+    "fit": {"edge": -27, "gap": 1.0}
+  },
+  "moon_well": {
+    "slot": "band", "tris": 2500, "texture": 1024,
+    "classes": [
+      {"name": "jade"},
+      {"name": "gold", "hue": [30, 70], "sat": [0.45, 1], "val": [0.5, 1]},
+      {"name": "moonstone", "hue": [190, 250], "sat": [0.08, 1], "val": [0.6, 1]}
+    ],
+    "alloy": [
+      {"tint": [1, 1, 1], "metal": 0, "rough": 0.18, "coat": 0.6, "glow": 0},
+      {"tint": [1.05, 0.95, 0.7], "metal": 1, "rough": 0.24, "coat": 0, "glow": 0},
+      {"tint": [1, 1, 1], "metal": 0, "rough": 0.06, "coat": 1, "glow": 0.25}
+    ],
+    "fit": {"edge": -27, "gap": 1.2}
+  },
+  "rain_dial": {
+    "slot": "watch", "tris": 3500, "texture": 1024,
+    "classes": [
+      {"name": "strap"},
+      {"name": "steel", "sat": [0, 0.13], "val": [0.55, 1]},
+      {"name": "dial", "hue": [150, 215], "sat": [0.15, 1], "val": [0, 0.55]}
+    ],
+    "alloy": [
+      {"tint": [1, 1, 1], "metal": 0, "rough": 0.55, "coat": 0, "glow": 0},
+      {"tint": [0.95, 0.97, 1], "metal": 1, "rough": 0.2, "coat": 0, "glow": 0},
+      {"tint": [1, 1, 1], "metal": 0, "rough": 0.35, "coat": 1, "glow": 0}
+    ],
+    "fit": {"edge": -27, "gap": 1.0, "keep": 34, "blend": 22}
+  },
+  "abyss_gauge": {
+    "slot": "watch", "tris": 4000, "texture": 1024,
+    "classes": [
+      {"name": "rubber"},
+      {"name": "steel", "sat": [0, 0.16], "val": [0.42, 1]},
+      {"name": "dial", "hue": [190, 245], "sat": [0.35, 1], "val": [0.12, 1]},
+      {"name": "lume", "hue": [60, 160], "sat": [0.08, 0.5], "val": [0.72, 1]}
+    ],
+    "alloy": [
+      {"tint": [1, 1, 1], "metal": 0, "rough": 0.5, "coat": 0, "glow": 0},
+      {"tint": [0.95, 0.97, 1], "metal": 1, "rough": 0.18, "coat": 0, "glow": 0},
+      {"tint": [1, 1, 1], "metal": 0, "rough": 0.3, "coat": 1, "glow": 0},
+      {"tint": [1, 1, 1], "metal": 0, "rough": 0.3, "coat": 1, "glow": 0.9}
+    ],
+    "fit": {"edge": -27, "gap": 1.0, "keep": 34, "blend": 22}
+  },
+  "tide_tourbillon": {
+    "slot": "watch", "tris": 4000, "texture": 1024,
+    "classes": [
+      {"name": "strap"},
+      {"name": "rose", "hue": [5, 45], "sat": [0.18, 0.75], "val": [0.55, 1]},
+      {"name": "pearl", "sat": [0, 0.16], "val": [0.62, 1]}
+    ],
+    "alloy": [
+      {"tint": [1, 1, 1], "metal": 0, "rough": 0.42, "coat": 0, "glow": 0},
+      {"tint": [1.04, 0.88, 0.8], "metal": 1, "rough": 0.2, "coat": 0, "glow": 0},
+      {"tint": [1, 1, 1], "metal": 0, "rough": 0.2, "coat": 1, "glow": 0.05}
+    ],
+    "fit": {"edge": -27, "gap": 1.0, "keep": 34, "blend": 22}
+  }
+}
