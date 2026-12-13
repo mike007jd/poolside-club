@@ -291,13 +291,17 @@ function levelPop(club,list){
     unlocks:club.venues().filter(v=>v.unlockLevel>=first&&v.unlockLevel<=top).map(v=>'新场馆开放 · '+v.name)};
 }
 // 金币 / 泳券的「+」：只列真能领到的途径，一条都没有时 offers 为空，入口不该出现。
+// 每条带 state：ready 现在能领 | wait 冷却中（seconds 秒后可领）| full 泳券满了 | out 今天领完 | off 别的原因暂时领不了；
+// 只有 ready 可点（disabled 为假）。冷却的秒数每秒在变，控制器每秒重算一次，界面就地改字。
 function topup(club,kind){
   const ads=Object.fromEntries(club.ads().map(p=>[p.id,p])),offers=[];
   function add(id,reward,extra=''){
     const p=ads[id];
     if(!p||['unavailable','preview','vip'].includes(p.reason))return;
-    offers.push({id,ad:true,reward,left:p.left,max:p.daily,
-      note:(p.reason==='cooldown'?clock(p.wait)+' 后可以再领':p.reason==='full'?'泳券满了，用掉再来':'今天还可以领 '+p.left+' 次')+extra});
+    const state=!p.left?'out':p.reason==='cooldown'?'wait':p.reason==='full'?'full':p.reason?'off':'ready';
+    offers.push({id,ad:true,reward,left:p.left,max:p.daily,state,disabled:state!=='ready',seconds:state==='wait'?p.wait:0,
+      note:state==='wait'?clock(p.wait)+' 后可以再领':state==='full'?'泳券满了，用掉再来':state==='out'?'今天领完了，明天再来'
+        :state==='off'?'现在领不了':'今天还可以领 '+p.left+' 次'+extra});
   }
   if(kind==='ticket')add('tickets',{kind:'ticket',amount:PLACEMENT.tickets.reward.tickets});
   else{const [lo,hi]=PLACEMENT.free_chest.reward.coins;add('free_chest',{kind:'coin',amount:lo},' · 随机 '+lo+'–'+hi+' 枚');}

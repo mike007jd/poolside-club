@@ -6,7 +6,7 @@
 //   game     src/game-core.js：s、standby / show / dive / pause / audio / input / cancel
 //   ui       src/ui 的 createUI()：show(layer, node, again)、toast(text, opts)；again 为真表示同一个界面换了数据重画
 //   screens  src/ui 的界面函数：renderLobby、renderHud、updateHud、hudFeedback、renderPause…
-//            可选 patchHud(node,d)、updateLobby(node,d)：就地更新，返回 false 表示做不到
+//            可选 patchHud(node,d)、updateLobby(node,d)、updateTopup(node,d)、updateLoading(node,d)：就地更新，返回 false 表示做不到
 //   view     {prepare(venue, swim)}：按需加载，返回 Promise，已就绪时返回空
 //   sound    {play(key, gain)}
 //   host     {now(), thumb(venueId), vibrate(type), canVibrate, version, suspended()}
@@ -21,7 +21,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const now=()=>host.now?host.now():Date.now();
   const thumb=id=>host.thumb?host.thumb(id):'';
   const hud=createHud({club,ui,screens,host,sound});
-  const shown={},drawn={},swipes=new Map(),held=[];
+  const shown={},drawn={},nodes={},swipes=new Map(),held=[];
   let base='',panels=[],pops=[],selected=s.venue.id,loading=null,retry=null,serial=0,before=null,lobbyNode=null,lobbySeconds=-1,tickAt=0;
 
   // ——— 提示 ———
@@ -31,15 +31,18 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const plain=n=>club.describe(n).replace(/\s+/g,' ');
 
   // ——— 渲染：数据没变就不重建节点 ———
+  // 只有几个数在变的界面（倒计时、进度）：界面层给了就地更新的函数就不重建节点。
+  const PATCH={renderTopup:'updateTopup',renderLoading:'updateLoading'};
   function put(layer,name,data){
     const key=name?name+'\n'+JSON.stringify(data):'';
-    if(shown[layer]===key)return null;
+    if(shown[layer]===key)return;
     shown[layer]=key;
+    const patch=name&&PATCH[name]&&drawn[layer]===name&&nodes[layer]&&screens[PATCH[name]];
+    if(patch&&patch(nodes[layer],data))return;
     const node=name?screens[name](data):null;
     // 同一个界面只是数据变了（切页签、领了一项）：告诉容器这不是新打开的，别再播一遍入场动画。
     ui.show(layer,node,!!name&&drawn[layer]===name);
-    drawn[layer]=name||'';
-    return node;
+    drawn[layer]=name||'';nodes[layer]=node;
   }
   function drawLobby(){
     const d=M.lobby(club,{selected,thumb,now:now()}),seconds=d.chest?d.chest.seconds:0;
@@ -75,7 +78,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(base==='lobby')drawLobby();
     const p=top(),q=pops[0];
     if(p)put('panel',...PANELS[p.id](p));else put('panel');
-    if(q)put('pop',q.screen,q.data);else put('pop');
+    if(q)put('pop',q.screen,dataOf(q));else put('pop');
   }
   function open(id,params={},{replace=false}={}){
     if(!PANELS[id])return;
@@ -85,7 +88,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   const close=()=>{panels.pop();};
   // 弹窗：on 是它认的动作，处理前先收起；返回 false 表示这次不收（比如广告没看完）。
+  // data 给函数时每次刷新重算（带倒计时的弹窗），frame() 每秒替它刷新一次。
   function pop(screen,data,on={}){if(data)pops.push({screen,data,on});}
+  const dataOf=q=>typeof q.data==='function'?q.data():q.data;
 
   // ——— 运营层通知 ———
   // 泳中给 HUD 做即时反馈；在大厅和面板里飘一行字（红点和升级弹窗从存档状态推，不依赖这条队列）。
@@ -271,9 +276,12 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       say(kind==='ticket'?'泳券每天打开时补到 '+club.wallet().ticketCap+' 张':'游泳、任务、签到和成就都能得到金币');
       return;
     }
-    pop('renderTopup',d,{
+    pop('renderTopup',()=>M.topup(club,kind),{
       cancel(){},
       offer(id){
+        // 冷却中、满了、领完了的条目界面上是灰的，点不到；万一到了这里也不发起广告。
+        const o=M.topup(club,kind).offers.find(x=>x.id===id);
+        if(!o||o.disabled)return false;
         if(id==='tickets')ad('tickets',{},r=>{pops.shift();granted('泳券到手',r);});
         else if(id==='free_chest')ad('free_chest',{},r=>{pops.shift();granted('免费宝箱',r);});
         return false;
@@ -448,9 +456,13 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function frame(){
     drain();
     if(s.stage==='swim'&&base==='hud'&&!s.portrait)hud.frame(s);
-    else if(base==='lobby'&&!panels.length&&!pops.length&&!club.busy){
+    else if(!club.busy){
       const t=Math.floor(now()/1000);
-      if(t!==tickAt){tickAt=t;drawLobby();}
+      if(t===tickAt)return;
+      tickAt=t;
+      // 每秒一次：大厅的宝箱倒计时，和开着的领取弹窗里的冷却倒计时。
+      if(pops[0]&&typeof pops[0].data==='function')refresh();
+      else if(base==='lobby'&&!panels.length&&!pops.length)drawLobby();
     }
   }
   // 页面回到前台（或广告、竖屏结束）。

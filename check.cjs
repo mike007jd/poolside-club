@@ -470,7 +470,7 @@ function fakeScreens(extra={}){
   const special={
     updateHud(node,d){node.d=d;calls.updates++;},
     hudFeedback(node,f){calls.fx.push(f);},
-    patchHud:undefined,updateLobby:undefined,...extra
+    patchHud:undefined,updateLobby:undefined,updateTopup:undefined,updateLoading:undefined,...extra
   };
   const screens=new Proxy({},{get:(o,k)=>k in special?special[k]:d=>{calls.renders[k]=(calls.renders[k]||0)+1;return {screen:k,d};}});
   return {screens,calls};
@@ -1425,6 +1425,16 @@ function testModel(){
   // The ticket top-up names what the ad pays; a full wallet is told so.
   assert.deepStrictEqual(model.topup(ads,'ticket').offers.map(o=>[o.id,o.reward,o.left]),[['tickets',{kind:'ticket',amount:3},6]]);
   assert(model.topup(ads,'coin').offers[0].reward.amount===20);
+  assert(model.topup(ads,'coin').offers.every(o=>o.state==='ready'&&!o.disabled&&o.seconds===0));
+  // A full ticket wallet, a chest on cooldown and a spent daily cap are listed but cannot be tapped.
+  {
+    const clubOf=seed=>createClub({now:c.now,showAd:()=>true,load:()=>seed});
+    const day=M.calendar.dayOf(c.now()),states=(club,kind)=>model.topup(club,kind).offers.map(o=>[o.state,o.disabled,o.seconds]);
+    assert.deepStrictEqual(states(ads,'ticket'),[['full',true,0]]);
+    assert.deepStrictEqual(states(clubOf({v:1,day,tickets:2}),'ticket'),[['ready',false,0]]);
+    assert.deepStrictEqual(states(clubOf({v:1,day,ads:{used:{free_chest:1},last:{free_chest:c.now()-60000}}}),'coin'),[['wait',true,120]]);
+    assert.deepStrictEqual(states(clubOf({v:1,day,ads:{used:{free_chest:5,tickets:6}}}),'coin'),[['out',true,0]]);
+  }
   // Monday noon: the daily list resets at midnight, the weekly one next Monday.
   assert.strictEqual(model.tasks(ads,{now:c.now()}).resetSeconds,43200);
   assert.strictEqual(model.tasks(ads,{tab:'weekly',now:c.now()}).resetSeconds,43200+6*86400);
@@ -1642,6 +1652,29 @@ async function testApp(){
   assert(club.coins-coins>=20&&club.coins-coins<=60&&t.view.pop==='renderReward');
   t.ok();assert(t.layer('base').d.chest.state==='wait'&&t.layer('base').d.chest.seconds===180);
   t.press('chest');await settle();assert(!t.view.pop&&t.ui.toasts.pop().text.includes('后可以再开'));
+  // While it does, the coin top-up lists it greyed out with the time left: the button takes no tap,
+  // the countdown runs by itself, and the entry comes back when the wait is over.
+  t.press('topup','coin');
+  let offer=()=>t.layer('pop').d.offers[0];
+  assert(t.view.pop==='renderTopup'&&offer().state==='wait'&&offer().disabled&&offer().seconds===180&&offer().note==='3:00 后可以再领');
+  coins=club.coins;const said=t.ui.toasts.length;t.press('offer','free_chest');await settle();
+  assert(!club.busy&&club.coins===coins&&t.view.pop==='renderTopup'&&t.ui.toasts.length===said);
+  c.add(4000);t.app.frame();assert(offer().seconds===176&&offer().note==='2:56 后可以再领'&&t.ui.again.pop,'redrawn in place of itself, without the entrance');
+  c.add(176000);t.app.frame();assert(offer().state==='ready'&&!offer().disabled&&offer().seconds===0&&offer().note.startsWith('今天还可以领 4 次'));
+  t.press('offer','free_chest');await settle();
+  assert(club.coins>coins&&t.view.pop==='renderReward');t.ok();
+  // An interface that can patch the pop-up is not asked to rebuild it for a second gone by, only when an entry changes state.
+  {
+    const patched=[],v=visit(club,{host:{now:c.now},screens:{updateTopup(node,d){patched.push(d.offers[0].seconds);return node.d.offers[0].state===d.offers[0].state;}}});
+    v.press('topup','coin');
+    const builds=v.calls.renders.renderTopup,was=v.layer('pop');
+    c.add(1000);v.app.frame();c.add(1000);v.app.frame();v.app.frame();
+    assert.deepStrictEqual(patched,[179,178]);assert(v.calls.renders.renderTopup===builds&&v.layer('pop')===was);
+    c.add(178000);v.app.frame();
+    assert(v.calls.renders.renderTopup===builds+1&&v.layer('pop').d.offers[0].state==='ready');
+    v.press('cancel');assert(!v.view.pop);
+  }
+  t.app.refresh();
   const shows=t.ui.shows;
   c.add(1000);t.app.frame();assert(t.ui.shows===shows,'the countdown alone does not rebuild the lobby every second');
   c.add(180000);t.app.frame();assert(t.layer('base').d.chest.state==='ad');
@@ -1825,6 +1858,12 @@ async function testScreens(){
     for(const x of t.layer('panel').d.list.filter(x=>x.state==='claim')){t.press('claim-task',x.id);check(t,tag+' task reward');t.ok();}
     check(t,tag+' tasks claimed');t.press('close');t.ok();
     check(t,tag+' lobby after');
+    if(ads){
+      // A chest just opened: the coin top-up lists it with the wait and a button that cannot be tapped.
+      t.press('chest');await settle();t.ok();t.press('topup','coin');m=check(t,tag+' top-up on cooldown');
+      assert(/3:00 后可以再领/.test(m)&&/<button[^>]*data-act="offer"[^>]*disabled/.test(m)&&!/adtag/.test(m));
+      t.press('cancel');
+    }
   }
   for(const act of ['profile','topup','open','venue','join','trial','locked','chest','pause','resume','leave','volume','toggle','close','claim-result','double-result',
     'slot','preview','buy','equip','tryon','tab','claim-ach','claim-all','claim-task','go','swap','claim-node','checkin','checkin-double','pick','nail',

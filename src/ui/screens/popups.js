@@ -44,19 +44,35 @@ ${g||d.text||d.cost?`<div class="dialog-b">${g?`<span class="dialog-gear">${gear
 </section></div>`);
 }
 
-/** 金币 / 泳券的「+」入口：几条领取方式，一行一条。看广告的条目在 o.ad 为真时才带播放标；今天领完的置灰。 */
+/**
+ * 金币 / 泳券的「+」入口：几条领取方式，一行一条。看广告的条目在 o.ad 为真时才带播放标。
+ * o.disabled 为真的条目（冷却中、泳券满了、今天领完）按钮置灰不可点，原因写在 o.note 里；
+ * 冷却倒计时每秒变一次，用 updateTopup(node, d) 就地改字，不重画。
+ */
+const offerOff=o=>!!o.disabled||o.max>0&&o.left<=0;
+const offerKey=o=>o.id+':'+(o.state||'')+':'+(offerOff(o)?1:0);
+const offerNote=o=>o.note||(o.max>0?Math.max(0,o.left)+'/'+o.max:'');
+const offersOf=d=>d.offers.filter(o=>d.kind==='coin'?o.reward.kind==='coin':o.reward.kind==='ticket');
 export function renderTopup(d){
-  const rows=d.offers.filter(o=>d.kind==='coin'?o.reward.kind==='coin':o.reward.kind==='ticket').map(o=>{
-    const out=o.max>0&&o.left<=0;
-    return `<li class="${cx('offer',out&&'out')}"><span class="offer-art">${rewardArt(o.reward)}</span><b class="offer-n n">×${num(o.reward.amount)}</b>
-${o.note?`<span class="offer-left">${esc(o.note)}</span>`:o.max>0?`<span class="offer-left n">${Math.max(0,o.left)}/${o.max}</span>`:''}
-${o.cost?btn('兑换',{act:'offer',arg:o.id,size:'sm',sub:icon(o.cost.kind)+num(o.cost.amount)}):btn(out?'明天再来':'免费领',{kind:out?'off':'main',ad:!!o.ad&&!out,act:'offer',arg:o.id,size:'sm',disabled:out})}</li>`;
+  const rows=offersOf(d).map(o=>{
+    const off=offerOff(o),out=o.state==='out'||o.max>0&&o.left<=0;
+    return `<li class="${cx('offer',off&&'out')}" data-offer="${esc(offerKey(o))}"><span class="offer-art">${rewardArt(o.reward)}</span><b class="offer-n n">×${num(o.reward.amount)}</b>
+<span class="${cx('offer-left',!o.note&&'n')}">${esc(offerNote(o))}</span>
+${o.cost?btn('兑换',{act:'offer',arg:o.id,size:'sm',sub:icon(o.cost.kind)+num(o.cost.amount),disabled:off}):btn(out?'明天再来':'免费领',{kind:off?'off':'main',ad:!!o.ad&&!off,act:'offer',arg:o.id,size:'sm',disabled:off})}</li>`;
   }).join('');
   return el(`<div class="modal pop"><section class="dialog dialog-wide">
 <button class="tap ibtn ibtn-close dialog-close" data-act="cancel" aria-label="关闭">${icon('close')}</button>
 <h2 class="dialog-h">${d.kind==='coin'?'领金币':'领泳券'}</h2>
 <ul class="offers">${rows||'<li class="offer-none">今天没有可领的了</li>'}</ul>
 </section></div>`);
+}
+
+/** 就地更新领取弹窗里每条的说明（冷却倒计时）。条目换了或可领状态变了返回 false，调用方整块重画。 */
+export function updateTopup(node,d){
+  const rows=[...node.querySelectorAll('.offer')],list=offersOf(d);
+  if(!rows.length||rows.length!==list.length||list.some((o,i)=>rows[i].dataset.offer!==offerKey(o)))return false;
+  list.forEach((o,i)=>{const t=rows[i].querySelector('.offer-left');if(t)t.textContent=offerNote(o);});
+  return true;
 }
 
 /** 等待（广告加载中之类）：挡住操作的一小块，转圈加一句话。没有按钮，由调用方收起。 */

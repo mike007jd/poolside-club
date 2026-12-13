@@ -446,6 +446,7 @@
 .offer-n{flex:1;font-size:2rem;line-height:1}
 .offer-left{flex:none;font-size:1.25rem;line-height:1;color:var(--tx2)}
 .offer.out .offer-art,.offer.out .offer-n{opacity:.4}
+.offer .btn:disabled{pointer-events:none}
 .offer-none{padding:2.4rem 0 1rem;text-align:center;font:600 1.3rem/1 var(--font);color:var(--tx2)}
 /* 加载中 / 载入失败 */
 .load{display:flex;flex-direction:column;align-items:center;gap:1.4rem;width:26rem;max-width:calc(100% - 6.4rem)}
