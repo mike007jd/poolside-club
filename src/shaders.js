@@ -920,10 +920,15 @@ void main(){
   if(station>.5)c*=vec3(.92,1.,1.03);
   if(canyon>.5)c+=vec3(.089,.035,.008)*eventGlow;
   if(veil>.001){
-    vec2 w=texture2D(waveMap,st*ratio*.51+vec2(0.,now*.047)).rg-.5;
-    float level=veil*1.48-.23+sin(st.x*13.+now*.48)*.035+.098*w.y-st.y;
-    vec3 deep=vec3(.053,.256,.286)+.073*w.x+.08*st.y;
-    c=mix(c,deep,smoothstep(-.124,.064,level))+.269*exp(-sq((level+.056)*32.));
+    // A close wash of air while the gaze changes sides. Keep it at the local pool brightness.
+    vec2 w=texture2D(waveMap,center*.29+vec2(.07,-.17)*now).rg-.5;
+    float level=veil*1.48-.23+sin(st.x*13.+now*.48)*.035+.12*w.y-st.y;
+    float day=1.-.37*garden-.46*station-.41*night;
+    vec2 flow=texture2D(waveMap,center*.58+w*.08-vec2(.01,.235)*now).rb;
+    float mist=smoothstep(.34,.72,flow.x+w.x*.6)*(.21+.69*flow.y);
+    vec3 surge=mix(vec3(.023,.343,.399),vec3(.16,.647,.715),st.y)+.094*w.x;
+    surge+=vec3(.45,.42,.37)*(mist+.14*flow.y);
+    c=mix(c,surge*day,smoothstep(-.124,.064,level))+.18*exp(-sq((level+.056)*32.));
   }
   gl_FragColor=vec4(c,1.);
 }

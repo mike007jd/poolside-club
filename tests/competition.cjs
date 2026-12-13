@@ -11,6 +11,7 @@ const {createCompetitionHost}=require('../src/platform/competition.js');
 const {tapConfig}=require('../tools/taptap.cjs');
 const {fresh}=require('../tools/economy.cjs');
 const {run}=require('../tools/race-check.cjs');
+const {enter,stepTurn,cameraYaw,cameraPitch,wash,dock}=require('../src/turn.js');
 
 function mechanics(){
   const places=new Set();
@@ -59,6 +60,35 @@ function mechanics(){
   assert.equal(lake.event.splits.length,20);
   assert.equal(lake.event.splits.at(-1),lake.event.score);
   assert(lake.event.splits.every((ms,i)=>ms>(lake.event.splits[i-1]||0)));
+}
+function calmTurns(){
+  // The same inputs earn the same split times, touch and prize in both camera modes.
+  for(const hz of [30,60,120]){
+    const w=fresh();
+    w.club.setSetting('calm',true);
+    const calm=run(w,'sprint','casual',{hz}),roll=run(fresh(),'sprint','casual',{hz});
+    assert.deepEqual(calm.event.splits,roll.event.splits);
+    assert.deepEqual(calm.event.form,roll.event.form);
+    assert.equal(calm.coins,roll.coins);
+    for(const heading of [1,-1]){
+      const s={heading,club:{ledger:{calm:true}},arms:[],venue:{length:25},speed:2,body:heading>0?0:Math.PI,
+        pitch:-.14,yaw:heading>0?0:Math.PI,advance:24.25,z:-11.05*heading,lengths:0,water:{impulse(){}}};
+      enter(s);
+      assert(s.entry.calm&&s.entry.open);
+      s.club.ledger.calm=false;
+      let cover=0;
+      for(let f=0;f<hz*3;f++){
+        stepTurn(s,1/hz,()=>{});
+        const yaw=cameraYaw(s),mask=wash(s);
+        assert.equal(cameraPitch(s),s.pitch);
+        if(s.turn>=dock||s.turn<.6)assert.equal(mask,0);
+        if(mask===1)cover++;
+        else assert(Math.abs(Math.sin(yaw))<1e-8,'view rotated outside wash');
+        if(s.turn>dock)assert(Math.cos(yaw)*heading<-.999);
+      }
+      assert(cover/hz<.34&&cover/hz>.22);
+    }
+  }
 }
 function guides(){
   for(const id of ['sprint','lake']){
@@ -287,7 +317,7 @@ async function platform(){
   onShow({query:{sceneParam:template[1]}});assert.equal(invited,'sprint');off();assert(!onShow);
 }
 async function verify(){
-  mechanics();guides();touchFinish();emptyPool();await history();await accounting();await platform();
+  mechanics();calmTurns();guides();touchFinish();emptyPool();await history();await accounting();await platform();
   console.log('Verified timed swims, glints, wall bonus, ghosts, stamps, visit ledger, midnight and TapTap callback contracts');
 }
 module.exports=verify;

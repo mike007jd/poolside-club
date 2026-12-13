@@ -3,7 +3,7 @@ const {billboards}=require('./billboards.js');
 const S=require('./shaders.js');
 const {COUNT}=require('./ripples.js');
 const {R,landscape}=require('./expeditions.js');
-const {cameraPitch}=require('./turn.js');
+const {cameraPitch,cameraYaw,wash}=require('./turn.js');
 const {SUN,roomBatch,attribute}=require('./world.js');
 const {BAY}=require('./venues.js');
 const presets=require('./hands.js');
@@ -323,7 +323,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     ][venue.index];
     const sway=state.stage==='gallery'?.011*Math.sin(.32*state.time):0;
     const pitch=(at(cameraPitch(state),frame[3])+(state.photo?.pitch||0))*h;
-    const yaw=at(state.yaw,frame[4]+sway)+(state.photo?.yaw||0);
+    const yaw=at(cameraYaw(state),frame[4]+sway)+(state.photo?.yaw||0);
     camera.position.set(at(state.x,frame[0]),h*at(state.y,frame[1]),at(state.z,frame[2]));
     camera.rotation.set(pitch,-yaw,(state.roll+state.twist)*h,'YXZ'); camera.updateMatrixWorld();
     data.eye.copy(camera.position);
@@ -373,8 +373,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
       architecture[0].rotation.y=-s.advance/R;
     }
     unis.stillness.value=s.stillness;
-    const cover=s.club.ledger.calm&&s.turn?Math.min(1,s.turn/.51,Math.max(0,(3.2-s.turn)/.45)):0;
-    unis.veil.value=cover;
+    unis.veil.value=wash(s);
     rain.visible=s.rain&&s.y>.018;
     // Settle from the gallery camera into the actual swimmer's eyes. Input
     // can interrupt the approach and propels the body on the same frame.
@@ -382,7 +381,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     arrival=1-u*u*(3-2*u);
     if(s.mode!=='idle')arrival*=Math.max(0,1-(s.time-s.started)/.61)**2;
     if(s.photo)arrival=0;
-    focalLength(s.burst,s.photo?.zoom);
+    focalLength(s.club.ledger.calm?s.burst*.28:s.burst,s.photo?.zoom);
     const field=s.water;
     if(waterMap.image.data!==field.pixels)waterMap.image={width:field.N,height:field.N,data:field.pixels};
     if(revision!==field.revision){

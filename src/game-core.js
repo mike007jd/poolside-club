@@ -364,8 +364,8 @@ function createMotion(sound,s){
     // Outside the reef only a tumble turn puts the camera fully under water.
     const movingHead=s.mode==='swim'&&linked&&t-previous<1.53;
     const cycle=s.scull?breast.breath(s):null;
-    const fold=!s.venue.loop&&((s.mode==='swim'&&!s.scull&&!lastWall&&s.advance>=length-1.16)||
-      (s.mode==='turn'&&(!s.scull||s.turn>.56)&&s.turn<3.04));
+    const fold=!s.venue.loop&&((s.mode==='swim'&&!s.scull&&!calm&&!lastWall&&s.advance>=length-1.16)||
+      (s.mode==='turn'&&(!s.entry.open||s.turn>.56)&&s.turn<3.04));
     level=clamp(level+dt*(fold?2.14:-2.1));
     const breathLift=pulse((breath-.013)/1.12);
     const face=cycle?cycle.glide:movingHead?1-breathLift:0;

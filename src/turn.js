@@ -6,9 +6,11 @@ const gate=(a,b,t)=>{
 };
 const dock=1.52,kick=1.76,finish=3.84;
 function enter(s){
-  const h=s.heading;
+  // In calm mode the swimmer turns at the wall without rolling upside down.
+  // Sample once so a settings change during a pause cannot flip a half-finished turn.
+  const h=s.heading,calm=!!s.club.ledger.calm;
   s.mode='turn';s.turn=0;
-  s.entry={z:s.z*h,advance:s.advance,speed:s.speed,number:s.lengths+1,open:!!s.scull};
+  s.entry={z:s.z*h,advance:s.advance,speed:s.speed,number:s.lengths+1,calm,open:!!s.scull||calm};
   if(s.scull)s.entry.approach=s.arms.map(a=>a.pose);
   for(const a of s.arms)a.queued=0;
 }
@@ -80,6 +82,17 @@ function head(s){
   s.y-=depth*(1-gate(2.27,3.46,t));
   s.y+=.011*sin(PI*gate(dock,dock+.12,t))-.024*sin(PI*gate(kick,2.08,t));
 }
+// The torso pivots continuously. Change the gaze only behind the passing water,
+// leaving both the wall approach and the timed push visible at full speed.
+function cameraYaw(s){
+  if(!s.turn||!s.entry?.calm)return s.yaw;
+  const h=s.heading;
+  return s.yaw-s.body+(h>0?0:PI)+h*PI*gate(.98,1.23,s.turn);
+}
+function wash(s){
+  if(!s.turn||!s.entry?.calm)return 0;
+  return gate(.61,.96,s.turn)*(1-gate(1.25,dock,s.turn));
+}
 function cameraPitch(s){
   const t=s.turn;
   if(!t||s.entry?.open)return s.pitch;
@@ -98,4 +111,4 @@ function toPool(s,x,y,z){
   const c=cos(s.body),v=sin(s.body);
   return {x:s.x+c*x+v*z,y,z:s.z+v*x-c*z};
 }
-module.exports={gate,dock,kick,finish,enter,stepTurn,head,cameraPitch,toPool};
+module.exports={gate,dock,kick,finish,enter,stepTurn,head,cameraPitch,cameraYaw,wash,toPool};
