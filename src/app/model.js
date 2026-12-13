@@ -171,7 +171,8 @@ function result(club,{before=null,thumb=()=>''}={}){
     letter:r.letter,delivered:r.delivered,
     records:{distance:!!before&&before.meters>0&&r.meters>before.meters+.5,topSpeed:!!before&&before.speed>0&&top>before.speed+.005},
     coins:r.coins,xp,
-    level:{level:from.level,maxed:cap(from),xp:cap(from)?1:from.into,xpNext:cap(from)?1:from.need,gained:before&&!cap(from)?Math.max(0,l.xp-from.xp):0},
+    level:{level:l.level,from:from.level,xp:cap(l)?1:l.into,xpNext:cap(l)?1:l.need,
+      start:from.level===l.level?from.into:0},
     sponsor:club.offer('swim_sponsor')?0:r.sponsor,boostCoins:r.boostCoins,ready:club.houseReady()
   };
 }
@@ -323,12 +324,16 @@ function gearPop(club,id){
   return i?{kind:'gear',title:i.slot==='nail'?'新美甲':'新腕饰',gear:gear(i),rewards:[]}:null;
 }
 // list: club.claimLevel() 的返回值。
-function levelPop(club,list){
+function levelPop(club,list,thumb=()=>''){
   const top=list[list.length-1].level,first=list[0].level;
   const sum=list.reduce((n,x)=>({coins:n.coins+x.reward.coins,xp:n.xp+x.reward.xp,tickets:n.tickets+x.reward.tickets,
     items:n.items.concat(x.reward.items)}),{coins:0,xp:0,tickets:0,items:[]});
-  return {kind:'levelup',title:'泳社升级',level:top,rewards:rewards(club,sum),
-    unlocks:club.venues().filter(v=>!v.signedOpen&&v.unlockLevel>=first&&v.unlockLevel<=top).map(v=>'新场馆开放 · '+v.name)};
+  const unlocked=club.venues().filter(v=>!v.signedOpen&&v.unlockLevel>=first&&v.unlockLevel<=top)
+    .sort((a,b)=>a.unlockLevel-b.unlockLevel);
+  const next=unlocked.at(-1);
+  return {kind:'levelup',title:'泳社升级',from:first-1,level:top,rewards:rewards(club,sum),
+    venue:next&&{id:next.id,name:next.name,thumb:thumb(next.id)},
+    unlocks:unlocked.map(v=>'新场馆开放 · '+v.name)};
 }
 // 金币 / 泳券的「+」：只列真能领到的途径，一条都没有时 offers 为空，入口不该出现。
 // 每条带 state：ready 现在能领 | wait 冷却中（seconds 秒后可领）| full 泳券满了 | out 今天领完 | off 别的原因暂时领不了；

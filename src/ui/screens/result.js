@@ -8,7 +8,7 @@ import {btn,count,board} from '../parts.js';
 const stat=(value,unit,label,isNew)=>`<div class="${cx('res-stat',isNew&&'new')}"><b class="n">${value}<small>${unit}</small></b><span>${label}${isNew?'<i class="res-new">新纪录</i>':''}</span></div>`;
 
 export function renderResult(d){
-  const L=d.level,after=L.xp+L.gained,up=!L.maxed&&after>=L.xpNext,rec=d.records||{};
+  const L=d.level,rec=d.records||{};
   return runCounts(el(board({
     cls:'result',title:d.glides!=null?'蛙泳 · 完美蹬腿 '+num(d.glides)+' 次':'离馆结算',close:'',
     body:`<div class="res-photo" style="background-image:url('${esc(d.venue.thumb)}')"><b>${esc(d.venue.name)}</b>${d.letter?`<button class="tap photo-goto" data-act="mail" data-arg="${esc(d.letter)}">${d.delivered?'读回信':'查看邀约'} ›</button>`:d.ready?'<button class="tap photo-goto" data-act="club">去泳社领取 ›</button>':''}</div>
@@ -18,7 +18,7 @@ export function renderResult(d){
   <div class="res-gain">
     <div class="res-coin">${icon('coin')}<div>${count(d.coins,{prefix:'+',delay:350,dur:900})}${d.boostCoins?`<small>含加倍 +${num(d.boostCoins)}</small>`:''}</div></div>
     <div class="res-xp">${icon('xp')}<b class="n">+${num(d.xp)}</b>
-      <span class="res-lv"><b class="n">Lv.${L.level}</b><span class="bar"><i class="bar-fill" style="width:${pct(Math.min(after,L.xpNext),L.xpNext)};--from:${pct(L.xp,L.xpNext)}"></i></span>${up?'<i class="res-up">升级</i>':''}</span></div>
+      <span class="res-lv"><b class="n">Lv.${L.from<L.level?L.from+' → ':''}${L.level}</b><span class="bar"><i class="bar-fill" style="width:${pct(L.xp,L.xpNext)};--from:${pct(L.start,L.xpNext)}"></i></span></span></div>
   </div>
   <div class="res-acts">${btn('回到泳馆',{kind:d.sponsor?'plain':'main',act:'claim-result',size:'lg',wide:!d.sponsor})}${d.sponsor?btn('领赞助',{ad:'swim_sponsor',act:'swim-sponsor',size:'lg',wide:true,sub:icon('coin')+'+'+num(d.sponsor)}):''}</div>
 </div>`

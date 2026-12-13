@@ -87,8 +87,8 @@ const SCREENS={
   result:{name:'离馆结算',states:['','plain','levelup','noads'],view(st){
     if(st==='noads')noAds();
     const d=F.result,v=venueOf(S.venue);d.venue={id:v.id,name:v.name,thumb:v.thumb};
-    if(st==='plain'){d.records={distance:false,topSpeed:false};d.distance=310;d.laps=12;d.coins=62;d.xp=40;d.level.gained=40;}
-    if(st==='levelup'){d.xp=260;d.level.gained=260;}
+    if(st==='plain'){d.records={distance:false,topSpeed:false};d.distance=310;d.laps=12;d.coins=62;d.xp=40;d.level.xp=380;}
+    if(st==='levelup'){d.xp=260;d.level={from:4,level:5,start:0,xp:123,xpNext:1600};}
     return {panel:UI.renderResult(d)};
   }},
   shop:{name:'商店',states:['','legend','afford','source','owned','stamp','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor'],view(st){

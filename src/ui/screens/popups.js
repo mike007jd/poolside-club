@@ -21,7 +21,13 @@ export function renderReward(d){
     hero=`<div class="pr-col"><div class="pr-gear r${g.rarity}"><span class="pr-gear-art">${gearHero(g)}</span></div><div class="pr-name"><b>${esc(g.name)}</b>${rtag(g.rarity)}</div></div>`;
     acts=btn('收下',{kind:'plain',act:'ok',size:'lg'})+btn(d.island?'戴上去鲸歌岛':g.slot==='nail'?'马上涂上':'马上戴上',{act:'equip',arg:g.id,size:'lg'});
   }else if(d.kind==='levelup'){
-    hero=`<div class="pr-col"><div class="pr-level"><small>泳社等级</small>${count(d.level,{from:d.level-1,delay:350,dur:450,cls:'pr-lv'})}</div>${(d.unlocks||[]).map(u=>`<p class="pr-line">${esc(u)}</p>`).join('')}</div>`;
+    if(d.venue){
+      const total=d.unlocks.length;
+      const name=total>1?d.venue.name+'等 '+total+' 座':d.venue.name;
+      hero=`<div class="pr-venue pr-landscape" style="background-image:linear-gradient(0deg,#041727df,transparent),url('${esc(d.venue.thumb)}')">
+        <small>Lv.${d.level} · 新场馆开放</small><b>${esc(name)}</b></div>`;
+      acts=btn('收下',{kind:'plain',act:'ok',size:'lg'})+btn('去'+d.venue.name,{act:'view-venue',size:'lg',ic:'next'});
+    }else hero=`<div class="pr-level"><small>泳社等级</small>${count(d.level,{from:d.from,delay:350,dur:450,cls:'pr-lv'})}</div>`;
   }else if(d.kind==='unlock'&&d.venue){
     hero=`<div class="pr-col"><div class="pr-venue" style="background-image:url('${esc(d.venue.thumb)}')"></div><div class="pr-name"><b>${esc(d.venue.name)}</b></div></div>`;
   }else if(d.kind==='vip'){

@@ -161,7 +161,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const list=club.claimLevel();
     if(!list.length)return;
     chime(.85);buzz('medium');
-    pop('renderReward',M.levelPop(club,list),{ok(){}});
+    const level=M.levelPop(club,list,scenic);
+    pop('renderReward',level,{ok(){},
+      'view-venue'(){
+        if(!level.venue||s.stage!=='gallery')return;
+        panels=[];club.dismiss();choose(level.venue.id);
+        record('discover',{source:'level',venue:level.venue.id});
+      }
+    });
   }
   // 还没选过手型：进了大厅、面前没有别的面板和弹窗时才请玩家选。结算和升级奖励排在它前面，一样一样来。
   function firstRun(){

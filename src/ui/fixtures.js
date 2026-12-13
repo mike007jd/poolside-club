@@ -54,7 +54,7 @@ export const result={
   records:{distance:true,topSpeed:false},   // 哪几项破了个人纪录
   previousBest:1250,
   coins:262,xp:180,
-  level:{level:12,xp:340,xpNext:500,gained:180},  // 领取前的等级与经验，界面自己算是否升级
+  level:{level:12,from:12,xp:520,xpNext:4050,start:340},
   sponsor:65,boostCoins:20
 };
 
@@ -188,7 +188,8 @@ export const popReward={kind:'reward',title:'领取成功',rewards:[{kind:'coin'
 export const popChest={kind:'reward',title:'活跃宝箱',rewards:[{kind:'coin',amount:50}]};
 export const popGear={kind:'gear',title:'获得腕饰',gear:gearById('moon_well'),rewards:[]};
 export const popNail={kind:'gear',title:'获得美甲',gear:gearById('nail_mermaid'),rewards:[]};
-export const popLevel={kind:'levelup',title:'泳社升级',level:13,rewards:[{kind:'coin',amount:200},{kind:'ticket',amount:2}],unlocks:['再升 1 级开放悬海站']};
+export const popLevel={kind:'levelup',title:'泳社升级',level:6,from:5,rewards:[{kind:'coin',amount:30},{kind:'ticket',amount:2}],
+  unlocks:['新场馆开放 · 悬海站'],venue:{id:'station',name:'悬海站',thumb:photo({id:'station_0'})}};
 export const popUnlock={kind:'unlock',title:'新场馆开放',venue:{id:'station',name:'悬海站',thumb:'venues/thumbs/station.webp'},rewards:[]};
 export const popVip={kind:'vip',title:'永久畅游',text:'以后入水不再用泳券',rewards:[]};
 // 等待（广告加载中）

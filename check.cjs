@@ -1831,10 +1831,10 @@ function testModel(){
   let r=model.result(ads,{before,thumb});
   assert(r.distance===61&&r.coins===Math.floor(61/COIN)&&r.xp===61&&r.seconds===42&&r.topSpeed===1.84&&r.venue.thumb==='t/sunset'&&r.sponsor===40);
   // A first visit has nothing to beat: no record is called against an empty best.
-  assert(!r.records.distance&&!r.records.topSpeed&&r.level.level===1&&r.level.xp===0&&r.level.gained===61);
+  assert(!r.records.distance&&!r.records.topSpeed&&r.level.level===1&&r.level.start===0&&r.level.xp===61);
   // Without the snapshot nothing is called a record and the bar does not move.
   r=model.result(ads);
-  assert(!r.records.distance&&!r.records.topSpeed&&!r.level.gained&&r.level.level===ads.level().level);
+  assert(!r.records.distance&&!r.records.topSpeed&&r.level.start===r.level.xp&&r.level.level===ads.level().level);
   // From the second visit on a record is a better mark than the one before; equalling the best
   // (top speed is capped, so that is where good swimmers end up) is not.
   const again=(meters,mps)=>{
@@ -2082,13 +2082,14 @@ async function testApp(){
   assert(club.busy&&t.view.panel==='result'&&shown.join()==='leave_break:interstitial');
   await settle();
   let res=t.layer('panel').d;
-  assert(res.coins===230/COIN&&res.sponsor===40&&res.distance===230&&!res.records.distance&&res.level.gained===230&&club.coins===230/COIN);
+  assert(res.coins===230/COIN&&res.sponsor===40&&res.distance===230&&!res.records.distance&&res.level.from===1&&res.level.level===2&&res.level.xp===30&&res.level.start===0&&club.coins===230/COIN);
   t.press('swim-sponsor');await settle();
   assert(t.view.panel===''&&shown[1]==='swim_sponsor:rewarded'&&t.ui.toasts.pop().text==='赞助金  +40');
   // The level reward waited for the settlement to close.
   assert(t.view.pop==='renderReward'&&t.layer('pop').d.kind==='levelup'&&t.layer('pop').d.level===club.level().level);
   assert.strictEqual(club.coins,230/COIN+40+t.layer('pop').d.rewards.filter(x=>x.kind==='coin').reduce((n,x)=>n+x.amount,0));
   assert(t.layer('pop').d.unlocks.join()==='新场馆开放 · 听雨庭');
+  t.press('view-venue');assert(t.s.venue.id==='rain'&&club.tickets===4&&!club.active);
   t.ok();assert(!club.level().claimable);
   // A venue behind a level opens once for an ad; that visit takes no ticket.
   ({club,t}=fresh({},{v:SAVE,hand:'male',stats:SEASONED}));
