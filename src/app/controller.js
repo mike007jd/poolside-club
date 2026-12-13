@@ -258,7 +258,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       else ad('venue_trial',{venue:v.id},()=>join(v.id,'',seek));
       return;
     }
-    if(state==='tickets'){noTickets();return;}
+    if(state==='tickets'){topup('ticket');return;}
     ready((event?'race:'+event+':':'join:')+v.id,[[v,false],[v,true]],()=>{
       if(s.stage!=='gallery')return;
       if(s.venue!==v)game.show(v);
@@ -272,11 +272,6 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(letter)record('letter',{guest:letter,action:'accept'});
       record('enter',{venue:v.id,mode:event||'free',style:s.scull?'breast':'crawl',seek:!!seek,goal:s.race?.target?(s.race.target.rank?'rank':'invite'):'none',level:club.level().level});
     });
-  }
-  function noTickets(){
-    const d=M.topup(club,'ticket');
-    if(d.offers.length)topup('ticket');
-    else say('泳券用完了，明天打开会补到 '+club.wallet().ticketCap+' 张','warn','ticket');
   }
   function resume(){
     if(s.stage!=='paused')return;
@@ -389,12 +384,15 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       say(kind==='ticket'?'泳券每天打开时补到 '+club.wallet().ticketCap+' 张':'游泳、任务、签到和成就都能得到金币');
       return;
     }
+    const race=()=>open('events',{event:'sprint'});
+    if(d.offers.length===1&&d.offers[0].id==='race'){race();return;}
     pop('renderTopup',()=>M.topup(club,kind),{
       cancel(){},
       offer(id){
         // 冷却中、满了、领完了的条目界面上是灰的，点不到；万一到了这里也不发起广告。
         const o=M.topup(club,kind).offers.find(x=>x.id===id);
         if(!o||o.disabled)return false;
+        if(id==='race'){race();return;}
         if(id==='tickets')ad('tickets',{},r=>{pops.shift();granted('泳券到手',r);});
         else if(id==='free_chest')ad('free_chest',{},r=>{pops.shift();granted('免费宝箱',r);});
         return false;

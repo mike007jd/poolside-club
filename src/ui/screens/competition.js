@@ -15,7 +15,7 @@ export function renderEvents(d){
   <div class="evt-wrap">
     <div class="evt-list">${tabs}</div>
     <section class="evt-hero" style="${photo(e.thumb)}">
-      <div class="evt-kicker">${e.id==='daily'?'今日同场 · ':''}${esc(e.venueName)}<span>${d.target?esc(d.target.label+' '+d.target.value):e.today?'今日已完赛':'今日首场 '+gain('coin',30,'+')}</span></div>
+      <div class="evt-kicker">${e.id==='daily'?'今日同场 · ':''}${esc(e.venueName)}<span>${d.target?esc(d.target.label+' '+d.target.value):d.ticket?'完赛 '+gain('ticket',1,'+'):e.today?'今日已完赛':'今日首场 '+gain('coin',30,'+')}</span></div>
       <b class="evt-title">${esc(e.name)}</b>
       <span class="evt-rule">${esc(e.rule)}</span>
       <div class="evt-goals">${e.goals.map((t,i)=>`<span class="${e.medal>i?'won':''}">${icon('medal')}${t.name} ${t.score}</span>`).join('')}</div>
@@ -30,7 +30,7 @@ export function renderPodium(d){
   if(d.valid)actions.push(btn('战报',{act:'report',kind:'plain',ic:'camera'}));
   if(d.sponsor)actions.push(btn('赞助金',{act:'sponsor',ad:'race_sponsor',kind:'plain',sub:gain('coin',d.sponsor,'+')}));
   actions.push(btn('再游一次',{act:'race',arg:d.id,ic:'refresh',wide:true}));
-  const earnings=`${gain('coin',d.coins,'+')} ${gain('xp',d.xp,'+')}`;
+  const earnings=`${gain('coin',d.coins,'+')} ${gain('xp',d.xp,'+')} ${d.ticket?gain('ticket',1,'+'):''}`;
   const extras=[d.first?'含首场 +30':'',d.milestone?'周奖励 +'+d.milestone:''].filter(Boolean).join(' · ');
   return el(board({cls:'podium',title:d.title,body:`
   <div class="finish-sheet">

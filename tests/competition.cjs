@@ -129,6 +129,24 @@ async function history(){
   assert.equal(idle.game.s.time,frozen);
   assert(!idle.club.leave().event);
 }
+function emptyPool(){
+  for(const ads of [false,true]){
+    const w=fresh({ads}),c=w.club;
+    c.setHand('female');
+    while(c.tickets>0){assert(c.admit('sunset'));c.track('stroke');c.leave();c.dismiss();}
+    assert(c.raceTicket);
+    const {topup}=require('../src/app/model.js');
+    assert.deepEqual(topup(c,'ticket').offers.map(x=>x.id),ads?['tickets','race']:['race']);
+    assert(c.admit('sunset','sprint'));
+    assert(!c.leave().ticket&&!c.tickets);
+    const result=run(w,'sprint','casual');
+    assert(result.ticket&&c.tickets===1&&!c.raceTicket);
+    assert(podium(c,result,id=>id).ticket);
+    assert(!run(w,'sprint','casual').ticket&&c.tickets===1);
+    assert.equal(createClub(w.host).tickets,1);
+    assert(c.admit('sunset')&&c.tickets===0);
+  }
+}
 async function accounting(){
   const {club,host,wait}=fresh({ads:true});
   assert(club.admit('sunset'));club.leave();
@@ -241,7 +259,7 @@ async function platform(){
   onShow({query:{sceneParam:template[1]}});assert.equal(invited,'sprint');off();assert(!onShow);
 }
 async function verify(){
-  mechanics();touchFinish();await history();await accounting();await platform();
+  mechanics();touchFinish();emptyPool();await history();await accounting();await platform();
   console.log('Verified timed swims, glints, wall bonus, ghosts, stamps, visit ledger, midnight and TapTap callback contracts');
 }
 module.exports=verify;

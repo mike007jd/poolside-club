@@ -96,7 +96,7 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     banner:mail?{text:mail.name+(mail.due?'的回礼':'来信了'),mail:mail.face}:
       {text:club.standings().daily?'今日追光 · '+club.standings().daily+' 分':'今日追光 · 60 秒'},
     // 「+」只在真有获取途径时才有意义：金币是免费宝箱，泳券是看广告补券。
-    topup:{coin:ads,ticket:ads&&!w.vip},
+    topup:{coin:ads,ticket:ads&&!w.vip&&(w.tickets>0||!club.offer('tickets'))},
     entries:{rank:true,club:true}
   };
 }
@@ -340,7 +340,10 @@ function topup(club,kind){
       note:state==='wait'?clock(p.wait)+' 后可以再领':state==='full'?'泳券满了，用掉再来':state==='out'?'今天领完了，明天再来'
         :state==='off'?'现在领不了':'今天还可以领 '+p.left+' 次'+extra});
   }
-  if(kind==='ticket')add('tickets',{kind:'ticket',amount:PLACEMENT.tickets.reward.tickets});
+  if(kind==='ticket'){
+    add('tickets',{kind:'ticket',amount:PLACEMENT.tickets.reward.tickets});
+    if(club.raceTicket&&!club.active)offers.push({id:'race',reward:{kind:'ticket',amount:1},note:'免券参赛，完赛即得'});
+  }
   else{const [lo,hi]=PLACEMENT.free_chest.reward.coins;add('free_chest',{kind:'coin',amount:lo},' · 随机 '+lo+'–'+hi+' 枚');}
   return {kind:kind==='ticket'?'ticket':'coin',offers};
 }

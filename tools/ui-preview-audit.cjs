@@ -31,7 +31,7 @@ const CASES={
   settings:['','launch','mute','novibrate'],
   reward:['','single','chest','gear','nail','levelup','unlock','vip','noads'],
   confirm:['','buy','nail','danger'],
-  topup:['','ticket','empty'],
+  topup:['','ticket','empty','refill'],
   busy:[''],
   rank:['','sprint','local'],
   events:['','sprint','lake'],podium:['','noads'],report:[''],

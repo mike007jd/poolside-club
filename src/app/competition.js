@@ -9,7 +9,7 @@ function menu(club,id,thumb,target){
     medalName:e.best?MEDALS[e.medal]:'',bestText:e.best?scoreText(e.id,e.best)+e.unit:'未挑战',
     goals:e.targets.map((goal,i)=>({name:MEDALS[i+1],score:e.meters?(goal/1000)+' 秒':goal+' 分'}))}));
   const selected=events.find(x=>x.id===id)||events[0];
-  return {events,selected,target:activeTarget(target,selected.id,w.day),stamps:w.stamps,stamped:w.stamped,
+  return {events,selected,ticket:club.raceTicket,target:activeTarget(target,selected.id,w.day),stamps:w.stamps,stamped:w.stamped,
     milestones:w.milestones,tomorrow:venue(w.next).name};
 }
 function rank(club,p,thumb){
@@ -68,7 +68,7 @@ function podium(club,r,thumb){
     metrics:daily?[[Math.floor(r.meters)+' m','里程'],[e.hits+' 次','追光'],[e.perfect+' 次','正中'],[e.maxCombo+' 连','最佳连击']]:
       [[r.strokes+' 划','总划数'],[r.speed.toFixed(2)+' m/s','峰值'],[r.chain+' 划','最长连划'],
         e.id==='sprint'?[e.form?.kick===2?'完美':e.kicks?'成功':e.form?.kick===0?'偏早':'自动','蹬壁']:[(e.splits[9]/1000).toFixed(2)+' 秒','前 50 米']],
-    coins:r.coins,xp:r.xp,prize:e.prize,milestone:e.milestone,first:e.first,stamps:e.stamps,stamped:e.stamped,
+    coins:r.coins,xp:r.xp,ticket:r.ticket,prize:e.prize,milestone:e.milestone,first:e.first,stamps:e.stamps,stamped:e.stamped,
     tomorrow:clubhouse.today,sponsor:club.offer('race_sponsor')?0:r.sponsor};
 }
 function report(club,id,thumb,player,result){

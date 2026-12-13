@@ -42,10 +42,7 @@ function venueCard(v,on){
 function joinButton(d,v,t){
   if(v.state==='locked')return `<button class="tap join-btn join-off" data-act="locked" data-arg="${v.id}">${icon('lock')}<b class="join-cond">${esc(v.unlock)}</b></button>`;
   if(v.state==='trial')return `<button class="tap join-btn join-go" data-act="trial" data-placement="venue_trial" data-arg="${v.id}"><i class="adtag"></i><span class="join-col"><b class="join-main">试游</b><small>${esc(v.unlock)}</small></span></button>`;
-  if(!d.vip&&d.wallet.tickets<d.ticketCost)return t.ticket
-    ?`<button class="tap join-btn join-go" data-act="topup" data-arg="ticket"><i class="adtag"></i><b class="join-main">领泳券</b></button>`
-    // 没有补券的途径：如实写成用完了。仍然能点，点了由运营层说明明天补到几张
-    :`<button class="tap join-btn join-off" data-act="topup" data-arg="ticket">${icon('ticket')}<span class="join-col"><b class="join-cond">泳券用完了</b><small>明天打开时补满</small></span></button>`;
+  if(!d.vip&&d.wallet.tickets<d.ticketCost)return `<button class="tap join-btn join-go" data-act="topup" data-arg="ticket">${icon('ticket')}<span class="join-col"><b class="join-main">领泳券</b><small>${t.ticket?'完赛 +1 · 视频 +3':'免券参赛，完赛 +1'}</small></span></button>`;
   return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main join-word">${d.breast?'蛙泳':'自由泳'}</b><span class="join-cost n">${d.vip?'畅游':v.free?'试游':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
 }
 

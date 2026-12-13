@@ -58,7 +58,7 @@ export function renderTopup(d){
     const off=offerOff(o),out=o.state==='out'||o.max>0&&o.left<=0;
     return `<li class="${cx('offer',off&&'out')}" data-offer="${esc(offerKey(o))}"><span class="offer-art">${rewardArt(o.reward)}</span><b class="offer-n n">×${num(o.reward.amount)}</b>
 <span class="${cx('offer-left',!o.note&&'n')}">${esc(offerNote(o))}</span>
-${o.cost?btn('兑换',{act:'offer',arg:o.id,size:'sm',sub:icon(o.cost.kind)+num(o.cost.amount),disabled:off}):btn(out?'明天再来':'免费领',{kind:off?'off':'main',ad:o.ad&&!off&&o.id,act:'offer',arg:o.id,size:'sm',disabled:off})}</li>`;
+${o.id==='race'?btn('去参赛',{kind:'plain',act:'offer',arg:o.id,size:'sm'}):o.cost?btn('兑换',{act:'offer',arg:o.id,size:'sm',sub:icon(o.cost.kind)+num(o.cost.amount),disabled:off}):btn(out?'明天再来':o.ad?'看视频':'领取',{kind:off?'off':'main',ad:o.ad&&!off&&o.id,act:'offer',arg:o.id,size:'sm',disabled:off})}</li>`;
   }).join('');
   return el(`<div class="modal pop"><section class="dialog dialog-wide">
 <button class="tap ibtn ibtn-close dialog-close" data-act="cancel" aria-label="关闭">${icon('close')}</button>

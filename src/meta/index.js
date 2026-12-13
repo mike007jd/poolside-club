@@ -196,6 +196,8 @@ function createClub(host={},preview=false){
       breaths:g('breaths'),notes:g('notes'),chain:g('chain'),speed:g('speed'),glides:g('glides'),...d.visit,
       continuous:stats.continuous,trial:d.trial&&d.trial.item};
   }
+  // A valid free race can always get a player back into the water at zero tickets.
+  const refillByRace=()=>!preview&&!ads.vip&&!d.tickets;
   function leave(){
     if(!d.active)return null;
     roll();
@@ -215,6 +217,7 @@ function createClub(host={},preview=false){
     d.coins+=prize;
     settlement={...s,delivered,mode:s.event,event,coins:s.coins+prize,mileage:s.coins,sponsor:0,interstitial:false};
     if(event?.valid){
+      if(refillByRace()){d.tickets++;settlement.ticket=true;}
       settlement.sponsor=40+event.tier*15+(event.record?15:0);
       if(offer('race_sponsor'))settlement.sponsor=0;
     }else if(!s.event&&s.meters+1e-7>=50){
@@ -611,6 +614,7 @@ function createClub(host={},preview=false){
     get avatar(){return d.avatar;},
     get coins(){return d.coins;},
     get tickets(){roll();return d.tickets;},
+    get raceTicket(){roll();return refillByRace();},
     get boostLeft(){return boostLeft();},
     get vip(){return ads.vip;},
     get busy(){return pending;},

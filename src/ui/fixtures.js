@@ -224,6 +224,8 @@ export const busy={text:'广告加载中'};
 export const confirm={title:'现在离馆？',text:'已游 128 m。再入馆要用 1 张泳券。',ok:'离馆结算',cancel:'继续游',tone:'normal',act:'leave-now'};
 export const confirmBuy={title:'确认购买',text:'',ok:'购买',cancel:'再看看',tone:'normal',act:'buy-now',cost:{kind:'coin',amount:360},gear:gearById('tide_chain')};
 // 金币 / 泳券的「+」入口。只列真能领到的途径；ad 为 true 的是看广告领取；left/max 是今日剩余次数；note 一句说明（有它就不写次数）
+export const refill=M.topup(createClub({now:()=>now,showAd:()=>false,load:()=>({v:VERSION,day,tickets:0,hand:'male',
+  stats:{all:{meters:250}}})}),'ticket');
 export const topup={
   kind:'coin',
   offers:[

@@ -176,8 +176,8 @@ const SCREENS={
     const d=F.confirm;if(st==='danger')d.tone='danger';
     return {base:UI.renderHud(hudData()),pop:UI.renderConfirm(d)};
   }},
-  topup:{name:'领金币/泳券',states:['','ticket','empty'],view(st){
-    const d=F.topup;d.kind=st==='ticket'?'ticket':'coin';
+  topup:{name:'领金币/泳券',states:['','ticket','empty','refill'],view(st){
+    const d=st==='refill'?F.refill:F.topup;d.kind=st==='ticket'||st==='refill'?'ticket':'coin';
     if(st==='empty')d.offers=[];
     return {base:lobbyBase(),pop:UI.renderTopup(d)};
   }},
