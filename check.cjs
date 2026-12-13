@@ -1783,6 +1783,19 @@ async function testStreams(){
           assert(f(a)===f(b)&&f(a)===f(c),'已分开的指段不能跨指绑骨');
         }
       }
+      // 左右手给同一组手指角度（张开、扭转按侧取反），蒙皮后逐顶点镜像：拇指朝向的左右换算不能错。
+      const pose=side=>({side,phase:.5,pose:[.2,0,.4,0,0,0,.2,0,.1],
+        bones:Float32Array.from({length:25},(_,k)=>(k%5>2?side:1)*(.2+.03*k))});
+      swimmer.update({...g.s,arms:[pose(-1),pose(1)],x:0,y:0,z:0,streamline:0,somersault:0,body:0,twist:0});
+      const skinned=({geometry,palette},i)=>{
+        const {position:P,rig:R}=geometry.attributes,a=palette[R.getX(i)].elements,b=palette[R.getY(i)].elements,k=R.getZ(i);
+        const m=a.map((v,e)=>v+(b[e]-v)*k),x=P.getX(i),y=P.getY(i),z=P.getZ(i);
+        return [m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[2]*x+m[6]*y+m[10]*z+m[14]];
+      };
+      for(let i=0;i<bare;i+=7){
+        const l=skinned(rigs[0],i),r=skinned(rigs[1],i);
+        assert(Math.abs(l[0]+r[0])<1e-5&&Math.abs(l[1]-r[1])<1e-5&&Math.abs(l[2]-r[2])<1e-5,'左右手蒙皮不镜像');
+      }
       // 腕带三件都在尾部，只跟前臂链。
       const parts=new Set();
       for(let i=bare;i<position.count;i++){parts.add(kind.getX(i));assert(rig.getX(i)<=32);}

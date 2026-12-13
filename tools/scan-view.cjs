@@ -51,7 +51,9 @@ const SHAPES={
   open:{flex:[.05,.08,.05],fan:1,thumb:[.1,.1,.1,.4,.1]},
   splay:{flex:[-.1,0,0],fan:1.4,thumb:[0,0,0,.55,0]},
   curl:{flex:[.7,.95,.65],fan:.3,thumb:[.3,.35,.45,.1,.3]},
-  fist:{flex:[1.45,1.7,1.25],fan:0,thumb:[.6,.7,.9,.1,1.2]}
+  fist:{flex:[1.45,1.7,1.25],fan:0,thumb:[.45,.6,.85,-.12,.5]},
+  // 同一只拳，拇指换一组尽量往指背上扣的角度。
+  wrap:{flex:[1.45,1.7,1.25],fan:0,thumb:[.6,.7,.9,.1,1.2]}
 };
 function posed(built,emitted,shape){
   const vm=require('vm'),T=vm.runInNewContext(fs.readFileSync('libs/three.js','utf8')+';PoolThree');

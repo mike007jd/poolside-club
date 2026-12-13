@@ -15,7 +15,7 @@
 //   --moment <名>       默认五个全拍：entry,catch,recover,float,turn。
 //                       breath 侧头换气、flip 前滚翻中途，须点名才拍；
 //                       pNN 定格在划臂相位 0.NN（如 p05,p20,p35），连拍几张看一整个周期；
-//                       另有查蒙皮的定格手型 fist 握拳、curl 半卷、splay 张开、rest 骨架静止姿态，须点名才拍；
+//                       另有查蒙皮的定格手型 fist 握拳、wrap 同一只拳但拇指尽量往指背上扣、curl 半卷、splay 张开、rest 骨架静止姿态，须点名才拍；
 //                       配 --view back|palm|side|edge 把手背、手心、拇指侧、小指侧翻向镜头（默认 back）。
 //   --gear <0..5>       腕带款式（src/meta/shop.js 的 look.gear），默认用存档里戴着的那款（预览里是 0）。
 //   --arm <L|R>         划水相位和特写对准哪只手，默认 L。
@@ -47,8 +47,8 @@
 const fs=require('fs'),path=require('path'),os=require('os'),http=require('http'),{spawn}=require('child_process');
 const MOMENTS=['entry','catch','recover','float','turn'];
 // 查蒙皮用的定格手型，不在默认的五个时刻里，要用 --moment 点名。
-const POSES=['fist','curl','splay','rest'];
-const EXTRA=['breath','flip'];
+const POSES=['fist','wrap','curl','splay','rest'];
+const EXTRA=['breath','flip','palm'];
 const sleep=ms=>new Promise(done=>setTimeout(done,ms));
 
 // 以下函数在页面里执行（源码经 DevTools 协议注入），只能用页面里的全局：game.debug 与 PoolThree。
@@ -109,19 +109,36 @@ async function capture(opt){
       for(let k=0;k<1500&&Math.abs(s.breathe)<.92;k++){if(k%42===0)tap((k/42)%2?.75:.25);step(1);}
       if(Math.abs(s.breathe)<.92)throw Error('游了 25 秒也没等到换气');
     }},
-    flip:{zoom:2.4,ahead:.1,go:()=>turn(1.1)}
+    flip:{zoom:2.4,ahead:.1,go:()=>turn(1.1)},
+    // 手心最朝向镜头的一帧：逐帧走过划臂、换气和一次转身，按掌面法线与手到眼睛连线的夹角挑。
+    palm:{zoom:2.4,ahead:.1,go:()=>{
+      step(160);
+      let best=-2;
+      for(let k=0;k<2400&&s.lengths<1.5;k++){
+        if(k%42===0&&s.mode!=='turn')tap((k/42)%2?.75:.25);
+        step(1);
+        const a=s.arms[arm],p=a.pose,e=new T.Euler(-p[4],p[3]*a.side,p[5]*a.side,'YXZ');
+        const normal=new T.Vector3(0,-1,0).applyEuler(e),eye=new T.Vector3(-a.side*p[0],s.y-p[1],p[2]).normalize();
+        // 手得在画面里：在身前、离视线不太偏。
+        const ahead=p[2]/Math.hypot(p[0],p[1]-s.y,p[2]);
+        const facing=normal.dot(eye);
+        if(ahead>.75&&facing>best+.03){best=facing;picked={full:shot(),near:close(2.4,.1),facing:Math.round(facing*100)/100,mode:s.mode,phase:Math.round(a.phase*100)/100};}
+      }
+    }}
   };
+  let picked=null;
   // 蒙皮检查：漂浮时把两只手的指关节直接摆成给定角度（弧度：四指的掌指、近指间、远指间屈曲和张开量，
   // 拇指的三节屈曲、外展、旋前），手腕按 --view 翻到手背、手心或侧面对着镜头。
   const shapes={
-    fist:{flex:[1.45,1.7,1.25],fan:0,thumb:[.6,.7,.9,.1,1.2]},
+    fist:{flex:[1.45,1.7,1.25],fan:0,thumb:[.45,.6,.85,-.12,.5]},
+    wrap:{flex:[1.45,1.7,1.25],fan:0,thumb:[.6,.7,.9,.1,1.2]},
     curl:{flex:[.7,.95,.65],fan:.3,thumb:[.3,.35,.45,.1,.3]},
     splay:{flex:[-.1,0,0],fan:1.4,thumb:[0,0,0,.55,0]},
     rest:{flex:[0,0,0],fan:0,thumb:[0,0,0,0,0]}
   };
   function shape(name){
     swim(4,null);step(260);
-    const g=shapes[name],fan=[.094,.016,-.067,-.167],turn={back:0,palm:Math.PI,side:Math.PI/2,edge:-Math.PI/2}[opt.view||'back'];
+    const g=shapes[name],fan=[.094,.016,-.067,-.167],turn={back:0,palm:Math.PI,side:Math.PI/2,edge:-Math.PI/2}[opt.view||'back']??Number(opt.view);
     for(const a of s.arms){
       // 相位放在划水中段：漂浮时手型描述会把屈曲打折（src/swimmer.js 的 style），这里要原值。
       a.phase=.5;
@@ -156,6 +173,7 @@ async function capture(opt){
     return image;
   }
   m.go();
+  if(picked)return {full:picked.full,close:picked.near,width:document.querySelector('canvas').width,height:document.querySelector('canvas').height,state:{facing:picked.facing,mode:picked.mode,phase:picked.phase}};
   const canvas=document.querySelector('canvas'),round=x=>Math.round(x*1000)/1000;
   const full=shot();
   const near=close(opt.zoom||m.zoom,opt.ahead==null?m.ahead:opt.ahead);

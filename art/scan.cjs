@@ -584,7 +584,17 @@ async function build(type){
   const scan={digits:L.digits.map(g=>({tip:g.tip.slice(),dir:g.dir.slice(),joints:g.joints.map(j=>j.slice())}))};
   const skin=bind(m.pos,w,near,L,marks);
   if(marks.soften)soften(m.pos,m.idx,w,near,marks.soften);
+  const posed=Float64Array.from(m.pos);
   repose(m.pos,skin,L,w,near,marks);
+  // 摆姿把虎口一圈的三角形拉伸或压缩了多少（面积比的 5%、95% 分位和极值），贴图跟着变形。
+  const area=(p,t)=>{const [a,b,c]=[0,1,2].map(e=>[0,1,2].map(k=>p[3*m.idx[t+e]+k]));return len(cross(sub(b,a),sub(c,a)));};
+  const ratios=[];
+  for(let t=0;t<m.idx.length;t+=3){
+    const k=[0,1,2].map(e=>skin.root[4][w.of[m.idx[t+e]]]);
+    if(Math.max(...k)>.02&&Math.min(...k)<.98&&area(posed,t)>.01)ratios.push(area(m.pos,t)/area(posed,t));
+  }
+  ratios.sort((a,b)=>a-b);
+  const stretch=[0,.05,.95,1].map(q=>Math.round(ratios[Math.min(ratios.length-1,Math.floor(q*ratios.length))]*100)/100);
   const tf=thumbFrame(m.pos,skin,L);
   const early=normals(m.pos,m.idx,w);
   for(let i=0;i<early.length;i++)early[i]=-early[i];
@@ -601,6 +611,11 @@ async function build(type){
     if(z<end+46)m.tone[i]=smooth((z-end-6)/40);
     else if(z<end+95)sample.push(i);
   }
+  // 四指指蹼最深处贴图上有一道生成时烘进去的红褶，褶底三毫米内换成均色。
+  for(const q of [...L.digits[1].webs,L.digits[2].webs[1]])for(let i=0;i<bare;i++){
+    const d=len(sub([m.pos[3*i],m.pos[3*i+1],m.pos[3*i+2]],q));
+    if(d<6)m.tone[i]=Math.min(m.tone[i],smooth((d-2)/4));
+  }
   m.skinIndex=m.idx.slice();
   const plainIndexCount=m.idx.length,plainVertexCount=m.pos.length/3;
   for(let i=0;i<plainVertexCount;i++)m.kind.push(15);
@@ -614,7 +629,7 @@ async function build(type){
   if(normal[3*top+1]<=0)throw Error('法线朝里：检查 '+type+'.glb 的面朝向');
   // 接触遮蔽：与程序化手同一套射线烘焙，在右臂静止姿态上做。
   const shade=String.fromCharCode(...ambient(m,normal,plainIndexCount,plainVertexCount).map(v=>v+48));
-  return {type,marks,m,skin,chart,normal,L,scan,bare,thumb,thumbFrame:tf,cuff:sample,plainIndexCount,plainVertexCount,count,shade,
+  return {type,marks,m,skin,chart,normal,L,scan,bare,stretch,thumb,thumbFrame:tf,cuff:sample,plainIndexCount,plainVertexCount,count,shade,
     image:raw.image,mime:raw.mime,frame};
 }
 
@@ -670,6 +685,7 @@ async function inspect(type){
 }
 if(require.main===module)build(process.argv[2]||'female').then(b=>{
   const r=a=>a.map(x=>+x.toFixed(1));
+  console.log('虎口三角形摆姿前后面积比（最小、5%、95%、最大）',b.stretch.join(' '));
   console.log('缩放',b.frame.scale.toFixed(1),'毫米/单位；三角形',b.m.idx.length/3,'（裸手',b.plainIndexCount/3,'），顶点',b.count);
   b.L.digits.forEach((g,f)=>console.log('食中环小拇'[f],'指尖',r(g.tip),'关节',g.joints.map(r).join(' | '),'甲',r([g.nail.half*2,g.nail.length])));
 });
