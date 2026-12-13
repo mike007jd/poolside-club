@@ -1288,7 +1288,7 @@ async function testTrials(){
   const before=club.coins,r=await club.watch('free_chest');
   const chest=M.ads.PLACEMENT.free_chest;
   assert(r.ok&&club.coins-before>=chest.reward.coins[0]&&club.coins-before<=chest.reward.coins[1]&&(await club.watch('free_chest')).reason==='cooldown');
-  assert(club.ads().find(p=>p.id==='free_chest').wait===chest.cooldown);
+  assert.equal(club.adStatus('free_chest').wait,chest.cooldown);
   // Weekly tasks and the last activity chests can be claimed for double the coins; small daily ones are not worth an ad.
   {
     const day=M.calendar.dayOf(c.now()),min=M.ads.PLACEMENT.task_double.reward.min;
@@ -1893,7 +1893,7 @@ function testModel(){
   a=model.achievements(ads);
   const row=a.rows.find(x=>x.state==='claim'),real=ads.achievements().find(x=>x.id===row.id);
   assert(row.reward.amount===real.due.coins&&real.due.coins>0&&a.claimTotal.amount===a.rows.filter(x=>x.state==='claim').reduce((n,x)=>n+x.reward.amount,0));
-  assert(a.tabs[0].badge>0&&a.tabs[0].badge<=ads.badges().achievements&&model.lobby(ads,{now:c.now()}).badges.achievements===a.tabs[0].badge);
+  assert(a.tabs[0].badge>0&&a.tabs[0].badge===ads.badges().achievements&&model.lobby(ads,{now:c.now()}).badges.achievements===a.tabs[0].badge);
   // Sound is on or off; the five-step slider shows the two ends.
   bare.setSetting('music',false);
   assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,zen:false,canVibrate:false,quality:'auto',qualities:require('./src/platform/quality.js').QUALITIES,version:'',playerId:''});

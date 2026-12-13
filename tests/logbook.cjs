@@ -22,7 +22,8 @@ async function verify(visit){
   swim(c,103);
   assert.equal(c.logbook().today.metres,103);
   const args={day:start,goal:100};
-  assert(c.ads().find(p=>p.id==='distance_double').ready);
+  assert.equal(c.adStatus('distance_double').reason,'invalid');
+  assert.equal(c.adStatus('distance_double',args).reason,null);
   assert.equal(c.offer('distance_double',args),null);
   assert(c.setGoal(300)&&!c.logbook().today.due);
   assert(!c.claimGoal(start,100)&&!(await c.watch('distance_double',args)).ok);

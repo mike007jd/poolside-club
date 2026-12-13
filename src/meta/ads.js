@@ -8,25 +8,25 @@
 const {obj,int,num}=require('./profile.js');
 const VIP_ADS=15;
 const PLACEMENTS=[
-  // id, type, daily cap, cooldown seconds (minimum gap for interstitials), reward description
-  ['distance_double','rewarded',1,0,{double:'distance'},'达成个人里程目标后，泳历奖励双倍'],
-  ['letter_double','rewarded',1,0,{double:'letter'},'完成泳友邀约后，回信礼金双倍'],
-  ['group_order','rewarded',3,0,{cups:3},'完成调饮后接团购，额外收三杯小费'],
-  ['house_double','rewarded',1,0,{double:'coffee'},'咖啡吧营收双倍'],
-  ['race_sponsor','rewarded',5,0,{cap:100},'泳赛赞助金，随奖牌和个人纪录增加'],
-  ['tickets','rewarded',5,0,{tickets:3},'补充 3 张泳券'],
-  ['swim_sponsor','rewarded',10,0,{min:40,cap:300},'游满 50 米，离馆赞助 40–300 金币'],
-  ['swim_boost','rewarded',6,0,{boost:2,meters:1000},'接下来 1,000 米里程金币 ×2，可跨馆'],
-  ['free_chest','rewarded',7,600,{coins:[100,140]},'免费宝箱：随机金币'],
-  ['signin_double','rewarded',1,0,{double:'signin'},'签到金币与泳券双倍（经验、腕饰不翻倍）'],
-  ['task_double','rewarded',6,0,{double:'task',min:20},'任务与活跃宝箱金币双倍（20 枚起，经验不翻倍）'],
-  ['achievement_double','rewarded',6,0,{double:'achievement',min:20},'成就奖励金币双倍（一次领取 20 枚起，可一键全领，经验不翻倍）'],
-  ['shop_discount','rewarded',1,0,{discount:.8},'今天在商店买的下一件八折'],
-  ['task_swap','rewarded',1,0,{swap:'daily'},'更换一条今日任务'],
-  ['venue_trial','rewarded',3,0,{pass:'venue'},'未解锁场馆试游一次'],
-  ['try_on','rewarded',3,0,{trial:'item'},'试戴一件未拥有的装扮一次入馆'],
-  ['leave_break','interstitial',3,300,null,'离馆插屏（本次游满 3 分钟）']
-].map(([id,type,daily,cooldown,reward,label])=>({id,type,daily,cooldown,reward,label}));
+  // id, type, daily cap, cooldown seconds (minimum gap for interstitials), reward
+  ['distance_double','rewarded',1,0,{double:'distance'}], // 达成个人里程目标后，泳历奖励双倍
+  ['letter_double','rewarded',1,0,{double:'letter'}], // 完成泳友邀约后，回信礼金双倍
+  ['group_order','rewarded',3,0,{cups:3}], // 完成调饮后接团购，额外收三杯小费
+  ['house_double','rewarded',1,0,{double:'coffee'}], // 咖啡吧营收双倍
+  ['race_sponsor','rewarded',5,0,{cap:100}], // 泳赛赞助金，随奖牌和个人纪录增加
+  ['tickets','rewarded',5,0,{tickets:3}], // 补充 3 张泳券
+  ['swim_sponsor','rewarded',10,0,{min:40,cap:300}], // 游满 50 米，离馆赞助 40–300 金币
+  ['swim_boost','rewarded',6,0,{boost:2,meters:1000}], // 接下来 1,000 米里程金币 ×2，可跨馆
+  ['free_chest','rewarded',7,600,{coins:[100,140]}], // 免费宝箱：随机金币
+  ['signin_double','rewarded',1,0,{double:'signin'}], // 签到金币与泳券双倍（经验、腕饰不翻倍）
+  ['task_double','rewarded',6,0,{double:'task',min:20}], // 任务与活跃宝箱金币双倍（20 枚起，经验不翻倍）
+  ['achievement_double','rewarded',6,0,{double:'achievement',min:20}], // 成就奖励金币双倍（一次领取 20 枚起，可一键全领，经验不翻倍）
+  ['shop_discount','rewarded',1,0,{discount:.8}], // 今天在商店买的下一件八折
+  ['task_swap','rewarded',1,0,{swap:'daily'}], // 更换一条今日任务
+  ['venue_trial','rewarded',3,0,{pass:'venue'}], // 未解锁场馆试游一次
+  ['try_on','rewarded',3,0,{trial:'item'}], // 试戴一件未拥有的装扮一次入馆
+  ['leave_break','interstitial',3,300,null] // 离馆插屏（本次游满 3 分钟）
+].map(([id,type,daily,cooldown,reward])=>({id,type,daily,cooldown,reward}));
 const PLACEMENT=Object.fromEntries(PLACEMENTS.map(p=>[p.id,p]));
 // Interstitials only follow a visit of at least this many seconds.
 const BREAK_AFTER=180;
@@ -61,8 +61,6 @@ function createAds(state){
   return {check,record,left,wait,
     rollDay(){state.used={};},
     get vip(){return state.rewarded>=VIP_ADS;},
-    get rewarded(){return state.rewarded;},
-    list:now=>PLACEMENTS.map(p=>({id:p.id,type:p.type,label:p.label,daily:p.daily,cooldown:p.cooldown,
-      left:left(p.id),wait:wait(p.id,now),reward:p.reward&&JSON.parse(JSON.stringify(p.reward))}))};
+    get rewarded(){return state.rewarded;}};
 }
 module.exports={createAds,normalize,PLACEMENTS,PLACEMENT,VIP_ADS,BREAK_AFTER};

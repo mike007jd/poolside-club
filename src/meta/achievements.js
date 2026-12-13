@@ -165,9 +165,7 @@ function createAchievements(state,ctx){
         reward:r.reached<a.tiers.length?{...next.reward}:null};
     });
   }
-  return {refresh,claim,list,pending,
-    claimable:()=>defs.reduce((n,a)=>n+pending(a.id),0),
-    ids:()=>defs.filter(a=>pending(a.id)>0).map(a=>a.id)};
+  return {refresh,claim,list,ids:()=>defs.filter(a=>pending(a.id)>0).map(a=>a.id)};
 }
 const TOTAL_TIERS=defs.reduce((n,a)=>n+a.tiers.length,0);
 module.exports={createAchievements,normalize,tierOf,ACHIEVEMENTS,BY_STAT,BY_ID:BY_ID_A,TOTAL_TIERS};

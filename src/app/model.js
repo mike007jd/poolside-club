@@ -66,7 +66,7 @@ function venue(club,v,thumb){
 }
 // 免费宝箱只有看广告一条路：没有广告就没有入口。
 function chest(club,now){
-  const p=club.ads().find(x=>x.id==='free_chest'),[lo,hi]=PLACEMENT.free_chest.reward.coins;
+  const p=club.adStatus('free_chest'),[lo,hi]=PLACEMENT.free_chest.reward.coins;
   if(p.reason==='unavailable'||p.reason==='preview'||p.reason==='active'||p.reason==='early')return null;
   const wait=p.reason==='cap'?untilTomorrow(now):p.reason==='cooldown'?p.wait:0;
   return {state:wait?'wait':'ad',coins:lo+'–'+hi,seconds:wait,left:p.left};
@@ -89,7 +89,7 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     vip:w.vip,ticketCost:on.free?0:1,breast:club.ledger.breast,
     venues,selected:on.id,
     // 成就红点数的是可领的条目（一次领取会把同一条里攒下的各档一起领走），和成就面板页签上的数字一致。
-    badges:{checkin:!!b.signin||!!club.logbook().due,tasks:b.tasks+b.chests,achievements:club.achievements().filter(a=>a.claimable).length,rank:0,shop:club.wish()?.need===0,locker:0,club:club.houseReady(),settings:0},
+    badges:{checkin:!!b.signin||!!club.logbook().due,tasks:b.tasks+b.chests,achievements:b.achievements,rank:0,shop:club.wish()?.need===0,locker:0,club:club.houseReady(),settings:0},
     chest:chest(club,now),boost:boost(club),
     banner:mail?{text:mail.name+(mail.due?'的回礼':'来信了'),mail:mail.face}:
       {text:'今日追光',detail:score?score+' 分':'60 秒'},
@@ -344,10 +344,10 @@ function levelPop(club,list,thumb=()=>''){
 // 每条带 state：ready 现在能领 | wait 冷却中（seconds 秒后可领）| full 泳券满了 | out 今天领完 | off 别的原因暂时领不了；
 // 只有 ready 可点（disabled 为假）。冷却的秒数每秒在变，控制器每秒重算一次，界面就地改字。
 function topup(club,kind){
-  const ads=Object.fromEntries(club.ads().map(p=>[p.id,p])),offers=[];
+  const offers=[];
   function add(id,reward,extra=''){
-    const p=ads[id];
-    if(!p||['unavailable','preview','vip','early'].includes(p.reason))return;
+    const p=club.adStatus(id);
+    if(['unavailable','preview','vip','early'].includes(p.reason))return;
     const state=!p.left?'out':p.reason==='cooldown'?'wait':p.reason==='full'?'full':p.reason?'off':'ready';
     offers.push({id,ad:true,reward,left:p.left,max:p.daily,state,disabled:state!=='ready',seconds:state==='wait'?p.wait:0,
       note:state==='wait'?clock(p.wait)+' 后可以再领':state==='full'?'泳券满了，用掉再来':state==='out'?'今天领完了，明天再来'

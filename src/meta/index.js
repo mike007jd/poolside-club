@@ -24,7 +24,6 @@ const BOOST=D.PLACEMENT.swim_boost.reward;
 // Keep the opening clean. A real swim of 50 m or two shorter swims introduces optional rewards.
 const EARLY_VISITS=2;
 const PLAY=new Set(['sample','pause','kick','glide','distance','time','speed','stroke','breath','turn','length','note','sighting','float']);
-const TARGETED=new Set(['distance_double','letter_double','group_order','task_swap','venue_trial','try_on','achievement_double','task_double']);
 // Lacquer put on the first time a hand type is picked: an item every profile owns.
 const FIRST_NAIL={female:'nail_nude'};
 const META_KEYS=['level','meta.venues','meta.notes','shop.owned','shop.rare','shop.band','signin.total','signin.best'];
@@ -544,8 +543,8 @@ function createClub(host={},preview=false){
   }
   function badges(){
     roll();
-    const b={achievements:achievements.claimable(),tasks:tasks.claimable(),chests:tasks.openChests(),
-      signin:signin.can(d.day)?1:0,level:level.claimable(),freeChest:offer('free_chest')?0:1};
+    const b={achievements:achievements.ids().length,tasks:tasks.claimable(),chests:tasks.openChests(),
+      signin:signin.can(d.day)?1:0,level:level.claimable()};
     b.total=b.achievements+b.tasks+b.chests+b.signin+b.level;
     return b;
   }
@@ -652,11 +651,8 @@ function createClub(host={},preview=false){
     hands:()=>Object.entries(presets.HANDS).map(([id,h])=>({id,name:h.name,selected:d.hand===id})),
     avatars:()=>faces.AVATARS.map(a=>({id:a.id,level:a.level,locked:a.level>level.level()})),
     level:()=>{const l=level.info();if(islandPass())l.unlocks.find(v=>v.venue==='reef').unlocked=true;if(l.next)l.next.reward=payable(l.next.reward);return l;},
-    // `ready` ignores the per-target check of placements that take an argument.
-    ads:()=>ads.list(now()).map(p=>{
-      const reason=offer(p.id);
-      return {...p,reason,ready:!reason||(TARGETED.has(p.id)&&reason==='invalid')};
-    }),
+    // The lobby countdown only needs one placement. Keep its day, target and cooldown in sync.
+    adStatus:(id,arg)=>({reason:offer(id,arg),left:ads.left(id),wait:ads.wait(id,now()),daily:D.PLACEMENT[id]?.daily||0}),
     totals:()=>({meters:stats.get('all','meters'),seconds:stats.get('all','seconds'),lengths:stats.get('all','lengths'),
       strokes:stats.get('all','strokes'),breaths:stats.get('all','breaths')}),
     read:key=>(roll(),read(key)),

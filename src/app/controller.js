@@ -45,7 +45,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   // A returning player can manage a paused visit before the swim renderer has loaded.
   const display=()=>hud??=screens.createHud({club,ui,screens,host,sound,model:M});
   const shown={},drawn={},nodes={},swipes=new Map(),held=[];
-  let base='',panels=[],pops=[],selected=s.venue.id,loading=null,retry=null,serial=0,before=null,lobbyNode=null,lobbySeconds=-1,tickAt=0;
+  let base='',panels=[],pops=[],selected=s.venue.id,loading=null,retry=null,serial=0,before=null,lobbyNode=null,lobbySeconds=-1,tickAt=Math.floor(now()/1000);
 
   // ——— 提示 ———
   const say=(text,tone='',ic='')=>{if(text)ui.toast(text,{tone,ic});};
