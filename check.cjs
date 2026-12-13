@@ -527,7 +527,8 @@ function testTables(){
   // Nothing is an achievement for a momentary peak: speed and stroke rate count what was kept up
   // (testPaceTiers holds their goals, and the fastest lengths, to simulated swimmers).
   assert(ACHIEVEMENTS.every(a=>a.tiers.every(t=>!/\.(speed|cadence)$/.test(t.stat))));
-  for(const id of ['speed','cadence'])assert(BY_ID[id].tiers.every(t=>/^all\.(swift|brisk)\d$/.test(t.stat)&&/以上/.test(t.desc)));
+  // Each pace is held once in one go, then added up: the odd tiers are a stretch, the even ones (but the last) a total.
+  for(const id of ['speed','cadence'])assert(BY_ID[id].tiers.every((t,i)=>(i%2&&i<7?/^all\.(fleet|pulse)\d$/:/^all\.(swift|brisk)\d$/).test(t.stat)&&/以上/.test(t.desc)&&/累计/.test(t.desc)===(i%2===1&&i<7)));
   // A turn resets the chain (about 20 strokes per 25 m), so straight pools cap it per length.
   for(const a of ACHIEVEMENTS){
     const v=a.stat.split(':')[1];
@@ -612,21 +613,21 @@ function testPaceTiers(){
     ladder[v.id]=[E.trial(v.id,steady(5/60,true)),E.trial(v.id,steady(.6)),E.trial(v.id,steady(.7,true)),E.trial(v.id,steady(.52,true)),
       E.trial(v.id,E.pacer(.35),150),E.trial(v.id,E.pacer(29/60),150)].map(m=>[m.speed,m.cadence]);
   }
-  // Mashing and cruising keep the first speed goal and no rate; quick steady taps the first rate goal and no
-  // speed; the boost tempo three of each. None of them gets further in any pool, however long they swim.
-  // The 15 m pool is too short for any speed goal.
+  // How far each way of swimming gets in the end (a goal that adds up counts once that pace adds up at all):
+  // mashing and cruising stop after the 1.8 m/s goals and get no rate; quick steady taps the 100-a-minute goals
+  // and no speed; the boost tempo the 2.15 m/s and 112-a-minute goals. The 15 m pool is too short for any speed goal.
   for(const v of VENUES){
-    const [mash,taps,cruise,boost,flat,paced]=ladder[v.id],room=v.id==='rain'?0:1;
-    assert.deepStrictEqual([mash,taps,cruise],[[room,0],[0,1],[room,0]],v.id+' '+JSON.stringify(ladder[v.id]));
-    assert.deepStrictEqual(boost,v.id==='rain'?[0,2]:[3,3],v.id+' boost '+boost);
+    const [mash,taps,cruise,boost,flat,paced]=ladder[v.id],room=v.id==='rain'?0:2;
+    assert.deepStrictEqual([mash,taps,cruise],[[room,0],[0,2],[room,0]],v.id+' '+JSON.stringify(ladder[v.id]));
+    assert.deepStrictEqual(boost,v.id==='rain'?[0,2]:[4,4],v.id+' boost '+boost);
     // Past that it is a sprint, and how far it goes is stamina: spending the tank at the fastest beat
-    // stops at the fifth goals wherever it is swum.
-    assert(flat[0]<=5&&flat[1]<=5&&paced[0]>=flat[0]&&paced[1]>=flat[1],v.id+' sprint '+flat+' '+paced);
+    // stops at the sixth goals wherever it is swum.
+    assert(flat[0]<=6&&flat[1]<=6&&paced[0]>=flat[0]&&paced[1]>=flat[1],v.id+' sprint '+flat+' '+paced);
   }
-  // Eased to last, the sprint goes as far as the pool lets it: the fifth speed goal in the 25 m pool, the
-  // sixth in the 35 m one, the seventh in the 40 and 50 m ones, the last on the lake alone.
-  assert.deepStrictEqual(VENUES.map(v=>ladder[v.id][5][0]),[5,0,6,7,8,7],JSON.stringify(ladder));
-  assert(ladder.sunset[5][1]>=5&&ladder.sunset[5][1]<8&&ladder.aurora[5][1]===8&&ladder.station[5][1]===8);
+  // Eased to last, the sprint goes as far as the pool lets it: the seventh speed goal takes the 40 and 50 m
+  // pools, the last the lake alone.
+  assert.deepStrictEqual(VENUES.map(v=>ladder[v.id][5][0]),[6,0,6,7,8,7],JSON.stringify(ladder));
+  assert(ladder.sunset[5][1]>=6&&ladder.sunset[5][1]<8&&ladder.aurora[5][1]===8&&ladder.station[5][1]===8);
   // The last two goals are close to what a full tank gives at the best tempo found.
   const best={swift:0,brisk:0};
   for(const frames of [27,28,29,30])for(const pull of [true,false]){
@@ -664,6 +665,8 @@ function testStats(){
   assert.deepStrictEqual(brisk(),[8,6,6]);
   strokes(7,.47);
   assert.deepStrictEqual(brisk(),[8,7,7]);assert(st.get('session','brisk2')===7&&st.get('all','brisk2','sunset')===7);
+  // Every stroke that counted is also added up, per rate.
+  assert.deepStrictEqual([0,1,2].map(i=>st.get('all','pulse'+i)),[28,24,20]);
   // Speed is the metres swum in one go while the mean of the last two seconds stays at a pace or above.
   const swim=(seconds,mps)=>{for(let i=0;i<seconds*60;i++){st.apply('time',{dt:1/60,moving:true},{venue:'sunset'});st.apply('speed',{mps,dt:1/60},{venue:'sunset'});}};
   swim(1.5,3);assert.deepStrictEqual(swift(),[0,0,0]);assert(st.get('all','speed')===3);
@@ -675,6 +678,8 @@ function testStats(){
   for(let i=0;i<120;i++)st.apply('time',{dt:1/60,moving:true},{venue:'sunset'});
   swim(3,1.9);assert.deepStrictEqual(swift(),[19.1,14.03,12.3]);
   swim(8,1.9);assert.deepStrictEqual(swift(),[20.9,14.03,12.3]);
+  // So are the metres: 19.1 m of the first stretch and 20.9 of the second at 1.8 m/s or more.
+  assert.deepStrictEqual([0,1,2].map(i=>+st.get('all','fleet'+i).toFixed(2)),[40,14.03,12.3]);
   st.apply('length',{seconds:22},{venue:'sunset'});st.apply('length',{seconds:25},{venue:'sunset'});
   st.apply('length',{seconds:0},{venue:'sunset'});
   assert(st.get('all','fastest','sunset')===22&&st.get('all','fastest','rain')===undefined);
@@ -943,6 +948,11 @@ async function testEconomy(){
   const E=require('./tools/economy.cjs');
   // A novice's first length, tapped slowly, unevenly, mashed, or mashed with full pulls: three banners at
   // most (the water moment, the timed length, one kept-up pace), worth no more than 150 m of mileage coins.
+  // Whoever arrives able to sprint gets no more banners than that: one tier of speed, one of rate, the timed length.
+  for(const kind of ['casual','skilled','expert']){
+    const f=E.firstLength(kind,1);
+    assert(f.banners<=3&&f.list.filter(x=>/^(speed|cadence) /.test(x)).every(x=>/ 0→1$/.test(x))&&f.coins<=60,JSON.stringify(f));
+  }
   const firsts=[];
   for(const kind of E.NOVICES)for(const seed of [1,2,3]){
     const f=E.firstLength(kind,seed);
@@ -961,11 +971,11 @@ async function testEconomy(){
     assert(r.visits===5&&r.level>=3&&r.level<=5&&r.venues<=3&&r.coins<1400&&r.from.achievements<r.from.mileage,JSON.stringify(r));
   }
   const [slow,casual,expert]=rows,tier=(r,id)=>r.reached[id]||0;
-  assert(tier(slow,'speed')===0&&tier(slow,'cadence')===0&&tier(casual,'speed')===1&&tier(casual,'cadence')===0);
+  assert(tier(slow,'speed')===0&&tier(slow,'cadence')===0&&tier(casual,'speed')===2&&tier(casual,'cadence')===0);
   assert(slow.coins<casual.coins&&casual.coins<expert.coins&&slow.coins>400&&slow.tiers<=30&&expert.tiers<=70,JSON.stringify(rows.map(r=>[r.coins,r.tiers])));
-  // A swimmer who already has the rhythm stops at the fifth speed goal in the 25 m pool and gets the sixth only
-  // with the 35 m one; the last two are out of reach of the first half hour whatever the skill.
-  assert(/^sunset [45]\/[4-7]$/.test(expert.steps[0])&&tier(expert,'speed')<=6&&tier(expert,'cadence')<=7,expert.steps.join());
+  // A swimmer who arrives with the rhythm has one tier of each after the first visit and is in the middle of the
+  // ladders after five: the totals take lengths, not skill.
+  assert(expert.steps[0]==='sunset 1/1'&&tier(expert,'speed')>=3&&tier(expert,'speed')<=5&&tier(expert,'cadence')>=3&&tier(expert,'cadence')<=5,expert.steps.join());
   // Watching every ad on offer does not open a third venue either.
   const ads=await E.session('expert',{ads:true});
   assert(ads.level<=5&&ads.venues<=3&&ads.from.ads>0&&ads.coins>expert.coins,JSON.stringify(ads));
@@ -1075,15 +1085,16 @@ async function testAchievementRules(){
   club.track('length',{seconds:12});assert(fast().tier===6&&fast().done);
   // The kept-up ladders read a stat per tier: the row shows the next tier's own goal, progress and wording.
   const speed=()=>club.achievements().find(x=>x.id==='speed');
-  assert(speed().tier===0&&speed().goal===15&&speed().desc.includes('1.8 m/s')&&speed().descs.length===8);
+  assert(speed().tier===0&&speed().goal===15&&speed().desc.includes('1.8 m/s 以上一口气')&&speed().descs.length===8);
   const hold=(mps,seconds)=>{for(let i=0;i<seconds*60;i++){club.track('time',{dt:1/60,moving:true});club.track('speed',{mps,dt:1/60});}};
-  hold(2.2,7.5);
-  assert(speed().tier===2&&speed().goal===20&&Math.abs(speed().value-16.5)<.1&&speed().desc.includes('2.15 m/s'));
   // A momentary 3.3 m/s is no tier at all.
-  club.track('time',{dt:5,moving:true});hold(3.3,1.5);assert(speed().tier===2&&club.read('all.speed')===3.3);
-  // Tiers are taken in order: 15 m at a sprint is past the fourth goal but short of the third's 20 m.
-  hold(3.3,3);assert(speed().tier===2);
-  hold(3.3,2);assert(speed().tier===5&&speed().goal===25&&speed().desc.includes('2.4 m/s'));
+  hold(3.3,1.5);assert(speed().tier===0&&club.read('all.speed')===3.3);
+  // Held for 20 m in one go it is the first tier and no more: the second is 500 m added up at that pace.
+  club.track('time',{dt:5,moving:true});hold(3.3,6.1);
+  assert(speed().tier===1&&speed().goal===500&&Math.abs(speed().value-20.1)<.2&&speed().desc==='保持 1.8 m/s 以上累计游过的距离'&&club.read('all.swift2')>18);
+  // With the total in, the stretches already swum count at once, up to the next total.
+  hold(2,241);
+  assert(speed().tier===3&&speed().goal===1000&&speed().desc.includes('2.15 m/s 以上累计')&&speed().value>20&&speed().value<30);
   // Secrets stay hidden until reached.
   const secret=()=>club.achievements().find(x=>x.id==='kilometre');
   assert(secret().secret&&secret().name==='？？？'&&secret().descs.every(x=>x==='？？？'));

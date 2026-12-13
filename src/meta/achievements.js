@@ -63,14 +63,19 @@ def('session_lengths','往返不息','单次入馆完成的趟数','lengths','al
 // asking; quick steady taps make the first rate goal. 2.15 m/s and 112 a minute need the boost tempo in
 // rhythm. 2.4 m/s and 124 a minute are a sprint, which is stamina: easing the tempo to just inside
 // the sprint stretches a full tank to 38 m and 32 strokes. Speed is also a matter of room: a length of
-// the 25 m pool has 20 m of it for the fifth goal, the 35 m pool 28 m for the sixth, the 50 m one 35 m
-// for the seventh, and the last, at 94% of the tank, takes the lake. The last rate goal is 94% of the
-// tank too (check.cjs holds all of this to simulated swimmers).
-const kept=(table,unit,text,goals)=>goals.map(([i,goal])=>({goal,stat:'all.'+unit+i,desc:text(table[i])}));
-def('speed','破水而出','保持高速一口气游过的最远距离','speed','all.swift0','m',
-  kept(SWIFT,'swift',v=>'保持 '+v+' m/s 以上一口气游过的最远距离',[[0,15],[1,12],[1,20],[2,12],[2,18],[2,25],[2,33],[2,36]]));
-def('cadence','双桨如飞','保持快频均匀交替连划的最多划数','speed','all.brisk0','划',
-  kept(BRISK,'brisk',v=>'每分钟 '+v+' 划以上均匀交替连划的最多划数',[[0,12],[1,10],[1,16],[2,8],[2,14],[2,20],[2,26],[2,30]]));
+// the 25 m pool has 20 m of it for the 18 m goal, the 40 and 50 m ones 34 to 36 m for the 33 m goal, and
+// the last, at 94% of the tank, takes the lake. The last rate goal is 94% of the tank too (check.cjs
+// holds all of this to simulated swimmers).
+// Being able to is one goal, having done it for long the next: each pace is first held once in one go
+// and then added up over many lengths (`fleet`, `pulse`), so even a swimmer who arrives with the rhythm
+// climbs these over several visits, not in a first length.
+const kept=(table,text,total,goals)=>goals.map(([i,goal,sum])=>({goal,stat:'all.'+(sum||text[0])+i,desc:(sum?total:text[1])(table[i])}));
+def('speed','破水而出','保持高速游过的距离','speed','all.swift0','m',
+  kept(SWIFT,['swift',v=>'保持 '+v+' m/s 以上一口气游过的最远距离'],v=>'保持 '+v+' m/s 以上累计游过的距离',
+    [[0,15],[0,500,'fleet'],[1,12],[1,1000,'fleet'],[2,18],[2,1500,'fleet'],[2,33],[2,36]]));
+def('cadence','双桨如飞','保持快频均匀交替划水的划数','speed','all.brisk0','划',
+  kept(BRISK,['brisk',v=>'每分钟 '+v+' 划以上均匀交替连划的最多划数'],v=>'每分钟 '+v+' 划以上均匀交替累计划水的划数',
+    [[0,12],[0,400,'pulse'],[1,16],[1,1000,'pulse'],[2,14],[2,1500,'pulse'],[2,26],[2,30]]));
 // A turn resets the chain: 30 takes the 35 m pool, 45 the 50 m one, the rest the lake.
 def('chain','左右开弓','最长左右交替连划','endurance','all.chain','划',[30,45,100,200,400,800]);
 def('streak','一气呵成','最长连续游泳时间','endurance','all.streak','s',[60,180,360,600,1200,1800,3600]);

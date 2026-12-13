@@ -65,6 +65,11 @@ function pacer(fast,pull=true){
 }
 // 单馆预览里（六个馆都能进，不读写存档）让一种划法游 seconds 秒，返回保持住的速度和划频：
 // swift[i] 是保持 SWIFT[i] m/s 以上一口气游过的米数，brisk[i] 是 BRISK[i] 划/分以上均匀连划的划数。
+function able(a,read){
+  let n=0;
+  for(const t of a.tiers){const v=read(t.stat)||0;if(/fleet|pulse/.test(t.stat)?v<=0:v<t.goal)break;n++;}
+  return n;
+}
 function trial(venue,plan,seconds=60,hz=60){
   const club=createClub({},venue),game=createGame(SOUND,club),s=game.s;
   s.water.tick=()=>{};
@@ -83,8 +88,8 @@ function trial(venue,plan,seconds=60,hz=60){
     game.tick(1/hz);
   }
   return {club,swift:SWIFT.map((_,i)=>club.read('all.swift'+i)),brisk:BRISK.map((_,i)=>club.read('all.brisk'+i)),
-    // 这种划法在「破水而出」「双桨如飞」上到第几档。
-    speed:A.tierOf(A.BY_ID.speed,club.read),cadence:A.tierOf(A.BY_ID.cadence,club.read)};
+    // 这种划法在「破水而出」「双桨如飞」上最终能到第几档：一口气的门槛要够到，累计的门槛只看这种划法攒不攒得起来。
+    speed:able(A.BY_ID.speed,club.read),cadence:able(A.BY_ID.cadence,club.read)};
 }
 const SOUND={layers(){},stop(){},play(){}};
 

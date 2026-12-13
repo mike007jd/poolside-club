@@ -19,8 +19,9 @@ const REST=3;
 // each gap by FOLLOW: the game's own rhythm rule (PACE.tolerance, PACE.follow), so quick even beats
 // are a sprint and cost stamina. A turn, a pause, an uneven beat or running out of breath ends both.
 const SWIFT=[1.8,2.15,2.4],BRISK=[100,112,124],SMOOTH=2,EVEN=.15,FOLLOW=.5;
-SWIFT.forEach((_,i)=>{KEYS['swift'+i]='max';});
-BRISK.forEach((_,i)=>{KEYS['brisk'+i]='max';});
+// `fleet` and `pulse` add up the metres and strokes that counted towards them.
+SWIFT.forEach((_,i)=>{KEYS['swift'+i]='max';KEYS['fleet'+i]='sum';});
+BRISK.forEach((_,i)=>{KEYS['brisk'+i]='max';KEYS['pulse'+i]='sum';});
 const EVENTS=['enter','leave','distance','time','speed','stroke','breath','turn','length','note','float','buy','equip','task'];
 function normalize(raw){
   const o=obj(raw),out={};
@@ -93,8 +94,9 @@ function createStats(state){
         SWIFT.forEach((limit,i)=>{
           if(mean<limit){far[i]=0;return;}
           // The stretch starts with the seconds that brought the mean up.
-          far[i]=far[i]?far[i]+mps*dt:metres;
-          put('swift'+i,far[i],v);
+          const more=far[i]?mps*dt:metres;
+          far[i]+=more;
+          put('swift'+i,far[i],v);put('fleet'+i,more,v);
         });
         break;
       }
@@ -108,7 +110,7 @@ function createStats(state){
           ref=ref&&even?ref+(gap-ref)*FOLLOW:gap;
           BRISK.forEach((rate,i)=>{
             if(!even||gap>60/rate+1e-6){beats[i]=0;return;}
-            put('brisk'+i,++beats[i],v);
+            put('brisk'+i,++beats[i],v);put('pulse'+i,1,v);
           });
         }
         break;
