@@ -4,7 +4,6 @@ const {makeWorld}=require('./world.js');
 const {makeRenderer}=require('./render.js');
 const {createGame}=require('./game-core.js');
 const {createApp}=require('./app/controller.js');
-const stopgap=require('./app/stopgap.js');
 const UI=require('./ui/index.js');
 const {VENUES}=require('./venues.js');
 const presets=require('./hands.js');
@@ -233,13 +232,12 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   if(preview)await prepare([...skin(),'mineral']);
   const game=createGame(sound,club);
   let raf=0,last=0,elapsed=0,frames=0,batches=0,cap=2073600,off=false,paused=false;
-  const ui=stopgap.container(UI.createUI(root,(act,arg)=>app.act(act,arg)));
+  const ui=UI.createUI(root,(act,arg)=>app.act(act,arg));
   const thumb=id=>{try{return assets.url('thumb_'+id);}catch(_){return '';}};
-  const app=createApp({club,game,ui,screens:stopgap.wrap(UI),view:render,sound,host:{
+  const app=createApp({club,game,ui,screens:UI,view:render,sound,host:{
     thumb,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
     suspended:()=>paused||document.hidden
   }});
-  const rotate=stopgap.portraitNotice(document);
   const listeners=[];
   function listen(o,e,f){o.addEventListener(e,f,{passive:false});listeners.push(()=>o.removeEventListener(e,f));}
   // 宿主右上角的菜单胶囊（TapTap）：界面据此让位。安全区从 env() 读，不在 TapTap 里得到 null，界面按没有胶囊排。
@@ -252,7 +250,7 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   function resize(){
     if(window.innerWidth<2||window.innerHeight<2)return;
     game.s.portrait=window.innerHeight>=window.innerWidth;
-    rotate.show(game.s.portrait);
+    ui.portrait(game.s.portrait);
     render.resize(window.innerWidth,window.innerHeight,Math.min(2.6,Math.max(1.15,window.devicePixelRatio||1)),cap);
     if(game.s.portrait)render.draw(game.s);
     capsule();
@@ -320,7 +318,7 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
     if(off)return;off=closed=true;ads.cancel();
     window.cancelAnimationFrame(raf);for(const f of listeners)f();
     game.cancel();club.flush();sound.dispose();render.destroy();
-    root.remove();probe.remove();rotate.remove();
+    root.remove();probe.remove();
   }
   document.body.appendChild(probe);
   resize();listen(window,'pagehide',e=>{if(!e.persisted)destroy();});

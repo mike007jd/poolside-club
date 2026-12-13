@@ -4,8 +4,9 @@
 //   底部右 免费宝箱；下面是入水
 // 动作：profile / topup(coin|ticket) / open(<系统 id>) / chest / venue(<馆 id>) / join / trial / locked / banner
 // 没有数据就整块不出的东西（版面在它们缺席时照样成立）：
-//   player.name 昵称；banner 活动横幅；chest 免费宝箱；badges.rank 为 null/undefined 时没有排行入口；
-//   wallet.addCoin / wallet.addTicket 不为真时金币 / 泳券旁没有「+」，也点不动。
+//   player.name 昵称；banner 活动横幅；chest 免费宝箱；entries.rank 不为真时没有排行入口；
+//   topup.coin / topup.ticket 不为真时金币 / 泳券旁没有「+」，也点不动。
+// 宝箱倒计时每秒在变：用 updateLobby(node, d) 就地改，不重建大厅。
 import {el,esc,num,clock,cx} from '../dom.js';
 import {icon} from '../icons.js';
 import {handArt,chestArt} from '../art.js';
@@ -30,17 +31,18 @@ function venueCard(v,on){
 }
 
 // 入水。四种状态都只有一行主字；只有试游多一行小字交代这个馆什么时候才算解锁
-function joinButton(d,v){
+function joinButton(d,v,t){
   if(v.state==='locked')return `<button class="tap join-btn join-off" data-act="locked" data-arg="${v.id}">${icon('lock')}<b class="join-cond">${esc(v.unlock)}</b></button>`;
   if(v.state==='trial')return `<button class="tap join-btn join-go" data-act="trial" data-arg="${v.id}"><i class="adtag"></i><span class="join-col"><b class="join-main">试游</b><small>${esc(v.unlock)}</small></span></button>`;
-  if(!d.vip&&d.wallet.tickets<d.ticketCost)return d.wallet.addTicket
+  if(!d.vip&&d.wallet.tickets<d.ticketCost)return t.ticket
     ?`<button class="tap join-btn join-go" data-act="topup" data-arg="ticket"><i class="adtag"></i><b class="join-main">领泳券</b></button>`
-    :`<button class="tap join-btn join-off" disabled>${icon('ticket')}<b class="join-cond">泳券用完了，明天补满</b></button>`;
-  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main join-word">入水</b><span class="join-cost n">${d.vip?'会员畅游':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
+    // 没有补券的途径：如实写成用完了。仍然能点，点了由运营层说明明天补到几张
+    :`<button class="tap join-btn join-off" data-act="topup" data-arg="ticket">${icon('ticket')}<span class="join-col"><b class="join-cond">泳券用完了</b><small>明天打开时补满</small></span></button>`;
+  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main join-word">入水</b><span class="join-cost n">${d.vip?'会员畅游':v.free?'试游一次':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
 }
 
 export function renderLobby(d){
-  const v=d.venues.find(x=>x.id===d.selected)||d.venues[0],p=d.player,b=d.badges||{};
+  const v=d.venues.find(x=>x.id===d.selected)||d.venues[0],p=d.player,b=d.badges||{},t=d.topup||{},e=d.entries||{};
   const node=el(`<div class="scr lobby">
 <div class="lob-top">
   <button class="tap pcard" data-act="profile">
@@ -48,7 +50,7 @@ export function renderLobby(d){
     <span class="pcard-info">${p.name?`<b class="pcard-name">${esc(p.name)}</b>`:''}
       <span class="pcard-row"><b class="pcard-lv n">Lv.${p.level}</b>${bar(p.xp,p.xpNext,{kind:'xp'})}</span></span>
   </button>
-  ${pill('coin',d.wallet.coins,{act:d.wallet.addCoin?'topup':''})}${d.vip?pill('ticket',0,{text:'畅游'}):pill('ticket',d.wallet.tickets,{act:d.wallet.addTicket?'topup':''})}
+  ${pill('coin',d.wallet.coins,{act:t.coin?'topup':''})}${d.vip?pill('ticket',0,{text:'畅游'}):pill('ticket',d.wallet.tickets,{act:t.ticket?'topup':''})}
   ${d.banner?`<button class="tap lob-banner" data-act="banner"><span>${esc(d.banner.text)}</span><b class="n">${clock(d.banner.seconds)}</b></button>`:''}
 </div>
 <div class="lob-bottom">
@@ -58,8 +60,8 @@ export function renderLobby(d){
     <div class="vsel-strip">${d.venues.map(x=>venueCard(x,x===v)).join('')}</div>
   </div>
   <div class="lob-side">${chestEntry(d.chest)}</div>
-  <nav class="lob-nav">${NAV.filter(([id])=>id!=='rank'||b.rank!=null).map(([id,label])=>nav(id,label,id,b[id])).join('')}</nav>
-  <div class="join">${joinButton(d,v)}</div>
+  <nav class="lob-nav">${NAV.filter(([id])=>id!=='rank'||e.rank).map(([id,label])=>nav(id,label,id,b[id])).join('')}</nav>
+  <div class="join">${joinButton(d,v,t)}</div>
 </div></div>`);
   // 窄屏下场馆条可横向滑动：挂上页面后、以及横竖屏或窗口尺寸变化后，把选中的馆滚到可见处
   const strip=node.querySelector('.vsel-strip'),on=node.querySelector('.vcard.on');
@@ -68,4 +70,12 @@ export function renderLobby(d){
     if(typeof ResizeObserver==='function')new ResizeObserver(center).observe(strip);else setTimeout(center,0);
   }
   return node;
+}
+
+/** 就地更新：目前只有宝箱倒计时。做不到（宝箱不在冷却、节点里没有倒计时）返回 false，调用方整块重画。 */
+export function updateLobby(node,d){
+  const t=node.querySelector('.chest-time');
+  if(!t||!d.chest||d.chest.state!=='wait')return false;
+  t.textContent=clock(d.chest.seconds);
+  return true;
 }

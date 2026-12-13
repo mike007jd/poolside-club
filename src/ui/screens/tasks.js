@@ -1,10 +1,12 @@
 // 每日 / 每周任务：上面一条活跃度线，线上 5 个宝箱节点；下面两列任务条。页签在页眉左侧。
+// 活跃度只属于每日任务（每天清零）：每周页签不出活跃度线和宝箱，只留一行「多久后刷新」。
+// 任务奖励读 rewards（[{kind,amount,gear?}]，金币、泳券、经验、物品都可能有），没有时退回 reward；活跃度 points 为 0 不写。
 // 可领取的任务行和能开的宝箱各有一枚强调色标记，其余都是中性的。
 // 动作：tab(daily|weekly) / claim-task(<id>) / go(<跳转>) / swap(<id>，看广告换一条，d.swapsLeft>0 才有) / claim-node(<活跃度>) / close
 import {el,esc,num,clock,pct,cx} from '../dom.js';
 import {icon,glyph} from '../icons.js';
 import {chestArt} from '../art.js';
-import {btn,badge,bar,gain,board} from '../parts.js';
+import {btn,badge,bar,gain,gains,board} from '../parts.js';
 
 const fmt=v=>Number.isInteger(v)?num(v):String(v);
 
@@ -21,20 +23,20 @@ function task(t,swaps){
     :`${t.swap&&swaps>0?`<button class="tap tswap" data-act="swap" data-arg="${t.id}" aria-label="看广告换一条"><i class="adtag"></i>${icon('refresh')}</button>`:''}${t.go?btn('前往',{kind:'plain',size:'sm',act:'go',arg:t.go}):''}`;
   return `<li class="${cx('trow',t.state)}"><span class="trow-ic">${glyph(t.icon)}</span>
 <span class="trow-main"><span class="trow-top"><b class="trow-name">${esc(t.name)}</b><span class="trow-val n">${fmt(Math.min(t.value,t.goal))}/${fmt(t.goal)}</span></span>
-  <span class="trow-prog">${bar(t.value,t.goal,{kind:t.state==='doing'?'':'acc'})}<span class="trow-gain">${gain(t.reward.kind,t.reward.amount,'+')}${gain('bolt',t.points,'+')}</span></span></span>
+  <span class="trow-prog">${bar(t.value,t.goal,{kind:t.state==='doing'?'':'acc'})}<span class="trow-gain">${gains(t.rewards&&t.rewards.length?t.rewards:[t.reward])}${t.points>0?gain('bolt',t.points,'+'):''}</span></span></span>
 <span class="trow-side">${side}</span></li>`;
 }
 
 export function renderTasks(d){
-  const a=d.activity,RANK={claim:0,doing:1,done:2};
+  const a=d.activity,RANK={claim:0,doing:1,done:2},daily=d.tab!=='weekly'&&a&&a.nodes;
   return el(board({
     cls:'tasks',title:'任务',
     tools:`<span class="htabs">${d.tabs.map(t=>`<button class="${cx('tap htab',t.id===d.tab&&'on')}" data-act="tab" data-arg="${t.id}">${esc(t.name)}${badge(t.badge)}</button>`).join('')}</span>`,
-    body:`<div class="tact">
+    body:`${daily?`<div class="tact">
   <div class="tact-score">${icon('bolt')}<b class="n">${a.value}<i>/${a.max}</i></b></div>
   <div class="tact-track"><span class="bar"><i class="bar-fill" style="width:${pct(a.value,a.max)}"></i></span>${a.nodes.map(n=>node(n,a.max)).join('')}</div>
   <span class="tact-reset n">${clock(d.resetSeconds)} 后刷新</span>
-</div>
+</div>`:`<div class="tweek"><span class="tact-reset n">本周任务 · ${clock(d.resetSeconds)} 后刷新</span></div>`}
 <ul class="tlist scroll">${d.list.slice().sort((x,y)=>RANK[x.state]-RANK[y.state]).map(t=>task(t,d.swapsLeft)).join('')}</ul>`
   }));
 }

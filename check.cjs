@@ -1028,7 +1028,7 @@ async function testBundle(){
   assert(dev.inputs.includes('tools/debug-handle.cjs')&&B.DEV_MARKS.every(m=>dev.js.includes(m))&&B.forbidden(dev.js).length===B.DEV_MARKS.length);
   assert(!release.inputs.some(f=>f.startsWith('tools/'))&&!trial.inputs.includes('tools/debug-handle.cjs'));
   assert(!B.DEV_MARKS.some(m=>release.js.includes(m)||trial.js.includes(m)),'release bundle carries the frame-stepping handle');
-  for(const f of ['src/platform-web.js','src/app/controller.js','src/app/model.js','src/app/hud.js','src/app/stopgap.js','src/ui/index.js','src/ui/screens/lobby.js',
+  for(const f of ['src/platform-web.js','src/app/controller.js','src/app/model.js','src/app/hud.js','src/ui/index.js','src/ui/screens/lobby.js',
     'src/meta/index.js','src/platform/ads.js','src/unpack.js','libs/tiny-inflate.js'])
     assert(release.inputs.includes(f),f);
   // The game ships the interface layer but never its preview fixtures, and the canvas interface is gone.
@@ -1616,7 +1616,7 @@ async function testScreens(){
   const real=vm.runInNewContext(ui.js+';screens',{document,console,setTimeout(){}});
   const screens={updateHud(){},hudFeedback(){}};
   for(const k in real)if(k.startsWith('render'))screens[k]=d=>Object.assign(real[k](d),{d});
-  // Actions drawn by the interface layer that have nothing behind them yet (see src/app/stopgap.js).
+  // Actions drawn by the interface layer that have nothing behind them yet (no data behind them, so the view models leave them out).
   const DEAD=new Set(['open:rank','quality','link','skin','banner']);
   const c=clock(2026,0,5,12);
   const seen=new Set();

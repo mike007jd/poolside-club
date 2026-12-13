@@ -3,11 +3,12 @@
 //   base  常驻一层（主界面或泳中 HUD），不拦截空白处的触摸，3D 画布照常收到手势
 //   panel 整块面板（商店、成就…），带蒙层
 //   pop   弹出（奖励、确认框），盖在面板之上
-//   toasts 飘字
+//   toasts 飘字：平时在顶部一行控件的下面；开着面板时在面板标题栏的下面；开着弹窗时挪到屏幕底边，不压任何标题
 // 所有可点元素带 data-act / data-arg，统一回调 emit(act, arg, element)。
 // 图片都在 img/ 下，由 ui.css 用相对路径引用，脚本里不出现图片地址。
-import {el,esc} from './dom.js';
+import {el,esc,countFrame} from './dom.js';
 import {icon} from './icons.js';
+import {renderPortrait} from './screens/popups.js';
 
 export {motion,countFrame,runCounts} from './dom.js';
 
@@ -29,6 +30,7 @@ export function createUI(root,emit=()=>{}){
   const layers={};
   root.querySelectorAll('[data-layer]').forEach(n=>layers[n.dataset.layer]=n);
   const toasts=root.querySelector('.toasts');
+  let turn=null;
   root.addEventListener('click',e=>{
     const t=e.target.closest('[data-act]');
     if(t&&root.contains(t)&&!t.disabled)emit(t.dataset.act,t.dataset.arg||'',t);
@@ -45,15 +47,26 @@ export function createUI(root,emit=()=>{}){
       ['w','h','t'].forEach(k=>v?st.setProperty('--cap-'+k,v[k]+'px'):st.removeProperty('--cap-'+k));
       v?st.setProperty('--cap-right',v.r+'px'):st.removeProperty('--cap-right');
     },
-    /** 把某一层换成新节点；node 为空则清空该层。滚动位置按 .scroll 容器顺序尽量保留。 */
-    show(layer,node){
-      const host=layers[layer],keep=[...host.querySelectorAll('.scroll')].map(s=>s.scrollTop);
+    /**
+     * 把某一层换成新节点；node 为空则清空该层。滚动位置按 .scroll 容器顺序尽量保留。
+     * again 为真表示同一个界面换了数据重画（切页签、领了一项、拨了开关）：新节点直接落在终态，不再播入场动画，
+     * 数字也不重新跳，按钮从第一帧起就在原位。领奖演出例外：接连两张不同的奖励是两次演出（按节点上的 data-sig 区分）。
+     */
+    show(layer,node,again=false){
+      const host=layers[layer],old=host.firstElementChild,keep=[...host.querySelectorAll('.scroll')].map(s=>s.scrollTop);
+      if(again&&node&&old&&node.dataset.sig===old.dataset.sig){node.classList.add('still');countFrame(node,1e9);}
       host.textContent='';
       if(layer==='panel')root.classList.toggle('has-panel',!!node);
+      if(layer==='pop')root.classList.toggle('has-pop',!!node);
       if(node){
         host.appendChild(node);
         host.querySelectorAll('.scroll').forEach((s,i)=>{if(keep[i])s.scrollTop=keep[i];});
       }
+    },
+    /** 竖屏提示：on 为真时盖住整个界面（包括面板和弹窗），横回来再收起。 */
+    portrait(on){
+      if(on&&!turn)root.appendChild(turn=renderPortrait());
+      if(turn)turn.classList.toggle('on',!!on);
     },
     /** 飘字。tone: '' | 'good' | 'warn'；hold 为停留毫秒数，0 表示不自动消失。 */
     toast(text,{tone='',ic='',hold=2400}={}){

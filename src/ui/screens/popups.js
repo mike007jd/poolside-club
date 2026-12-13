@@ -1,4 +1,4 @@
-// 弹出层：领奖演出（普通 / 腕饰与美甲 / 升级 / 新场馆 / VIP）、确认框、金币泳券领取、等待。
+// 弹出层：领奖演出（普通 / 腕饰与美甲 / 升级 / 新场馆 / VIP）、确认框、金币泳券领取、等待；另有竖屏提示、加载中、载入失败三个整屏状态。
 // 领奖动作：ok / double（看广告双倍，d.canDouble 为真才有）/ equip(<物品 id>)
 // 确认动作：d.act（确认）/ cancel
 // 领取动作：offer(<offer id>) / cancel
@@ -28,7 +28,9 @@ export function renderReward(d){
     hero=`<div class="pr-col"><div class="pr-big">${icon('ticket')}</div>${d.text?`<div class="pr-name"><b>${esc(d.text)}</b></div>`:''}</div>`;
   }
   if(d.canDouble)acts=btn('收下',{kind:'plain',act:'ok',size:'lg'})+btn('双倍领取',{ad:true,act:'double',size:'lg'});
-  return runCounts(el(`<div class="${cx('modal pop pop-reward','k-'+d.kind,d.kind==='gear'&&d.gear&&'r'+d.gear.rarity)}"><div class="pr-body"><h2 class="pr-title">${esc(d.title)}</h2><div class="pr-main">${hero}${items?`<div class="pr-items">${items}</div>`:''}</div><div class="pr-acts">${acts}</div></div></div>`));
+  // 同一张奖励重画（比如双倍的广告没看完）不重播；内容换了才算新的一次演出
+  const sig=[d.kind,d.title,d.gear?d.gear.id:'',d.level||'',(d.rewards||[]).map(r=>r.kind+(r.amount||'')+(r.gear?r.gear.id:'')).join('+')].join('|');
+  return runCounts(el(`<div class="${cx('modal pop pop-reward','k-'+d.kind,d.kind==='gear'&&d.gear&&'r'+d.gear.rarity)}" data-sig="${esc(sig)}"><div class="pr-body"><h2 class="pr-title">${esc(d.title)}</h2><div class="pr-main">${hero}${items?`<div class="pr-items">${items}</div>`:''}</div><div class="pr-acts">${acts}</div></div></div>`));
 }
 
 /** 确认框。带 gear / cost 时显示商品和价格。 */
@@ -47,7 +49,7 @@ export function renderTopup(d){
   const rows=d.offers.filter(o=>d.kind==='coin'?o.reward.kind==='coin':o.reward.kind==='ticket').map(o=>{
     const out=o.max>0&&o.left<=0;
     return `<li class="${cx('offer',out&&'out')}"><span class="offer-art">${rewardArt(o.reward)}</span><b class="offer-n n">×${num(o.reward.amount)}</b>
-${o.max>0?`<span class="offer-left n">${Math.max(0,o.left)}/${o.max}</span>`:''}
+${o.note?`<span class="offer-left">${esc(o.note)}</span>`:o.max>0?`<span class="offer-left n">${Math.max(0,o.left)}/${o.max}</span>`:''}
 ${o.cost?btn('兑换',{act:'offer',arg:o.id,size:'sm',sub:icon(o.cost.kind)+num(o.cost.amount)}):btn(out?'明天再来':'免费领',{kind:out?'off':'main',ad:!!o.ad&&!out,act:'offer',arg:o.id,size:'sm',disabled:out})}</li>`;
   }).join('');
   return el(`<div class="modal pop"><section class="dialog dialog-wide">
@@ -60,4 +62,42 @@ ${o.cost?btn('兑换',{act:'offer',arg:o.id,size:'sm',sub:icon(o.cost.kind)+num(
 /** 等待（广告加载中之类）：挡住操作的一小块，转圈加一句话。没有按钮，由调用方收起。 */
 export function renderBusy(d){
   return el(`<div class="modal pop pop-busy"><div class="busy"><i class="busy-spin"></i><span>${esc(d&&d.text||'请稍候')}</span></div></div>`);
+}
+
+/**
+ * 竖屏提示：盖住整个界面的一屏，请玩家把设备横过来。由 createUI 的 portrait(on) 挂在最上层，一般不用自己调。
+ * 字号跟着视口短边走（竖屏时 rem 会缩得很小）。
+ */
+export function renderPortrait(){
+  return el(`<div class="pc-portrait"><i class="pc-portrait-ic">${icon('rotate')}</i><b>请把设备横过来</b><span>横屏后自动继续</span></div>`);
+}
+
+/**
+ * 加载中：整屏一行字加一根细进度线（d.progress 0–1；不给就是来回走的不定进度）。d: {text, progress?}
+ * 进度变了用 updateLoading(node, d) 就地改。
+ */
+export function renderLoading(d={}){
+  const p=d.progress;
+  return el(`<div class="modal pop pop-load"><div class="load"><b class="load-t">${esc(d.text||'加载中')}</b>
+<span class="${cx('load-bar',p==null&&'idle')}"><i style="width:${p==null?'':(Math.max(0,Math.min(1,p))*100).toFixed(1)+'%'}"></i></span></div></div>`);
+}
+export function updateLoading(node,d={}){
+  const t=node.querySelector('.load-t'),b=node.querySelector('.load-bar'),p=d.progress;
+  if(!t||!b)return false;
+  t.textContent=d.text||'加载中';
+  b.classList.toggle('idle',p==null);
+  b.firstElementChild.style.width=p==null?'':(Math.max(0,Math.min(1,p))*100).toFixed(1)+'%';
+  return true;
+}
+
+/**
+ * 载入失败：一句原因，一枚「重试」，可选一枚「取消」（d.cancel 不给就只有重试，用在没有退路的开场加载）。
+ * d: {title?, text?, ok?, cancel?, act?}；动作：d.act（默认 retry）/ cancel
+ */
+export function renderLoadFail(d={}){
+  return el(`<div class="modal pop pop-load"><section class="dialog">
+<i class="dialog-ic">${icon('offline')}</i><h2 class="dialog-h">${esc(d.title||'载入失败')}</h2>
+${d.text?`<div class="dialog-b"><div class="dialog-t"><p>${esc(d.text)}</p></div></div>`:''}
+<div class="dialog-f">${d.cancel?btn(d.cancel,{kind:'plain',act:'cancel',wide:true}):''}${btn(d.ok||'重试',{ic:'refresh',act:d.act||'retry',wide:true})}</div>
+</section></div>`);
 }

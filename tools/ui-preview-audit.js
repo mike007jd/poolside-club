@@ -102,13 +102,13 @@ function audit(opt){
     op*=parseFloat(cs.opacity);if(op<.05)return;
     const vis=cs.visibility==='visible',full=fromDom(el.getBoundingClientRect()),r=isect(full,clip);
     if(el.dataset&&el.dataset.act&&vis&&ok(r))clips.set(el,r);
-    if(el.tagName.toLowerCase()==='svg'){if(vis&&ok(r))atoms.push({kind:'icon',el,r});return;}
+    if(el.tagName.toLowerCase()==='svg'){if(vis&&ok(r))atoms.push({kind:'icon',el,r,full});return;}
     if(vis){
       const p=paintInfo(cs);
       if(p.any&&ok(r)){
         const leaf=!el.firstElementChild&&!(el.textContent||'').trim();
         if((area(r)>W*H*.25||r.r-r.l>W*.9)&&p.bg<.03&&!p.border&&p.img&&!/url\(/.test(p.img))scrims.push({el,which:'',r,box:full,...scrimLayers(cs,full)});
-        else atoms.push({kind:leaf&&/url\(/.test(p.img)&&p.bg<.03?'img':'plate',el,r,paint:p});
+        else atoms.push({kind:leaf&&/url\(/.test(p.img)&&p.bg<.03?'img':'plate',el,r,paint:p,full});
       }
       pseudo(el,'::before',clip,full,cs);pseudo(el,'::after',clip,full,cs);
     }
@@ -140,8 +140,8 @@ function audit(opt){
   const coverage={total:pc(any),plates:pc(plate),scrimExtent:pc(scrims.reduce((a,s)=>a+s.ext,0)),scrimWeighted:pc(scrims.reduce((a,s)=>a+s.weighted,0))};
 
   // —— 单元 ——
-  const sub=new Map();                 // 元素 → 子树里所有原子的并集
-  atoms.forEach(a=>{for(let e=a.el;e&&e!==layer.parentNode;e=e.parentElement){sub.set(e,union(sub.get(e),a.r));if(e===layer)break;}});
+  const sub=new Map();                 // 元素 → 子树里所有原子的并集（按没被滚动容器裁切前的大小算：列表边上被裁掉一截的行，分组要和完整的行一样）
+  atoms.forEach(a=>{const r=a.whole||a.full||a.r;for(let e=a.el;e&&e!==layer.parentNode;e=e.parentElement){sub.set(e,union(sub.get(e),r));if(e===layer)break;}});
   const screenRoot=layer.firstElementChild;
   const unitEl=a=>{
     const act=a.el.closest('[data-act]');
@@ -149,7 +149,7 @@ function audit(opt){
     let c=a.el;
     for(let p=c.parentElement;p&&p!==layer&&p!==screenRoot;p=p.parentElement){
       if(p.querySelector('[data-act]'))break;
-      const pr=isect(fromDom(p.getBoundingClientRect()),view);
+      const pr=fromDom(p.getBoundingClientRect());
       if(area(pr)>3*area(sub.get(p)||pr)+1)break;
       c=p;
     }

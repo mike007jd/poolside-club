@@ -29,7 +29,7 @@
 - `?venue=<id>`（`sunset` `rain` `baths` `station` `aurora` `canyon`）直接进该馆独立预览，不读写存档。
 - `node build.cjs --playtest` 另建 `out/dist/poolside-club-playtest/`，带模拟广告宿主与独立存档，测试看完和取消两种回调；发行脚本不含这段代码。
 - 打包用 esbuild，入口是 `src/platform-web.js` 的 `boot()`；CommonJS 源码与 `src/ui/` 的 ES module 可以互相引用，`libs/three.js` 作为独立脚本加载。
-- 分层：`src/game-core.js` 只管玩法模拟（展厅镜头 / 泳中 / 暂停三态，对外是 `show` `dive` `pause` `audio` `input` `tick`）；`src/meta/` 是运营层；`src/ui/` 是 DOM 界面（数据进、节点出，点击上报 `data-act`）；[`src/app/`](src/app/) 把它们接起来：`model.js` 把运营层和玩法状态映射成各界面的入参，`controller.js` 决定显示哪个界面并把界面动作翻译成对运营层和玩法的调用，`hud.js` 逐帧驱动泳中 HUD，`stopgap.js` 是界面层还表达不了的状态的临时补丁（文件头列了每一条，界面层补上后删除）。
+- 分层：`src/game-core.js` 只管玩法模拟（展厅镜头 / 泳中 / 暂停三态，对外是 `show` `dive` `pause` `audio` `input` `tick`）；`src/meta/` 是运营层；`src/ui/` 是 DOM 界面（数据进、节点出，点击上报 `data-act`）；[`src/app/`](src/app/) 把它们接起来：`model.js` 把运营层和玩法状态映射成各界面的入参，`controller.js` 决定显示哪个界面并把界面动作翻译成对运营层和玩法的调用，`hud.js` 逐帧驱动泳中 HUD。
 - `npm test` 校验动作、场馆几何、折返、运营层（统计、成就、任务、签到、商店、等级、广告点位、跨天、存档往返）、视图模型与控制器（首次选手、入馆扣券、暂停与离馆结算、领奖、购买佩戴、广告隔离、加载中的输入与后台、单馆预览）、真实界面函数在真实数据下的渲染（不漏字段，每个可点元素都有着落）、打包（模块解析、发行包不含试玩广告与界面假数据、界面图片路径）、三条广告宿主、TapTap 胶囊与振动、资源加载、模型还原与手部蒙皮。
 - 首场景可交互后写入 `pool:interactive` 性能标记。`pool:swimmer` 和 `pool:detail` 分别记录手部准备完成与高清场景贴图解码完成。首场景只取当前馆所需的低清贴图与模型，高清贴图、手部和划水音效随后取，其他馆在切换时才取。
 

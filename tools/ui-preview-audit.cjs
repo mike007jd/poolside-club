@@ -18,23 +18,25 @@ const shots=flag('--shots'),jsonOut=flag('--json'),only=flag('--only'),list=args
 const VIEWS=[{w:1280,h:576},{w:1280,h:720},{w:760,h:360},{w:1280,h:720,inset:44},{w:760,h:360,inset:44,bottom:21}];
 // 全部界面的全部状态。noads = 广告不可用；launch = 真实首发状态（没有昵称、横幅、排行入口、「+」、震动和画质）
 const CASES={
-  lobby:['','trial','locked','noticket','vip','wait','launch','noads','noads-noticket','launch-locked'],
-  hud:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','bare'],
+  lobby:['','trial','free','locked','noticket','vip','wait','launch','noads','noads-noticket','launch-locked'],
+  hud:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','fx-old-winded','fx-old-rushed','bare','live'],
   result:['','plain','levelup','noads'],
-  shop:['','legend','afford','source','owned','soon','nail','nail-owned','nail-worn','nail-bare','watch','trying','noads','poor'],
+  shop:['','legend','afford','source','owned','soon','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor'],
   locker:['','nail','nail-bare'],
-  achievements:['','secret','mid','skill','quiet'],
+  achievements:['','secret','mid','skill','club','quiet'],
   tasks:['','weekly','noads'],
   checkin:['','claimed','day7','noads'],
-  swimmer:['','edit','male'],
+  swimmer:['','edit','male','bare','skins'],
   pause:['','trial','notask'],
-  settings:['','launch'],
+  settings:['','launch','mute','novibrate'],
   reward:['','single','chest','gear','nail','levelup','unlock','vip','noads'],
   confirm:['','buy','nail','danger'],
-  topup:['','ticket','noads','empty'],
+  topup:['','ticket','empty'],
   busy:[''],
   rank:['','speed'],
-  toasts:['']
+  portrait:[''],
+  loading:['','progress','fail','fail-only'],
+  toasts:['','panel','pop','reward']
 };
 // 有意叠放的（同一单元内）：红点、数字角标、文字小旗压在图标角上；选中勾压在卡片角上
 const WHITE=['.dot','.flag','.tag','.gcard-check','.scard-ok'];
@@ -49,7 +51,8 @@ const SHOTS=[
   ['swimmer','swimmer',''],['pause','pause',''],['settings','settings',''],['settings-launch','settings','launch'],
   ['reward','reward',''],['reward-gear','reward','gear'],['reward-nail','reward','nail'],['reward-levelup','reward','levelup'],['reward-unlock','reward','unlock'],['reward-vip','reward','vip'],
   ['confirm','confirm',''],['confirm-buy','confirm','buy'],['topup','topup',''],['topup-ticket','topup','ticket'],['busy','busy',''],
-  ['rank','rank',''],['toasts','toasts','']
+  ['rank','rank',''],['toasts','toasts',''],['toasts-panel','toasts','panel'],['toasts-pop','toasts','pop'],['toasts-reward','toasts','reward'],
+  ['loading','loading',''],['load-fail','loading','fail'],['hud-live','hud','live'],['hud-say','hud','fx-long'],['tasks-weekly','tasks','weekly'],['achievements-skill','achievements','skill'],['shop-nail-none','shop','nail-none'],['swimmer-edit','swimmer','edit'],['settings-novibrate','settings','novibrate'],['lobby-noticket','lobby','noads-noticket']
 ];
 const audit=fs.readFileSync(path.join(__dirname,'ui-preview-audit.js'),'utf8');
 

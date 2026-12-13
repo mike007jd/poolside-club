@@ -201,6 +201,17 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw)}
 .toast-warn{box-shadow:inset .25rem 0 0 var(--red)}
 
 /* —— 动效 —— */
+/* 开着弹窗时飘字挪到底边：弹窗和领奖演出都居中，标题在上半屏 */
+.pc.has-pop>.toasts{top:auto;bottom:calc(var(--sb) + 1.2rem);flex-direction:column-reverse}
+@supports (width:max(1px,2px)){.pc.has-panel>.toasts{top:calc(max(5.6rem,calc(var(--capy) + .8rem)) + .4rem)}.pc.has-pop>.toasts{top:auto}}
+/* 同一个界面换了数据重画（createUI 的 show(layer,node,true)）：直接落在终态，不重播入场动画。循环的小动作（可开的宝箱、转圈）照旧 */
+.pc .still,.pc .still *:not(.art):not(.busy-spin),.pc .still *::before{animation:none!important}
+/* 竖屏提示：盖住整个界面。竖屏时 rem 会缩得很小，所以字号跟着视口短边走 */
+.pc-portrait{position:absolute;left:0;top:0;right:0;bottom:0;z-index:100;display:none;flex-direction:column;align-items:center;justify-content:center;gap:3.2vmin;padding:8vmin;pointer-events:auto;background:var(--ink);color:#fff;font:700 5.2vmin/1.3 var(--font);text-align:center}
+.pc-portrait.on{display:flex}
+.pc-portrait-ic{display:flex;font-size:17vmin;margin-bottom:2vmin;color:var(--acc)}
+.pc-portrait-ic .ic{width:1em;height:1em}
+.pc-portrait span{font-size:3.6vmin;font-weight:500;color:rgba(255,255,255,.62)}
 @keyframes pc-fade{from{opacity:0}to{opacity:1}}
 @keyframes pc-pop{0%{transform:scale(.96);opacity:0}100%{transform:scale(1);opacity:1}}
 @keyframes pc-wiggle{0%,86%,100%{transform:rotate(0)}89%{transform:rotate(-8deg)}92%{transform:rotate(7deg)}95%{transform:rotate(-4deg)}98%{transform:rotate(2deg)}}

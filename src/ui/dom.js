@@ -59,7 +59,7 @@ export function runCounts(root){
   if(!motion.on||typeof requestAnimationFrame!=='function'||!root.querySelector('[data-count]'))return root;
   let t0=0;
   const step=t=>{
-    if(!motion.on)return void countFrame(root,1e9);
+    if(!motion.on||root.classList.contains('still'))return void countFrame(root,1e9);
     if(!t0)t0=t;
     if(countFrame(root,t-t0)&&(root.isConnected||t-t0<200))requestAnimationFrame(step);
   };

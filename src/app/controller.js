@@ -6,7 +6,7 @@
 //   game     src/game-core.js：s、standby / show / dive / pause / audio / input / cancel
 //   ui       src/ui 的 createUI()：show(layer, node, again)、toast(text, opts)；again 为真表示同一个界面换了数据重画
 //   screens  src/ui 的界面函数：renderLobby、renderHud、updateHud、hudFeedback、renderPause…
-//            可选 patchHud(node,d)、updateLobby(node,d)：就地更新，返回 false 表示做不到（见 stopgap.js）
+//            可选 patchHud(node,d)、updateLobby(node,d)：就地更新，返回 false 表示做不到
 //   view     {prepare(venue, swim)}：按需加载，返回 Promise，已就绪时返回空
 //   sound    {play(key, gain)}
 //   host     {now(), thumb(venueId), vibrate(type), canVibrate, version, suspended()}
