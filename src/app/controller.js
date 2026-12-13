@@ -18,7 +18,7 @@ const Cup=require('./competition.js');
 const House=require('./clubhouse.js');
 const {createBar}=require('./cafe.js');
 const {cameraPanels}=require('./camera.js');
-const {BOARDS,course,activeTarget}=require('../race.js');
+const {BOARDS,course,activeTarget,medalTarget}=require('../race.js');
 const {createFitting}=require('./fitting.js');
 const {archivePanel}=require('./archive.js');
 const {letterPanel}=require('./letters.js');
@@ -278,7 +278,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(s.race)s.race.target=activeTarget(target,s.race.id,s.race.day);
       waitingStroke=true;
       if(letter)record('letter',{guest:letter,action:'accept'});
-      record('enter',{venue:v.id,mode:event||'free',style:s.scull?'breast':'crawl',seek:!!seek,goal:s.race?.target?(s.race.target.rank?'rank':'invite'):'none',level:club.level().level});
+      record('enter',{venue:v.id,mode:event||'free',style:s.scull?'breast':'crawl',seek:!!seek,goal:s.race?.target?(s.race.target.tier?'medal':s.race.target.rank?'rank':'invite'):'none',level:club.level().level});
     });
   }
   function resume(){
@@ -539,6 +539,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     events:{
       close,
       event(id){if(course(id,club.today))top().event=id;},
+      goal(tier){
+        const p=top(),id=p.event||'daily',event=course(id,club.today);
+        const target=medalTarget(event,Number(tier));
+        if(!target)return;
+        const current=activeTarget(p.target,id,club.today);
+        p.target=current?.tier===target.tier?null:target;
+        record('goal',{mode:id,medal:p.target?.tier||0});
+      },
       race:startRace,
       standings:ranking
     },

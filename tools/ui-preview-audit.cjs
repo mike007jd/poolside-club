@@ -34,7 +34,7 @@ const CASES={
   topup:['','ticket','empty','refill'],
   busy:[''],
   rank:['','sprint','local'],
-  events:['','sprint','lake'],podium:['','noads'],report:[''],
+  events:['','sprint','lake','pacer'],podium:['','noads'],report:[''],
   club:['','build','album'],letters:['','tomorrow','gift','read'],postcards:[''],drink:['','served'],camera:[''],fitting:['','bought'],
   portrait:[''],
   loading:['','progress','fail','fail-only'],

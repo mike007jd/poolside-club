@@ -41,6 +41,11 @@ function targetFor(id,score,day,rank=0){
   }else if(score*3.3<event.meters*1000)return null;
   return {id,score,day,rank,label:rank?'追第 '+rank+' 名':'泳友目标',value:scoreText(id,score)+' '+event.unit};
 }
+function medalTarget(event,tier){
+  if(!event||!Number.isInteger(tier)||tier<1||tier>3)return null;
+  const ref=targetFor(event.id,event.targets[tier-1],event.day);
+  return ref?{...ref,tier,label:MEDALS[tier]+'目标'}:null;
+}
 function activeTarget(target,id,day){
   return target?.id===id&&(id!=='daily'||target.day===day)?target:null;
 }
@@ -59,7 +64,10 @@ function lights(day,v){
 }
 function begin(event,record={}){
   const daily=event.id==='daily';
-  return {...event,score:0,elapsed:0,best:record.score||0,ghost:record.splits||[],splits:[],delta:null,
+  const splits=record.splits||[];
+  const recorded=event.meters&&splits.length===event.meters/STEP&&splits.at(-1)===record.score&&
+    splits.every((t,i)=>t>(splits[i-1]||0));
+  return {...event,score:0,elapsed:0,best:record.score||0,ghost:recorded?splits:[],splits:[],delta:null,
     marks:daily?lights(event.day,venue(event.venue)):[],next:0,bonus:0,hits:0,perfect:0,combo:0,maxCombo:0,
     form:{strong:0,rushed:0,winded:0,kick:-1},lastSide:0,lastPull:-1,kicks:0,cue:null,done:false};
 }
@@ -95,9 +103,12 @@ function push(s){
   }
   return tap;
 }
+// Only the player's personal best has recorded splits. Medal and shared
+// targets get an even pace. Neither source affects physics or scoring.
 function ghostDistance(r){
-  if(!r.ghost.length)return 0;
   const ms=r.elapsed*1000;
+  if(r.target)return Math.min(r.meters,r.meters*ms/r.target.score);
+  if(!r.ghost.length)return 0;
   const i=r.ghost.findIndex(t=>t>ms);
   if(i<0)return r.meters;
   const start=r.ghost[i-1]||0;
@@ -124,7 +135,7 @@ function tick(s,previous,dt){
       const travelled=next===r.meters?Math.max(s.distance-previous,s.speed*dt):s.distance-previous;
       const fraction=Math.max(0,1-(next-previous)/travelled);
       const time=Math.round((elapsed-dt*fraction)*1000);
-      const ghost=r.ghost[r.splits.length];
+      const ghost=r.target?Math.round(next*r.target.score/r.meters):r.ghost[r.splits.length];
       r.delta=ghost?time-ghost:null;
       r.splits.push(time);next+=STEP;
     }
@@ -134,4 +145,4 @@ function tick(s,previous,dt){
     r.score=Math.round(r.elapsed*1000);
   }
 }
-module.exports={EVENTS,BOARDS,MEDALS,DAY_SECONDS,HIT,CENTER,STEP,course,targetFor,activeTarget,better,medal,scoreText,begin,collect,canKick,push,tick};
+module.exports={EVENTS,BOARDS,MEDALS,DAY_SECONDS,HIT,CENTER,STEP,course,targetFor,medalTarget,ghostDistance,activeTarget,better,medal,scoreText,begin,collect,canKick,push,tick};

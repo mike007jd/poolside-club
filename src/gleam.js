@@ -5,7 +5,7 @@ const vertex=`
 precision highp float;
 attribute vec3 position;
 uniform mat4 viewMatrix,projectionMatrix;
-uniform vec4 markPos,splashPos;
+uniform vec4 markPos,splashPos,pace;
 uniform float now,mirror;
 varying vec2 uv;
 varying vec3 glow;
@@ -14,6 +14,26 @@ void main(){
   uv=position.xy;
   float i=position.z;
   float x=seed(i),y=seed(i+44.5),z=seed(i+321.);
+  if(pace.w>=0.){
+    // A narrow light under the surface. Its wake points down the current
+    // lane tangent, including on the far side of the lake.
+    float p=i/112.,a=p*6.+now*2.7;
+    vec3 across=vec3(-pace.z,0.,pace.x);
+    vec3 point=markPos.xyz-pace.xyz*(1.72*p);
+    point+=across*(.035*sin(a)+.17*(y-.5)*p);
+    point.y+=.021*sin(a*.72)+mix(.018,.12,p)*(x-.5);
+    if(i>0.&&mod(i,2.)<1.)point.y-=.196+.057*sin(a);
+    if(i<2.)point=markPos.xyz-vec3(0.,.185*i,0.);
+    vec4 v=viewMatrix*vec4(point,1.);
+    gl_Position=vec4(2.,2.,2.,1.);
+    if(v.z>-.28||mirror>.5&&point.y<0.)return;
+    float size=(i<2.?.196:.047+x*.019)*clamp(-v.z*.48,.62,1.96);
+    v.xy+=uv*size;
+    gl_Position=projectionMatrix*v;
+    vec3 hue=mix(vec3(1.,.19,.008),vec3(1.,.55,.045),z);
+    glow=hue*pace.w*(1.-p)*(i<2.?1.49:.39)*(1.-.49*mirror);
+    return;
+  }
   bool burst=i>=55.;
   vec4 m=burst?splashPos:markPos;
   gl_Position=vec4(2.,2.,2.,1.);
@@ -70,8 +90,8 @@ function makeGleam(T,mat){
   const material=mat(vertex,fragment);
   // The project's trimmed Three.js build does not export the AdditiveBlending constant.
   Object.assign(material,{blending:2,premultipliedAlpha:true,transparent:true,depthWrite:false});
-  const mark=new T.Vector4(),splash=new T.Vector4();
-  material.uniforms={...material.uniforms,markPos:{value:mark},splashPos:{value:splash}};
+  const mark=new T.Vector4(),splash=new T.Vector4(),pace=new T.Vector4();
+  material.uniforms={...material.uniforms,markPos:{value:mark},splashPos:{value:splash},pace:{value:pace}};
   const points=new T.Mesh(geometry,material);points.frustumCulled=false;layer.add(points);
   function place(out,s,side,distance,strength){
     const x=side*.56,forward=distance+.88;
@@ -82,8 +102,19 @@ function makeGleam(T,mat){
   }
   function update(s){
     const r=s.race;
-    mark.w=splash.w=-1;
-    if(r?.id!=='daily'||s.mode==='turn'||r.done)return false;
+    pace.w=mark.w=splash.w=-1;
+    if(!r||s.mode==='turn'||r.done)return false;
+    if(r.meters){
+      if(!r.target&&!r.ghost.length)return false;
+      const gap=(r.ghostMeters||0)-s.distance;
+      if(gap<=-.55||gap>=12)return false;
+      if(!s.venue.loop&&s.advance+gap>s.venue.length-.54)return false;
+      const a=s.venue.loop?(gap+.88)*2*Math.PI/s.venue.length:0;
+      place(mark,s,-.82,gap,1);
+      mark.y=.079;
+      pace.set(-Math.sin(a),0,-s.heading*Math.cos(a),Math.min(1,(gap+.55)*2,(12-gap)*.3));
+      return true;
+    }
     const next=r.marks[r.next];
     if(next){
       const gap=next.at-s.distance;

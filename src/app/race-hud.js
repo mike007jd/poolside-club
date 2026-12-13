@@ -36,6 +36,7 @@ function coach(s,visit){
   if(s.speed<.53&&time-r.lastPull>2.4)return '点一下'+(r.lastSide>0?'左':'右')+'侧继续游，左右来回滑也可以';
   if(r.elapsed<8&&visit.strokes>=3&&visit.chain<3)return '一左一右，轮流划水';
   if(daily)return '';
+  if(r.elapsed<2.85&&(r.target||r.ghost.length))return r.target?'跟住配速灯 · 按目标均速前进':'跟住配速灯 · 个人最佳分段';
   if(r.meters-s.distance<=10)return '最后 10 米  ·  冲刺！';
   if(!r.best&&r.elapsed>3&&r.elapsed<6){
     if(r.form.strong<2)return '手指往下划一段，游得更远';
@@ -48,13 +49,15 @@ function raceHud(s,visit){
   const r=s.race,daily=r.id==='daily',p=s.pace,elapsed=r.elapsed;
   const time=daily?Math.max(0,DAY_SECONDS-elapsed):elapsed;
   const best=r.ghost.length?r.best/1000:null;
+  const guided=!daily&&(best||r.target);
   const gap=r.delta==null?'':r.delta===0?'持平':(r.delta>0?'落后 ':'领先 ')+(Math.abs(r.delta)/1000).toFixed(2)+' 秒';
   const hint=coach(s,visit);
   const goal=r.target&&r.target.label+' '+r.target.value;
+  const delta=r.target&&gap?(r.target.tier?r.target.label.slice(0,2)+' · ':'')+gap:gap;
   return {daily,id:r.id,idle:s.mode==='idle',hint,done:r.done,time:time.toFixed(daily?1:r.done?3:2),
     primary:daily?r.score:Math.floor(s.distance),unit:daily?'分':'/ '+r.meters+' m',
-    detail:goal||(daily?(r.combo?'追光连击 ×'+r.combo:'已追光 '+r.hits+' 次'):gap||(best?'最佳 '+best.toFixed(2)+' 秒':r.name)),
-    progress:daily?elapsed/DAY_SECONDS:s.distance/r.meters,ghost:best?(r.ghostMeters||0)/r.meters:null,
+    detail:daily?(r.combo?'追光连击 ×'+r.combo:goal||'已追光 '+r.hits+' 次'):delta||goal||(best?'最佳 '+best.toFixed(2)+' 秒':r.name),
+    progress:daily?elapsed/DAY_SECONDS:s.distance/r.meters,ghost:guided?(r.ghostMeters||0)/r.meters:null,
     gear:p.winded?'换气':p.gear===3?'冲刺':p.gear===2?'加速':p.gear===1?'巡航':'滑行',
     speed:s.speed.toFixed(1),stamina:p.stamina,urgent:daily&&time<=10,rhythm:p.rhythm,
     mark:marker(s),feedback:feedback(s)};

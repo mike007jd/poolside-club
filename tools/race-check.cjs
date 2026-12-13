@@ -5,12 +5,13 @@ const {fresh,PLAYERS,rng,pacer}=require('./economy.cjs');
 const {course,DAY_SECONDS}=require('../src/race.js');
 const {venue,VENUES}=require('../src/venues.js');
 const {dock}=require('../src/turn.js');
-function run(w,id,kind='casual',{hz=60,seed=8,wall=0,collect=false}={}){
+function run(w,id,kind='casual',{hz=60,seed=8,wall=0,collect=false,target=null}={}){
   const {club,game}=w,s=game.s,event=course(id,club.today);
   const plan=kind==='steady'?pacer(.45):PLAYERS[kind](rng(seed));
   game.show(venue(event.venue));
   assert(club.admit(event.venue,id)&&game.dive());
   const race=s.race;
+  if(target)race.target=target;
   let due=0,side=1;
   function stroke(dir,pull){
     const x=dir<0?.25:.75;

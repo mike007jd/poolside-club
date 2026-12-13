@@ -186,8 +186,8 @@ const SCREENS={
     const d=st==='local'?F.personal:st==='sprint'?F.sprint:F.rank;
     return {base:lobbyBase(),panel:UI.renderRank(d)};
   }},
-  events:{name:'泳赛',states:['','sprint','lake'],view(st){
-    return {panel:UI.renderEvents(F.events[st==='lake'?2:st==='sprint'?1:0])};
+  events:{name:'泳赛',states:['','sprint','lake','pacer'],view(st){
+    return {panel:UI.renderEvents(st==='pacer'?F.pacer:F.events[st==='lake'?2:st==='sprint'?1:0])};
   }},
   podium:{name:'完赛',states:['','noads'],view(st){
     if(st==='noads')F.podium.sponsor=0;

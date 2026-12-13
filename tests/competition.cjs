@@ -5,7 +5,7 @@ const {VENUES}=require('../src/venues.js');
 const {dayOf}=require('../src/meta/calendar.js');
 const {createGame}=require('../src/game-core.js');
 const {createStats,normalize}=require('../src/meta/stats.js');
-const {course,begin,BOARDS,collect,push,medal}=require('../src/race.js');
+const {course,begin,BOARDS,collect,push,medal,medalTarget,ghostDistance}=require('../src/race.js');
 const {podium}=require('../src/app/competition.js');
 const {createCompetitionHost}=require('../src/platform/competition.js');
 const {tapConfig}=require('../tools/taptap.cjs');
@@ -59,6 +59,34 @@ function mechanics(){
   assert.equal(lake.event.splits.length,20);
   assert.equal(lake.event.splits.at(-1),lake.event.score);
   assert(lake.event.splits.every((ms,i)=>ms>(lake.event.splits[i-1]||0)));
+}
+function guides(){
+  for(const id of ['sprint','lake']){
+    const actual=run(fresh(),id,'casual').event;
+    const event=course(id,20023);
+    assert.equal(medalTarget(event,4),null);
+    assert(!begin(event,{score:actual.score,splits:[100,200]}).ghost.length);
+    const r=begin(event,actual);
+    for(let i=0;i<r.ghost.length;i++){
+      r.elapsed=r.ghost[i]/1000;
+      assert(Math.abs(ghostDistance(r)-(i+1)*5)<.00001);
+    }
+    for(const tier of [1,2,3]){
+      r.target=medalTarget(event,tier);
+      assert.equal(r.target.tier,tier);
+      r.elapsed=event.targets[tier-1]/2000;
+      assert.equal(ghostDistance(r),event.meters/2);
+      r.elapsed=999;assert.equal(ghostDistance(r),event.meters);
+      const a=fresh(),b=fresh();
+      const guided=run(a,id,'casual',{target:r.target}),plain=run(b,id,'casual');
+      assert.deepEqual(guided.event.splits,plain.event.splits);
+      assert.equal(guided.coins,plain.coins);
+      assert.deepEqual(a.club.standings(),b.club.standings());
+      assert.deepEqual(podium(a.club,guided,x=>x).tip,podium(b.club,plain,x=>x).tip);
+      const label=podium(a.club,guided,x=>x).target;
+      assert(guided.event.tier>=tier?label==='目标达成':label.includes(r.target.label.slice(0,2)));
+    }
+  }
 }
 function touchFinish(){
   for(const hz of [60,90,120]){
@@ -259,7 +287,7 @@ async function platform(){
   onShow({query:{sceneParam:template[1]}});assert.equal(invited,'sprint');off();assert(!onShow);
 }
 async function verify(){
-  mechanics();touchFinish();emptyPool();await history();await accounting();await platform();
+  mechanics();guides();touchFinish();emptyPool();await history();await accounting();await platform();
   console.log('Verified timed swims, glints, wall bonus, ghosts, stamps, visit ledger, midnight and TapTap callback contracts');
 }
 module.exports=verify;

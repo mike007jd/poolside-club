@@ -10,6 +10,10 @@ export function renderEvents(d){
     <span class="evt-image" style="background-image:url('${esc(x.thumb)}')"></span>
     <span class="evt-tab"><b>${esc(x.name)}</b><small>${x.today?icon('check'):''}${esc(x.bestText)} ${x.medalName}</small></span>
     ${icon('next')}</button>`).join('');
+  const goals=e.goals.map((t,i)=>{
+    const selected=d.target?.tier===i+1;
+    return `<button class="tap race-goal${selected?' on':''}" data-act="goal" data-arg="${i+1}" aria-pressed="${selected}" aria-label="选择${t.name}目标 ${t.score}">${icon('medal')} ${t.name} ${t.score}</button>`;
+  }).join('');
   const stamps=d.milestones.map(m=>`<span class="${m.days<=d.stamps?'won':''}">${m.days} 天 ${m.days<=d.stamps?icon('check'):gain('coin',m.coins,'+')}</span>`).join('');
   return el(board({cls:'events',title:'晴湾泳赛',body:`
   <div class="evt-wrap">
@@ -17,9 +21,9 @@ export function renderEvents(d){
     <section class="evt-hero" style="${photo(e.thumb)}">
       <div class="evt-kicker">${e.id==='daily'?'今日同场 · ':''}${esc(e.venueName)}<span>${d.target?esc(d.target.label+' '+d.target.value):d.ticket?'完赛 '+gain('ticket',1,'+'):e.today?'今日已完赛':'今日首场 '+gain('coin',30,'+')}</span></div>
       <b class="evt-title">${esc(e.name)}</b>
-      <span class="evt-rule">${esc(e.rule)}</span>
-      <div class="evt-goals">${e.goals.map((t,i)=>`<span class="${e.medal>i?'won':''}">${icon('medal')}${t.name} ${t.score}</span>`).join('')}</div>
-      <div class="evt-actions">${btn('排行榜',{kind:'plain',act:'standings',arg:e.id,ic:'rank'})}${btn(d.target?'接受挑战':'开始挑战',{act:'race',arg:e.id,sub:'免券',wide:true})}</div>
+      <span class="evt-rule">${esc(d.target&&e.meters?'跟住水里的配速灯 · 参考均速':e.rule)}</span>
+      <div class="evt-goals">${goals}</div>
+      <div class="evt-actions">${btn('排行榜',{kind:'plain',act:'standings',arg:e.id,ic:'rank'})}${btn(d.target?.tier?'挑战'+e.goals[d.target.tier-1].name:d.target?'接受挑战':'开始挑战',{act:'race',arg:e.id,sub:'免券',wide:true})}</div>
     </section>
     <div class="evt-week"><b>本周完赛 ${d.stamps} 天</b>${stamps}<span>明日追光 · ${esc(d.tomorrow)}</span></div>
   </div>`}));

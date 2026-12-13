@@ -5,6 +5,7 @@ import {VERSION} from '../meta/profile.js';
 import {dayOf} from '../meta/calendar.js';
 import * as M from '../app/model.js';
 import * as Cup from '../app/competition.js';
+import {course,medalTarget} from '../race.js';
 import * as House from '../app/clubhouse.js';
 import {letterPanel} from '../app/letters.js';
 import {LETTERS} from '../meta/letters.js';
@@ -222,6 +223,7 @@ export const rank=board('daily',4380,-140);
 export const sprint=board('sprint',22500,450);
 export const personal=Cup.rank(mock,{tab:'sprint'},thumb);
 export const events=['daily','sprint','lake'].map(id=>Cup.menu(mock,id,thumb));
+export const pacer=Cup.menu(mock,'sprint',thumb,medalTarget(course('sprint',day),3));
 const finish={venue:'sunset',meters:50,strokes:46,speed:3.02,chain:23,coins:43,xp:50,sponsor:85,
   event:{id:'sprint',name:events[1].selected.name,day,score:28670,previous:29813,valid:true,tier:2,record:true,
     first:true,prize:38,stamps:2,kicks:1,form:{kick:2,strong:37,winded:0,rushed:3}}};

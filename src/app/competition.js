@@ -51,13 +51,14 @@ function podium(club,r,thumb){
   const status=!e.valid?e.expired?'已跨日，本场不计榜':'游满 10 米再计分':
     !e.previous?'首次完赛':delta===0?'追平纪录':e.record?'刷新纪录  '+change:'距最佳  '+change;
   const daily=e.id==='daily';
-  const next=e.valid&&course(e.id,e.day).targets[e.tier];
+  const tier=e.target?.tier||e.tier+1;
+  const next=e.valid&&course(e.id,e.day).targets[tier-1];
   const difference=next?Math.abs(next-e.score):0;
-  const target=next?'距'+MEDALS[e.tier+1]+' '+(daily?difference+' 分':(difference/1000).toFixed(3)+' 秒'):'';
+  const target=!next?'':e.tier>=tier?'目标达成':'距'+MEDALS[tier]+' '+(daily?difference+' 分':(difference/1000).toFixed(3)+' 秒');
   const guest=clubhouse.guests.find(g=>g.ready);
   const welcome=guest?'接待'+guest.name+' +'+guest.reward:club.houseReady()?'泳社有新收获':'我的泳社';
   let tip=lesson(e,r.strokes);
-  if(e.valid&&e.target){
+  if(e.valid&&e.target&&!e.target.tier){
     const margin=Math.abs(e.score-e.target.score);
     const difference=daily?margin+' 分':(margin/1000).toFixed(3)+' 秒';
     const outcome=e.score===e.target.score?'追平目标':(better(e.id,e.score,e.target.score)?'领先目标 ':'距目标 ')+difference;
