@@ -69,7 +69,8 @@ export function renderWardrobe(d){
     +(locker?`<button class="tap gcard gcard-more" data-act="open" data-arg="shop"><span class="gcard-art">${icon('shop')}</span><span class="gcard-name">去商店</span></button>`:'');
   const state=g&&(soon(g)?['soon','','即将上架']:g.equipped?['worn','check',word(g,1)]:g.trying?['worn','',word(g,3)]:['view','eye','预览中']);
   const detail=g?`<aside class="${cx('gdetail','r'+g.rarity,soon(g)&&'soon')}">
-<div class="gstage gstage-${g.slot}"><span class="gstage-art">${gearHero(g)}</span></div>
+<button class="tap gstage gstage-${g.slot}" data-act="inspect" data-arg="${g.id}" aria-label="上手看看${esc(g.name)}">
+  <span class="gstage-art">${gearHero(g)}</span><span class="g-look">${icon('eye')}上手看看</span></button>
 <div class="gd-head"><b class="gd-name">${esc(g.name)}</b>${bare(g)?'':rtag(g.rarity)}<span class="gstate ${state[0]}">${state[1]?icon(state[1]):''}${state[2]}</span></div>
 ${g.desc?`<p class="gd-desc">${esc(g.desc)}</p>`:''}
 <div class="gd-foot">${actions(g,none,d)}</div></aside>`:'<aside class="gdetail gd-empty"><p class="gd-note">这里还是空的</p></aside>';
@@ -78,4 +79,24 @@ ${g.desc?`<p class="gd-desc">${esc(g.desc)}</p>`:''}
     tools:wallet(w,d.topup),
     body:`<nav class="vtabs">${tabs}</nav><div class="ggrid scroll" data-key="${slot?.id||''}">${grid}</div>${detail}`
   }));
+}
+
+// This preview changes only the on-screen pose. Applying an item uses the
+// same purchase, equip or rewarded-trial action as the rest of the shop.
+export function renderFitting({item:g,coins,many,zoom}){
+  const trial=g.trial?btn('试用一场',{act:'tryon',arg:g.id,kind:'plain',ad:'try_on'}):'';
+  const take=g.equipped||g.trying?btn(g.trying?'试戴中':word(g,1),{disabled:true,kind:'plain',ic:'check'})
+    :g.owned?btn(word(g,0),{act:'equip',arg:g.id})
+    :g.price&&g.price<=coins?btn('购买',{act:'buy',arg:g.id,sub:icon('coin')+num(g.price)})
+    :g.price?`<span class="fit-note">还差 ${icon('coin')}${num(g.price-coins)}</span>`
+    :`<span class="fit-note">${esc(g.source)}</span>`;
+  return el(`<div class="scr fitting">
+    <button class="tap ibtn cam-back" data-act="close" aria-label="返回">${icon('back')}</button>
+    <div class="finder-top">${btn(zoom===1?'放大':'还原',{act:'zoom',kind:'plain'})}</div>
+    <b class="fit-title">${esc(g.name)}</b>
+    ${many?`<button class="tap ibtn fit-prev" data-act="change" data-arg="prev" aria-label="上一件">${icon('back')}</button>
+      <button class="tap ibtn fit-next" data-act="change" data-arg="next" aria-label="下一件">${icon('next')}</button>`:''}
+    <div class="fit-bottom"><span>${icon('swap')}左右滑动 · 转动手腕</span>
+      <div>${trial}${take}</div>
+    </div></div>`);
 }

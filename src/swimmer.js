@@ -85,6 +85,8 @@ function makeSwimmer(T,add,source){
     for(let i=0;i<2;i++){
       const {hand,mesh}=limbs[i];
       const a=s.arms[i],p=a.pose;
+      mesh.visible=!s.fitting||p.length>0;
+      if(!mesh.visible)continue;
       const rest=Math.max(0,1-6.2*Math.min(a.phase,1-a.phase))*(1-s.streamline)*(1-s.touch);
       hand.move(p[0],p[1]-s.y,p[2],p[3],p[4],p[5],p[6],p[7]-s.y,p[8],a.bones,rest,s.streamline);
       mesh.position.set(s.x,s.y,s.z);

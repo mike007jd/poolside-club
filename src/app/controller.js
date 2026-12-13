@@ -19,6 +19,7 @@ const House=require('./clubhouse.js');
 const {createBar}=require('./cafe.js');
 const {cameraPanels}=require('./camera.js');
 const {BOARDS,course,activeTarget}=require('../race.js');
+const {createFitting}=require('./fitting.js');
 const {createHud}=require('./hud.js');
 const {VENUES,venue:findVenue}=require('../venues.js');
 // 每一步能主动取消，超时后另给重试入口。
@@ -78,9 +79,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const top=()=>panels[panels.length-1];
   const close=()=>{panels.pop();};
   const camera=cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh});
+  const fitting=createFitting({s,club,view,top,open,close,ready,record});
   const bar=createBar({s,club,open,close,top,ad,buzz,say,sound,refresh,record,
     paint:(...args)=>screens.updatePour?.(nodes.panel,...args)});
   const PANELS={
+    fitting:fitting.screen,
     bar:bar.screen,
     ...camera.controls,
     club:p=>['renderClubhouse',{...House.clubhouse(club,p,scenic,image),album:!!host.photos}],
@@ -202,7 +205,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         const [v,swim]=list[0],work=view.prepare&&view.prepare(v,swim);
         if(work){
           const fresh=!loading,at=now();
-          if(fresh)loading={what,token,total:steps.length,text:(what.startsWith('venue:')?'正在前往 · ':'准备入水 · ')+v.name};
+          if(fresh)loading={what,token,total:steps.length,text:what.startsWith('fitting:')?'正在准备试衣镜':
+            (what.startsWith('venue:')?'正在前往 · ':'准备入水 · ')+v.name};
           loading.done=steps.length-list.length;loading.at=at;
           loading.expire=()=>{if(serial===token){serial++;failed();}};
           // 第一步由发起它的那次操作收尾时画出来；之后每做完一步在这里推进度。
@@ -603,6 +607,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     },
     wardrobe:{
       ...common,
+      inspect:fitting.inspect,
       open(arg){openPanel(arg,{replace:arg!=='swimmer'});},
       slot(arg){const p=top();p.slot=arg;p.selected='';},
       preview(arg){top().selected=arg;},
@@ -699,6 +704,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     }
   };
   PANEL.shop=PANEL.locker=PANEL.wardrobe;
+  const {buy,equip,tryon}=PANEL.wardrobe;
+  PANEL.fitting={...fitting.controls,buy,equip,tryon};
 
   // 界面上报的动作。
   function act(name,arg=''){
@@ -722,7 +729,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   // 画布上的指针：泳中是划水，大厅里左右滑是换馆。x、y 为 0–1。
   function pointer(type,x,y,id){
     if(club.busy||s.portrait)return;
-    if(!pops.length&&camera.pointer(type,x,y,id))return;
+    if(!pops.length&&(fitting.pointer(type,x,y,id)||camera.pointer(type,x,y,id)))return;
     if(s.stage==='swim'){game.input(type,x,y,id);return;}
     if(s.stage!=='gallery'||panels.length||pops.length){swipes.clear();return;}
     if(type==='down'){swipes.set(id,x);return;}

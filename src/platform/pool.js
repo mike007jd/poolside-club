@@ -44,18 +44,21 @@ async function decode(blob,texture){
 }
 
 function createPool({screen,club,preview,assets,world}){
-  const query=new URLSearchParams(location.search);
+  const query=new URLSearchParams(preview?location.search:'');
   const lookOf=id=>id==='none'?{}:ITEMS[id]?.look;
   const forced={hand:presets.hand(query.get('hand')),nail:presets.nail(query.get('nail')),
     band:lookOf(query.get('band')),watch:lookOf(query.get('watch'))};
   let candidate='female';
   const hand=()=>forced.hand||club.hand||(preview?'male':candidate);
-  function wear(){
-    const band=forced.band||{gear:club.ledger.gear,model:club.ledger.band};
-    return {gear:band.gear||0,band:band.model||'',watch:forced.watch?forced.watch.model||'':club.ledger.watch};
+  function wear(fitting){
+    const look=ITEMS[fitting?.id]?.look;
+    const band=fitting?.slot==='band'?look:forced.band||{gear:club.ledger.gear,model:club.ledger.band};
+    const watch=fitting?.slot==='watch'?look?.model||'':forced.watch?forced.watch.model||'':club.ledger.watch;
+    const nail=fitting?.slot==='nail'?look?.nail||'none':forced.nail||club.ledger.nail;
+    return {gear:band.gear||0,band:band.model||'',watch,nail};
   }
   const gearKeys=w=>[w.band,w.watch].filter(Boolean).map(id=>'gear_'+id);
-  const skin=()=>[presets.HANDS[hand()].asset,'dermis','pores',...gearKeys(wear())];
+  const skin=fit=>[presets.HANDS[hand()].asset,'dermis','pores',...gearKeys(wear(fit))];
   const textures={},worlds={},tasks=new Map(),loaded=new Set(),enhanced=new Set();
   let render,engine,size,closed=false,picked,nail,band,watch,painted=false,room;
 
@@ -112,9 +115,9 @@ function createPool({screen,club,preview,assets,world}){
     if(!missing.length)return null;
     return Promise.all(missing.map(request));
   }
-  function dress(){
+  function dress(fitting){
     if(!render)return;
-    const n=forced.nail||club.ledger.nail,h=hand(),w=wear();
+    const h=hand(),w=wear(fitting),n=w.nail;
     if(n!==nail)render.setNail(nail=n);
     render.setWear(w);
     if(painted&&(w.watch!==watch||w.band!==band||h!==picked)){
@@ -130,6 +133,7 @@ function createPool({screen,club,preview,assets,world}){
     if(painted)dress();
   }
   function prepare(v,swim){
+    if(swim?.slot)return prepareKeys(skin(swim));
     if(swim)dress();
     return prepareKeys(swim?skin():scenery(v));
   }
@@ -152,7 +156,7 @@ function createPool({screen,club,preview,assets,world}){
       if(!scenery(s.venue).every(key=>loaded.has(key)))return false;
       room=s.venue;
     }
-    dress();
+    dress(s.fitting);
     render.draw(s);painted=true;
     return true;
   }

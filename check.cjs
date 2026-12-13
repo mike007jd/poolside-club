@@ -2196,6 +2196,9 @@ async function testScreens(){
       if(panel==='achievements')for(const tab of ['swim','skill','explore','collect','club','secret']){t.press('tab',tab);check(t,tag+' achievements '+tab);}
       if(panel==='shop'){
         t.press('preview','jade_ring');assert.strictEqual(check(t,tag+' shop item').includes('data-act="tryon"'),ads);
+        t.press('inspect','jade_ring');
+        m=check(t,tag+' on hand');assert(m.includes('碧玉金环')&&m.includes('data-act="zoom"')&&m.includes('data-act="buy"'));
+        t.press('close');
         t.press('buy','coral_cord');assert(check(t,tag+' confirm').includes('60'));
         t.press('buy-now','coral_cord');check(t,tag+' new gear');t.press('equip','coral_cord');
         t.press('slot','nail');m=check(t,tag+' nails');assert(m.includes('本色')&&m.includes('人鱼姬'));
@@ -2525,6 +2528,7 @@ async function run(){
   await require('./tests/social.cjs')(visit);
   await require('./tests/clubhouse.cjs')();
   await require('./tests/cafe.cjs')(visit);
+  await require('./tests/fitting.cjs')(visit);
   require('./tests/reef.cjs')(T,visit);
   require('./tests/breaststroke.cjs')(visit);
   await require('./tests/camera.cjs')(visit);

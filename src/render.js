@@ -7,6 +7,7 @@ const {SUN,roomBatch,attribute}=require('./world.js');
 const {BAY}=require('./venues.js');
 const presets=require('./hands.js');
 const {createReef}=require('./reef/index.js');
+const {fittingView}=require('./fitting.js');
 
 function makeRenderer(T,renderer,textures,loadWorld){
   const vec=(...p)=>new T.Vector3(...p);
@@ -353,6 +354,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     revision=-1;venue=null;invalidate();
   }
   function draw(s){
+    if(s.fitting)s=fittingView(s);
     const gallery=s.stage==='gallery';
     // A paused pool does not change: one frame is enough.
     if(lastFrame===s.time&&venue===s.venue&&s.stage==='paused')return;

@@ -557,3 +557,21 @@
   .pc .welcome .sgo .btn-plain{min-width:9rem}
   .welcome .sgo .btn{min-width:15rem;padding:0 1.2rem}
 }
+
+/* 试衣镜 */
+.g-look{position:absolute;bottom:.2rem;right:0;z-index:2;display:flex;gap:.45rem;align-items:center;
+  padding:.68rem .85rem;font:650 1.15rem/1 var(--font);border-radius:.45rem;background:var(--plate2);color:#fff}
+.g-look .ic{font-size:1.45rem}
+.fitting{background:linear-gradient(180deg,rgba(0,12,20,.37),transparent 23%,transparent 75%,rgba(0,12,20,.54));text-shadow:var(--ts)}
+.fit-title{position:absolute;left:50%;top:2.25rem;transform:translateX(-50%);font-size:1.95rem;letter-spacing:.14rem}
+.fitting .fit-prev,.fitting .fit-next{position:absolute;top:calc(50% - 2.2rem);width:4.4rem;height:4.4rem;background:var(--plate)}
+.fit-prev{left:calc(var(--sl) + 1.8rem)}
+.fit-next{right:calc(var(--sr) + 1.8rem)}
+.fit-bottom{position:absolute;bottom:calc(var(--sb) + 1.55rem);left:calc(var(--sl) + 2rem);right:calc(var(--sr) + 2rem);
+  display:flex;align-items:center;justify-content:space-between}
+.fit-bottom>span,.fit-bottom>div,.fit-note{display:flex;align-items:center;gap:.82rem}
+.fit-bottom>span{font-size:1.3rem}
+.fit-bottom>span .ic{font-size:1.94rem}
+.fitting .btn-plain,.fit-note{background:var(--plate2);color:white}
+.fit-note{gap:.4rem;padding:0 1.65rem;height:4.4rem;border-radius:.5rem;font-size:1.4rem}
+.fit-note .ic{font-size:1.7rem}

@@ -136,7 +136,7 @@ function createGame(sound,club=createClub()){
     Object.assign(s,{
       venue,rain:venue===GARDEN,baths:venue===BATHS,station:venue===STATION,lake:venue===LAKE,canyon:venue===CANYON,reef:venue===REEF,
       ...reef.reefState(),
-      scull:club.active&&!club.race&&club.ledger.breast?breast.make():null,styleAt:-10,
+      scull:club.active&&!club.race&&club.ledger.breast?breast.make():null,styleAt:-10,fitting:null,
       chain:0,breaths:0,flash:-12,sceneAt:-12,sceneLength:-1,
       stillness:0,quietAt:-10,age:0,streakAt:-10,
       mode:'idle',race:null,photo:null,seek:'',time:0,x:0,baseY:.186,y:.186,z:venue.loop?0:end,yaw:0,body:0,roll:0,pitch:-.085,
