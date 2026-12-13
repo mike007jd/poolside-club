@@ -697,6 +697,7 @@ async function testBundle(){
   for(const f of ['src/platform-web.js','src/hud.js','src/meta/index.js','src/platform/ads.js','src/unpack.js','libs/tiny-inflate.js'])
     assert(release.inputs.includes(f),f);
   assert(!release.inputs.some(f=>f.startsWith('src/ui/'))&&!release.js.includes('PoolThree=('),'three.js ships as its own script');
+  assert(release.js.startsWith('/*! tiny-inflate')&&release.js.includes('Devon Govett'),'tiny-inflate license header');
   assert(release.css.includes('.pc')&&release.css.length>20000);
   // What the next step will do: require the UI layer from CommonJS.
   const probe=await B.script(`module.exports={ui:require('./ui/index.js'),hud:require('./hud.js'),

@@ -16,6 +16,8 @@ const threeGlobal={name:'three-global',setup(b){
   b.onLoad({filter:/.*/,namespace:'three-global'},()=>({contents:'module.exports=PoolThree;',loader:'js'}));
 }};
 const common={bundle:true,write:false,charset:'utf8',legalComments:'none',logLevel:'silent'};
+// 压缩会去掉普通注释：把 tiny-inflate 的 MIT 许可证头放在脚本开头。
+const inflateLicense=fs.readFileSync(path.join(root,'libs','tiny-inflate.js'),'utf8').match(/^\/\*[\s\S]*?\*\//)[0].replace(/^\/\*/,'/*!');
 const imageLoaders=Object.fromEntries(['.webp','.png','.jpg','.jpeg','.gif','.svg','.avif'].map(e=>[e,'file']));
 
 // config 原样交给 platform-web 的 boot()：{assets: 资源清单, ads: {rewarded, interstitial}}。
@@ -28,7 +30,7 @@ function entry(config,playtest){
 async function script(contents,{minify=true,globalName,dir=src}={}){
   dir=fs.realpathSync(dir);
   const out=await esbuild.build({...common,stdin:{contents,resolveDir:dir,sourcefile:'boot.js',loader:'js'},
-    format:'iife',globalName,target:'es2020',minify,metafile:true,plugins:[threeGlobal],
+    format:'iife',globalName,target:'es2020',minify,metafile:true,plugins:[threeGlobal],banner:{js:inflateLicense},
     outdir:'/dist',outbase:dir,entryNames:'game',assetNames:'[dir]/[name]',loader:imageLoaders});
   const js=out.outputFiles.find(f=>f.path==='/dist/game.js');
   const files=out.outputFiles.filter(f=>f!==js).map(f=>({path:path.relative('/dist',f.path),contents:f.contents}));
