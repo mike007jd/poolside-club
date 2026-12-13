@@ -17,7 +17,7 @@ const M=require('./model.js');
 const Cup=require('./competition.js');
 const House=require('./clubhouse.js');
 const {cameraPanels}=require('./camera.js');
-const {BOARDS,course}=require('../race.js');
+const {BOARDS,course,activeTarget}=require('../race.js');
 const {createHud}=require('./hud.js');
 const {VENUES,venue:findVenue}=require('../venues.js');
 // 每一步能主动取消，超时后另给重试入口。
@@ -34,7 +34,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const network=host.competition;
   const record=host.event||(()=>{});
   let waitingStroke=false;
-  let day=club.today,lastFinish=null,invitation='';
+  let day=club.today,lastFinish=null,invitation=null;
   const hud=createHud({club,ui,screens,host,sound});
   const shown={},drawn={},nodes={},swipes=new Map(),held=[];
   let base='',panels=[],pops=[],selected=s.venue.id,loading=null,retry=null,serial=0,before=null,lobbyNode=null,lobbySeconds=-1,tickAt=0;
@@ -82,11 +82,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     club:p=>['renderClubhouse',{...House.clubhouse(club,p,scenic,image),album:!!host.photos}],
     postcards:p=>['renderPostcards',House.postcards(club,p,image)],
     photo:p=>['renderPhoto',p.data],
-    events:p=>['renderEvents',Cup.menu(club,p.event,scenic)],
+    events:p=>['renderEvents',Cup.menu(club,p.event,scenic,p.target)],
     rank:p=>['renderRank',Cup.rank(club,p,scenic)],
     podium:p=>['renderPodium',Cup.podium(club,p.result,scenic)],
-    report:p=>['renderReport',{...p.data,canInvite:p.data.canInvite&&!!network?.canInvite}],
-    swimmer:p=>['renderSwimmer',{...M.swimmer(club,p),invited:p.first&&invitation?course(invitation,club.today).name:''}],
+    report:p=>['renderReport',{...p.data,canInvite:p.data.canInvite&&!!network?.canInvite&&(p.data.id!=='daily'||p.data.day===club.today),canSave:host.canSave,saving:p.saving}],
+    swimmer:p=>['renderSwimmer',{...M.swimmer(club,p),invited:p.first&&invitation?course(invitation.event,club.today).name:'',goal:p.first&&invitation?activeTarget(invitation.target,invitation.event,club.today)?.value:''}],
     avatar:()=>['renderAvatar',M.avatar(club,{photo:photo()})],
     settings:()=>['renderSettings',M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''})],
     shop:p=>['renderWardrobe',M.wardrobe(club,{mode:'shop',slot:p.slot,selected:p.selected})],
@@ -149,13 +149,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function settle(){
     levelUp();firstRun();
     if(invitation&&club.hand&&base==='lobby'&&!loading&&!panels.length&&!pops.length){
-      open('events',{event:invitation});invitation='';
+      open('events',invitation);invitation=null;
     }
     drain();refresh();
   }
-  function invited(id){
+  function invited(id,target){
     if(preview||!course(id,club.today))return;
-    invitation=id;record('invited',{mode:id});settle();
+    const valid=activeTarget(target,id,club.today);
+    invitation={event:id,target:valid};record('invited',{mode:id,goal:!!valid});settle();
   }
 
   // ——— 广告 ———
@@ -229,11 +230,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function snapshot(){
     before=preview?null:{level:club.level(),speed:club.read('all.speed'),meters:club.read('all.sessionMeters')};
   }
-  function startRace(id){
+  function startRace(id,target=top()?.target||top()?.result?.event?.target){
     const event=course(id,club.today);
-    if(event)join(event.venue,id);
+    if(event)join(event.venue,id,'',target);
   }
-  function join(id,event='',seek=''){
+  function join(id,event='',seek='',target){
     const v=findVenue(id)||findVenue(selected),state=club.entry(v.id,event);
     if(s.stage!=='gallery'||state==='elsewhere'||state==='busy'||state==='unknown')return;
     selected=v.id;
@@ -251,8 +252,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       lastFinish=null;snapshot();
       panels=[];base='hud';shown.base='';hud.reset();
       game.dive();s.seek=seek;buzz('medium');
+      if(s.race)s.race.target=activeTarget(target,s.race.id,s.race.day);
       waitingStroke=true;
-      record('enter',{venue:v.id,mode:event||'free',seek:!!seek,level:club.level().level});
+      record('enter',{venue:v.id,mode:event||'free',seek:!!seek,goal:s.race?.target?(s.race.target.rank?'rank':'invite'):'none',level:club.level().level});
     });
   }
   function noTickets(){
@@ -306,6 +308,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     record('board',{board:tab,online:!!network?.available(tab)});
     if(!network?.available(tab)){p.data=null;return;}
     const request=p.data={state:'loading',rows:[]};
+    network.submit?.(club.standings(),club.today);
     network.load(tab).then(data=>{
       if(request!==p.data)return;
       p.data=data;
@@ -505,7 +508,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       close,tab:loadRank,
       retry(){loadRank(top().tab);},
       full(){network?.open(top().tab).then(ok=>{if(!ok)say('暂时无法打开完整榜单');});},
-      compete(id){open('events',{event:id});},
+      compete(id){
+        const tab=top();
+        const goal=activeTarget(Cup.rank(club,tab,scenic).target,id,club.today);
+        open('events',{event:id,target:goal});
+      },
       report(){report(top().tab);}
     },
     podium:{
@@ -518,10 +525,23 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     },
     report:{
       close,
+      async 'save-report'(){
+        const p=top();
+        if(p.saving||!host.canSave)return;
+        p.saving=true;
+        let saved=false;
+        try{saved=await host.saveReport(p.data);}catch(_){}
+        p.saving=false;
+        if(top()===p){
+          say(saved?'已导出战报':'未能保存，可以截屏留念',saved?'good':'warn');
+          refresh();
+        }
+      },
       copy(){network?.copy(top().data.message).then(ok=>say(ok?'战报已复制':'可截屏保存战报'));},
       invite(){
-        const mode=top().data.id;
-        network?.invite(mode).then(ok=>{
+        const {id:mode,value,day}=top().data;
+        if(mode==='daily'&&club.today!==day){say('今日追光已换场，请使用今天的战报');return;}
+        network?.invite(mode,value,day).then(ok=>{
           record('share_panel',{mode,opened:ok});
           if(!ok)say('暂时无法分享，可截屏保存战报');
         });
@@ -644,7 +664,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         const p=top();
         if(!p.first)return;
         PANEL.swimmer['confirm-swimmer'](p.selected);
-        const event=invitation||'sprint';invitation='';startRace(event);
+        const event=invitation?.event||'sprint',target=invitation?.target;invitation=null;startRace(event,target);
       },
       'confirm-swimmer'(arg){
         const p=top(),id=arg||p.selected;

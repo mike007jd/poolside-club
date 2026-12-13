@@ -15,11 +15,11 @@ export function renderEvents(d){
   <div class="evt-wrap">
     <div class="evt-list">${tabs}</div>
     <section class="evt-hero" style="${photo(e.thumb)}">
-      <div class="evt-kicker">${e.id==='daily'?'今日同场 · ':''}${esc(e.venueName)}<span>${e.today?'今日已完赛':'今日首场 '+gain('coin',30,'+')}</span></div>
+      <div class="evt-kicker">${e.id==='daily'?'今日同场 · ':''}${esc(e.venueName)}<span>${d.target?esc(d.target.label+' '+d.target.value):e.today?'今日已完赛':'今日首场 '+gain('coin',30,'+')}</span></div>
       <b class="evt-title">${esc(e.name)}</b>
       <span class="evt-rule">${esc(e.rule)}</span>
       <div class="evt-goals">${e.goals.map((t,i)=>`<span class="${e.medal>i?'won':''}">${icon('medal')}${t.name} ${t.score}</span>`).join('')}</div>
-      <div class="evt-actions">${btn('排行榜',{kind:'plain',act:'standings',arg:e.id,ic:'rank'})}${btn('开始挑战',{act:'race',arg:e.id,sub:'免券',wide:true})}</div>
+      <div class="evt-actions">${btn('排行榜',{kind:'plain',act:'standings',arg:e.id,ic:'rank'})}${btn(d.target?'接受挑战':'开始挑战',{act:'race',arg:e.id,sub:'免券',wide:true})}</div>
     </section>
     <div class="evt-week"><b>本周完赛 ${d.stamps} 天</b>${stamps}<span>明日追光 · ${esc(d.tomorrow)}</span></div>
   </div>`}));
@@ -53,12 +53,13 @@ export function renderReport(d){
   return el(board({cls:'report',title:'泳赛战报',body:`
     <div class="report-image" style="${photo(d.photo)}">
       <div class="report-top"><b>晴湾泳社</b><span class="n">${d.date}</span></div>
-      <div class="report-title">${esc(d.title)}</div>
+      <div class="report-title">${esc(d.title)}${d.medal?' · '+esc(d.medal):''}</div>
       <b class="report-value n">${esc(d.score)}<small>${d.unit}</small></b>
       <div class="report-bottom">${icon('stroke')}<b>${esc(d.player)}</b><span>${esc(d.venue)}</span></div>
     </div>
-    <div class="report-acts"><span>截屏留念，约泳友来挑战</span>
-      ${btn('复制战报',{kind:d.canInvite?'plain':'main',act:'copy'})}
+    <div class="report-acts">
+      ${d.canSave?btn(d.saving?'正在保存…':'导出战报',{kind:d.canInvite?'plain':'main',act:'save-report',disabled:d.saving,ic:'camera'}):'<span>截屏留念，约泳友来挑战</span>'}
+      ${btn('复制战报',{kind:d.canInvite||d.canSave?'plain':'main',act:'copy'})}
       ${d.canInvite?btn('邀请泳友',{act:'invite'}):''}
     </div>`}));
 }

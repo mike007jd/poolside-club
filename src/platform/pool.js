@@ -160,6 +160,7 @@ function createPool({screen,club,preview,assets,world}){
   function destroy(){closed=true;render?.destroy();}
   return {prepare,resize,preselect,draw,warm,destroy,invalidate:()=>render?.invalidate(),capture:s=>render.capture(s),
     get renderer(){return render;},
+    async poster(report){return (await start()).poster(window,report);},
     async open(v){
       await prepareKeys(preview?[...scenery(v),...skin(),'mineral']:scenery(v));
     }};

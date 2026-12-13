@@ -32,6 +32,18 @@ function scoreText(id,value){
   if(!value)return '—';
   return id==='sprint'||id==='lake'?(value/1000).toFixed(3):String(value);
 }
+// A shared goal is a pace reference only. It can never enter the player's record, rewards or score.
+function targetFor(id,score,day,rank=0){
+  const event=EVENTS.find(e=>e.id===id);
+  if(!event||!Number.isSafeInteger(score)||score<=0||score>9999999)return null;
+  if(id==='daily'){
+    if(!Number.isSafeInteger(day)||score>10000)return null;
+  }else if(score*3.3<event.meters*1000)return null;
+  return {id,score,day,rank,label:rank?'追第 '+rank+' 名':'泳友目标',value:scoreText(id,score)+' '+event.unit};
+}
+function activeTarget(target,id,day){
+  return target?.id===id&&(id!=='daily'||target.day===day)?target:null;
+}
 function lights(day,v){
   // First glint always on the left. Keep marks clear of both wall animations.
   const marks=[],n=Math.floor((v.length-3)/5);
@@ -122,4 +134,4 @@ function tick(s,previous,dt){
     r.score=Math.round(r.elapsed*1000);
   }
 }
-module.exports={EVENTS,BOARDS,MEDALS,DAY_SECONDS,HIT,CENTER,STEP,course,better,medal,scoreText,begin,collect,canKick,push,tick};
+module.exports={EVENTS,BOARDS,MEDALS,DAY_SECONDS,HIT,CENTER,STEP,course,targetFor,activeTarget,better,medal,scoreText,begin,collect,canKick,push,tick};

@@ -1,6 +1,7 @@
 'use strict';
 // Private, origin-local swim photos. Keep binary data out of the player save.
 // When storage is unavailable the same UI works for the current session only.
+const {saveJpeg}=require('./export.js');
 const LIMIT=12;
 function createPhotos(win,playtest=false){
   const frames=new Map();
@@ -79,16 +80,7 @@ function createPhotos(win,playtest=false){
   function exportPhoto(id){
     const photo=frames.get(id);
     if(!photo)return false;
-    const name='晴湾泳社-'+photo.at+'.jpg';
-    try{
-      if(win.navigator.canShare&&win.navigator.share&&win.File){
-        const files=[new win.File([photo.blob],name,{type:'image/jpeg'})];
-        if(win.navigator.canShare({files}))return win.navigator.share({files}).then(()=>true,e=>e.name==='AbortError');
-      }
-      if(win.tap)return false;
-      const a=win.document.createElement('a');a.href=photo.src;a.download=name;a.click();
-      return true;
-    }catch(_){return false;}
+    return saveJpeg(win,photo.blob,'晴湾泳社-'+photo.at+'.jpg',photo.src);
   }
   function dispose(){
     closed=true;db?.close();

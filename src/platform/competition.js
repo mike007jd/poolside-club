@@ -1,7 +1,7 @@
 'use strict';
 // TapTap H5. Only public boards are used. No friend, avatar or profile permission is required.
 const {cleanName,cleanAvatar}=require('./tap.js');
-const {BOARDS,EVENTS}=require('../race.js');
+const {BOARDS,EVENTS,targetFor}=require('../race.js');
 const {dayOf,weekOf}=require('../meta/calendar.js');
 const validScore=n=>Number.isSafeInteger(n)&&n>0;
 function scoreRow(s){
@@ -74,10 +74,13 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
     return !!await call('openLeaderboard',{leaderboardId:leaderboards[id]});
   }
   const canInvite=!!shareTemplate&&typeof tap?.showShareboard==='function';
-  async function invite(event){
+  async function invite(event,score,day){
     if(!canInvite||!EVENTS.some(e=>e.id===event))return false;
     // Success means the host displayed its share sheet. Never assume a post or grant anything.
-    return !!await request((success,fail)=>tap.showShareboard({templateId:shareTemplate,sceneParam:'race='+event,success,fail}));
+    const target=targetFor(event,score,day);
+    if(event==='daily'&&day!=null&&day!==dayOf(Date.now()))return false;
+    const sceneParam='race='+event+(target?'&score='+score+(event==='daily'?'&day='+day:''):'');
+    return !!await request((success,fail)=>tap.showShareboard({templateId:shareTemplate,sceneParam,success,fail}));
   }
   async function copy(text){
     try{
@@ -91,8 +94,11 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
       const param=res?.query?.sceneParam;
       if(typeof param!=='string'){last='';return;}
       if(param===last)return;
-      const id=new URLSearchParams(param).get('race');
-      if(EVENTS.some(e=>e.id===id)){last=param;openEvent(id);}
+      const query=new URLSearchParams(param),id=query.get('race');
+      if(!EVENTS.some(e=>e.id===id))return;
+      last=param;
+      const number=key=>/^[1-9][0-9]{0,6}$/.test(query.get(key))?Number(query.get(key)):0;
+      openEvent(id,targetFor(id,number('score'),number('day')));
     };
     try{show(tap?.getLaunchOptionsSync?.());}catch(_){/* onShow also covers invitations. */}
     try{tap?.onShow?.(show);}catch(_){/* use the lobby */}

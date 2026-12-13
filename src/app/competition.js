@@ -1,14 +1,15 @@
 'use strict';
 const {venue}=require('../venues.js');
-const {BOARDS,MEDALS,scoreText,course}=require('../race.js');
+const {BOARDS,MEDALS,scoreText,course,targetFor,activeTarget,better}=require('../race.js');
 
 const boardOf=id=>BOARDS.find(x=>x.id===id)||BOARDS[0];
-function menu(club,id,thumb){
+function menu(club,id,thumb,target){
   const w=club.competition();
   const events=w.events.map(e=>({...e,venueName:venue(e.venue).name,thumb:thumb(e.venue),
     medalName:e.best?MEDALS[e.medal]:'',bestText:e.best?scoreText(e.id,e.best)+e.unit:'未挑战',
     goals:e.targets.map((goal,i)=>({name:MEDALS[i+1],score:e.meters?(goal/1000)+' 秒':goal+' 分'}))}));
-  return {events,selected:events.find(x=>x.id===id)||events[0],stamps:w.stamps,stamped:w.stamped,
+  const selected=events.find(x=>x.id===id)||events[0];
+  return {events,selected,target:activeTarget(target,selected.id,w.day),stamps:w.stamps,stamped:w.stamped,
     milestones:w.milestones,tomorrow:venue(w.next).name};
 }
 function rank(club,p,thumb){
@@ -16,11 +17,21 @@ function rank(club,p,thumb){
   const data=p.data||{state:'local',rows:[]};
   const event=club.competition().events.find(e=>e.id===b.id);
   const row=r=>({...r,text:scoreText(b.id,r.value)});
+  const me=data.me?.value;
+  const best=better(b.id,me,own)?me:own;
+  // Only chase a real standing returned by the platform. Pick the closest better result we received.
+  let target=null;
+  if(event)for(const r of data.rows){
+    if(!r.rank||!better(b.id,r.value,best))continue;
+    if(target&&!better(b.id,target.score,r.value))continue;
+    const goal=targetFor(b.id,r.value,club.today,r.rank);
+    if(goal)target=goal;
+  }
   return {tab:b.id,tabs:BOARDS.map(x=>({id:x.id,name:x.title})),unit:b.unit,title:b.title,local:scoreText(b.id,own),
     state:data.state,rows:data.rows.map(row),me:data.me?row(data.me):null,
     venue:event?venue(event.venue).name:'',photo:thumb(event?.venue||(b.id==='chain'?'aurora':'sunset')),
     hint:event?event.rule:b.id==='chain'?'一左一右交替划水，去环湖试试':'北京时区每周一零点重新累计',
-    event:event?.id||'',canShare:!!own};
+    target,event:event?.id||'',canShare:!!own};
 }
 function lesson(e,strokes){
   if(!e.valid||!e.form)return '';
@@ -45,7 +56,14 @@ function podium(club,r,thumb){
   const target=next?'距'+MEDALS[e.tier+1]+' '+(daily?difference+' 分':(difference/1000).toFixed(3)+' 秒'):'';
   const guest=clubhouse.guests.find(g=>g.ready);
   const welcome=guest?'接待'+guest.name+' +'+guest.reward:club.houseReady()?'泳社有新收获':'我的泳社';
-  return {target,tip:lesson(e,r.strokes),welcome,id:e.id,day:e.day,title:e.name,valid:e.valid,medal:e.valid?MEDALS[e.tier]:'',tier:e.tier,record:e.record,
+  let tip=lesson(e,r.strokes);
+  if(e.valid&&e.target){
+    const margin=Math.abs(e.score-e.target.score);
+    const difference=daily?margin+' 分':(margin/1000).toFixed(3)+' 秒';
+    const outcome=e.score===e.target.score?'追平目标':(better(e.id,e.score,e.target.score)?'领先目标 ':'距目标 ')+difference;
+    tip=outcome+'  ·  '+e.target.value;
+  }
+  return {target,tip,welcome,id:e.id,day:e.day,title:e.name,valid:e.valid,medal:e.valid?MEDALS[e.tier]:'',tier:e.tier,record:e.record,
     value:scoreText(e.id,e.score),unit:daily?'分':'秒',status,venue:venueInfo.name,photo:thumb(r.venue),
     metrics:daily?[[Math.floor(r.meters)+' m','里程'],[e.hits+' 次','追光'],[e.perfect+' 次','正中'],[e.maxCombo+' 连','最佳连击']]:
       [[r.strokes+' 划','总划数'],[r.speed.toFixed(2)+' m/s','峰值'],[r.chain+' 划','最长连划'],
@@ -57,11 +75,14 @@ function report(club,id,thumb,player,result){
   const b=boardOf(id),event=club.competition().events.find(e=>e.id===id);
   const record=result?.event?.id===id?result.event:null;
   const value=record?.score||club.standings()[id];
-  const day=record?.day??club.today;
+  const day=record?.day??event?.bestDay??club.today;
   const date=new Date(day*86400000).toISOString().slice(0,10).replace(/-/g,'.');
   const v=venue(record?result.venue:event?.venue||(id==='chain'?'aurora':'sunset'));
   const score=scoreText(id,value),title=event?.name||b.title;
-  return {id,title,score,unit:b.unit,photo:thumb(v.id),venue:v.name,date,player:player?.name||'自由泳者',
+  const tier=record?.tier??event?.medal;
+  const summary=record?(id==='daily'?record.hits+' 次追光   ·   '+record.perfect+' 次正中   ·   '+record.maxCombo+' 连击':
+    '峰值 '+result.speed.toFixed(2)+' m/s   ·   '+result.strokes+' 划   ·   最长连划 '+result.chain+' 次'):'';
+  return {id,title,score,value,day,summary,medal:tier?MEDALS[tier]:'',unit:b.unit,photo:thumb(v.id),venue:v.name,date,player:player?.name||'自由泳者',
     message:'《晴湾泳社》'+title+' · '+score+' '+b.unit+'，来比一比！',
     canInvite:!!event&&(id!=='daily'||day===club.today)};
 }

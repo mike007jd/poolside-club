@@ -2516,6 +2516,7 @@ async function run(){
   await testSwimmer();await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testEconomy();await testTrials();
   await testBundle();testModel();await testApp();testHudDriver();await testScreens();await testLoading();await testStreams();
   await require('./tests/competition.cjs')();
+  await require('./tests/social.cjs')(visit);
   await require('./tests/clubhouse.cjs')();
   require('./tests/reef.cjs')(T,visit);
   await require('./tests/camera.cjs')(visit);

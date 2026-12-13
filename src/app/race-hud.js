@@ -45,9 +45,10 @@ function raceHud(s,visit){
   const best=r.ghost.length?r.best/1000:null;
   const gap=r.delta==null?'':r.delta===0?'持平':(r.delta>0?'落后 ':'领先 ')+(Math.abs(r.delta)/1000).toFixed(2)+' 秒';
   const hint=coach(s,visit);
+  const goal=r.target&&r.target.label+' '+r.target.value;
   return {daily,id:r.id,idle:s.mode==='idle',hint,done:r.done,time:time.toFixed(daily?1:r.done?3:2),
     primary:daily?r.score:Math.floor(s.distance),unit:daily?'分':'/ '+r.meters+' m',
-    detail:daily?(r.combo?'追光连击 ×'+r.combo:'已追光 '+r.hits+' 次'):gap||(best?'最佳 '+best.toFixed(2)+' 秒':r.name),
+    detail:goal||(daily?(r.combo?'追光连击 ×'+r.combo:'已追光 '+r.hits+' 次'):gap||(best?'最佳 '+best.toFixed(2)+' 秒':r.name)),
     progress:daily?elapsed/DAY_SECONDS:s.distance/r.meters,ghost:best?(r.ghostMeters||0)/r.meters:null,
     gear:p.winded?'换气':p.gear===3?'冲刺':p.gear===2?'加速':p.gear===1?'巡航':'滑行',
     speed:s.speed.toFixed(1),stamina:p.stamina,urgent:daily&&time<=10,rhythm:p.rhythm,

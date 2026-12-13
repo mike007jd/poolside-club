@@ -1,0 +1,93 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {fresh}=require('../tools/economy.cjs');
+const {dayOf}=require('../src/meta/calendar.js');
+const {activeTarget,targetFor}=require('../src/race.js');
+const {rank,report}=require('../src/app/competition.js');
+const {createCompetitionHost}=require('../src/platform/competition.js');
+const {saveJpeg}=require('../src/platform/export.js');
+
+async function goals(visit){
+  let receive,outgoing;
+  const host=createCompetitionHost({tap:{
+    onShow(fn){receive=fn;},
+    showShareboard({sceneParam,success}){outgoing=sceneParam;success();}
+  }},{shareTemplate:'test'});
+  const today=dayOf(Date.now());
+  const seen=[];
+  host.listen((id,target)=>seen.push([id,target]));
+  const open=sceneParam=>receive({query:{sceneParam}});
+  for(const scene of ['race=unknown','race=other&score=22222','room=22'])open(scene);
+  assert.equal(seen.length,0);
+  for(const score of ['NaN','0','-92','9e4','1','<script>','undefined','902710087401'])open('race=sprint&score='+score);
+  assert(seen.length===8&&seen.every(x=>x[1]===null));
+  assert(!await host.invite('daily',3300,today-1));
+  assert(await host.invite('daily',3100,today));
+  open(outgoing);open(outgoing);
+  assert.equal(seen.length,9);
+  const goal=seen.at(-1)[1];
+  assert(activeTarget(goal,'daily',today)&&!activeTarget(goal,'sprint',today)&&!activeTarget(goal,'daily',today+1));
+  assert.equal(goal.value,'3100 分');
+  assert(await host.invite('sprint',26019,today));
+  assert.equal(outgoing,'race=sprint&score=26019');
+  open(outgoing);
+  const target=seen.at(-1)[1];
+  assert.equal(target.value,'26.019 秒');
+  const {club}=fresh();
+  const rows=values=>values.map((value,i)=>({value,rank:i+1}));
+  const standings=(tab,scores,own)=>rank(club,{tab,data:{rows:rows(scores),me:{value:own}}},()=>null);
+  assert.equal(standings('lake',[32345,39815,47015,51341],45814).target.score,39815);
+  assert.equal(standings('daily',[4400,3498,2100],3027).target.score,3498);
+  assert.equal(standings('daily',[2310,2000],3027).target,null);
+  assert.equal(standings('chain',[30,20],10).target,null);
+  assert.equal(targetFor('sprint',10,today),null);
+  if(!visit)return;
+  const app=visit(club);app.app.invited('sprint',target);
+  assert.equal(app.layer('panel').d.goal,'26.019 秒');
+  app.press('first-swim');
+  assert.equal(app.s.race.target.score,26019);
+  assert.equal(club.standings().sprint,0);
+  app.advance(2500,true);
+  assert.equal(app.view.panel,'podium');
+  const score=club.standings().sprint;
+  assert(score>26019&&app.layer('panel').d.tip.includes('距目标'));
+  const tickets=club.tickets;
+  app.press('report');assert.equal(app.layer('panel').d.value,score);app.press('close');
+  app.press('race','sprint');
+  assert.equal(app.s.race.target.score,26019);assert.equal(app.s.race.best,score);assert.equal(club.tickets,tickets);
+  const day=club.today;
+  app.press('pause');app.press('leave');app.press('leave-now');app.ok();
+  const card=report(club,'sprint',()=>'',null);
+  assert.equal(card.day,day);
+  assert.equal(card.value,score);
+}
+async function photos(){
+  const events=[];
+  let fail='',name;
+  const file={
+    writeFile({filePath,data,encoding,success,fail:onFailure}){
+      events.push('write');name=filePath;
+      assert.equal(encoding,'base64');assert.equal(data,'eHl6');
+      (fail==='write'?onFailure:success)();
+    },
+    unlink({filePath,success}){events.push('unlink');assert.equal(filePath,name);success();}
+  };
+  const win={tap:{env:{USER_DATA_PATH:'tapfile://usr'},getFileSystemManager:()=>file,
+    saveImageToPhotosAlbum({filePath,success,fail:onFailure}){
+      events.push('save');assert.equal(filePath,name);
+      if(fail==='throw')throw Error('unavailable');
+      (fail==='deny'?onFailure:success)();
+    }},FileReader:class{readAsDataURL(){this.result='data:image/jpeg;base64,eHl6';this.onload();}}};
+  for(fail of ['','deny','throw','write']){
+    events.length=0;
+    assert.equal(await saveJpeg(win,new Blob(['xyz']),'test.jpg'),fail==='');
+    assert(name.startsWith('tapfile://usr/poolside-')&&name.endsWith('.jpg'));
+    assert.deepEqual(events,fail==='write'?['write']:['write','save','unlink']);
+  }
+}
+async function verify(visit){
+  await goals(visit);await photos();
+  console.log('Verified friend targets, nearest scores, no shared-score credits, and native photo export with cleanup');
+}
+module.exports=verify;
+if(require.main===module)verify().catch(e=>{console.error(e);process.exitCode=1;});

@@ -10,6 +10,7 @@ const {createAssets}=require('./platform/assets.js');
 const {createAds}=require('./platform/ads.js');
 const {createAnalytics}=require('./platform/analytics.js');
 const {createCompetitionHost}=require('./platform/competition.js');
+const {saveJpeg,canSave}=require('./platform/export.js');
 const {createPhotos}=require('./platform/photos.js');
 const {vibrate,canVibrate,readCapsule,createPlayer}=require('./platform/tap.js');
 
@@ -168,7 +169,10 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   const competition=createCompetitionHost(window,{leaderboards,shareTemplate});
   const photos=preview?null:createPhotos(window,playtest);
   const app=createApp({club,game,ui,screens:UI,view:render,sound,host:{
-    event:analytics.event,photos,thumb,card:id=>{try{return assets.url('card_'+id);}catch(_){return '';}},competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
+    event:analytics.event,photos,
+    canSave:canSave(window.tap)||!window.tap||!!window.navigator?.share,
+    saveReport:async report=>saveJpeg(window,await render.poster(report),'晴湾泳社-'+report.title+'-'+report.date+'.jpg'),
+    thumb,card:id=>{try{return assets.url('card_'+id);}catch(_){return '';}},competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
     suspended:()=>paused||document.hidden,player:()=>player.get()
   }});
   if(!preview)player.start();

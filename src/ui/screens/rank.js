@@ -24,7 +24,7 @@ export function renderRank(d){
   const acts=`<div class="kr-actions">
     ${d.state==='online'?btn('完整榜单',{kind:'plain',act:'full'}):d.state==='error'?btn('重试',{kind:'plain',act:'retry'}):''}
     ${d.canShare?btn('战报',{kind:'plain',ic:'camera',act:'report'}):''}
-    ${btn(d.event?'去挑战':'去泳赛',{act:'compete',arg:d.event||'daily',ic:'dist'})}
+    ${btn(d.target?'追第 '+d.target.rank+' 名':d.event?'去挑战':'去泳赛',{act:'compete',arg:d.event||'daily',ic:'dist'})}
   </div>`;
   const node=el(board({cls:'rank',title:'排行榜',body:head+list+mine+acts}));
   const photos=[...d.rows,d.me].filter(r=>r?.photo);

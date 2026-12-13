@@ -18,7 +18,7 @@ ${o.id===d.selected?`<i class="scard-ok">${icon('check')}</i>`:''}</button>`).jo
   if(d.first)return el(`<section class="scr welcome">
     <div class="welcome-title">
       <h1>晴湾泳社</h1>
-      <div>${icon('stroke')} 左右交替轻点，向下划得更远</div>
+      <div>${icon('stroke')} ${d.goal?'泳友目标 '+esc(d.goal):'左右交替轻点，向下划得更远'}</div>
     </div>
     <div class="welcome-floor">
       <div class="scards">${cards}</div>

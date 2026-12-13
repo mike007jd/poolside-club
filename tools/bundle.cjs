@@ -62,7 +62,7 @@ function uiImages(dir=src){
 }
 async function worldScript({minify=true}={}){
   return script(`module.exports={T:require('libs/three.js'),...require('./render.js'),
-    ...require('./world.js'),...require('./unpack.js')};`,{globalName:'PoolWorld',minify});
+    ...require('./world.js'),...require('./unpack.js'),...require('./platform/poster.js')};`,{globalName:'PoolWorld',minify});
 }
 async function bundle({config={},playtest=false,dev=false,minify=true}={}){
   const [game,css]=await Promise.all([script(entry(config,playtest,dev),{minify}),styles({minify})]);
