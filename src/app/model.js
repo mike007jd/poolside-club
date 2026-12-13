@@ -9,6 +9,7 @@ const {nextDay,dayOf}=require('../meta/calendar.js');
 const {PLACEMENT}=require('../meta/ads.js');
 const {FIRST_NAIL}=require('../meta/index.js');
 const FACES=require('../avatars.js');
+const Tasks=require('./tasks.js');
 const ROMAN=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ','Ⅷ','Ⅸ','Ⅹ','Ⅺ','Ⅻ','XIII','XIV','XV'];
 const DAY=86400;
 const clock=sec=>Math.floor(sec/60)+':'+String(Math.floor(sec%60)).padStart(2,'0');
@@ -112,12 +113,14 @@ function taskProgress(t){
 const GEARS=['滑行','巡航','加速','冲刺'];
 const SCULL=['滑行','划水','伸手','蹬腿'];
 // 泳中任务条：今天第一条还没做完的任务。
-function hudTask(club,seek=''){
+function hudTask(club,seek='',focus=''){
   const invite=club.invitation();
   if(invite)return {name:invite.name+' · '+invite.task,value:invite.progress,goal:invite.goal,letter:true};
   const card=seek&&club.album().find(x=>x.id===seek&&x.venue===club.active);
   if(card)return {name:card.name+' · '+card.hint,value:card.value,goal:card.goal};
-  const t=club.tasks().daily.find(x=>!x.done&&(!club.active||!x.venue||x.venue===club.active)&&!['buys','equips','visits'].includes(x.stat));
+  const list=club.tasks(),preferred=focus&&Tasks.find(list,focus);
+  const eligible=t=>Tasks.inWater(t,club.active,club.ledger.breast);
+  const t=eligible(preferred)?preferred:list.daily.find(eligible);
   return t?{name:t.name,...taskProgress(t)}:null;
 }
 // session: club.session()；本次里程、趟数、金币以运营层为准。
@@ -147,7 +150,7 @@ function achievementFx(club,n){
 function pause(s,club){
   const visit=club.session()||{meters:0,lengths:0,coins:0,seconds:0},v=s.venue;
   return {venue:{id:v.id,name:v.name,loop:v.loop},distance:Math.floor(visit.meters+1e-7),laps:visit.lengths,coins:visit.coins,
-    seconds:visit.seconds,task:club.preview||s.race?null:hudTask(club,s.seek),zen:club.ledger.zen,
+    seconds:visit.seconds,task:club.preview||s.race?null:hudTask(club,s.seek,visit.task),zen:club.ledger.zen,
     // 试游：这个馆还没解锁，是凭一次试游资格进来的。
     trial:visit.paid==='pass',race:s.race?.name||'',invite:club.invitation()?.name,breast:!!s.scull,canSwitch:!s.race&&!club.preview&&s.mode!=='turn',preview:!!club.preview};
 }
@@ -241,9 +244,9 @@ function achievements(club,{tab='all'}={}){
 
 // ——— 6. 任务 ———
 const TASK_ICON={meters:'dist',sessionMeters:'dist',lengths:'laps',turns:'laps',chain:'stroke',strokes:'stroke',breaths:'buoy',notes:'eye',
-  seconds:'time',streak:'time',visits:'checkin',buys:'shop',equips:'band',swift0:'speed',dailyTasks:'tasks'};
-// 「前往」跳到哪里：商店、更衣室、指定的馆，其余回大厅去游。
-const taskGo=t=>t.stat==='buys'?'shop':t.stat==='equips'?'locker':t.venue?'venue:'+t.venue:'swim';
+  seconds:'time',streak:'time',visits:'checkin',buys:'shop',equips:'band',swift0:'speed',dailyTasks:'tasks',hits:'medal',finishes:'rank',glides:'stroke',kicks:'laps',sightings:'eye',float:'time'};
+// Use stable task IDs so a late press during a date change never points at a new slot.
+const taskGo=t=>t.stat==='buys'?'shop':t.stat==='equips'?'locker':t.stat==='dailyTasks'?'daily':t.id;
 function tasks(club,{tab='daily',now=Date.now()}={}){
   const t=club.tasks(),kind=tab==='weekly'?'weekly':'daily';
   const row=x=>{

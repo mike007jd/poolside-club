@@ -7,7 +7,7 @@ const SCOPES=['all','day','week','session'];
 // How each counter folds new samples. `min` counters are absent until first set.
 const KEYS={
   meters:'sum',seconds:'sum',strokes:'sum',breaths:'sum',turns:'sum',laps:'sum',lengths:'sum',
-  notes:'sum',kicks:'sum',glides:'sum',visits:'sum',nightMeters:'sum',buys:'sum',equips:'sum',dailyTasks:'sum',
+  finishes:'sum',hits:'sum',notes:'sum',kicks:'sum',glides:'sum',visits:'sum',nightMeters:'sum',buys:'sum',equips:'sum',dailyTasks:'sum',
   sightings:'max',speed:'max',chain:'max',streak:'max',float:'max',sessionMeters:'max',sessionLengths:'max',
   fastest:'min',quick0:'sum',quick1:'sum',quick2:'sum'
 };
@@ -33,7 +33,7 @@ const LENGTH_TIMES={
 const QUICK=[2,3,4];
 SWIFT.forEach((_,i)=>{KEYS['swift'+i]='max';KEYS['fleet'+i]='sum';});
 BRISK.forEach((_,i)=>{KEYS['brisk'+i]='max';KEYS['pulse'+i]='sum';});
-const EVENTS=['enter','leave','distance','time','speed','stroke','breath','turn','length','kick','glide','note','sighting','float','buy','equip','task'];
+const EVENTS=['enter','leave','distance','time','speed','stroke','breath','turn','length','kick','glide','note','sighting','float','buy','equip','task','race'];
 function normalize(raw){
   const o=obj(raw),out={};
   for(const k of SCOPES)out[k]=counters(o[k]);
@@ -155,6 +155,10 @@ function createStats(state){
       case 'buy':put('buys',1,null,lasting);break;
       case 'equip':put('equips',1,null,lasting);break;
       case 'task':put('dailyTasks',1,null,lasting);break;
+      case 'race':
+        put('finishes',1,v,lasting);
+        if(data.hits>0)put('hits',data.hits,v,lasting);
+        break;
     }
   }
   // Lifetime keys changed since the last call, as `all.name[:venue]`.

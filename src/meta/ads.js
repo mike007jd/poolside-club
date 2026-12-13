@@ -20,10 +20,10 @@ const PLACEMENTS=[
   ['signin_double','rewarded',1,0,{double:'signin'},'签到金币与泳券双倍（经验、腕饰不翻倍）'],
   ['task_double','rewarded',6,0,{double:'task',min:20},'任务与活跃宝箱金币双倍（20 枚起，经验不翻倍）'],
   ['achievement_double','rewarded',6,0,{double:'achievement',min:20},'成就奖励金币双倍（一次领取 20 枚起，可一键全领，经验不翻倍）'],
-  ['shop_discount','rewarded',1,0,{discount:.8},'今天在工坊买的下一件八折'],
+  ['shop_discount','rewarded',1,0,{discount:.8},'今天在商店买的下一件八折'],
   ['task_swap','rewarded',1,0,{swap:'daily'},'更换一条今日任务'],
   ['venue_trial','rewarded',3,0,{pass:'venue'},'未解锁场馆试游一次'],
-  ['try_on','rewarded',3,0,{trial:'item'},'试戴一件未拥有腕饰一次入馆'],
+  ['try_on','rewarded',3,0,{trial:'item'},'试戴一件未拥有的装扮一次入馆'],
   ['leave_break','interstitial',3,300,null,'离馆插屏（本次游满 3 分钟）']
 ].map(([id,type,daily,cooldown,reward,label])=>({id,type,daily,cooldown,reward,label}));
 const PLACEMENT=Object.fromEntries(PLACEMENTS.map(p=>[p.id,p]));

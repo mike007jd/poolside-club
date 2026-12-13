@@ -23,6 +23,7 @@ const {createFitting}=require('./fitting.js');
 const {archivePanel}=require('./archive.js');
 const {letterPanel}=require('./letters.js');
 const {createHud}=require('./hud.js');
+const Tasks=require('./tasks.js');
 const {VENUES,venue:findVenue}=require('../venues.js');
 // 每一步能主动取消，超时后另给重试入口。
 const LOAD_TIMEOUT=25000;
@@ -37,7 +38,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const scenic=id=>host.card?.(id+'_0')||thumb(id);
   const network=host.competition,shortcuts=host.shortcuts;
   const record=host.event||(()=>{});
-  let waitingStroke=false;
+  let waitingStroke=false,focus=null;
   let day=club.today,lastFinish=null,invitation=null;
   const hud=createHud({club,ui,screens,host,sound});
   const shown={},drawn={},nodes={},swipes=new Map(),held=[];
@@ -65,6 +66,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   function drawLobby(){
     const d=M.lobby(club,{selected,thumb,now:now(),player:host.player?host.player():null}),seconds=d.chest?d.chest.seconds:0;
+    if(focus?.venue===selected)d.breast=focus.breast??d.breast;
     // 宝箱倒计时每秒在变：能就地改就不重建整个大厅，做不到时十秒重建一次。
     const still=d.chest?{...d,chest:{...d.chest,seconds:0}}:d;
     const key='renderLobby\n'+JSON.stringify(still);
@@ -237,6 +239,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function choose(id){
     const v=findVenue(id);
     if(!v||s.stage!=='gallery')return;
+    if(focus?.venue!==id)focus=null;
     selected=v.id;
     if(v===s.venue&&!loading)return;
     ready('venue:'+v.id,[[v,false]],()=>{if(s.stage==='gallery')game.show(v);});
@@ -263,8 +266,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(s.stage!=='gallery')return;
       if(s.venue!==v)game.show(v);
       // 扣券在这里：资源备好之后、入水之前。
-      if(!club.admit(v.id,event,letter)){say(event?'赛道已更新，请重新入水':'现在进不了这个馆','warn');return;}
-      lastFinish=null;snapshot();
+      if(!club.admit(v.id,event,letter,seek?null:focus)){say(event?'赛道已更新，请重新入水':'现在进不了这个馆','warn');return;}
+      focus=null;lastFinish=null;snapshot();
       panels=[];base='hud';shown.base='';hud.reset();
       game.dive();s.seek=seek;buzz('medium');
       if(s.race)s.race.target=activeTarget(target,s.race.id,s.race.day);
@@ -420,7 +423,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       banner(face){if(face)letters.enter(face);else openPanel('events');},
       venue:choose,
       style(){
-        club.setSetting('breast',!club.ledger.breast);
+        club.setSetting('breast',!(focus?.breast??club.ledger.breast));
+        focus=null;
         say(club.ledger.breast?'蛙泳 · 按住划水，松手蹬腿':'自由泳 · 左右交替，下划更有力');
       },
       join,
@@ -673,8 +677,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       },
       go(arg){
         if(arg==='shop'||arg==='locker'){openPanel(arg,{replace:true});return;}
-        close();
-        if(String(arg).startsWith('venue:'))choose(String(arg).slice(6));
+        if(arg==='daily'){top().tab='daily';return;}
+        const task=Tasks.find(club.tasks(),arg);
+        if(!task||task.done)return;
+        const plan=Tasks.route(task,selected,club);
+        record('task_goal',{task:task.id});
+        if(plan.race){open('events',{event:plan.race},{replace:true});return;}
+        panels=[];focus=plan;choose(plan.venue);
+        say(plan.hint,'','tasks');
       }
     },
     checkin:{
@@ -771,7 +781,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(t===tickAt)return;
       tickAt=t;
       if(day!==club.today){
-        day=club.today;
+        day=club.today;focus=null;
         pops=pops.filter(q=>!q.calendar);
         if(top()?.id==='rank')loadRank(top().tab);
         refresh();return;

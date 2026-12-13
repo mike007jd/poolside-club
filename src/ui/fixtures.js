@@ -133,44 +133,16 @@ export const achievements={
 };
 
 // ——— 6. 每日 / 每周任务 ———
-// 任务 state: 'claim' | 'doing' | 'done'；points 为完成后加的活跃度（每周任务是 0）；go 是「前往」带的参数；
-// rewards 是完成后到手的全部（金币、经验、泳券、物品都可能有），reward 是其中最主要的一样。
-// 活跃度只来自每日任务：切到每周页签时模型照样给 activity，但界面不画。宝箱 state: 'opened' | 'ready' | 'locked'；tier 决定宝箱外观（0 木 1 青漆 2 金 3 紫）
-const T=(id,name,icon,value,goal,coins,state,o={})=>({id,name,icon,value,goal,points:25,reward:{kind:'coin',amount:coins},rewards:[{kind:'coin',amount:coins},{kind:'xp',amount:coins-10}],state,swap:state==='doing',go:state==='doing'?'swim':'',...o});
-export const tasks={
-  tabs:[{id:'daily',name:'每日',badge:2},{id:'weekly',name:'每周',badge:0}],
-  tab:'daily',
-  resetSeconds:18230,
-  swapsLeft:2,                   // 今天还能看广告换几条；广告不可用给 0
-  activity:{
-    value:60,max:100,
-    // reward 是画在节点上的那一样，rewards 是开箱到手的全部
-    nodes:[
-      {at:20, tier:0,state:'opened',reward:{kind:'coin',amount:20}},
-      {at:40, tier:0,state:'opened',reward:{kind:'coin',amount:30}},
-      {at:60, tier:1,state:'ready', reward:{kind:'coin',amount:50}},
-      {at:80, tier:1,state:'locked',reward:{kind:'ticket',amount:1}},
-      {at:100,tier:2,state:'locked',reward:{kind:'coin',amount:120}}
-    ]
-  },
-  list:[
-    T('daily:0','游满 200 m','dist',200,200,50,'claim'),
-    T('daily:1','完成 8 次蹬壁转身','laps',8,8,50,'claim',{rewards:[{kind:'coin',amount:50},{kind:'ticket',amount:1}]}),
-    T('daily:2','连划达到 24 次','stroke',12,24,50,'doing'),
-    T('daily:3','在听雨庭游 100 m','dist',45,100,60,'doing',{go:'venue:rain'}),
-    T('daily:4','保持 1.8 m/s 以上一口气游 10 米','speed',6,10,50,'doing'),
-    T('daily:5','签到 1 次','checkin',1,1,30,'done'),
-    T('daily:6','佩戴 1 件腕饰','band',0,1,30,'doing',{go:'locker'}),
-    T('daily:7','在商店买 1 件东西','shop',0,1,40,'doing',{go:'shop'})
-  ]
-};
-// 每周任务（预览页切到每周页签时用这一组）
-export const weeklyTasks=[
-  T('weekly:0','本周完成 120 趟','laps',52,120,350,'doing',{points:0,swap:false}),
-  T('weekly:1','本周累计游泳 60 分钟','time',60,60,400,'claim',{points:0,unit:'分钟'}),
-  T('weekly:2','本周累计游 3,000 m','dist',1312,3000,400,'doing',{points:0,swap:false}),
-  T('weekly:3','本周完成 20 条每日任务','tasks',9,20,300,'doing',{points:0,swap:false,rewards:[{kind:'coin',amount:300},{kind:'ticket',amount:2},{kind:'xp',amount:200}]})
-];
+// Include the longest venue and activity goals using real rewards, swaps and units.
+const errandClub=createClub({now:()=>now,showAd:()=>false,load:()=>({
+  v:VERSION,day,week:Math.floor((day+3)/7),hand:'female',tickets:3,level:{xp:3900,claimed:5},
+  stats:{all:{visits:8,meters:3500},day:{sightings:1,'sightings:reef':1,swift0:7},week:{glides:15,hits:11}},
+  tasks:{activity:50,chests:{20:true},daily:[
+    {id:'island_pair'},{id:'swift_10'},{id:'swim_meet',done:true},{id:'glide_3',done:true,claimed:true}
+  ],weekly:[{id:'w_light'},{id:'w_glide'},{id:'w_time',done:true}]}
+})});
+export const tasks=M.tasks(errandClub,{now});
+export const weeklyTasks=M.tasks(errandClub,{now,tab:'weekly'}).list;
 
 export const checkin={...M.checkin(mock),island:thumb('reef')};
 

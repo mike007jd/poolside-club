@@ -1767,7 +1767,7 @@ function testModel(){
   assert.deepStrictEqual(model.tasks(timed,{now:c.now()}).list.map(told),[[4,5,'分钟'],[45,90,'秒']]);
   assert.deepStrictEqual(told(model.hudTask(timed)),[4,5,'分钟']);
   assert(tasks.list.every(t=>typeof t.unit==='string'));
-  for(const t of [...M.tasks.DAILY,...M.tasks.WEEKLY])assert(t.stat==='seconds'?t.unit==='min'&&t.goal%60===0:t.stat==='streak'?t.unit==='s':!t.unit,t.id);
+  for(const t of [...M.tasks.DAILY,...M.tasks.WEEKLY])assert(t.stat==='seconds'?t.unit==='min'&&t.goal%60===0:['streak','float'].includes(t.stat)?t.unit==='s':!t.unit,t.id);
   // Seven days, today first; the seventh carries the band.
   const days=model.checkin(ads).days;
   assert(days.length===7&&days[0].state==='today'&&days.slice(1).every(x=>x.state==='future')&&days[6].big&&days[6].reward.kind==='gear');
@@ -2530,6 +2530,7 @@ async function run(){
   await require('./tests/archive.cjs')(visit);
   await require('./tests/clubhouse.cjs')();
   await require('./tests/letters.cjs')(visit);
+  require('./tests/goals.cjs')(visit);
   await require('./tests/cafe.cjs')(visit);
   await require('./tests/fitting.cjs')(visit);
   require('./tests/reef.cjs')(T,visit);

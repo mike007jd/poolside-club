@@ -119,7 +119,7 @@ function createHud({club,ui,screens,host={},sound={}}){
     // 任务进度两秒看两次就够，换成下一条任务要等反馈播完再重建。
     if(!club.preview&&(s.clock-taskAt>.5||s.clock<taskAt)){
       taskAt=s.clock;
-      const next=M.hudTask(club,s.seek);
+      const next=M.hudTask(club,s.seek,session.task);
       if(next&&next.value>=next.goal&&task&&task.value<task.goal){
         if(next.letter)praise('邀约达成，离馆后读回信');
         else if(s.seek)praise('寻景成功，离馆后可收录');

@@ -33,6 +33,7 @@ function normalize(raw){
   const seen=FAUNA.filter(f=>Array.isArray(v.seen)&&v.seen.includes(f.id)).map(f=>f.id);
   const visit={seen,discovered:!!v.discovered,started:!!v.started,paid:v.paid==='ticket'||v.paid==='pass'?v.paid:'',day:int(v.day),
     coins:int(v.coins),boostCoins:Math.min(int(v.coins),int(v.boostCoins)),xp:int(v.xp),event:typeof v.event==='string'?v.event:'',
+    task:typeof v.task==='string'&&v.task.length<=32?v.task:'',
     letter:Mail.LETTERS.some(x=>x.face===v.letter&&x.venue===o.active)?v.letter:'',
     breast:typeof v.breast==='boolean'?v.breast:!!set.breast};
   return {
@@ -175,17 +176,18 @@ function createClub(host={},preview=false){
     if(!unlocked(id))return 'locked';
     return ads.vip||d.tickets>0?'ok':'tickets';
   }
-  function admit(id,event='',letter=''){
+  function admit(id,event='',letter='',focus=null){
     if(entry(id,event,letter)!=='ok')return false;
     race=event?competition.start(event,d.day):null;
     const paid=preview||race||letter?'':d.passes[id]?'pass':ads.vip?'':'ticket';
     if(paid==='pass')delete d.passes[id];
     if(paid==='ticket')d.tickets--;
     d.active=id;settlement=null;
-    // The invitation lends a suitable stroke for this visit only.
+    // Suggestions made by a letter or task apply to this visit only.
     const skill=letter&&mail.letter(letter,d.day).stat;
-    const breast=skill==='glides'||(skill!=='chain'&&skill!=='swift0'&&d.settings.breast);
-    d.visit={paid,event,letter,breast,day:d.day,seen:[],discovered:false,started:false,coins:0,boostCoins:0,xp:0};
+    const task=focus?.venue===id&&!letter&&!event?focus.id:'';
+    const breast=task?(focus.breast??d.settings.breast):skill==='glides'||(skill!=='chain'&&skill!=='swift0'&&d.settings.breast);
+    d.visit={paid,event,letter,task,breast,day:d.day,seen:[],discovered:false,started:false,coins:0,boostCoins:0,xp:0};
     d.stats.session={};save();return true;
   }
   const boostLeft=()=>Math.max(0,Math.ceil(d.boostTo-stats.get('all','meters')-1e-7));
@@ -217,6 +219,7 @@ function createClub(host={},preview=false){
     d.coins+=prize;
     settlement={...s,delivered,mode:s.event,event,coins:s.coins+prize,mileage:s.coins,sponsor:0,interstitial:false};
     if(event?.valid){
+      stats.apply('race',event,{venue:s.venue});settle();
       if(refillByRace()){d.tickets++;settlement.ticket=true;}
       settlement.sponsor=40+event.tier*15+(event.record?15:0);
       if(offer('race_sponsor'))settlement.sponsor=0;
@@ -384,7 +387,9 @@ function createClub(host={},preview=false){
   // Takes off what an optional slot wears: unequip('nail') goes back to bare nails.
   function unequip(slot){
     const trying=P.ITEMS[d.trial?.item]?.slot===slot;
-    if(!shop.unequip(slot)&&!trying)return false;
+    const removed=shop.unequip(slot);
+    if(!removed&&!trying)return false;
+    if(removed){stats.apply('equip');settle();}
     if(trying)d.trial=null;
     save();return true;
   }
@@ -571,7 +576,7 @@ function createClub(host={},preview=false){
       if(key==='quality'){if(!validQuality(value))return;}
       else if(typeof d.settings[key]==='boolean')value=!!value;
       else return;
-      if(key==='breast'&&d.active&&d.visit.letter){d.visit.breast=value;save();return;}
+      if(key==='breast'&&d.active&&(d.visit.letter||d.visit.task)){d.visit.breast=value;save();return;}
       if(key==='breast'&&d.active)d.visit.breast=value;
       if(d.settings[key]!==value){d.settings[key]=value;save();}
     },

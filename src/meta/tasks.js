@@ -10,7 +10,7 @@ const DAILY_COUNT=4,WEEKLY_COUNT=3,ACTIVITY=25;
 // A day's four tasks and five chests come to about 95 coins and 140 xp, a week's three to about 240 coins and
 // 400 xp: less than half an hour in the water pays in mileage (10 m a coin, 1 m a point). An ad doubles the coins of the
 // weekly tasks and the last two chests (ads.js: claims of 20 coins or more).
-// Turns reset the stroke chain (about 20 per length at 落日湾), so long chains wait for the lake (`level`).
+// Long chains need a circuit without turns. Tasks with a fixed place only enter the draw once it opens.
 const task=(id,name,stat,goal,coins,xp,o={})=>({id,name,stat,goal,reward:{coins,xp},...o});
 const DAILY=[
   task('swim_300','今日游满 300 米','meters',300,5,15),
@@ -28,8 +28,14 @@ const DAILY=[
   task('streak_90','连续游 90 秒不停','streak',90,5,20,{unit:'s'}),
   task('strokes_200','今日划水 200 次','strokes',200,5,15),
   task('visits_2','今天入馆 2 次','visits',2,5,15),
-  task('buy_1','在腕饰工坊购买一件腕饰','buys',1,5,10,{shop:true}),
-  task('equip_1','更换一次佩戴的腕饰','equips',1,5,10),
+  task('buy_1','在商店购买一件装扮','buys',1,5,10,{shop:true}),
+  task('equip_1','更换一次腕饰或美甲','equips',1,5,10),
+  task('swim_meet','完成一场泳赛','finishes',1,5,15),
+  task('light_3','在追光赛中累计命中 3 次','hits',3,10,20),
+  task('glide_3','蛙泳完美蹬腿 3 次','glides',3,10,15),
+  task('perfect_wall','完美蹬壁 1 次','kicks',1,5,15),
+  task('garden_rest','在听雨庭中央静浮 6 秒','float',6,5,15,{place:'rain',unit:'s'}),
+  task('island_pair','在鲸歌岛一圈遇见两种动物','sightings',2,10,20,{place:'reef'}),
   task('swift_10','保持 1.8 m/s 以上一口气游 10 米','swift0',10,10,25),
   task('session_200','单次入馆游满 200 米','sessionMeters',200,5,20)
 ];
@@ -41,6 +47,9 @@ const WEEKLY=[
   task('w_tasks','本周完成 16 条每日任务','dailyTasks',16,100,160),
   task('w_time','本周累计游泳 60 分钟','seconds',3600,100,160,{unit:'min'}),
   task('w_chain','本周连划达到 64 次','chain',64,70,120,{level:9}),
+  task('w_compete','本周完成 6 场泳赛','finishes',6,85,140),
+  task('w_light','本周追光累计命中 20 次','hits',20,85,140),
+  task('w_glide','蛙泳完美蹬腿 24 次','glides',24,80,140),
   task('w_strokes','本周划水 3000 次','strokes',3000,70,120)
 ];
 const POOLS={daily:DAILY,weekly:WEEKLY};
@@ -53,13 +62,13 @@ const CHESTS=[
 ];
 // Full-activity chest openings that also carry a chest-only item.
 const CHEST_ITEMS={3:'lantern_cord',7:'reef_chrono'};
-const SUMMED=new Set(['meters','lengths','turns','breaths','notes','seconds','strokes','visits','buys','equips','dailyTasks']);
+const SUMMED=new Set(['meters','lengths','turns','breaths','notes','seconds','strokes','visits','buys','equips','dailyTasks','kicks','glides','hits','finishes']);
 function normalize(raw){
   const o=obj(raw);
   const slot=(s,pool)=>{
     const t=obj(s),def=pool.find(d=>d.id===t.id);
     if(!def||(def.venue&&!VENUE[t.venue]))return null;
-    return {id:t.id,venue:def.venue?t.venue:null,base:num(t.base),done:!!t.done,claimed:!!t.claimed};
+    return {id:t.id,venue:def.venue?t.venue:def.place||null,base:num(t.base),done:!!t.done,claimed:!!t.claimed};
   };
   const list=(a,pool)=>Array.isArray(a)?a.map(s=>slot(s,pool)).filter(Boolean):[];
   const chests={};
@@ -79,14 +88,14 @@ function createTasks(state,ctx){
   }
   function assign(kind,def,seed){
     const unlocked=ctx.unlocked();
-    const venue=def.venue?unlocked[hash(seed,def.id,'venue')%unlocked.length]:null;
+    const venue=def.venue?unlocked[hash(seed,def.id,'venue')%unlocked.length]:def.place||null;
     const t={id:def.id,venue,base:0,done:false,claimed:false};
     if(SUMMED.has(def.stat))t.base=ctx.read(key(kind,def,venue))||0;
     return t;
   }
   // Candidates in seeded order, skipping ineligible tasks and repeated stats.
   function order(kind,seed){
-    return POOLS[kind].filter(d=>(!d.shop||ctx.shopOpen())&&(!d.level||ctx.level()>=d.level))
+    return POOLS[kind].filter(d=>(!d.place||ctx.unlocked().includes(d.place))&&(!d.shop||ctx.shopOpen())&&(!d.level||ctx.level()>=d.level))
       .map(d=>({d,h:hash(seed,d.id)})).sort((a,b)=>a.h-b.h||(a.d.id<b.d.id?-1:1)).map(x=>x.d);
   }
   function draw(kind,period,count){
