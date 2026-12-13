@@ -197,7 +197,7 @@
 
 .pc .khead .htabs{width:100%}
 .pc .khead .htab{flex:1}
-.kempty{flex:1;min-height:0;justify-content:center;gap:1rem;padding:2rem 3rem;min-width:0}
+.kempty{flex:1;justify-content:center;gap:1rem;padding:2rem 3rem;min-width:0}
 .kempty>b{font-size:4.8rem}
 .kempty small{font-size:1.7rem}
 .kr-actions{flex:none}
