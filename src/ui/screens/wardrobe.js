@@ -63,7 +63,7 @@ export function renderWardrobe(d){
   const inSlot=slot?d.items.filter(g=>g.slot===slot.id&&(!locker||g.owned)):[];
   const g=inSlot.find(x=>x.id===d.selected)||inSlot.find(x=>x.equipped)||inSlot[0];
   const tabs=slots.map(s=>`<button class="${cx('tap vtab',s===slot&&'on')}" data-act="slot" data-arg="${s.id}">${slotIcon(s,d.items)}<span>${esc(s.name)}</span>${locker?'':badge(s.badge)}</button>`).join('')
-    +(locker?`<button class="tap vtab" data-act="open" data-arg="swimmer">${icon('hand')}<span>选手</span></button>`:'');
+    +(locker?`<button class="tap vtab" data-act="open" data-arg="swimmer">${icon('user')}<span>选手</span></button>`:'');
   const none=inSlot.find(bare);
   const grid=inSlot.map(x=>card(x,x===g,w.coins)).join('')
     +(locker?`<button class="tap gcard gcard-more" data-act="open" data-arg="shop"><span class="gcard-art">${icon('shop')}</span><span class="gcard-name">去商店</span></button>`:'');

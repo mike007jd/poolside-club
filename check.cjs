@@ -1600,17 +1600,38 @@ function testTapPlayer(){
   assert.deepStrictEqual(only({nickName:null}),{name:'',avatar:'https://img.example.com/avatar/abc/132'});
   assert(cleanAvatar('data:image/png;base64,AAAA')===''&&cleanAvatar('https://a.example/x.png" onerror="x')===''&&cleanAvatar('http://a.example/x/0')==='http://a.example/x/132'&&cleanAvatar(7)==='');
   assert([...cleanName('一二三四五六七八九十一二三四五')].length===12&&cleanName('一二三四五六七八九十一二三四五').endsWith('…')&&cleanName('😀'.repeat(12))==='😀'.repeat(12)&&cleanName(undefined)==='');
-  // The lobby is told the name and the picture; without them the name is empty and the hand stands in.
+  // The lobby is told the name and the picture; without them the name is empty and the preset that goes with the hand stands in.
   const club=createClub({now:()=>0});
-  assert.deepStrictEqual([model.lobby(club,{}).player.name,model.lobby(club,{}).player.avatar],['','']);
+  assert.deepStrictEqual([model.lobby(club,{}).player.name,model.lobby(club,{}).player.photo,model.lobby(club,{}).player.face],['','','goggles']);
   const told=model.lobby(club,{player:{name:'阿澈',avatar:'https://a.example/x/132'}}).player;
-  assert(told.name==='阿澈'&&told.avatar==='https://a.example/x/132'&&told.hand===club.ledger.hand);
+  assert(told.name==='阿澈'&&told.photo==='https://a.example/x/132'&&told.face==='goggles');
   // The controller reads it from the host each time the lobby is drawn.
   let who=null;
   const t=visit(createClub({now:()=>0,load:()=>({v:SAVE,hand:'male'})}),{host:{player:()=>who}});
   assert(t.layer('base').d.player.name==='');
   who={name:'阿澈',avatar:''};t.app.refresh();
-  assert(t.layer('base').d.player.name==='阿澈'&&t.layer('base').d.player.avatar==='');
+  assert(t.layer('base').d.player.name==='阿澈'&&t.layer('base').d.player.photo==='');
+  // Avatars: the account picture is a choice only while there is one; presets open with the club's level.
+  const {AVATARS}=require('./src/avatars.js');
+  t.press('profile');assert(t.view.panel==='avatar'&&t.layer('panel').d.photo===''&&t.layer('panel').d.selected==='goggles');
+  t.press('avatar','host');assert(t.layer('panel').d.selected==='goggles');
+  const high=AVATARS.find(a=>a.level>1);
+  t.press('locked',high.id);t.press('avatar',high.id);assert(t.layer('panel').d.selected==='goggles'&&t.ui.toasts.some(x=>x.text.includes(high.level+' 级')));
+  t.press('avatar','dawn');assert(t.layer('panel').d.selected==='dawn'&&t.layer('base').d.player.face==='dawn'&&t.view.panel==='avatar');
+  who={name:'阿澈',avatar:'https://a.example/x/132'};t.app.refresh();
+  // A picked preset beats the account picture until the account picture is picked back.
+  assert(t.layer('base').d.player.photo===''&&t.layer('panel').d.photo==='https://a.example/x/132'&&t.layer('panel').d.selected==='dawn');
+  t.press('avatar','host');assert(t.layer('panel').d.selected==='host'&&t.layer('base').d.player.photo==='https://a.example/x/132');
+  t.press('close');assert(t.view.panel==='');
+  // The pick is saved; a preset the level has not reached and unknown ids are not.
+  const box={data:{v:SAVE,avatar:'medal',hand:'female'}};
+  let saved=createClub({now:()=>0,load:()=>box.data,save:x=>{box.data=JSON.parse(JSON.stringify(x));}});
+  assert(saved.avatar==='medal'&&!saved.setAvatar('medal')&&!saved.setAvatar('nope')&&!saved.setAvatar(high.id));
+  assert(saved.setAvatar('bob')&&box.data.avatar==='bob');
+  saved=createClub({now:()=>0,load:()=>box.data});
+  assert(saved.avatar==='bob'&&model.lobby(saved,{}).player.face==='bob'&&createClub({now:()=>0,load:()=>({v:SAVE,avatar:'nope'})}).avatar==='');
+  assert(model.lobby(createClub({now:()=>0,load:()=>({v:SAVE,hand:'female'})}),{}).player.face==='whitecap');
+  assert(saved.avatars().length===AVATARS.length&&saved.avatars().filter(a=>!a.locked).length===AVATARS.filter(a=>a.level<=1).length);
 }
 async function testAssets(){
   const {createAssets}=require('./src/platform/assets.js');
@@ -1771,8 +1792,9 @@ async function testApp(){
   // (This player signed in twice long ago: the third time is an achievement.)
   ({club,t}=fresh({},{v:SAVE,signin:{last:M.calendar.dayOf(c.now())-10,step:1,total:2,streak:2,best:2}}));
   t.press('confirm-swimmer','female');assert(club.hand==='female'&&club.ledger.nail==='nude');
-  // Later the same screen is reached from the avatar and can be closed.
-  t.press('profile');assert(t.view.panel==='swimmer'&&!t.layer('panel').d.first);
+  // Later the same screen is reached from the locker's swimmer tab and can be closed; the avatar opens the avatar picker.
+  t.press('profile');assert(t.view.panel==='avatar');t.press('close');
+  t.press('open','swimmer');assert(t.view.panel==='swimmer'&&!t.layer('panel').d.first);
   t.press('pick','male');t.press('close');assert(club.hand==='female'&&t.view.panel==='');
   // Entries without data do nothing.
   for(const [act,arg] of [['open','rank'],['banner',''],['open','nope'],['quality','high'],['skin','1']]){t.press(act,arg);assert(t.view.panel===''&&!t.view.pop);}
@@ -2096,17 +2118,18 @@ async function testScreens(){
     const club=createClub(box.host),t=visit(club,{screens,host:{now:c.now,canVibrate:true,thumb:id=>'t/'+id+'.webp',version:'1.0'}});
     const tag=ads?'ads':'no ads';
     let m=check(t,tag+' first swimmer');
-    assert(m.includes('男手')&&m.includes('女手'));
+    assert(m.includes('男选手')&&m.includes('女选手'));
     t.press('pick','female');check(t,tag+' swimmer');t.press('confirm-swimmer','female');
     m=check(t,tag+' lobby');
     assert(m.includes('落日湾')&&m.includes('t/sunset.webp')&&m.includes('2,000')&&m.includes('data-act="join"'));
     assert.strictEqual(m.includes('data-act="chest"'),ads);
     for(const id of ['rain','aurora']){t.press('venue',id);check(t,tag+' lobby '+id);}
     t.press('venue','sunset');
-    for(const panel of ['checkin','tasks','achievements','shop','locker','settings']){
+    for(const panel of ['checkin','tasks','achievements','shop','locker','settings','avatar']){
       t.press('open',panel);m=check(t,tag+' '+panel);
       assert.strictEqual(t.view.panel,panel);
       if(panel==='checkin')assert.strictEqual(m.includes('checkin-double'),ads);
+      if(panel==='avatar')assert(m.includes('av-whitecap')&&m.includes('data-act="locked"')&&!m.includes('avc-host'));
       if(panel==='tasks'){assert.strictEqual(m.includes('data-act="swap"'),ads);t.press('tab','weekly');check(t,tag+' weekly');}
       if(panel==='achievements')for(const tab of ['swim','skill','explore','collect','club','secret']){t.press('tab',tab);check(t,tag+' achievements '+tab);}
       if(panel==='shop'){

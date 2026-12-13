@@ -8,6 +8,7 @@
 const {nextDay,dayOf}=require('../meta/calendar.js');
 const {PLACEMENT}=require('../meta/ads.js');
 const {FIRST_NAIL}=require('../meta/index.js');
+const FACES=require('../avatars.js');
 const ROMAN=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ','Ⅷ','Ⅸ','Ⅹ','Ⅺ','Ⅻ','XIII','XIV','XV'];
 const DAY=86400;
 const clock=sec=>Math.floor(sec/60)+':'+String(Math.floor(sec%60)).padStart(2,'0');
@@ -83,8 +84,8 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
   const venues=club.venues().map(v=>venue(club,v,thumb)),on=venues.find(v=>v.id===selected)||venues[0];
   const cap=l.level>=l.max;
   return {
-    // 昵称和头像来自宿主账号（TapTap 授权后才有）；没有时昵称留空，头像位置是手型图，旁边只有等级和经验。
-    player:{name:player&&player.name||'',avatar:player&&player.avatar||'',hand:club.ledger.hand,level:l.level,xp:cap?1:l.into,xpNext:cap?1:l.need},
+    // 昵称来自宿主账号（TapTap 授权后才有），没有时留空，头像旁边只有等级和经验。头像见 face()。
+    player:{name:player&&player.name||'',...face(club,player&&player.avatar),level:l.level,xp:cap?1:l.into,xpNext:cap?1:l.need},
     wallet:{coins:w.coins,tickets:w.tickets},
     vip:w.vip,ticketCost:on.free?0:1,
     venues,selected:on.id,
@@ -267,8 +268,20 @@ function checkin(club){
       reward:mainReward(club,x.reward),rewards:rewards(club,x.reward),big:x.day===7}))};
 }
 
-// ——— 8. 选手 ———
-const HAND_DESC={male:'手掌宽厚，指节分明',female:'手指修长，可以配美甲'};
+// ——— 8. 选手与头像 ———
+// 头像：face 是预设头像 id，一定有，账号头像取不到时垫在底下；photo 是要显示的账号头像地址，没有为空。
+// 玩家没挑过（club.avatar 为空）或挑的就是账号头像时，有账号头像就用它；否则是挑的那张预设，没挑过是跟选手同性别的那张。
+function face(club,photo=''){
+  const pick=club.avatar,preset=FACES.find(pick)?pick:FACES.BY_HAND[club.ledger.hand]||FACES.BY_HAND.male;
+  return {face:preset,photo:(!pick||pick==='host')&&photo?photo:''};
+}
+// 头像面板：photo 是账号头像地址（有才多一格），selected 是现在显示的那格（'host' 或预设 id），locked 的预设标出几级解锁。
+function avatar(club,{photo=''}={}){
+  const f=face(club,photo);
+  return {photo:photo||'',selected:f.photo?'host':f.face,
+    items:club.avatars().map(a=>({id:a.id,locked:a.locked,level:a.level}))};
+}
+const SWIMMERS={male:{name:'男选手',desc:'指节分明，手臂结实'},female:{name:'女选手',desc:'手指修长，可以配美甲'}};
 // first：新存档第一次选，不能关闭。nail：玩家在这个界面里点选的甲色（BARE 或已拥有的美甲 id），没点过为空：
 // 这时显示现在戴着的；第一次选手时显示运营层会随手型送上的那款（女手是裸粉）。
 function swimmer(club,{first=false,selected='',nail=''}={}){
@@ -277,7 +290,7 @@ function swimmer(club,{first=false,selected='',nail=''}={}){
   const nails=[{id:BARE,color:'',finish:'',name:'本色',locked:false}].concat(
     shop.items.filter(i=>i.slot==='nail'&&i.owned).map(i=>({id:i.id,...swatch(i),name:i.name,locked:false})));
   return {first,selected:hand,
-    options:club.hands().map(h=>({id:h.id,name:h.name,desc:HAND_DESC[h.id]||''})),
+    options:club.hands().map(h=>({id:h.id,...(SWIMMERS[h.id]||{name:h.name,desc:''})})),
     // 没有肤色可选。
     skin:'',skins:[],
     nail:nails.some(n=>n.id===nail)?nail:current,nails};
@@ -323,5 +336,5 @@ function topup(club,kind){
   return {kind:kind==='ticket'?'ticket':'coin',offers};
 }
 
-module.exports={lobby,chest,boost,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,
+module.exports={face,avatar,lobby,chest,boost,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,
   rewardPop,gearPop,levelPop,topup,rewards,adsOn,adReason,clock,BARE,GEARS,ROMAN};

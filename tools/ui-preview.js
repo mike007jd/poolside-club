@@ -143,6 +143,13 @@ const SCREENS={
     if(st==='skins'){d.skin='s2';d.skins=[{id:'s1',color:'#f3d2bd'},{id:'s2',color:'#d9a37f'},{id:'s3',color:'#8a5a3c',locked:true}];}
     return {panel:UI.renderSwimmer(d)};
   }},
+  avatar:{name:'头像',states:['','photo','brokenphoto','low'],view(st){
+    const d=F.avatar;
+    if(st==='photo'){d.photo='venues/thumbs/rain.webp';d.selected='host';}
+    if(st==='brokenphoto'){d.photo='nope.webp';d.selected='host';}
+    if(st==='low')d.items.forEach(a=>{a.locked=a.level>1;});
+    return {base:lobbyBase(),panel:UI.renderAvatar(d)};
+  }},
   pause:{name:'暂停',states:['','trial','notask'],view(st){
     const d=F.pause,v=venueOf(S.venue);d.venue={id:v.id,name:v.name};d.trial=st==='trial';
     if(st==='notask')d.task=null;
@@ -249,6 +256,8 @@ function onAct(act,arg){
   if(act==='buy')return go('confirm','buy');
   if(act==='tab'){const d=F[S.screen];if(d&&d.tabs){d.tab=arg;return rerender();}}
   if(act==='pick'){F.swimmer.selected=arg;return rerender();}
+  if(act==='profile')return go('avatar');
+  if(act==='avatar'){F.avatar.selected=arg;if(arg!=='host')F.lobby.player.face=arg;return rerender();}
   if(act==='nail'){F.swimmer.nail=arg;return rerender();}
   if(act==='skin'){F.swimmer.skin=arg;return rerender();}
   if(act==='volume'){const [k,v]=arg.split(':');F.settings[k]=+v;return rerender();}

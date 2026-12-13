@@ -8,7 +8,7 @@
 .lob-top{position:absolute;top:.6rem;left:calc(var(--sl) + 1.6rem);right:calc(var(--capx) + 1.6rem);display:flex;align-items:center;gap:1.5rem;height:4.4rem}
 .pcard{display:flex;align-items:center;gap:.8rem;flex:none;height:4.4rem;text-shadow:var(--ts)}
 .pcard-av{position:relative;flex:none;width:3.6rem;height:3.6rem;border-radius:50%;overflow:hidden;background:var(--plate)}
-.pcard-av .art{position:absolute;left:0;top:.3rem;height:6.2rem;background-position:center top}
+.pcard-av .art{position:absolute;left:0;top:0}
 .pcard-img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;border-radius:50%;background:var(--plate);pointer-events:none}
 .pcard-info{display:flex;flex-direction:column;gap:.45rem;min-width:0}
 .pcard-name{font:700 1.4rem/1 var(--font);white-space:nowrap;max-width:9rem;overflow:hidden;text-overflow:ellipsis;padding:.2rem 0 .25rem;margin:-.2rem 0 -.25rem}
@@ -342,14 +342,17 @@
 /* 两张大图并排，点哪张哪张亮；下面一枚确认。 */
 .swimmer .board-body{flex-direction:column;align-items:center;gap:1.6rem}
 .scards{flex:1;min-height:0;display:flex;justify-content:center;gap:2rem;width:100%;padding:.2rem}
-.scard{position:relative;display:flex;flex-direction:column;align-items:center;gap:1rem;flex:0 1 22rem;min-width:0;padding:1.2rem 1rem 1.5rem;border-radius:.6rem;background:var(--face);color:var(--tx2);transition:transform .1s,background .1s}
+.scard{position:relative;display:block;flex:0 1 24rem;min-width:0;border-radius:.6rem;overflow:hidden;background:#0c1418;color:var(--tx2);transition:transform .1s,box-shadow .15s}
 .scard:active,.scard.is-press{transform:scale(.98)}
-.scard-art{flex:1;min-height:0;width:100%;opacity:.55;transition:opacity .15s}
-.scard-art .art{background-size:auto 150%;background-position:center top}
+/* 半身照铺满卡片（放大一点让人物占满高度，头顶贴着上沿）；没选中的压暗去色 */
+.scard-art{position:absolute;left:0;top:0;width:100%;height:100%;background:center top/auto 122% no-repeat;opacity:.5;filter:saturate(.6);transition:opacity .15s,filter .15s}
+.sw-male{background-image:url(img/swimmer-male.webp)}
+.sw-female{background-image:url(img/swimmer-female.webp)}
+.scard-txt{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:.8rem;padding:3.4rem 1rem 1.4rem;background:linear-gradient(0deg,rgba(8,16,20,.92) 30%,rgba(8,16,20,0))}
 .scard-name{font:800 1.8rem/1 var(--font);letter-spacing:.2rem;margin-right:-.2rem}
 .scard-desc{font:500 1.15rem/1 var(--font);color:var(--tx2);white-space:nowrap}
-.scard.on{background:var(--face2);color:#fff;box-shadow:0 0 0 .15rem #fff}
-.scard.on .scard-art{opacity:1}
+.scard.on{color:#fff;box-shadow:0 0 0 .15rem #fff}
+.scard.on .scard-art{opacity:1;filter:none}
 .scard-ok{position:absolute;right:1rem;top:1rem;display:flex;align-items:center;justify-content:center;width:2.4rem;height:2.4rem;border-radius:50%;background:#fff;font-size:1.3rem;font-style:normal;color:var(--ink)}
 /* 外观一行：甲色、肤色。每一样是「标签 + 几个可点的小样」，选中的底下一道白线 */
 .sopts{flex:none;display:flex;justify-content:center;gap:3.2rem;height:4.4rem}
@@ -363,6 +366,19 @@
 .sopt-skin{width:2.4rem;height:2.4rem;border-radius:50%;box-shadow:inset 0 0 0 .1rem rgba(255,255,255,.4)}
 .sgo{flex:none}
 .sgo .btn{min-width:20rem}
+/* 头像：一格一个圆头像，选中的白圈加勾；没到等级的压暗，下面写几级解锁 */
+.avatar .board-body{align-items:center;justify-content:center}
+.avgrid{display:grid;grid-template-columns:repeat(6,7.4rem);gap:1.8rem 2.2rem;justify-content:center;align-items:start}
+.avgrid.wide{grid-template-columns:repeat(7,7.4rem)}
+.avc{position:relative;display:flex;flex-direction:column;align-items:center;gap:.6rem;color:var(--tx2)}
+.avc:active .avc-face,.avc.is-press .avc-face{transform:scale(.96)}
+.avc-face{position:relative;display:block;width:7.4rem;height:7.4rem;border-radius:50%;overflow:hidden;background:var(--plate);box-shadow:inset 0 0 0 .1rem rgba(255,255,255,.15);transition:transform .1s}
+.avc-face .art,.avc-photo{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.avc.on .avc-face{box-shadow:0 0 0 .2rem #fff}
+.avc.locked .avc-face .art{opacity:.35;filter:grayscale(.7)}
+.avc-note{display:flex;align-items:center;gap:.3rem;height:1.2rem;font:600 1.15rem/1 var(--font);color:var(--tx2);white-space:nowrap}
+.avc-note .ic{font-size:1.3rem}
+.avc-ok{position:absolute;right:-.1rem;top:-.1rem;display:flex;align-items:center;justify-content:center;width:2.2rem;height:2.2rem;border-radius:50%;background:#fff;font-size:1.2rem;font-style:normal;color:var(--ink)}
 
 /* ============ 9. 暂停 / 设置 ============ */
 .pause .board-body{align-items:center;justify-content:center;gap:4rem}
@@ -479,7 +495,7 @@
 .krow-n{flex:none;width:3.6rem;text-align:center;font-size:1.5rem;line-height:1;color:var(--tx2)}
 .krow.top .krow-n{font-size:2rem;font-style:italic;color:#fff}
 .krow-av{position:relative;flex:none;width:3rem;height:3rem;border-radius:50%;overflow:hidden;background:var(--face2)}
-.krow-av .art{position:absolute;left:0;top:.25rem;height:5.2rem;background-position:center top}
+.krow-av .art{position:absolute;left:0;top:0}
 .krow-name{flex:1;min-width:0;font:700 1.4rem/1.2 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .krow-lv{flex:none;font-size:1.2rem;line-height:1;color:var(--tx2)}
 .krow-v{flex:none;width:9rem;text-align:right;font-size:1.7rem;line-height:1;white-space:nowrap}

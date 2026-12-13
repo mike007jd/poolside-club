@@ -6,7 +6,8 @@
 // ——— 公共片段 ———
 export const player={
   name:'阿澈',            // 可选：没有昵称时头像旁只有等级和经验条
-  hand:'female',          // 'male' | 'female'
+  face:'whitecap',        // 预设头像 id（src/avatars.js），账号头像取不到时垫底
+  photo:'',               // 可选：账号头像地址
   level:12,xp:340,xpNext:500
 };
 export const walletData={coins:1280,tickets:3};
@@ -279,10 +280,18 @@ export const checkin={
 // ——— 8. 选手 ———
 // first: 首次进入（不能关闭，只能确认）。options 跟 club.hands() 一致，desc 可选。
 // nails 是这里能直接换的甲色（本色加已经拥有的），nail 是现在选中的；skins 现在是空的（没有肤色可选），空的那一样不出。
+// ——— 头像 ———
+// photo 可选：账号头像地址，有才多出第一格；selected 是 'host' 或预设 id；locked 的预设写 level 几级解锁
+export const avatar={
+  photo:'',selected:'whitecap',
+  items:[['goggles',0],['whitecap',0],['bob',0],['beam',0],['ponytail',0],['curls',0],['freckles',0],['veteran',0],['dawn',0],
+    ['racer',10],['lifeguard',20],['medal',30]].map(([id,level])=>({id,level,locked:level>12}))
+};
+
 export const swimmer={
   first:true,
   selected:'female',
-  options:[{id:'male',name:'男手',desc:'手掌宽厚，指节分明'},{id:'female',name:'女手',desc:'手指修长，可以配美甲'}],
+  options:[{id:'male',name:'男选手',desc:'指节分明，手臂结实'},{id:'female',name:'女选手',desc:'手指修长，可以配美甲'}],
   skin:'',skins:[],
   nail:'nail_nude',
   nails:[{id:'nail_none',color:'',name:'本色',locked:false},{id:'nail_nude',color:'#e9a3a6',name:'裸粉',locked:false},{id:'nail_tea',color:'#b08b7e',name:'奶茶',locked:false}]
@@ -338,10 +347,10 @@ export const toasts=[{text:'金币不够，还差 520',tone:'warn',icon:'coin'},
 export const rank={
   tabs:[{id:'week',name:'本周里程'},{id:'total',name:'总里程'},{id:'speed',name:'最高速度'}],
   tab:'week',unit:'m',resetSeconds:273600,
-  me:{rank:128,name:'阿澈',hand:'female',level:12,value:4312},
+  me:{rank:128,name:'阿澈',face:'whitecap',level:12,value:4312},
   rows:[
-    ['泳池里的鲸','male',31,28450],['晨雾','female',28,26120],['K.Lane','male',27,24980],['小满','female',25,21040],
-    ['蹬壁一米八','male',24,19870],['不换气','male',22,18400],['听雨的人','female',22,17995],['Mika','female',21,16210],
-    ['老周','male',20,15340],['泡泡','female',19,14980],['浮标','male',18,13760],['七月','female',18,12055]
-  ].map(([name,hand,level,value],i)=>({rank:i+1,name,hand,level,value}))
+    ['泳池里的鲸','medal',31,28450],['晨雾','lifeguard',28,26120],['K.Lane','racer',27,24980],['小满','bob',25,21040],
+    ['蹬壁一米八','beam',24,19870],['不换气','goggles',22,18400],['听雨的人','ponytail',22,17995],['Mika','freckles',21,16210],
+    ['老周','veteran',20,15340],['泡泡','dawn',19,14980],['浮标','curls',18,13760],['七月','whitecap',18,12055]
+  ].map(([name,face,level,value],i)=>({rank:i+1,name,face,level,value}))
 };

@@ -22,6 +22,8 @@ const LOAD_TIMEOUT=25000;
 function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const s=game.s,preview=!!club.preview;
   const now=()=>host.now?host.now():Date.now();
+  // 宿主账号的头像地址，没有为空。
+  const photo=()=>{const u=host.player&&host.player();return u&&u.avatar||'';};
   const thumb=id=>host.thumb?host.thumb(id):'';
   const hud=createHud({club,ui,screens,host,sound});
   const shown={},drawn={},nodes={},swipes=new Map(),held=[];
@@ -64,6 +66,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   const PANELS={
     swimmer:p=>['renderSwimmer',M.swimmer(club,p)],
+    avatar:()=>['renderAvatar',M.avatar(club,{photo:photo()})],
     settings:()=>['renderSettings',M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''})],
     shop:p=>['renderWardrobe',M.wardrobe(club,{mode:'shop',slot:p.slot,selected:p.selected})],
     locker:p=>['renderWardrobe',M.wardrobe(club,{mode:'locker',slot:p.slot,selected:p.selected})],
@@ -304,7 +307,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
 
   // ——— 动作表 ———
-  const OPEN=new Set(['checkin','tasks','settings','achievements','shop','locker','swimmer']);
+  const OPEN=new Set(['checkin','tasks','settings','achievements','shop','locker','swimmer','avatar']);
   function openPanel(arg,opts){
     if(!OPEN.has(arg))return;                         // 排行榜等没有数据的入口：不响应
     if(arg==='swimmer')open('swimmer',{first:false,selected:club.hand||'female',nail:''},opts);
@@ -318,7 +321,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const BASE={
     lobby:{
       ...common,
-      profile:()=>openPanel('swimmer'),
+      profile:()=>openPanel('avatar'),
       venue:choose,
       join,
       trial:join,
@@ -427,6 +430,12 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       ...common,
       checkin(){const c=club.signIn();if(c)granted('第 '+c.day+' 天签到',c.reward);},
       'checkin-double'(){ad('signin_double',{},c=>{if(c)granted('第 '+c.day+' 天签到 ×2',c.reward);});}
+    },
+    avatar:{
+      close,
+      // 账号头像那一格只在真有账号头像时出现，也只在那时认。
+      avatar(arg){if(arg!=='host'||photo())club.setAvatar(arg);},
+      locked(arg){const a=club.avatars().find(x=>x.id===arg);if(a)say('泳社 '+a.level+' 级解锁这个头像');}
     },
     swimmer:{
       close(){if(!top().first)close();},

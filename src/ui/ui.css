@@ -67,8 +67,20 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw)}
 
 /* —— 物品图 —— */
 .art{display:block;width:100%;height:100%;background:center/contain no-repeat}
-.hand-male{background-image:url(img/hand-male.webp)}
-.hand-female{background-image:url(img/hand-female.webp)}
+/* 头像：圆形由外层容器裁，图只管铺满 */
+.av{background-size:cover}
+.av-goggles{background-image:url(img/avatar/goggles.webp)}
+.av-whitecap{background-image:url(img/avatar/whitecap.webp)}
+.av-bob{background-image:url(img/avatar/bob.webp)}
+.av-beam{background-image:url(img/avatar/beam.webp)}
+.av-ponytail{background-image:url(img/avatar/ponytail.webp)}
+.av-curls{background-image:url(img/avatar/curls.webp)}
+.av-freckles{background-image:url(img/avatar/freckles.webp)}
+.av-veteran{background-image:url(img/avatar/veteran.webp)}
+.av-dawn{background-image:url(img/avatar/dawn.webp)}
+.av-racer{background-image:url(img/avatar/racer.webp)}
+.av-lifeguard{background-image:url(img/avatar/lifeguard.webp)}
+.av-medal{background-image:url(img/avatar/medal.webp)}
 .art-gear{position:relative}
 .g-deep_weave{background-image:url(img/band-deep_weave.webp)}
 .g-coral_cord{background-image:url(img/band-coral_cord.webp)}

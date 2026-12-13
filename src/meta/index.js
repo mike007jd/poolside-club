@@ -4,6 +4,7 @@
 // Short vibration is the interface's to play (src/app); only the player's `vibrate` setting is kept here.
 const {VENUES,venue:findVenue}=require('../venues.js');
 const presets=require('../hands.js');
+const faces=require('../avatars.js');
 const {dayOf,weekOf,hourOf,nextDay}=require('./calendar.js');
 const {createProfile,obj,int,num}=require('./profile.js');
 const S=require('./stats.js'),A=require('./achievements.js'),T=require('./tasks.js');
@@ -32,6 +33,8 @@ function normalize(raw){
     discount:Number.isFinite(o.discount)?o.discount:null,trial:item&&item.ready?{item:trial}:null,
     // '' until the player has picked a hand.
     hand:o.hand&&presets.hand(o.hand)===o.hand?o.hand:'',
+    // '' until the player picks an avatar: 'host' is the account's own picture, anything else a preset id.
+    avatar:o.avatar==='host'||faces.find(o.avatar)?o.avatar:'',
     settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,vibrate:set.vibrate!==false},
     stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
     tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
@@ -274,6 +277,15 @@ function createClub(host={},preview=false){
     d.hand=id;save();return true;
   }
 
+  // Avatar: 'host' (the account picture, which only the interface can tell exists) or a preset
+  // the player's level has reached.
+  function setAvatar(id){
+    const a=faces.find(id);
+    if(id!=='host'&&(!a||a.level>level.level()))return false;
+    if(d.avatar!==id){d.avatar=id;save();}
+    return true;
+  }
+
   // Ads. Returns null when the placement can run now, otherwise the reason.
   function offer(id,arg={}){
     roll();
@@ -391,7 +403,7 @@ function createClub(host={},preview=false){
   const club={preview,notices,ledger,
     // Commands.
     admit,leave,track,entry,claimAchievement,claimAchievements,claimTask,claimChest,claimLevel,signIn,
-    buy,equip,unequip,setHand,watch,offer,describe,flush:save,
+    buy,equip,unequip,setHand,setAvatar,watch,offer,describe,flush:save,
     swapTask:slot=>watch('task_swap',{slot}),
     dismiss(){if(settlement&&!pending)settlement.double=0;},
     setSetting(key,value){if(key in d.settings){d.settings[key]=!!value;save();}},
@@ -410,6 +422,7 @@ function createClub(host={},preview=false){
       return price!==i.price?{...i,price,was:i.price}:i;
     })}),
     hands:()=>Object.entries(presets.HANDS).map(([id,h])=>({id,name:h.name,selected:d.hand===id})),
+    avatars:()=>faces.AVATARS.map(a=>({id:a.id,level:a.level,locked:a.level>level.level()})),
     level:()=>{const l=level.info();if(l.next)l.next.reward=payable(l.next.reward);return l;},
     // `ready` ignores the per-target check of placements that take an argument.
     ads:()=>ads.list(now()).map(p=>{
@@ -424,6 +437,8 @@ function createClub(host={},preview=false){
     get active(){return d.active;},
     // '' while the player has not picked a hand yet: the interface then opens the swimmer screen.
     get hand(){return d.hand;},
+    // '' (not picked: the account picture if there is one, else the preset that goes with the hand) | 'host' | preset id.
+    get avatar(){return d.avatar;},
     get coins(){return d.coins;},
     get tickets(){roll();return d.tickets;},
     // '' | 'ready' (the next visit pays double mileage) | 'on' (this one does).

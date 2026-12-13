@@ -20,6 +20,7 @@ export * from './screens/achievements.js';
 export * from './screens/tasks.js';
 export * from './screens/checkin.js';
 export * from './screens/swimmer.js';
+export * from './screens/avatar.js';
 export * from './screens/pause.js';
 export * from './screens/popups.js';
 export * from './screens/rank.js';

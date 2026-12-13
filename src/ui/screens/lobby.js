@@ -2,14 +2,14 @@
 //   顶行   身份 · 金币 / 泳券 · 活动（到宿主胶囊左边为止，右上角什么都不放）
 //   底部左 当前场馆一行标题 + 场馆照片条；下面一条入口栏（商店 更衣室 任务 签到 成就 排行 设置）
 //   底部右 里程加倍、免费宝箱（上下两行）；下面是入水
-// 动作：profile / topup(coin|ticket) / open(<系统 id>) / chest / boost / venue(<馆 id>) / join / trial / locked / banner
+// 动作：profile（换头像）/ topup(coin|ticket) / open(<系统 id>) / chest / boost / venue(<馆 id>) / join / trial / locked / banner
 // 没有数据就整块不出的东西（版面在它们缺席时照样成立）：
-//   player.name 昵称、player.avatar 头像地址（宿主账号的，可能没有：没有昵称不占位，没有头像或图片加载失败显示手型图）；banner 活动横幅；chest 免费宝箱；boost 入水前的里程加倍（state 为 'ad' 看广告拿、'ready' 已备好）；entries.rank 不为真时没有排行入口；
+//   player.name 昵称（宿主账号的，可能没有：没有昵称不占位）、player.photo 账号头像地址（没有或加载失败时显示 player.face 预设头像）；banner 活动横幅；chest 免费宝箱；boost 入水前的里程加倍（state 为 'ad' 看广告拿、'ready' 已备好）；entries.rank 不为真时没有排行入口；
 //   topup.coin / topup.ticket 不为真时金币 / 泳券旁没有「+」，也点不动。
 // 宝箱倒计时每秒在变：用 updateLobby(node, d) 就地改，不重建大厅。
 import {el,esc,num,clock,cx} from '../dom.js';
 import {icon} from '../icons.js';
-import {handArt,chestArt} from '../art.js';
+import {faceArt,chestArt,photoOk,bindPhoto} from '../art.js';
 import {pill,bar,badge} from '../parts.js';
 
 const NAV=[['shop','商店'],['locker','更衣室'],['tasks','任务'],['checkin','签到'],['achievements','成就'],['rank','排行'],['settings','设置']];
@@ -49,14 +49,12 @@ function joinButton(d,v,t){
   return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main join-word">入水</b><span class="join-cost n">${d.vip?'会员畅游':v.free?'试游一次':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
 }
 
-// 取不到的头像地址，这次会话不再试（大厅每秒可能重画一次）。
-const BROKEN=new Set();
 export function renderLobby(d){
   const v=d.venues.find(x=>x.id===d.selected)||d.venues[0],p=d.player,b=d.badges||{},t=d.topup||{},e=d.entries||{};
   const node=el(`<div class="scr lobby">
 <div class="lob-top">
   <button class="tap pcard" data-act="profile">
-    <span class="pcard-av">${handArt(p)}${p.avatar&&!BROKEN.has(p.avatar)?'<img class="pcard-img" alt="" referrerpolicy="no-referrer" draggable="false">':''}</span>
+    <span class="pcard-av">${faceArt(p.face)}${photoOk(p.photo)?'<img class="pcard-img" alt="" referrerpolicy="no-referrer" draggable="false">':''}</span>
     <span class="pcard-info">${p.name?'<b class="pcard-name"></b>':''}
       <span class="pcard-row"><b class="pcard-lv n">Lv.${p.level}</b>${bar(p.xp,p.xpNext,{kind:'xp'})}</span></span>
   </button>
@@ -74,13 +72,10 @@ export function renderLobby(d){
   <div class="join">${joinButton(d,v,t)}</div>
 </div></div>`);
   // 昵称和头像地址来自宿主账号，不可信：昵称走 textContent，地址走属性，都不拼进 HTML。
-  // 头像是跨域图，只当 <img> 显示；取不到就摘掉，露出底下的手型图。
-  const name=node.querySelector('.pcard-name'),img=node.querySelector('.pcard-img');
+  // 账号头像是跨域图，只当 <img> 显示；取不到就摘掉，露出底下的预设头像。
+  const name=node.querySelector('.pcard-name');
   if(name)name.textContent=p.name;
-  if(img){
-    img.onerror=()=>{BROKEN.add(p.avatar);img.remove();};
-    img.src=p.avatar;
-  }
+  bindPhoto(node.querySelector('.pcard-img'),p.photo);
   // 窄屏下场馆条可横向滑动：挂上页面后、以及横竖屏或窗口尺寸变化后，把选中的馆滚到可见处
   const strip=node.querySelector('.vsel-strip'),on=node.querySelector('.vcard.on');
   if(strip&&on){

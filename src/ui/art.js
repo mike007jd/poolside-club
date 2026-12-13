@@ -1,11 +1,20 @@
-// 物品图：手（选手/头像）、腕饰（手环/手表）、美甲、宝箱。
-// 手、腕饰、宝箱是生成的写实位图，这里只输出带类名的 <i>，图片地址写在 ui.css（.hand-* / .g-* / .chest-*）。
+// 物品图：头像、腕饰（手环/手表）、美甲、宝箱。
+// 头像、腕饰、宝箱是生成的写实位图，这里只输出带类名的 <i>，图片地址写在 ui.css（.av-* / .g-* / .chest-*）。
 // 美甲没有图：用商品自带的 color 画一枚上了亮油的甲片（样式见 ui.css 的 .art-nail）；color 为空是没涂的本甲；
 // finish 为 'pearl' 的多压一层珠光。哪几款是珠光由商店数据说，这里不认物品 id。
 
-/** 手背朝向玩家、指尖向上的手。hand: 'male' | 'female'。 */
-export function handArt({hand='female',cls=''}={}){
-  return `<i class="art art-hand hand-${hand==='male'?'male':'female'}${cls?' '+cls:''}"></i>`;
+/** 预设头像（src/avatars.js 的 id），圆形裁切由外层容器负责。 */
+export function faceArt(id,cls=''){
+  return `<i class="art av av-${String(id).replace(/[^a-z]/g,'')}${cls?' '+cls:''}"></i>`;
+}
+// 账号头像：地址来自宿主，不可信，只经属性赋给 <img>，不拼进 HTML。取不到的地址这次会话不再试（大厅每秒可能重画一次），
+// 取不到时摘掉 <img>，露出底下的预设头像；onFail 给需要连外层一起摘掉的地方。
+const BROKEN=new Set();
+export const photoOk=url=>!!url&&!BROKEN.has(url);
+export function bindPhoto(img,url,onFail){
+  if(!img)return;
+  img.onerror=()=>{BROKEN.add(url);img.remove();if(onFail)onFail();};
+  img.src=url;
 }
 
 const HEX=/^#[0-9a-f]{3,8}$/i;

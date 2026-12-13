@@ -1,12 +1,12 @@
 // 排行榜：榜单页签在页眉左侧，下面是可滚动榜单，「我」固定在底部。
 // 动作：tab(<榜单 id>) / close
 import {el,esc,num,clock,cx} from '../dom.js';
-import {handArt} from '../art.js';
+import {faceArt} from '../art.js';
 import {badge,board} from '../parts.js';
 
 const fmt=(v,unit)=>unit==='m/s'?Number(v).toFixed(1):num(v);
 const row=(r,unit,me)=>`<li class="${cx('krow',r.rank<=3&&'top',me&&'me')}"><b class="krow-n n">${r.rank}</b>
-<span class="krow-av">${handArt({hand:r.hand})}</span><b class="krow-name">${esc(r.name)}</b><span class="krow-lv n">Lv.${r.level}</span>
+<span class="krow-av">${faceArt(r.face)}</span><b class="krow-name">${esc(r.name)}</b><span class="krow-lv n">Lv.${r.level}</span>
 <b class="krow-v n">${fmt(r.value,unit)}<small>${esc(unit)}</small></b></li>`;
 
 export function renderRank(d){
