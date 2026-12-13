@@ -1,6 +1,7 @@
 // 构建发行目录 out/dist/poolside-club/ 与 TapTap 上传用的 zip。需要 npm ci 与 cwebp。
 //   node build.cjs             发行版：目录 + out/dist/poolside-club.zip
 //   node build.cjs --playtest  试玩版：out/dist/poolside-club-playtest/（模拟广告宿主、独立存档，不打 zip）
+//   node build.cjs --out <目录>  产物改写到 <目录>/ 下（默认 out/dist），不动别人正在用的 out/dist。
 // 资源是独立文件，运行时按需 fetch（需经 HTTP 打开，file:// 不行）。?venue=<id> 直接进该馆预览。
 'use strict';
 const fs=require('fs');
@@ -10,9 +11,12 @@ const {execFileSync}=require('child_process');
 process.chdir(__dirname);
 const pack=require('./tools/pack.cjs');
 const {bundle,uiImages,forbidden}=require('./tools/bundle.cjs');
+const {HANDS}=require('./src/hands.js');
 const playtest=process.argv.includes('--playtest');
 const NAME=playtest?'poolside-club-playtest':'poolside-club';
-const DIST='out/dist',ROOT=path.join(DIST,NAME),ZIP=path.join(DIST,NAME+'.zip');
+const outArg=process.argv.indexOf('--out');
+if(outArg>=0&&!process.argv[outArg+1])throw Error('--out 后面要跟输出目录');
+const DIST=outArg>=0?process.argv[outArg+1]:'out/dist',ROOT=path.join(DIST,NAME),ZIP=path.join(DIST,NAME+'.zip');
 const ZIP_WARN=25*1024*1024;// TapTap 上同厂商约 30 MB 的 H5 包可正常上架，留出余量提前预警。
 const min=fs.readFileSync('libs/three.js','utf8');
 
@@ -61,9 +65,9 @@ async function main(){
   }
   for(const key in pack.lod)emit('low_'+key,pack.texture(key,true),'webp','低清贴图');
 
-  // 手部网格：pack.hands() 生成，运行时 platform-web 的 load('hands') 解包后交给 render.prepareSwimmer。
-  const hands=await pack.hands(min);
-  mesh('hands',hands,'手部');
+  // 手部网格：pack.hands() 每种手型生成一个文件，运行时 platform-web 的 load() 只取用到的那只，
+  // 解包后交给 render.prepareSwimmer。
+  for(const [type,hand] of Object.entries(HANDS))mesh(hand.asset,await pack.hands(min,type),'手部');
 
   const ads=adUnits();
   const out=await bundle({config:{assets:manifest,ads},playtest});

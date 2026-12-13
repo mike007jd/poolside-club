@@ -25,6 +25,6 @@ async function unpack(data){
     offset+=words.byteLength;
   }
   if(offset!==size)throw Error('模型长度不匹配');
-  return start?buffer:{attributes,limits:data.limits,plainIndexCount:data.plainIndexCount,plainVertexCount:data.plainVertexCount};
+  return start?buffer:{attributes,limits:data.limits,plainIndexCount:data.plainIndexCount,plainVertexCount:data.plainVertexCount,style:data.style};
 }
 module.exports={unpack};

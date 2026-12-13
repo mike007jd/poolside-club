@@ -30,22 +30,23 @@ function scene(key){
   const layout=doc.accessors.map(a=>['',{SCALAR:1,VEC2:2,VEC3:3}[a.type],a.count]);
   return mesh(data,len+28,layout);
 }
-async function hands(three){
+async function hands(three,type='male'){
   const {MeshoptSimplifier:opt}=await import('meshoptimizer/simplifier');
   await opt.ready;
   const T=vm.runInNewContext(three+';PoolThree');
-  const {geom,limits,plainIndexCount,plainVertexCount}=require('../art/hand.cjs').makeHand(T,-1);
+  const {makeHand,TYPES}=require('../art/hand.cjs'),spec=TYPES[type];
+  const {geom,limits,plainIndexCount,plainVertexCount,pinned}=makeHand(T,-1,spec);
   const {position,normal,rig,kind}=geom.attributes;
-  // Preserve joint transitions, nails, silhouettes and the entire band.
+  // Preserve joint transitions, nails and their beds, silhouettes and the entire band.
   const lock=new Uint8Array(position.count);
   for(let i=0;i<plainVertexCount;i++){
     const w=rig.array[3*i+2];
-    lock[i]=kind.array[i]===16||(w>0&&w<1)?1:0;
+    lock[i]=kind.array[i]===16||(w>0&&w<1)||(pinned&&pinned[i])?1:0;
   }
   const [reduced]=opt.simplifyWithAttributes(
     Uint32Array.from(geom.index.array.subarray(0,plainIndexCount)),
     Float32Array.from(position.array),3,Float32Array.from(normal.array),3,[.003,.003,.003],lock,
-    Math.floor(plainIndexCount*.33/3)*3,.00046,['LockBorder','ErrorAbsolute']);
+    Math.floor(plainIndexCount*spec.reduce.keep/3)*3,spec.reduce.error,['LockBorder','ErrorAbsolute']);
   const idx=new Uint32Array(reduced.length+geom.index.count-plainIndexCount);
   idx.set(reduced);idx.set(geom.index.array.subarray(plainIndexCount),reduced.length);
   // Compact in original vertex order: every accessory is still in the tail.
@@ -70,8 +71,11 @@ async function hands(three){
     rows.push([name,n,count]);parts.push(Buffer.from(arr.buffer));
   }
   rows.push(['index',1,idx.length]);parts.push(Buffer.from(idx.buffer));
-  console.log('Hand triangles',plainIndexCount/3,'->',reduced.length/3);
-  return mesh(Buffer.concat(parts),0,rows,{limits,plainIndexCount:reduced.length,plainVertexCount:plain});
+  console.log(type==='male'?'Hand triangles':'Hand ('+type+') triangles',plainIndexCount/3,'->',reduced.length/3);
+  const extra={limits,plainIndexCount:reduced.length,plainVertexCount:plain};
+  // Per-type trims for the shared finger animation travel with the joints.
+  if(spec.style)extra.style=spec.style;
+  return mesh(Buffer.concat(parts),0,rows,extra);
 }
 const lod={wave:[320,320],bay:[1600,400],finish:[128,128],loggia:[768,768]};
 function texture(key,small=false){

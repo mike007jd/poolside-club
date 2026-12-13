@@ -5,6 +5,7 @@ const {makeRenderer}=require('./render.js');
 const {makeHud}=require('./hud.js');
 const {createGame}=require('./game-core.js');
 const {VENUES}=require('./venues.js');
+const presets=require('./hands.js');
 const {createClub}=require('./meta/index.js');
 const {unpack}=require('./unpack.js');
 const {createAssets}=require('./platform/assets.js');
@@ -154,7 +155,11 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   const textures={},tasks={},worlds={},loaded=new Set();
   const common=['wave','finish','marble_01','teak_veneer','bay'];
   const required={sunset:['sunset','loggia'],rain:['rain','court','grove'],baths:['baths','vault'],aurora:['ridges','spruce','summits','gneiss'],canyon:['strata']};
-  const skin=['hands','dermis','pores'];
+  // 每种手型一个网格文件，只取用到的那只。选手界面接入前用 ?hand=f&nail=red 调试。
+  const query=new URLSearchParams(window.location.search);
+  const hand=presets.hand(query.get('hand'))||'male';
+  const handOf=Object.fromEntries(Object.entries(presets.HANDS).map(([type,h])=>[h.asset,type]));
+  const skin=()=>[presets.HANDS[hand].asset,'dermis','pores'];
   for(const key of [...common,'mineral','spruce','summits','strata','gneiss','loggia','court','grove','vault','dermis','pores'])textures[key]=new T.Texture();
   let render;
   const progressive=['bay','loggia','wave','finish'];
@@ -187,9 +192,11 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
       const bytes=await assets.bytes(id);
       if(closed)return;
       worlds.aurora=bytes;
-    }else if(key==='hands'){
+    }else if(handOf[key]){
       const source=await unpack(await assets.mesh(id));
-      if(!closed)render.prepareSwimmer(source);
+      if(closed)return;
+      render.prepareSwimmer(source,handOf[key]);
+      if(handOf[key]===hand)render.setHand(hand);
     }else{
       const v=VENUES.find(v=>v.id===key);
       worlds[key]=makeWorld(await unpack(await assets.mesh(id)),v);
@@ -203,9 +210,10 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   const overlay=makeHud(T,factory);
   const opening=prepare([...new Set(common.concat(required[initial.id]||[],preview?[]:['loggia']))]);
   render=makeRenderer(T,renderer,factory,textures,v=>worlds[v.id],overlay);
-  render.prepare=(v,swim)=>prepare(swim?skin:required[v.id]||[]);
+  render.prepare=(v,swim)=>prepare(swim?skin():required[v.id]||[]);
+  render.setNail(query.get('nail'));
   await opening;
-  if(preview)await prepare([...skin,'mineral']);
+  if(preview)await prepare([...skin(),'mineral']);
   const game=createGame(null,render,overlay,sound,club);
   let raf=0,last=0,elapsed=0,frames=0,batches=0,cap=2073600,off=false,paused=false;
   const listeners=[];
@@ -274,7 +282,7 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
     // Keep both layers live: these are higher resolution samples for the same
     // textures, not a still image or a separate launch scene.
     Promise.all([...progressive,'mineral'].map(k=>load(k,true))).then(()=>performance.mark('pool:detail')).catch(()=>{});
-    const ready=prepare(skin);
+    const ready=prepare(skin());
     if(ready)ready.then(()=>{performance.mark('pool:swimmer');sound.warm(EFFECTS);}).catch(err=>console.warn(err));
     else sound.warm(EFFECTS);
   }));

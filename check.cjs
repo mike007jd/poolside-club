@@ -1197,7 +1197,9 @@ async function testStreams(){
       assert(Buffer.from(await unpack(packed)).equals(file));
       globalThis.DecompressionStream=ds;
     }
-    const hands=await unpack(await pack.hands(fs.readFileSync(path.join('libs','three.js'),'utf8')));
+    // 每种手型都要过同一套还原与蒙皮校验（循环体保持原缩进，便于合并）。
+    for(const type of ['male','female']){
+    const hands=await unpack(await pack.hands(fs.readFileSync(path.join('libs','three.js'),'utf8'),type));
     const rigs=[];
     const swimmer=require('./src/swimmer.js').makeSwimmer(T,(geometry,palette)=>{
       rigs.push({geometry,palette});return new T.Mesh(geometry);
@@ -1216,6 +1218,8 @@ async function testStreams(){
     const left=rigs[0].geometry.attributes.position,right=rigs[1].geometry.attributes.position;
     assert(left.count>right.count);
     for(let i=0;i<right.count;i++)assert(left.getX(i)===-right.getX(i)&&left.getY(i)===right.getY(i));
+    if(type==='female')assert(hands.style&&hands.style.curl.length===3,'女手的动画修饰要随网格下发');
+    }
   }finally{globalThis.DecompressionStream=ds;process.chdir(cwd);}
 }
 async function testLoading(){

@@ -4,6 +4,7 @@ const {COUNT}=require('./ripples.js');
 const {R,landscape}=require('./expeditions.js');
 const {cameraPitch}=require('./turn.js');
 const {SUN,canopy,attribute}=require('./world.js');
+const presets=require('./hands.js');
 
 function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   const vec=(...p)=>new T.Vector3(...p);
@@ -39,7 +40,8 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,hud:overlay.texture,halation:halation.texture,px:new T.Vector2(),
     droplets:Array.from({length:16},()=>new T.Vector4()),motion:new T.Vector4(),
     waterMap,fieldInfo:vec(),wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,opened:0,
-    bones:null,bandWidth:1,stepUV:new T.Vector2(),first:1,source:mainMap.texture
+    bones:null,bandWidth:1,stepUV:new T.Vector2(),first:1,source:mainMap.texture,
+    complexion:new T.Vector4(),lacquer:new T.Vector4(),sheen:new T.Vector4()
   };
   const unis={};
   for(const key of Object.keys(data))unis[key]={value:data[key]};
@@ -85,18 +87,36 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     scene.overrideMaterial=null;renderer.setRenderTarget(null);
   }
 
-  let swimmer;
-  function prepareSwimmer(source){
-    if(swimmer)return;
-    const skin=mat('#define HAND\n'+S.roomVert,S.roomFrag);
-    swimmer=require('./swimmer.js').makeSwimmer(T,(g,palette)=>{
+  // Both pairs of arms stay in the scene; only the chosen pair is drawn.
+  // The skin tone and the lacquer are uniforms, so they switch at run time.
+  const swimmers={};
+  let skin,handId='male',nailId='';
+  function prepareSwimmer(source,id='male'){
+    if(swimmers[id])return;
+    skin=skin||mat('#define HAND\n'+S.roomVert,S.roomFrag);
+    const meshes=[];
+    const rig=require('./swimmer.js').makeSwimmer(T,(g,palette)=>{
       const arm=new T.Mesh(g,skin);
       arm.onBeforeRender=(renderer,scene,camera,geometry,material)=>{
         unis.bones.value=palette;
         material.uniformsNeedUpdate=true;
       };
-      arms.add(arm);return arm;
+      arm.visible=id===handId;
+      arms.add(arm);meshes.push(arm);return arm;
     },source);
+    swimmers[id]={rig,meshes};
+  }
+  function setNail(id){
+    nailId=presets.nail(id);
+    const coat=presets.NAILS[nailId||presets.HANDS[handId].nail];
+    data.lacquer.set(...coat.color,coat.cover);data.sheen.set(coat.gloss,coat.pearl,0,0);
+    invalidate();
+  }
+  function setHand(id){
+    handId=presets.hand(id)||handId;
+    for(const key in swimmers)for(const arm of swimmers[key].meshes)arm.visible=key===handId;
+    data.complexion.set(...presets.HANDS[handId].complexion,0,0);
+    setNail(nailId);
   }
   function handShadow(s){
     data.handCenter.set(s.x,s.y,s.z);
@@ -251,9 +271,10 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     data.motion.set(s.speed,s.roll,s.breathe,s.dive);
     const hasSpray=droplets(field.particles);
     legs(s);
-    arms.visible=arrival<.72;
+    // The chosen hand is fetched on demand; until its mesh arrives there is nothing to pose.
+    arms.visible=arrival<.72&&!!swimmers[handId];
     if(arms.visible){
-      swimmer.update(s);
+      swimmers[handId].rig.update(s);
       handShadow(s);
     }
     // In the gallery the camera pans at most 0.2 degrees per second.
@@ -284,6 +305,6 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     for(const tex of Object.values(textures))if(tex.image&&tex.image.close)tex.image.close();
     renderer.dispose();
   }
-  return {resize,draw,lens:data.lens,prepareSwimmer,invalidate,destroy};
+  return {resize,draw,lens:data.lens,prepareSwimmer,setHand,setNail,invalidate,destroy};
 }
 module.exports={makeRenderer};
