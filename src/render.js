@@ -6,7 +6,7 @@ const {cameraPitch}=require('./turn.js');
 const {SUN,canopy,attribute}=require('./world.js');
 const presets=require('./hands.js');
 
-function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
+function makeRenderer(T,renderer,textures,loadWorld){
   const vec=(...p)=>new T.Vector3(...p);
   const pack=(width,height=width,depthBuffer=true)=>new T.WebGLRenderTarget(width,height,{depthBuffer,stencilBuffer:false});
   const scene=new T.Scene(),spray=new T.Scene(),arms=new T.Scene(),screen=new T.Scene(),camera=new T.PerspectiveCamera(74,1,.035,174),flat=new T.Camera();
@@ -32,12 +32,15 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   textures.summits.wrapS=T.RepeatWrapping;
   const waterMap=new T.DataTexture(new Uint8Array(4),1,1,T.RGBAFormat);
   waterMap.magFilter=waterMap.minFilter=T.LinearFilter;waterMap.generateMipmaps=false;
+  // The interface is DOM above the canvas (src/ui). The post pass still blends a `hud` layer: keep it empty.
+  const blank=new T.DataTexture(new Uint8Array(4),1,1,T.RGBAFormat);
+  blank.needsUpdate=true;
   const data={
     sun:vec(...SUN).normalize(),eye:vec(),look:vec(),upV:vec(),rightV:vec(),lens:new T.Vector2(),now:0,
     horizon:textures.bay,dermis,pores,stoneMap,teakMap,finishMap,handDepth:contact.texture,handCenter:vec(),
     mineral:stoneMap,rockMap:stoneMap,summits:textures.summits,firMap:textures.spruce,
     mirror:0,solar:solar.texture,baseMap:baseMap.texture,mirrorMap:mirrorMap.texture,mainMap:mainMap.texture,
-    underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,hud:overlay.texture,halation:halation.texture,px:new T.Vector2(),
+    underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,hud:blank,halation:halation.texture,px:new T.Vector2(),
     droplets:Array.from({length:16},()=>new T.Vector4()),motion:new T.Vector4(),
     waterMap,fieldInfo:vec(),wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,opened:0,
     bones:null,bandWidth:1,stepUV:new T.Vector2(),first:1,source:mainMap.texture,
@@ -201,7 +204,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     soft.setSize(Math.ceil(W/4),Math.ceil(H/4));glow.setSize(soft.width,soft.height);
     haloA.setSize(Math.ceil(W/10),Math.ceil(H/10));halation.setSize(haloA.width,haloA.height);
     data.px.set(1/W,1/H);
-    overlay.resize(w,h,pixelRatio);invalidate();
+    invalidate();
   }
   function quad(pass,target){
     renderer.setRenderTarget(target);tri.material=pass;
@@ -219,7 +222,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
       [.15,1.19,state.z,.087,-.432],
       [-1.32,.87,18.84,.117,.036]
     ][venue.index];
-    const sway=state.menu==='lobby'?.011*Math.sin(.32*state.time):0;
+    const sway=state.stage==='gallery'?.011*Math.sin(.32*state.time):0;
     const pitch=at(cameraPitch(state),frame[3])*h;
     const yaw=at(state.yaw,frame[4]+sway);
     camera.position.set(at(state.x,frame[0]),h*at(state.y,frame[1]),at(state.z,frame[2]));
@@ -234,9 +237,10 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   let lastFrame=null,backdrop=-1,revision=-1;
   function invalidate(){backdrop=-1;lastFrame=null;}
   function draw(s){
-    const updated=overlay.paint(s);
-    if(!updated&&lastFrame===s.time&&venue===s.venue&&s.menu&&s.menu!=='lobby')return;
-    const redraw=s.menu!=='lobby'||venue!==s.venue||backdrop<0||s.time<backdrop||s.time-backdrop>=.049;
+    const gallery=s.stage==='gallery';
+    // A paused pool does not change: one frame is enough.
+    if(lastFrame===s.time&&venue===s.venue&&s.stage==='paused')return;
+    const redraw=!gallery||venue!==s.venue||backdrop<0||s.time<backdrop||s.time-backdrop>=.049;
     lastFrame=s.time;
     const time=s.time;unis.now.value=time;
     unis.mineral.value=textures.mineral.image?textures.mineral:stoneMap;
@@ -257,7 +261,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     rain.visible=s.rain&&s.y>.018;
     // Settle from the gallery camera into the actual swimmer's eyes. Input
     // can interrupt the approach and propels the body on the same frame.
-    const u=s.menu==='lobby'?0:Math.max(0,Math.min(1,(s.age-.32)/1.91));
+    const u=gallery?0:Math.max(0,Math.min(1,(s.age-.32)/1.91));
     arrival=1-u*u*(3-2*u);
     if(s.mode!=='idle')arrival*=Math.max(0,1-(s.time-s.started)/.61)**2;
     focalLength(s.burst);
@@ -286,7 +290,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     // Reuse both aligned views between slow pans; water, rain and post stay live.
     if(redraw){
       view(s,true);view(s,false);
-      backdrop=s.menu==='lobby'?s.time:-1;
+      backdrop=gallery?s.time:-1;
     }
     quad(water,mainMap);
     if(hasSpray||rain.visible){
@@ -305,7 +309,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     quad(post,null);
   }
   function destroy(){
-    for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...Object.values(textures),fsGeom,...mats,overlay.texture])x.dispose();
+    for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...Object.values(textures),fsGeom,...mats,blank])x.dispose();
     for(const layer of [scene,arms,spray])layer.traverse(obj=>{if(obj.geometry)obj.geometry.dispose();});
     for(const tex of Object.values(textures))if(tex.image&&tex.image.close)tex.image.close();
     renderer.dispose();

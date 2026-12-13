@@ -30,10 +30,14 @@ const PACE={
   sweep:[.7,1.5]               // single-finger sweep speed (screen widths per second) mapped to power .95–1.25
 };
 const ZONES=['glide','cruise','cruise','sprint'];
-function createGame(world,view,hud,sound,club=createClub()){
+// Simulation and stroke input only. Which screen is up, entry and exit, loading and notices belong to
+// src/app/controller.js, which drives this through standby / show / dive / pause.
+// `s.stage` is all the renderer and the loop need to know of that: 'gallery' (venue camera, nothing
+// simulated), 'swim' (in the water) or 'paused' (in the water, frozen).
+function createGame(sound,club=createClub()){
   const settings=club.settings;
-  const s={club,music:settings.music,ambient:settings.ambient,water:makeWater(),clock:0,toast:'',toastEnd:0,page:0,selected:''},pointers=new Map();
-  let pending=0,lastHand,previous,breath,strokeCounter,breathSide,swivel,cadence,dropIndex,seed,linked,level,breathCount,lengthAt,floating;
+  const s={club,music:settings.music,ambient:settings.ambient,water:makeWater(),clock:0,stage:'gallery'},pointers=new Map();
+  let lastHand,previous,breath,strokeCounter,breathSide,swivel,cadence,dropIndex,seed,linked,level,breathCount,lengthAt,floating;
   let beatAt,beatHand,beatGap,beatRef,want,aim,sprinting,praised,strokeGap;
   // Report play events to the club for the venue on screen.
   const track=(type,data={})=>club.track(type,{venue:s.venue.id,...data});
@@ -52,21 +56,47 @@ function createGame(world,view,hud,sound,club=createClub()){
       d.seed=random();
     }
   }
+  // Drops held pointers and queued strokes: the page lost focus, an ad opened, the view changed.
   function cancel(){
-    pending++;s.loading='';
     pointers.clear();
     for(const arm of s.arms)arm.queued=0;
     offbeat();
   }
   function offbeat(){beatHand=0;beatGap=beatRef=0;want=aim=1;sprinting=false;}
+  // Back to the start of the venue the club says the player is in. A preview is always in its pool;
+  // a saved visit comes back paused, anything else is the gallery.
   function standby(){
-    pending++;s.loading='';
     const active=club.active;
     const venue=VENUES.find(v=>v.id===(active||club.preview))||BAY;
     enter(venue);
     if(club.preview&&!active)club.admit(venue.id);
-    if(!club.preview)s.menu=active?'resume':'lobby';
+    s.stage=club.preview?'swim':active?'paused':'gallery';
     sound.stop();
+  }
+  // Gallery camera on `venue`. Its meshes and textures must be loaded (render.prepare).
+  function show(venue){
+    if(sound.depth)sound.depth(0);
+    enter(venue);s.stage='gallery';
+    sound.layers(s.ambient,s.music,venue.id);
+  }
+  // Into the water of the venue on screen, or back into it from a pause. The club must have admitted the player.
+  function dive(){
+    if(club.active!==s.venue.id||s.stage==='swim')return false;
+    if(s.stage==='gallery')s.age=0;
+    cancel();s.stage='swim';
+    sound.layers(s.ambient,s.music,s.venue.id);
+    return true;
+  }
+  function pause(){
+    if(s.stage!=='swim')return false;
+    cancel();s.stage='paused';
+    return true;
+  }
+  // Re-reads the sound settings.
+  function audio(){
+    const set=club.settings;
+    s.ambient=set.ambient;s.music=set.music;
+    sound.layers(s.ambient,s.music,s.venue.id);
   }
   function enter(venue){
     const end=venue.length/2-.82;
@@ -74,7 +104,7 @@ function createGame(world,view,hud,sound,club=createClub()){
     Object.assign(s,{
       venue,rain:venue===GARDEN,baths:venue===BATHS,station:venue===STATION,lake:venue===LAKE,canyon:venue===CANYON,
       chain:0,breaths:0,flash:-12,sceneAt:-12,sceneLength:-1,
-      menu:'',stillness:0,quietAt:-10,age:0,streakAt:-10,
+      stillness:0,quietAt:-10,age:0,streakAt:-10,
       mode:'idle',time:0,x:0,baseY:.186,y:.186,z:venue.loop?0:end,yaw:0,body:0,roll:0,pitch:-.085,
       distance:0,lengths:0,speed:0,advance:0,turn:0,heading:1,
       started:-1,glintAt:-10,glintLength:-1,glint:0,
@@ -93,7 +123,7 @@ function createGame(world,view,hud,sound,club=createClub()){
     s.water.reset(s);
   }
   function startRound(){
-    if(s.mode!=='idle'||s.menu||club.active!==s.venue.id)return;
+    if(s.mode!=='idle'||s.stage!=='swim'||club.active!==s.venue.id)return;
     s.mode='swim';s.started=s.time;lengthAt=s.time;
     sound.layers(s.ambient,s.music,s.venue.id);
   }
@@ -171,115 +201,10 @@ function createGame(world,view,hud,sound,club=createClub()){
     track('note');
     if(s.station||s.lake)emit('relay',.8);
   }
-  function say(label,duration=2.1){s.toast=label;s.toastEnd=s.clock+duration;}
-  function defer(venue,swim,resume){
-    const token=++pending;
-    s.loading='';
-    const work=view&&view.prepare&&view.prepare(venue,swim);
-    if(!work)return false;
-    s.loading='准备中  ·  '+venue.name;
-    work.then(()=>{
-      if(pending!==token)return;
-      s.loading='';
-      resume();
-    },()=>{
-      if(pending!==token)return;
-      s.loading='';say('载入失败，请重试');
-    });
-    return true;
-  }
-  function browse(step){
-    const next=VENUES[(s.venue.index+step+VENUES.length)%VENUES.length];
-    if(defer(next,false,()=>browse(step)))return;
-    cancel();enter(next);s.menu='lobby';
-    sound.layers(s.ambient,s.music,next.id);
-  }
-  function play(){
-    const state=club.entry(s.venue.id);
-    if(state==='elsewhere'||state==='busy'||state==='unknown')return;
-    if(state==='locked'){trial();return;}
-    if((state==='ok'||state==='active')&&defer(s.venue,true,play))return;
-    if(state!=='active'&&!club.admit(s.venue.id)){s.menu='tickets';s.parent='lobby';s.toastEnd=0;return;}
-    if(s.menu==='lobby'||s.menu==='resume')s.age=0;
-    cancel();s.menu='';s.parent='';s.toastEnd=0;
-    sound.layers(s.ambient,s.music,s.venue.id);
-  }
-  // A locked venue can be tried once after a rewarded ad.
-  function trial(){
-    const v=s.venue;
-    if(club.offer('venue_trial',{venue:v.id})){say('泳社 '+v.unlockLevel+' 级开放  ·  '+v.name,2.6);return;}
-    s.toastEnd=0;
-    club.watch('venue_trial',{venue:v.id}).then(r=>{
-      if(!r.ok){say('广告未完成或暂不可用，未发放奖励',3);return;}
-      if(s.venue===v)play();
-    });
-  }
-  function action(key){
-    if(s.loading){
-      if(key==='join'||key==='continue')return;
-      pending++;s.loading='';
-    }
-    if(key==='ambient'||key==='music'){
-      s[key]=!s[key];club.setSetting(key,s[key]);
-      sound.layers(s.ambient,s.music,s.venue.id);return;
-    }
-    if(key==='calm'){club.setSetting('calm',!club.settings.calm);return;}
-    if(key==='pause'){s.toastEnd=0;cancel();s.menu='pause';club.flush();return;}
-    if(key==='join'||key==='continue'){play();return;}
-    if(key==='leave'){
-      const v=s.venue,score=Math.floor(s.distance);
-      if(sound.depth)sound.depth(0);
-      const result=club.leave();club.notices.length=0;cancel();enter(v);s.menu='lobby';
-      const coins=result?result.coins:0;
-      if(score||coins>0)say('本次游程  '+score+' m'+(coins>0?'    +'+coins+' 金币':''));
-      if(result&&result.interstitial)club.watch('leave_break');
-      return;
-    }
-    if(key==='back'){
-      s.menu=s.parent||'lobby';s.parent='';s.toastEnd=0;return;
-    }
-    if(['tickets','shop','medals','settings'].includes(key)){
-      s.parent=s.menu;s.menu=key;s.selected=club.shop().slots[0].equipped;s.page=0;s.toastEnd=0;return;
-    }
-    if(key==='more'){s.page=(s.page+1)%Math.ceil(club.achievements().length/3);return;}
-    if(key==='claim'){
-      const got=club.claimAchievements(),coins=got.reduce((n,c)=>n+c.reward.coins,0);
-      if(got.length){say('领取 '+got.length+' 项成就    +'+coins+' 金币');emit('award',.64);}
-      return;
-    }
-    if(typeof key==='string'&&key.startsWith('item:')){s.selected=key.slice(5);s.toastEnd=0;return;}
-    if(key==='buy'){
-      const item=club.shop().items.find(i=>i.id===s.selected);
-      if(!item)return;
-      if(!item.owned&&!club.buy(item.id)){say('再游 '+Math.ceil((item.price-club.coins)*5)+' m 可攒够金币');return;}
-      club.equip(item.id);
-      say('已佩戴  ·  '+item.name);emit('award',.64);return;
-    }
-    if(key==='dismiss'){club.dismiss();return;}
-    if(key==='ad'||key==='bonus'){
-      s.toastEnd=0;
-      const settled=club.settlement,extra=key==='bonus'&&settled?settled.double:0,vip=club.vip;
-      club.watch(key==='bonus'?'settle_double':'tickets').then(r=>{
-        if(!r.ok){say('广告未完成或暂不可用，未发放奖励',3);return;}
-        s.menu='lobby';s.parent='';
-        say(extra?'额外获得  '+extra+'  金币':!vip&&club.vip?'VIP 达成  ·  永久免券':'获得 3 张游泳券',3);emit('award',.85);
-      });
-      return;
-    }
-    if(typeof key==='number'){s.toastEnd=0;
-      if(s.menu==='lobby')browse(key-s.venue.index);
-    }
-  }
   function input(type,x,y,id){
-    if(club.busy||s.portrait)return;
+    if(club.busy||s.portrait||s.stage!=='swim')return;
     if(type==='down'){
       if(pointers.has(id))return;
-      const control=hud.control(x,y,s);
-      if(control!==''&&control!=null){action(control);return;}
-      if(s.menu){
-        if(s.menu==='lobby')pointers.set(id,{x,lobby:true});
-        return;
-      }
       if(s.mode==='turn')return;
       startRound();
       const i=x>.5?1:0;
@@ -289,13 +214,6 @@ function createGame(world,view,hud,sound,club=createClub()){
     }
     const h=pointers.get(id);if(!h)return;
     if(type==='cancel'){pointers.delete(id);return;}
-    if(h.lobby){
-      if(type==='up'){
-        pointers.delete(id);
-        if(s.menu==='lobby'&&Math.abs(x-h.x)>.08)browse(x<h.x?1:-1);
-      }
-      return;
-    }
     if(type==='move'||type==='up'){
       let dx=x-h.x,dy=y-h.y;
       h.path+=Math.abs(x-h.px);h.px=x;
@@ -320,12 +238,9 @@ function createGame(world,view,hud,sound,club=createClub()){
   function tick(dt){
     if(s.portrait||club.busy)return;
     s.clock+=dt;
-    if(s.menu){
-      if(s.menu==='lobby')s.time+=dt;
+    if(s.stage!=='swim'){
+      if(s.stage==='gallery')s.time+=dt;
       return;
-    }
-    if(s.clock>=s.toastEnd&&club.notices.length){
-      say(club.describe(club.notices.shift()),1.67);emit('award',.54);
     }
     const length=s.venue.length,wall=length/2,end=wall-.82;
     const oldDistance=s.distance,oldLengths=s.lengths;
@@ -378,9 +293,7 @@ function createGame(world,view,hud,sound,club=createClub()){
         // The camera stays tangent. Rotate the circular scenery around it.
         s.distance+=s.speed*dt;s.z=-s.distance;
         s.lengths=Math.floor(s.distance/length);s.advance=s.distance-s.lengths*length;
-        if(s.lengths!==oldLengths){
-          s.breaths=0;say('环湖一圈   ·   '+s.lengths*100+' m');
-        }
+        if(s.lengths!==oldLengths)s.breaths=0;
       }else{
         if(s.station&&s.lengths>0&&t-previous>1.78&&s.advance<5)discover();
         s.advance=Math.min(length,s.advance+s.speed*dt);
@@ -491,6 +404,6 @@ function createGame(world,view,hud,sound,club=createClub()){
     }
   }
   standby();
-  return {s,standby,startRound,input,tick,cancel};
+  return {s,standby,show,dive,pause,audio,startRound,input,tick,cancel};
 }
 module.exports={createGame,PACE};

@@ -1,6 +1,7 @@
 'use strict';
 // Club facade. Game and interface code depend only on createClub().
 // host: {load(), save(data), now()=Date.now, random()=Math.random, showAd(id,type)->Promise<true>, adReady()}
+// Short vibration is the interface's to play (src/app); only the player's `vibrate` setting is kept here.
 const {VENUES,venue:findVenue}=require('../venues.js');
 const presets=require('../hands.js');
 const {dayOf,weekOf,hourOf,nextDay}=require('./calendar.js');
@@ -23,7 +24,7 @@ function normalize(raw){
     active:findVenue(o.active)?o.active:'',passes,trial:item&&item.ready?{item:trial}:null,
     // '' until the player has picked a hand.
     hand:o.hand&&presets.hand(o.hand)===o.hand?o.hand:'',
-    settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm},
+    settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,vibrate:set.vibrate!==false},
     stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
     tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
   };
@@ -357,7 +358,9 @@ function createClub(host={},preview=false){
     wallet:()=>(roll(),{coins:d.coins,tickets:d.tickets,ticketCap:TICKET_CAP,vip:ads.vip,vipAds:Math.min(D.VIP_ADS,ads.rewarded),
       vipNeed:D.VIP_ADS,level:level.level()}),
     venues,session,badges,
-    achievements:()=>achievements.list().map(a=>({...a,reward:payable(a.reward)})),
+    // `reward` is the next tier's; `due` is what a claim pays now, every reached tier added up.
+    achievements:()=>achievements.list().map(({pending,...a})=>({...a,reward:payable(a.reward),due:pending.map(payable).reduce((n,r)=>
+      ({coins:n.coins+(r.coins||0),xp:n.xp+(r.xp||0),items:r.item?n.items.concat(r.item):n.items}),{coins:0,xp:0,items:[]})})),
     tasks:()=>(roll(),{...tasks.list(),swapLeft:ads.left('task_swap')}),
     signin:()=>{roll();const g=signin.status(d.day);g.days.forEach(x=>{x.reward=payable(x.reward);});return g;},
     shop:()=>({coins:d.coins,slots:P.SLOTS.map(s=>({...s,equipped:d.shop.equipped[s.id]||null})),items:shop.list(d.trial&&d.trial.item)}),
@@ -385,4 +388,4 @@ function createClub(host={},preview=false){
   };
   return club;
 }
-module.exports={createClub,validKey,TICKET_CAP,normalize};
+module.exports={createClub,validKey,TICKET_CAP,FIRST_NAIL,normalize};

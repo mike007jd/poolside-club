@@ -2,22 +2,22 @@
 const T=require('libs/three.js');
 const {makeWorld}=require('./world.js');
 const {makeRenderer}=require('./render.js');
-const {makeHud}=require('./hud.js');
 const {createGame}=require('./game-core.js');
+const {createApp}=require('./app/controller.js');
+const stopgap=require('./app/stopgap.js');
+const UI=require('./ui/index.js');
 const {VENUES}=require('./venues.js');
 const presets=require('./hands.js');
 const {createClub}=require('./meta/index.js');
 const {unpack}=require('./unpack.js');
 const {createAssets}=require('./platform/assets.js');
 const {createAds}=require('./platform/ads.js');
-const {vibrate}=require('./platform/tap.js');
+const {vibrate,canVibrate,readCapsule}=require('./platform/tap.js');
 
 function localClub(preview,ads,playtest){
   const key=playtest?'poolside.playtest.v1':'poolside.club.v1';
   return createClub({
     showAd:ads.show,adReady:()=>ads.ready(),
-    // 可选能力：宿主支持时短振动，运营层与玩法尚未调用。
-    vibrate:type=>vibrate(window,type),
     load(){
       try{return JSON.parse(window.localStorage.getItem(key))||{};}catch(_){return {};}
     },
@@ -139,6 +139,9 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   const welcome=document.getElementById('launch'),screen=document.createElement('canvas');
   screen.id='drift';
   screen.setAttribute('aria-label','晴湾泳社，横屏左右滑动选馆。入水后左右交替轻点或下划，左上角暂停。');
+  // 界面层（src/ui）是盖在画布上的 DOM：除了可点的元素和面板，其余部分 pointer-events:none，指针直接落到画布。
+  const root=document.createElement('div');
+  root.id='ui';
   let renderer;
   try {
     renderer=new T.WebGLRenderer({canvas:screen,antialias:false,alpha:false,powerPreference:'high-performance'});
@@ -146,10 +149,10 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
     welcome.message('请使用支持 WebGL 2 的浏览器打开');
     return;
   }
-  function factory(w,h){const a=document.createElement('canvas');a.width=w;a.height=h;return a;}
+  // own：广告弹出后玩家又点到了游戏自己的画面（画布或界面），见 platform/ads.js 的兜底。
   const ads=createAds({win:window,units,
     blocked:()=>off||document.hidden||game.s.portrait,
-    closed:()=>off,changed:()=>syncPause(),own:el=>el===screen});
+    closed:()=>off,changed:()=>syncPause(),own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets),club=localClub(preview,ads,playtest);
   const initial=VENUES.find(v=>v.id===(club.active||preview))||VENUES[0];
   const textures={},tasks={},worlds={},loaded=new Set();
@@ -210,9 +213,8 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
     if(keys.every(k=>loaded.has(k)))return null;
     return Promise.all(keys.map(k=>tasks[k]||(tasks[k]=load(k).catch(e=>{delete tasks[k];throw e;}))));
   }
-  const overlay=makeHud(T,factory);
   const opening=prepare([...new Set(common.concat(required[initial.id]||[],preview?[]:['loggia']))]);
-  render=makeRenderer(T,renderer,factory,textures,v=>worlds[v.id],overlay);
+  render=makeRenderer(T,renderer,textures,v=>worlds[v.id]);
   // 入水前先对一次存档里的选择：界面可能在同一帧里刚调过 club.setHand 就点了入水，要取的是新选的那只手。
   render.prepare=(v,swim)=>{if(swim)dress();return prepare(swim?skin():required[v.id]||[]);};
   // 每帧比对一次存档里的选择，变了才动渲染层：界面只管调 club.setHand / equip / unequip。
@@ -229,15 +231,31 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   dress();
   await opening;
   if(preview)await prepare([...skin(),'mineral']);
-  const game=createGame(null,render,overlay,sound,club);
+  const game=createGame(sound,club);
   let raf=0,last=0,elapsed=0,frames=0,batches=0,cap=2073600,off=false,paused=false;
+  const ui=stopgap.container(UI.createUI(root,(act,arg)=>app.act(act,arg)));
+  const thumb=id=>{try{return assets.url('thumb_'+id);}catch(_){return '';}};
+  const app=createApp({club,game,ui,screens:stopgap.wrap(UI),view:render,sound,host:{
+    thumb,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
+    suspended:()=>paused||document.hidden
+  }});
+  const rotate=stopgap.portraitNotice(document);
   const listeners=[];
   function listen(o,e,f){o.addEventListener(e,f,{passive:false});listeners.push(()=>o.removeEventListener(e,f));}
+  // 宿主右上角的菜单胶囊（TapTap）：界面据此让位。安全区从 env() 读，不在 TapTap 里得到 null，界面按没有胶囊排。
+  const probe=document.createElement('div');
+  probe.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 0';
+  function capsule(){
+    const cs=window.getComputedStyle(probe);
+    ui.setCapsule(readCapsule(window,{top:parseFloat(cs.paddingTop)||0,right:parseFloat(cs.paddingRight)||0}));
+  }
   function resize(){
     if(window.innerWidth<2||window.innerHeight<2)return;
     game.s.portrait=window.innerHeight>=window.innerWidth;
+    rotate.show(game.s.portrait);
     render.resize(window.innerWidth,window.innerHeight,Math.min(2.6,Math.max(1.15,window.devicePixelRatio||1)),cap);
     if(game.s.portrait)render.draw(game.s);
+    capsule();
     syncPause();
   }
   function tick(ms){
@@ -246,6 +264,7 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
     let d=Math.min(.12,delta);last=ms;
     sound.step(d);
     while(d>0){const h=d<.017?d:1/60;game.tick(h);d-=h;}
+    app.frame();
     dress();
     render.draw(game.s);
     if(delta>0&&delta<1){
@@ -267,17 +286,27 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
     const stop=document.hidden||ads.busy||game.s.portrait;
     if(stop===paused)return;
     if(stop){paused=true;window.cancelAnimationFrame(raf);sound.pause();game.cancel();club.flush();}
-    else{paused=false;last=0;sound.resume();raf=window.requestAnimationFrame(tick);}
+    else{paused=false;last=0;sound.resume();app.resumed();raf=window.requestAnimationFrame(tick);}
   }
+  // 指针先分流：按下时落在界面的可点元素或面板上（命中的不是画布），这一整段手势归界面，
+  // 不拦默认行为、不捕获，按钮的 click 和列表的滚动照常；落在画布上的才是划水和大厅里的滑动换馆。
+  const uiPointers=new Set();
   function dispatch(e){
     if(off||paused)return;
-    if(e.type==='pointerdown'&&e.button!==0)return;
+    const kind=e.type.slice(7);
+    if(kind==='down'){
+      if(e.button!==0)return;
+      if(e.target!==screen){uiPointers.add(e.pointerId);sound.unlock();return;}
+    }else if(uiPointers.has(e.pointerId)){
+      if(kind!=='move')uiPointers.delete(e.pointerId);
+      return;
+    }
     if(e.cancelable)e.preventDefault();
-    if(e.type==='pointerdown'){
+    if(kind==='down'){
       sound.unlock();
       if(screen.setPointerCapture&&e.isTrusted)screen.setPointerCapture(e.pointerId);
     }
-    game.input(e.type.slice(7),e.clientX/window.innerWidth,e.clientY/window.innerHeight,e.pointerId);
+    app.pointer(kind,e.clientX/window.innerWidth,e.clientY/window.innerHeight,e.pointerId);
   }
   for(const kind of ['down','up','move','cancel'])listen(window,'pointer'+kind,dispatch);
   listen(window,'resize',resize);listen(document,'visibilitychange',syncPause);
@@ -286,10 +315,13 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
     if(off)return;off=closed=true;ads.cancel();
     window.cancelAnimationFrame(raf);for(const f of listeners)f();
     game.cancel();club.flush();sound.dispose();render.destroy();
+    root.remove();probe.remove();rotate.remove();
   }
+  document.body.appendChild(probe);
   resize();listen(window,'pagehide',e=>{if(!e.persisted)destroy();});
   render.draw(game.s);
   welcome.replaceWith(screen);
+  screen.after(root);
   performance.mark('pool:interactive');
   // Let the opening draw reach the compositor before preparing the swimmer.
   window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
@@ -306,10 +338,10 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   }));
   listen(screen,'webglcontextlost',e=>{e.preventDefault();sound.pause();window.cancelAnimationFrame(raf);});
   listen(screen,'webglcontextrestored',()=>window.location.reload());
-  globalThis.game={standby:game.standby,startRound:game.startRound,destroy};
+  globalThis.game={startRound:game.startRound,destroy};
   if(!paused)raf=window.requestAnimationFrame(tick);
   // 返回值只有开发构建的逐帧步进句柄（tools/debug-handle.cjs）在用，发行入口不接。
-  return {game,render,club};
+  return {game,render,club,app};
 }
 // Page entry. config comes from build.cjs: {assets: manifest, ads: {rewarded, interstitial}, playtest}.
 // ?venue=<id> opens that venue directly as a preview that neither reads nor writes the save.

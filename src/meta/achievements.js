@@ -125,6 +125,7 @@ function createAchievements(state,ctx){
         hidden:a.hidden,secret,tier:r.reached,claimed:r.claimed,tiers:a.tiers.length,
         value:Number.isFinite(v)?v:null,goal:next.goal,goals:a.tiers.map(t=>t.goal),
         claimable:r.reached-r.claimed,done:r.reached===a.tiers.length,
+        pending:a.tiers.slice(r.claimed,r.reached).map(t=>({...t.reward})),
         reward:r.reached<a.tiers.length?{...next.reward}:null};
     });
   }

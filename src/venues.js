@@ -1,5 +1,5 @@
 'use strict';
-// Venue registry. `index` selects per-venue tables in render and hud; `note` names the water moment.
+// Venue registry. `index` selects per-venue tables in render; `note` names the water moment.
 const VENUES=[
   ['sunset','落日湾','SUNSET BAY',25,5,'迎着夕阳换气，拾起海面碎金','拾光',1],
   ['rain','听雨庭','RAIN GARDEN',15,3,'游到庭中，松手听一场檐雨','檐下',2],

@@ -1,0 +1,300 @@
+'use strict';
+// 视图模型：把运营层门面 club（src/meta/index.js）的查询和玩法状态 game.s 映射成 src/ui 各界面函数的入参。
+// 纯函数，不碰 DOM、不改状态，Node 里可测（check.cjs 的 testModel / testScreens）。
+//
+// 契约以 src/ui/screens/*.js 实际读取的字段为准。界面目前不读、但运营层有的信息也一并给出，
+// 界面层接上后就能用：多币种奖励 `rewards`、可否充值 `topup`、挡位与体力 `pace`、试戴中 `trying`、甲色 `color` 等。
+// 运营层没有的东西（昵称、排行、活动横幅、肤色、画质）一律给空值，不编数据。
+const {nextDay,dayOf}=require('../meta/calendar.js');
+const {PLACEMENT}=require('../meta/ads.js');
+const {FIRST_NAIL}=require('../meta/index.js');
+const ROMAN=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ','Ⅷ','Ⅸ','Ⅹ','Ⅺ','Ⅻ','XIII','XIV','XV'];
+const DAY=86400;
+const clock=sec=>Math.floor(sec/60)+':'+String(Math.floor(sec%60)).padStart(2,'0');
+// 界面直接把数字打印出来：里程、次数取整，速度留两位，其余留一位。
+const shown=(v,unit)=>!Number.isFinite(v)?0:unit==='m/s'?Math.round(v*100)/100:Number.isInteger(v)?v:unit==='s'?Math.round(v*10)/10:Math.floor(v+1e-7);
+const untilTomorrow=now=>Math.max(0,Math.ceil((nextDay(now)-now)/1000));
+// 周一零点换周。
+const untilNextWeek=now=>untilTomorrow(now)+(6-(dayOf(now)+3)%7)*DAY;
+// 这个宿主此刻有没有广告可播（没配置广告位、单馆预览都算没有）。具体点位还要各自问 club.offer。
+function adsOn(club){
+  const why=club.offer('free_chest');
+  return why!=='unavailable'&&why!=='preview';
+}
+const AD_REASON={unavailable:'广告暂不可用',preview:'预览模式没有广告',busy:'广告正在播放',active:'离馆后才能领取',
+  cap:'今天的次数用完了，明天再来',cooldown:'再等一会儿就能领',full:'泳券是满的，先去游一趟',vip:'会员不需要泳券',
+  signed:'今天已经签到',none:'没有可翻倍的奖励',invalid:'现在领不了',short:''};
+const adReason=why=>AD_REASON[why]||'广告暂不可用';
+
+// ——— 奖励 ———
+function gear(i){
+  return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,ready:i.ready,color:i.look&&i.look.color||''};
+}
+// 运营层奖励 {coins,xp,tickets,item|items} → 界面奖励格 [{kind,amount,gear?}]，金币在前。
+function rewards(club,r){
+  const out=[],o=r||{};
+  if(o.coins)out.push({kind:'coin',amount:o.coins});
+  if(o.tickets)out.push({kind:'ticket',amount:o.tickets});
+  if(o.xp)out.push({kind:'xp',amount:o.xp});
+  const ids=o.items||(o.item?[o.item]:[]);
+  if(ids.length){
+    const items=club.shop().items;
+    for(const id of ids){const i=items.find(x=>x.id===id);if(i)out.push({kind:'gear',amount:0,gear:gear(i)});}
+  }
+  return out;
+}
+// 只放得下一格的位置：有物品先给物品，其次金币。
+function mainReward(club,r){
+  const list=rewards(club,r);
+  return list.find(x=>x.kind==='gear')||list[0]||{kind:'coin',amount:0};
+}
+
+// ——— 1. 主界面 ———
+function venue(club,v,thumb){
+  const trial=!v.unlocked&&!v.pass&&!club.offer('venue_trial',{venue:v.id});
+  return {id:v.id,name:v.name,length:v.length,loop:v.loop,
+    // 'open' 可入馆（含已拿到的一次试游）| 'trial' 看广告试游 | 'locked' 未解锁
+    state:v.unlocked||v.pass?'open':trial?'trial':'locked',
+    best:Math.floor(club.read('all.sessionMeters:'+v.id)),
+    unlock:v.unlocked?'':'泳社 '+v.unlockLevel+' 级开放',
+    thumb:thumb(v.id),hint:!v.unlocked&&v.pass?'试游一次，这次不用泳券':v.hint,
+    // 手里有这个馆的一次试游资格：入馆不扣券。
+    free:!v.unlocked&&v.pass};
+}
+// 免费宝箱只有看广告一条路：没有广告就没有入口。
+function chest(club,now){
+  const p=club.ads().find(x=>x.id==='free_chest'),[lo,hi]=PLACEMENT.free_chest.reward.coins;
+  if(p.reason==='unavailable'||p.reason==='preview'||p.reason==='active')return null;
+  const wait=p.reason==='cap'?untilTomorrow(now):p.reason==='cooldown'?p.wait:0;
+  return {state:wait?'wait':'ad',coins:lo+'–'+hi,seconds:wait,left:p.left};
+}
+function lobby(club,{selected,thumb=()=>'',now=Date.now()}={}){
+  const w=club.wallet(),l=club.level(),b=club.badges(),ads=adsOn(club);
+  const venues=club.venues().map(v=>venue(club,v,thumb)),on=venues.find(v=>v.id===selected)||venues[0];
+  const cap=l.level>=l.max;
+  return {
+    // 没有账号系统：昵称留空，头像位置只有等级和经验。
+    player:{name:'',hand:club.ledger.hand,level:l.level,xp:cap?1:l.into,xpNext:cap?1:l.need},
+    wallet:{coins:w.coins,tickets:w.tickets},
+    vip:w.vip,ticketCost:on.free?0:1,
+    venues,selected:on.id,
+    // 成就红点数的是可领的条目（一次领取会把同一条里攒下的各档一起领走），和成就面板页签上的数字一致。
+    badges:{checkin:!!b.signin,tasks:b.tasks+b.chests,achievements:club.achievements().filter(a=>a.claimable).length,rank:0,shop:0,locker:0,settings:0},
+    chest:chest(club,now),
+    banner:null,
+    // 「+」只在真有获取途径时才有意义：金币是免费宝箱，泳券是看广告补券。
+    topup:{coin:ads,ticket:ads&&!w.vip},
+    entries:{rank:false}
+  };
+}
+
+// ——— 2. 泳中 HUD ———
+const GEARS=['滑行','巡航','加速','冲刺'];
+// 泳中任务条：今天第一条还没做完的任务。
+function hudTask(club){
+  const t=club.tasks().daily.find(x=>!x.done);
+  return t?{name:'每日 · '+t.name,value:shown(t.progress,t.stat==='speed'?'m/s':''),goal:t.goal}:null;
+}
+// session: club.session()；本次里程、趟数、金币以运营层为准（刷新页面后 game.s 会归零，存档里的这次入馆不会）。
+function hud(s,club,{session,task=null,hint=''}={}){
+  const v=s.venue,p=s.pace,visit=session||club.session()||{meters:0,lengths:0,coins:0};
+  return {
+    venue:{id:v.id,name:v.name,length:v.length,loop:v.loop},
+    distance:Math.floor(visit.meters+1e-7),
+    lap:{index:visit.lengths+1,value:Math.min(v.length,Math.max(0,s.advance)),length:v.length},
+    coins:visit.coins,combo:s.chain,
+    speed:{value:s.speed,max:p.max,best:Math.max(p.top,club.read('session.speed')),spm:Math.round(p.spm),zone:p.zone},
+    // 挡位 0 滑行 1 巡航 2 加速 3 冲刺；stamina 0–1 是冲刺体力，winded 为岔气中，rhythm 0–1 是节奏。
+    pace:{gear:p.gear,gearName:p.winded?'岔气':GEARS[p.gear],stamina:p.stamina,winded:p.winded,rhythm:p.rhythm},
+    task,hint
+  };
+}
+// 泳中的成就横幅。
+function achievementFx(club,n){
+  const a=club.achievements().find(x=>x.id===n.achievement);
+  if(!a)return null;
+  return {kind:'achievement',name:a.name+(a.tiers>1?' '+ROMAN[n.to-1]:''),text:a.desc,
+    reward:a.due.coins?{kind:'coin',amount:a.due.coins}:null};
+}
+
+// ——— 3. 暂停与离馆结算 ———
+function pause(s,club){
+  const visit=club.session()||{meters:0,lengths:0,coins:0,seconds:0},v=s.venue;
+  const info=club.venues().find(x=>x.id===v.id);
+  return {venue:{id:v.id,name:v.name},distance:Math.floor(visit.meters+1e-7),laps:visit.lengths,coins:visit.coins,
+    seconds:visit.seconds,task:club.preview?null:hudTask(club),
+    // 试游：这个馆还没解锁，是凭一次试游资格进来的。
+    trial:!club.preview&&!!info&&!info.unlocked,preview:!!club.preview};
+}
+// 离馆后调用。before 是入水时的快照 {level:club.level(), speed, meters}（刷新页面后是接着游那一刻的）：
+// 经验条从快照画到现在，新纪录和快照里的最好成绩比。没有快照就按现在的等级显示，不标升级和新纪录。
+function result(club,{before=null,thumb=()=>''}={}){
+  const r=club.settlement,l=club.level();
+  if(!r)return null;
+  const v=club.venues().find(x=>x.id===r.venue),top=club.read('session.speed');
+  // 泳中的经验只来自里程，1 米 1 点。
+  const xp=Math.floor(r.meters+1e-7);
+  const cap=x=>x.level>=x.max;
+  const from=before?before.level:l;
+  return {
+    venue:{id:v.id,name:v.name,thumb:thumb(v.id)},
+    distance:Math.floor(r.meters+1e-7),laps:r.lengths,topSpeed:top,seconds:r.seconds,
+    records:{distance:!!before&&r.meters>before.meters+.5,topSpeed:!!before&&top>before.speed+.005},
+    coins:r.coins,xp,
+    level:{level:from.level,xp:cap(from)?1:from.into,xpNext:cap(from)?1:from.need,gained:before&&!cap(from)?Math.max(0,l.xp-from.xp):0},
+    canDouble:!club.offer('settle_double'),
+    // 翻倍实际再发的金币（封顶 100），不一定等于 coins。
+    double:r.double
+  };
+}
+
+// ——— 4. 商店 / 更衣室 ———
+const SOURCE={signin:['七日签到第七天赠送','checkin'],achievement:['成就奖励','achievements'],chest:['活跃宝箱掉落','tasks'],level:['泳社等级奖励','']};
+const SLOT_ICON={band:'band',watch:'watch',nail:'hand'};
+// 卸下美甲在界面里是一件叫「本色」的物品。
+const BARE='nail_none';
+function item(club,i){
+  const src=!i.owned&&SOURCE[i.source]||['',''];
+  return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,price:i.price||0,ready:i.ready,owned:i.owned,equipped:i.equipped,isNew:false,
+    // trial：现在能不能看广告试戴；trying：已经试戴上了，下次入馆生效。
+    trial:i.ready&&!i.owned&&!i.trial&&!club.offer('try_on',{item:i.id}),trying:i.trial,
+    source:src[0],go:src[1],desc:i.trial?'试戴中，下次入馆时戴上，离馆后归还':'',color:i.look&&i.look.color||''};
+}
+function wardrobe(club,{mode='shop',slot='',selected=''}={}){
+  const shop=club.shop(),w=club.wallet(),items=shop.items.map(i=>item(club,i));
+  const nail=shop.slots.find(x=>x.id==='nail');
+  if(nail)items.splice(items.findIndex(i=>i.slot==='nail'),0,{id:BARE,slot:'nail',name:'本色',rarity:1,price:0,ready:true,owned:true,
+    equipped:!nail.equipped,isNew:false,trial:false,trying:false,source:'',go:'',desc:'不涂甲油',color:''});
+  // 没有可上架商品的槽位（目前是手表）不出页签。
+  const slots=shop.slots.filter(x=>items.some(i=>i.slot===x.id&&i.ready)).map(x=>({id:x.id,name:x.name,icon:SLOT_ICON[x.id]||'band',badge:0}));
+  const ids=slots.map(x=>x.id),ads=adsOn(club);
+  return {mode,wallet:{coins:w.coins,tickets:w.tickets},slots,slot:ids.includes(slot)?slot:ids[0],
+    items:items.filter(i=>ids.includes(i.slot)),selected,topup:{coin:ads,ticket:ads&&!w.vip}};
+}
+
+// ——— 5. 成就 ———
+const ACH_TABS=[
+  ['all','全部','trophy',null],['swim','游程','dist',['distance','venue','lengths']],['skill','技巧','stroke',['speed','endurance']],
+  ['explore','探索','eye',['explore']],['collect','收藏','band',['collect']],['club','泳社','checkin',['club']],['secret','隐藏','question',['secret']]
+];
+const ACH_CAT={};
+for(const [id,,,groups] of ACH_TABS)for(const g of groups||[])ACH_CAT[g]=id;
+const ACH_ICON={distance:'dist',venue:'dist',lengths:'laps',speed:'speed',endurance:'time',explore:'eye',collect:'band',club:'checkin',secret:'mystery'};
+function achievementRow(a){
+  const state=a.claimable?'claim':a.done?'done':'doing';
+  // 展示的那一档（从 0 起）：有待领的就是待领的第一档，否则是下一档。
+  const i=a.claimable?a.claimed:Math.min(a.tier,a.tiers-1),goal=a.goals[i],min=a.order==='min';
+  const best=a.value==null?null:shown(a.value,a.unit);
+  return {
+    id:a.id,cat:ACH_CAT[a.group]||'swim',name:a.name,icon:ACH_ICON[a.group]||'trophy',hidden:a.secret,
+    // 用时类成就越小越好，界面的进度条只会从小往大画：没达成时进度留空，把最好成绩写进说明。
+    desc:min&&state==='doing'?a.desc+(best?'（最好 '+best+' '+a.unit+'）':'')+'不超过':a.desc,
+    tier:i+1,tiers:a.tiers,tierName:a.tiers>1?ROMAN[i]:'',
+    value:state!=='doing'?goal:min?0:Math.min(goal,best||0),goal,unit:a.unit,
+    reward:{kind:'coin',amount:state==='claim'?a.due.coins:a.reward?a.reward.coins:0},
+    state,order:a.order,best,
+    // 一次领取实际到手的全部（待领各档之和）。
+    rewards:state==='claim'?[{kind:'coin',amount:a.due.coins},{kind:'xp',amount:a.due.xp}]:[]
+  };
+}
+function achievements(club,{tab='all'}={}){
+  const list=club.achievements(),rows=list.map(achievementRow);
+  const claim=rows.filter(r=>r.state==='claim');
+  return {
+    tabs:ACH_TABS.map(([id,name,icon])=>({id,name,icon,badge:claim.filter(r=>id==='all'||r.cat===id).length})),
+    tab:ACH_TABS.some(t=>t[0]===tab)?tab:'all',
+    done:list.reduce((n,a)=>n+a.tier,0),total:list.reduce((n,a)=>n+a.tiers,0),
+    claimTotal:{kind:'coin',amount:claim.reduce((n,r)=>n+r.reward.amount,0)},
+    rows
+  };
+}
+
+// ——— 6. 任务 ———
+const TASK_ICON={meters:'dist',sessionMeters:'dist',lengths:'laps',turns:'laps',chain:'stroke',strokes:'stroke',breaths:'buoy',notes:'eye',
+  seconds:'time',streak:'time',visits:'checkin',buys:'shop',equips:'band',speed:'speed',dailyTasks:'tasks'};
+// 「前往」跳到哪里：商店、更衣室、指定的馆，其余回大厅去游。
+const taskGo=t=>t.stat==='buys'?'shop':t.stat==='equips'?'locker':t.venue?'venue:'+t.venue:'swim';
+function tasks(club,{tab='daily',now=Date.now()}={}){
+  const t=club.tasks(),kind=tab==='weekly'?'weekly':'daily';
+  const row=x=>{
+    const state=x.claimed?'done':x.done?'claim':'doing';
+    return {id:x.kind+':'+x.slot,name:x.name,icon:TASK_ICON[x.stat]||'tasks',
+      value:shown(x.progress,x.stat==='speed'?'m/s':''),goal:x.goal,points:x.reward.activity||0,
+      reward:{kind:'coin',amount:x.reward.coins},rewards:rewards(club,x.reward),state,
+      swap:x.kind==='daily'&&state==='doing'&&!club.offer('task_swap',{slot:x.slot}),
+      go:state==='doing'?taskGo(x):''};
+  };
+  const list=t[kind].map(row),count=k=>t[k].filter(x=>x.done&&!x.claimed).length;
+  return {
+    tabs:[{id:'daily',name:'每日',badge:count('daily')+t.chests.filter(c=>c.open&&!c.claimed).length},{id:'weekly',name:'每周',badge:count('weekly')}],
+    tab:kind,resetSeconds:kind==='daily'?untilTomorrow(now):untilNextWeek(now),
+    swapsLeft:list.some(x=>x.swap)?t.swapLeft:0,
+    // 活跃度只来自每日任务，宝箱每天重置；每周任务没有自己的活跃度。
+    activity:{value:t.activity,max:100,nodes:t.chests.map((c,i)=>({at:c.at,tier:[0,0,1,1,2][i]||0,
+      state:c.claimed?'opened':c.open?'ready':'locked',reward:mainReward(club,c.reward),rewards:rewards(club,c.reward)}))},
+    list
+  };
+}
+
+// ——— 7. 七日签到 ———
+function checkin(club){
+  const g=club.signin();
+  return {streak:g.streak,canDouble:!club.offer('signin_double'),
+    days:g.days.map(x=>({day:x.day,state:x.claimed?(x.today?'claimed':'done'):x.today?'today':'future',
+      reward:mainReward(club,x.reward),rewards:rewards(club,x.reward),big:x.day===7}))};
+}
+
+// ——— 8. 选手 ———
+const HAND_DESC={male:'手掌宽厚，指节分明',female:'手指修长，可以配美甲'};
+// first：新存档第一次选，不能关闭。nail：玩家在这个界面里点选的甲色（BARE 或已拥有的美甲 id），没点过为空：
+// 这时显示现在戴着的；第一次选手时显示运营层会随手型送上的那款（女手是裸粉）。
+function swimmer(club,{first=false,selected='',nail=''}={}){
+  const shop=club.shop(),worn=shop.slots.find(x=>x.id==='nail'),hand=selected||club.hand||'female';
+  const current=worn&&worn.equipped||(first&&FIRST_NAIL[hand])||BARE;
+  const nails=[{id:BARE,color:'',name:'本色',locked:false}].concat(
+    shop.items.filter(i=>i.slot==='nail'&&i.owned).map(i=>({id:i.id,color:i.look.color,name:i.name,locked:false})));
+  return {first,selected:hand,
+    options:club.hands().map(h=>({id:h.id,name:h.name,desc:HAND_DESC[h.id]||''})),
+    // 没有肤色可选。
+    skin:'',skins:[],
+    nail:nails.some(n=>n.id===nail)?nail:current,nails};
+}
+
+// ——— 9. 设置与弹出 ———
+function settings(club,{canVibrate=false,version=''}={}){
+  const set=club.settings;
+  // 声音只有开关两态，界面是五格音量：开 = 100，关 = 0。
+  return {music:set.music?100:0,ambient:set.ambient?100:0,vibrate:canVibrate&&set.vibrate,calm:set.calm,
+    canVibrate,quality:'',qualities:[],version,playerId:''};
+}
+function rewardPop(club,title,reward,{canDouble=false}={}){
+  return {kind:'reward',title,rewards:rewards(club,reward),canDouble};
+}
+function gearPop(club,id){
+  const i=club.shop().items.find(x=>x.id===id);
+  return i?{kind:'gear',title:i.slot==='nail'?'新美甲':'新腕饰',gear:gear(i),rewards:[]}:null;
+}
+// list: club.claimLevel() 的返回值。
+function levelPop(club,list){
+  const top=list[list.length-1].level,first=list[0].level;
+  const sum=list.reduce((n,x)=>({coins:n.coins+x.reward.coins,xp:n.xp+x.reward.xp,tickets:n.tickets+x.reward.tickets,
+    items:n.items.concat(x.reward.items)}),{coins:0,xp:0,tickets:0,items:[]});
+  return {kind:'levelup',title:'泳社升级',level:top,rewards:rewards(club,sum),
+    unlocks:club.venues().filter(v=>v.unlockLevel>=first&&v.unlockLevel<=top).map(v=>'新场馆开放 · '+v.name)};
+}
+// 金币 / 泳券的「+」：只列真能领到的途径，一条都没有时 offers 为空，入口不该出现。
+function topup(club,kind){
+  const ads=Object.fromEntries(club.ads().map(p=>[p.id,p])),offers=[];
+  function add(id,reward,extra=''){
+    const p=ads[id];
+    if(!p||['unavailable','preview','vip'].includes(p.reason))return;
+    offers.push({id,ad:true,reward,left:p.left,max:p.daily,
+      note:(p.reason==='cooldown'?clock(p.wait)+' 后可以再领':p.reason==='full'?'泳券满了，用掉再来':'今天还可以领 '+p.left+' 次')+extra});
+  }
+  if(kind==='ticket')add('tickets',{kind:'ticket',amount:PLACEMENT.tickets.reward.tickets});
+  else{const [lo,hi]=PLACEMENT.free_chest.reward.coins;add('free_chest',{kind:'coin',amount:lo},' · 随机 '+lo+'–'+hi+' 枚');}
+  return {kind:kind==='ticket'?'ticket':'coin',offers};
+}
+
+module.exports={lobby,chest,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,
+  rewardPop,gearPop,levelPop,topup,rewards,adsOn,adReason,clock,BARE,GEARS,ROMAN};

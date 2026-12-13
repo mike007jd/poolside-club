@@ -1,8 +1,10 @@
 'use strict';
 const assert=require('assert');
 const {createGame,PACE}=require('./src/game-core.js');
+const {createApp}=require('./src/app/controller.js');
+const model=require('./src/app/model.js');
 const events=[];
-const g=createGame(null,null,{control:(x,y)=>y<.1?(x<.5?'music':'ambient'):''},{layers(){},stop(){},play(key){events.push(key);}},require('./src/meta/index.js').createClub({},'sunset'));
+const g=createGame({layers(){},stop(){},play(key){events.push(key);}},require('./src/meta/index.js').createClub({},'sunset'));
 const s=g.s;
 function step(n){
   for(let j=0;j<n;j++)g.tick(1/60);
@@ -22,9 +24,11 @@ g.standby();g.input('down',.19,.5,1);step(36);g.input('move',.78,.5,1);
 assert(s.arms[0].active&&s.arms[1].active);step(39);g.input('move',.19,.5,1);
 assert.strictEqual(s.arms[0].serial,2);step(42);assert(s.breathe<-.8);
 g.cancel();g.standby();
-events.length=0;
-tap(.21,.05);tap(.8,.05);tap(.21);step(180);assert(!s.ambient&&!s.music&&!events.length);
-tap(.21,.05);tap(.8,.05);g.standby();g.startRound();g.startRound();
+// With water sounds and music switched off in the settings a stroke plays nothing.
+const mute=off=>{for(const k of ['music','ambient'])s.club.setSetting(k,!off);g.audio();};
+mute(true);events.length=0;
+tap(.21);step(180);assert(!s.ambient&&!s.music&&!events.length);
+mute(false);assert(s.ambient&&s.music);g.standby();g.startRound();g.startRound();
 const T=require('vm').runInNewContext(require('fs').readFileSync(require('path').join(__dirname,'libs/three.js'),'utf8')+';PoolThree');
 const {dock,kick,cameraPitch}=require('./src/turn.js');
 const {joints}=require('./src/kick.js');
@@ -148,7 +152,7 @@ for(const hz of [60,90,120]){
 function swimmer(plan,{venue='sunset',seconds=30,hz=60,calm=false,watch}={}){
   const club=require('./src/meta/index.js').createClub({},venue);
   if(calm)club.setSetting('calm',true);
-  const game=createGame(null,null,{control:()=>''},{layers(){},stop(){},play(){}},club),s=game.s;
+  const game=createGame({layers(){},stop(){},play(){}},club),s=game.s;
   game.standby();
   const view=()=>new T.Quaternion().setFromEuler(new T.Euler(cameraPitch(s),-s.yaw,s.roll+s.twist,'YXZ'));
   const m={s,club,peak:0,mean:0,frames:0,gears:[0,0,0,0],spin:0,spinRms:0,roll:0,phase:1,low:1,rhythm:0,tempo:1,lengths:[]};
@@ -290,7 +294,7 @@ function racer(fast,{pull=true,greedy=false}={}){
   const sweep=(gap,seconds=20)=>{
     const club=require('./src/meta/index.js').createClub({},'aurora'),powers=[],track=club.track;
     club.track=(type,data)=>{if(type==='stroke')powers.push(data.power);return track(type,data);};
-    const game=createGame(null,null,{control:()=>''},{layers(){},stop(){},play(){}},club);
+    const game=createGame({layers(){},stop(){},play(){}},club);
     game.standby();game.input('down',.25,.5,1);
     for(let i=1;i<=seconds*60;i++){game.input('move',.5-.25*Math.cos(Math.PI*i/60/gap),.5,1);game.tick(1/60);}
     return {distance:game.s.distance,power:powers.reduce((a,b)=>a+b,0)/powers.length,top:game.s.pace.top,sprints:game.s.pace.sprints};
@@ -427,23 +431,51 @@ function store(c,extra={}){
 // Every view an interface reads, for save round trips.
 const views=club=>JSON.stringify([club.wallet(),club.venues(),club.achievements(),club.tasks(),club.signin(),
   club.shop(),club.level(),club.badges(),club.totals(),club.settings,club.active,club.hand,club.hands()]);
-function visit(club){
-  let key='';
+// The interface as the controller sees it: a container that records what is on each layer and the
+// toasts, and screen functions that return their data instead of DOM.
+function fakeUi(){
+  const log={layers:{base:null,panel:null,pop:null},again:{},shows:0,toasts:[]};
+  return {log,setCapsule(){},
+    show(layer,node,again){log.layers[layer]=node;log.again[layer]=!!again;log.shows++;},
+    toast(text,o={}){const t={text,...o,removed:false,remove(){t.removed=true;}};log.toasts.push(t);return t;}};
+}
+function fakeScreens(extra={}){
+  const calls={renders:{},updates:0,fx:[]};
+  const special={
+    updateHud(node,d){node.d=d;calls.updates++;},
+    hudFeedback(node,f){calls.fx.push(f);},
+    patchHud:undefined,updateLobby:undefined,...extra
+  };
+  const screens=new Proxy({},{get:(o,k)=>k in special?special[k]:d=>{calls.renders[k]=(calls.renders[k]||0)+1;return {screen:k,d};}});
+  return {screens,calls};
+}
+// A game, its club and the controller between them, driven the way the page drives them:
+// press(act,arg) is a tap on an interface element, stroke(x) a tap on the pool.
+function visit(club,{view={},host={},screens:extra}={}){
   const audio={layers(){},stop(){},play(name){
     assert(require('fs').existsSync(__dirname+'/assets/'+name+'.mp3'),name);
   }};
-  const game=createGame(null,null,{control:()=>key},audio,club);
-  function press(value,x=.3){
-    key=value;
-    game.input('down',x,.36,1);game.input('up',x,.68,1);
-  }
+  const game=createGame(audio,club),ui=fakeUi(),{screens,calls}=fakeScreens(extra);
+  const app=createApp({club,game,ui,screens,view,sound:audio,host});
+  const press=(act,arg)=>app.act(act,arg);
+  function stroke(x){app.pointer('down',x,.36,1);app.pointer('up',x,.68,1);}
   function advance(t,swim=false){
     for(let i=0;i<t;i++){
-      if(swim&&i%44===0)press('',i%88?.24:.76);
-      game.tick(1/60);
+      if(swim&&i%44===0)stroke(i%88?.24:.76);
+      game.tick(1/60);app.frame();
     }
   }
-  return {press,advance,s:game.s};
+  // Dismiss whatever pop-ups are queued (rewards, level-ups).
+  function ok(){for(let i=0;i<20&&app.view.pop;i++)press(app.view.pop==='renderReward'?'ok':'cancel');}
+  // Pause, leave, confirm, and take the settlement if there is one.
+  function exit(){
+    press('pause');press('leave');
+    if(!club.preview){assert.strictEqual(app.view.pop,'renderConfirm');press('leave-now');}
+    if(app.view.panel==='result')press('claim-result');
+    ok();
+  }
+  const layer=name=>ui.log.layers[name];
+  return {press,stroke,advance,ok,exit,layer,app,game,calls,s:game.s,ui:ui.log,get view(){return app.view;}};
 }
 function testTables(){
   const {ACHIEVEMENTS,TOTAL_TIERS}=M.achievements,{CATALOG,ITEMS,SLOTS}=M.shop;
@@ -695,29 +727,50 @@ async function testClubFlow(){
   let club=createClub(box.host);
   assert.strictEqual(club.tickets,5);
   const a=visit(club);
-  for(const i of [1,2,4,5,3,0])a.press(i);
-  assert(club.tickets===5&&a.s.venue===BAY);
-  a.press('join');a.advance(261,true);a.press('pause');
+  // A new save opens on the swimmer screen and nothing behind it answers until a hand is picked.
+  assert(a.view.panel==='swimmer'&&a.layer('panel').d.first&&club.hand==='');
+  a.press('venue','rain');a.press('join','sunset');a.press('close');
+  assert(a.view.panel==='swimmer'&&!club.active&&club.tickets===5&&a.s.venue===BAY);
+  a.press('pick','male');a.press('confirm-swimmer','male');
+  assert(club.hand==='male'&&a.view.panel===''&&a.view.base==='lobby');
+  for(const i of [1,2,4,5,3,0])a.press('venue',VENUES[i].id);
+  assert(club.tickets===5&&a.s.venue===BAY&&a.s.stage==='gallery');
+  a.press('join','sunset');assert(a.view.base==='hud'&&a.s.stage==='swim');
+  a.advance(261,true);a.press('pause');
   const distance=a.s.distance;
   a.advance(90,true);
-  assert(distance===a.s.distance&&club.tickets===4&&club.active==='sunset');
+  assert(distance>0&&distance===a.s.distance&&club.tickets===4&&club.active==='sunset'&&a.view.panel==='pause');
+  // Reopening the page with a visit under way lands on the pause panel; going on takes no ticket.
   club=createClub(box.host);
   const b=visit(club);
-  assert(b.s.menu==='resume'&&b.s.venue===BAY);
-  b.press('continue');assert(club.tickets===4);
+  assert(b.view.panel==='pause'&&b.s.stage==='paused'&&b.s.venue===BAY&&b.layer('panel').d.distance===Math.floor(club.session().meters));
+  b.press('resume');assert(club.tickets===4&&b.s.stage==='swim'&&b.view.panel==='');
   b.advance(349,true);assert(b.s.chain>=8);
   b.s.portrait=true;const value=b.s.distance;
-  b.advance(90,true);assert(b.s.distance===value);b.s.portrait=false;
+  b.advance(90,true);b.press('pause');assert(b.s.distance===value&&b.s.stage==='swim');b.s.portrait=false;
+  // Leaving asks first, then settles: the coins shown are the ones the swim already paid.
   b.press('pause');b.press('leave');
-  assert(!club.active&&club.read('all.meters')>5&&club.read('all.visits:sunset')===1);
+  assert(b.view.pop==='renderConfirm'&&club.active==='sunset');
+  b.press('cancel');assert(b.view.panel==='pause'&&club.active==='sunset');
+  b.press('leave');b.press('leave-now');
+  const settled=b.layer('panel').d;
+  assert(b.view.panel==='result'&&b.view.base==='lobby'&&b.s.stage==='gallery'&&!club.active);
+  assert(settled.distance===Math.floor(club.read('all.meters'))&&settled.coins===club.coins&&settled.coins===Math.floor(club.read('all.meters')/5+1e-7));
+  assert(settled.xp===settled.distance&&settled.topSpeed>1&&settled.canDouble===(settled.coins>=5)&&settled.venue.id==='sunset');
+  b.press('join','sunset');assert(!club.active,'the settlement has to be taken first');
+  b.press('claim-result');b.ok();
+  assert(b.view.panel===''&&club.read('all.meters')>5&&club.read('all.visits:sunset')===1);
   // Locked venues neither take a ticket nor open without the trial ad.
-  b.press(1);assert.strictEqual(club.entry('rain'),'locked');
-  show=()=>false;b.press('join');await new Promise(r=>setImmediate(r));
-  assert(b.s.menu==='lobby'&&club.tickets===4&&!club.active&&!club.busy);
-  b.press(0);
-  for(let i=0;i<4;i++){b.press('join');b.press('pause');b.press('leave');}
-  b.press('join');assert.strictEqual(b.s.menu,'tickets');
-  assert(!club.tickets&&!club.admit('sunset'));
+  b.press('venue','rain');assert.strictEqual(club.entry('rain'),'locked');
+  assert.strictEqual(b.layer('base').d.venues[1].state,'trial');
+  show=()=>false;b.press('trial','rain');await new Promise(r=>setImmediate(r));
+  assert(b.view.base==='lobby'&&club.tickets===4&&!club.active&&!club.busy&&b.ui.toasts.pop().tone==='warn');
+  b.press('venue','sunset');
+  for(let i=0;i<4;i++){b.press('join','sunset');b.exit();}
+  // Out of tickets: the entry offers the ad top-up and does not admit.
+  b.press('join','sunset');assert.strictEqual(b.view.pop,'renderTopup');
+  assert(!club.tickets&&!club.active&&!club.admit('sunset'));
+  b.press('cancel');
   for(const failed of [()=>false,()=>undefined,()=>Promise.reject(Error('no fill')),()=>'true']){
     show=failed;const r=await club.watch('tickets');
     assert(!r.ok&&club.tickets===0&&club.wallet().vipAds===0);
@@ -748,10 +801,13 @@ async function testClubFlow(){
   // A seeded save unlocks every venue; VIP still enters each without tickets.
   club.flush();box.data.level.xp=M.level.START[11];
   club=createClub(box.host);
-  const tickets=club.tickets;
   for(const v of VENUES){
-    const t=visit(club);
-    t.press(v.index);t.press('join');assert(t.s.venue===v&&club.active===v.id);
+    // Back in the lobby the pending level rewards are paid with one pop-up.
+    const level=club.level().claimable,t=visit(club);
+    assert.strictEqual(t.view.pop,level?'renderReward':'');
+    t.ok();assert(!club.level().claimable);
+    const tickets=club.tickets;
+    t.press('venue',v.id);t.press('join',v.id);assert(t.s.venue===v&&club.active===v.id);
     if(v===GARDEN){
       t.advance(210,true);t.advance(150);
       assert(t.s.stillness>.64&&club.read('all.float:rain')>0);
@@ -762,7 +818,7 @@ async function testClubFlow(){
     assert(club.read('all.notes:'+v.id)>=1,'Missing scene '+v.id);
     assert(club.read('all.fastest:'+v.id)>0);
     assert.strictEqual(club.tickets,tickets);
-    t.press('pause');t.press('leave');
+    t.exit();assert(!club.active);
   }
   assert(club.read('meta.venues')===6&&club.read('meta.notes')===6);
   assert(club.read('all.streak')>30&&club.read('all.seconds')>120&&club.read('all.turns')>=5&&club.read('all.breaths')>10);
@@ -954,20 +1010,23 @@ async function testBundle(){
   assert(dev.inputs.includes('tools/debug-handle.cjs')&&B.DEV_MARKS.every(m=>dev.js.includes(m))&&B.forbidden(dev.js).length===B.DEV_MARKS.length);
   assert(!release.inputs.some(f=>f.startsWith('tools/'))&&!trial.inputs.includes('tools/debug-handle.cjs'));
   assert(!B.DEV_MARKS.some(m=>release.js.includes(m)||trial.js.includes(m)),'release bundle carries the frame-stepping handle');
-  for(const f of ['src/platform-web.js','src/hud.js','src/meta/index.js','src/platform/ads.js','src/unpack.js','libs/tiny-inflate.js'])
+  for(const f of ['src/platform-web.js','src/app/controller.js','src/app/model.js','src/app/hud.js','src/app/stopgap.js','src/ui/index.js','src/ui/screens/lobby.js',
+    'src/meta/index.js','src/platform/ads.js','src/unpack.js','libs/tiny-inflate.js'])
     assert(release.inputs.includes(f),f);
-  assert(!release.inputs.some(f=>f.startsWith('src/ui/'))&&!release.js.includes('PoolThree=('),'three.js ships as its own script');
+  // The game ships the interface layer but never its preview fixtures, and the canvas interface is gone.
+  assert(!release.inputs.includes('src/ui/fixtures.js')&&!release.inputs.includes('src/hud.js')&&!trial.inputs.includes('src/ui/fixtures.js'));
+  assert(!release.js.includes('PoolThree=('),'three.js ships as its own script');
   assert(release.js.startsWith('/*! tiny-inflate')&&release.js.includes('Devon Govett'),'tiny-inflate license header');
   assert(release.css.includes('.pc')&&release.css.length>20000);
-  // What the next step will do: require the UI layer from CommonJS.
-  const probe=await B.script(`module.exports={ui:require('./ui/index.js'),hud:require('./hud.js'),
+  // CommonJS modules and the interface layer's ES modules resolve into one script.
+  const probe=await B.script(`module.exports={ui:require('./ui/index.js'),app:require('./app/controller.js'),
     meta:require('./meta/index.js'),core:require('./game-core.js'),a:require('./venues.js'),b:require('./meta/ads.js')};`,{globalName:'probe'});
   assert(probe.inputs.includes('src/ui/index.js')&&probe.inputs.includes('src/ui/screens/hud.js')&&!probe.inputs.includes('src/ui/fixtures.js'));
   assert.deepStrictEqual(B.forbidden(probe.js),[]);
   const m=vm.runInNewContext(probe.js+';probe',{PoolThree:T,console});
-  assert(typeof m.ui.createUI==='function'&&typeof m.ui.renderHud==='function'&&typeof m.hud.makeHud==='function');
+  assert(typeof m.ui.createUI==='function'&&typeof m.ui.renderHud==='function'&&typeof m.app.createApp==='function');
   const club=m.meta.createClub({});
-  assert(club.admit('sunset')&&m.core.createGame(null,null,{control:()=>''},{layers(){},stop(){},play(){}},club).s.venue.id==='sunset');
+  assert(club.admit('sunset')&&m.core.createGame({layers(){},stop(){},play(){}},club).s.venue.id==='sunset');
   // The fixture check is not vacuous.
   const fixtures=await B.script(`module.exports=require('./ui/fixtures.js');`);
   assert(B.forbidden(fixtures.js).length>=10);
@@ -1218,22 +1277,400 @@ async function testAssets(){
   // A failed request leaves nothing behind: the next call fetches again.
   assert((await assets.bytes('hull')).length===4&&asked.length===4);
 }
-function testHud(){
-  const {makeHud}=require('./src/hud.js');
-  const ctx=new Proxy({},{get:(o,k)=>k in o?o[k]:k==='createLinearGradient'?()=>({addColorStop(){}}):()=>{},set:(o,k,v)=>{o[k]=v;return true;}});
-  const hud=makeHud(T,()=>({width:0,height:0,getContext:()=>ctx}));
-  hud.resize(1280,720,2);
-  const c=clock(),club=createClub({now:c.now,showAd:()=>true});
-  const game=createGame(null,null,hud,{layers(){},stop(){},play(){}},club),s=game.s;
-  const zones={};
-  for(const menu of ['lobby','tickets','settings','shop','medals','lobby']){
-    s.menu=menu;s.page=0;s.selected='coral_cord';hud.paint(s);
-    for(let x=.02;x<1;x+=.04)for(let y=.02;y<1;y+=.04){const k=hud.control(x,y,s);if(k!=='')zones[menu+':'+k]=1;}
+// View models: what the interface is told, for a host with rewarded ads and one without.
+function testModel(){
+  const c=clock(),ads=createClub({now:c.now,showAd:()=>true}),bare=createClub({now:c.now});
+  const thumb=id=>'t/'+id;
+  let d=model.lobby(ads,{selected:'sunset',thumb,now:c.now()});
+  assert(d.player.name===''&&d.player.level===1&&d.player.xp===0&&d.player.xpNext>0&&d.banner===null&&!d.entries.rank&&d.badges.rank===0);
+  assert.deepStrictEqual([d.wallet,d.vip,d.ticketCost,d.selected,d.topup],[{coins:0,tickets:5},false,1,'sunset',{coin:true,ticket:true}]);
+  assert.deepStrictEqual(d.venues.map(v=>v.state),['open','trial','trial','trial','trial','trial']);
+  assert(d.venues.every(v=>v.thumb==='t/'+v.id&&v.best===0)&&d.venues[1].unlock==='泳社 2 级开放'&&d.venues[0].unlock==='');
+  assert(d.chest.state==='ad'&&d.chest.seconds===0&&d.chest.left===5&&d.badges.checkin===true);
+  // Nothing that needs an ad is offered where no ad can play, and nothing is given in its place.
+  d=model.lobby(bare,{selected:'nope',now:c.now()});
+  assert(d.chest===null&&d.selected==='sunset'&&!d.topup.coin&&!d.topup.ticket);
+  assert.deepStrictEqual(d.venues.map(v=>v.state),['open','locked','locked','locked','locked','locked']);
+  assert(!model.checkin(bare).canDouble&&model.checkin(ads).canDouble);
+  assert(!model.topup(bare,'coin').offers.length&&!model.topup(bare,'ticket').offers.length);
+  assert(model.tasks(bare,{now:c.now()}).list.every(t=>!t.swap)&&!model.tasks(bare,{now:c.now()}).swapsLeft);
+  assert(model.tasks(ads,{now:c.now()}).list.every(t=>t.swap)&&model.tasks(ads,{now:c.now()}).swapsLeft===1);
+  assert(model.wardrobe(bare).items.every(i=>!i.trial)&&model.wardrobe(ads).items.some(i=>i.trial));
+  // The ticket top-up names what the ad pays; a full wallet is told so.
+  assert.deepStrictEqual(model.topup(ads,'ticket').offers.map(o=>[o.id,o.reward,o.left]),[['tickets',{kind:'ticket',amount:3},6]]);
+  assert(model.topup(ads,'coin').offers[0].reward.amount===20);
+  // Monday noon: the daily list resets at midnight, the weekly one next Monday.
+  assert.strictEqual(model.tasks(ads,{now:c.now()}).resetSeconds,43200);
+  assert.strictEqual(model.tasks(ads,{tab:'weekly',now:c.now()}).resetSeconds,43200+6*86400);
+  const tasks=model.tasks(ads,{now:c.now()});
+  assert(tasks.list.length===ads.tasks().daily.length&&tasks.list.every(t=>/^daily:\d$/.test(t.id)&&t.state==='doing'&&t.go&&t.goal>0));
+  assert.deepStrictEqual(tasks.activity.nodes.map(n=>n.state),['locked','locked','locked','locked','locked']);
+  // Seven days, today first; the seventh carries the band.
+  const days=model.checkin(ads).days;
+  assert(days.length===7&&days[0].state==='today'&&days.slice(1).every(x=>x.state==='future')&&days[6].big&&days[6].reward.kind==='gear');
+  // The wardrobe has no tab for a slot with nothing to sell, and bare nails are an item of their own.
+  let w=model.wardrobe(ads,{mode:'locker',slot:'watch'});
+  assert.deepStrictEqual([w.slots.map(x=>x.id),w.slot,w.mode],[['band','nail'],'band','locker']);
+  assert(w.items.every(i=>i.slot!=='watch')&&w.items.find(i=>i.id===model.BARE).equipped);
+  ads.setHand('female');w=model.wardrobe(ads,{slot:'nail'});
+  assert(w.slot==='nail'&&!w.items.find(i=>i.id===model.BARE).equipped&&w.items.find(i=>i.id==='nail_nude').equipped);
+  // The swimmer screen shows what the first pick will be wearing.
+  let sw=model.swimmer(bare,{first:true,selected:'female'});
+  assert(sw.first&&sw.nail==='nail_nude'&&!sw.skins.length&&sw.options.length===2&&sw.nails.map(n=>n.id).join()==='nail_none,nail_nude');
+  assert(model.swimmer(bare,{first:true,selected:'male'}).nail===model.BARE&&model.swimmer(bare,{first:true,selected:'female',nail:model.BARE}).nail===model.BARE);
+  // Achievements: one row a record, a tab for each group, timed ones without a backwards bar.
+  let a=model.achievements(ads);
+  assert(a.rows.length===ads.achievements().length&&a.done===0&&a.total>a.rows.length&&a.claimTotal.amount===0&&a.tab==='all');
+  assert(a.rows.every(r=>a.tabs.some(t=>t.id===r.cat)&&r.state==='doing'&&r.goal>0&&r.tier===1));
+  assert(a.rows.filter(r=>r.order==='min').every(r=>r.value===0&&r.desc.endsWith('不超过')));
+  assert(a.tabs.slice(1).every(t=>a.rows.some(r=>r.cat===t.id))&&model.achievements(ads,{tab:'nope'}).tab==='all');
+  // In the pool the numbers are the club's: a reloaded page keeps the visit although game.s starts over.
+  const game=createGame({layers(){},stop(){},play(){}},ads),s=game.s;
+  ads.admit('sunset');const before={level:ads.level(),speed:ads.read('all.speed'),meters:ads.read('all.sessionMeters')};
+  ads.track('distance',{venue:'sunset',meters:61});ads.track('length',{venue:'sunset',seconds:30});ads.track('speed',{venue:'sunset',mps:1.84});
+  ads.track('time',{venue:'sunset',dt:42,moving:true});
+  const h=model.hud(s,ads,{task:model.hudTask(ads),hint:'x'});
+  assert(h.distance===61&&h.coins===12&&h.lap.index===ads.session().lengths+1&&h.lap.length===25&&h.speed.best>=1.84&&h.hint==='x');
+  assert(h.pace.gear===0&&h.pace.gearName==='滑行'&&h.pace.stamina===1&&h.speed.zone==='glide'&&h.speed.max===s.pace.max);
+  assert(h.task&&h.task.name.startsWith('每日 · ')&&h.task.goal>0);
+  const p=model.pause(s,ads);
+  assert(p.distance===61&&p.coins===12&&p.seconds===42&&!p.trial&&!p.preview&&p.venue.name==='落日湾');
+  assert.strictEqual(model.result(ads),null);
+  ads.leave();
+  let r=model.result(ads,{before,thumb});
+  assert(r.distance===61&&r.coins===12&&r.xp===61&&r.seconds===42&&r.topSpeed===1.84&&r.venue.thumb==='t/sunset'&&r.canDouble&&r.double===12);
+  assert(r.records.distance&&r.records.topSpeed&&r.level.level===1&&r.level.xp===0&&r.level.gained===61);
+  // Without the snapshot nothing is called a record and the bar does not move.
+  r=model.result(ads);
+  assert(!r.records.distance&&!r.records.topSpeed&&!r.level.gained&&r.level.level===ads.level().level);
+  a=model.achievements(ads);
+  const row=a.rows.find(x=>x.state==='claim'),real=ads.achievements().find(x=>x.id===row.id);
+  assert(row.reward.amount===real.due.coins&&real.due.coins>0&&a.claimTotal.amount===a.rows.filter(x=>x.state==='claim').reduce((n,x)=>n+x.reward.amount,0));
+  assert(a.tabs[0].badge>0&&a.tabs[0].badge<=ads.badges().achievements&&model.lobby(ads,{now:c.now()}).badges.achievements===a.tabs[0].badge);
+  // Sound is on or off; the five-step slider shows the two ends.
+  bare.setSetting('music',false);
+  assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,canVibrate:false,quality:'',qualities:[],version:'',playerId:''});
+  assert(model.settings(bare,{canVibrate:true}).vibrate);
+  assert.deepStrictEqual(model.rewards(ads,{coins:5,xp:7,tickets:1,item:'coral_cord'}).map(x=>x.kind),['coin','ticket','xp','gear']);
+  for(const why of ['unavailable','preview','busy','active','cap','cooldown','full','vip','signed','none','invalid'])assert(model.adReason(why));
+}
+// The controller: what each tap on the interface does to the club and the game.
+async function testApp(){
+  const c=clock();
+  const fresh=(extra={},seed)=>{
+    const box=store(c,{showAd:()=>true,...extra});
+    if(seed)box.data=seed;
+    const club=createClub(box.host);
+    return {box,club,t:visit(club,{host:{now:c.now,canVibrate:true}})};
+  };
+  // First visit: pick the hand first, then the lacquer the player chose goes on top of the starter one.
+  let {club,t,box}=fresh();
+  assert(t.view.panel==='swimmer'&&t.layer('panel').d.selected==='female'&&t.layer('panel').d.nail==='nail_nude');
+  t.press('pick','nope');t.press('pick','male');assert(t.layer('panel').d.selected==='male'&&t.layer('panel').d.nail===model.BARE&&club.hand==='');
+  t.press('pick','female');t.press('nail',model.BARE);t.press('confirm-swimmer','female');
+  assert(club.hand==='female'&&club.ledger.nail==='none'&&t.view.panel===''&&box.data.hand==='female');
+  ({club,t}=fresh());
+  t.press('confirm-swimmer','female');assert(club.hand==='female'&&club.ledger.nail==='nude');
+  // Later the same screen is reached from the avatar and can be closed.
+  t.press('profile');assert(t.view.panel==='swimmer'&&!t.layer('panel').d.first);
+  t.press('pick','male');t.press('close');assert(club.hand==='female'&&t.view.panel==='');
+  // Entries without data do nothing.
+  for(const [act,arg] of [['open','rank'],['banner',''],['open','nope'],['quality','high'],['skin','1']]){t.press(act,arg);assert(t.view.panel===''&&!t.view.pop);}
+  // Sign-in: the reward shows once and the second tap is nothing.
+  t.press('open','checkin');assert(t.view.panel==='checkin'&&t.layer('panel').d.days[0].state==='today'&&!t.ui.again.panel);
+  t.press('checkin');
+  assert(t.view.pop==='renderReward'&&club.coins===50&&t.layer('pop').d.rewards[0].amount===50&&t.layer('panel').d.days[0].state==='claimed');
+  // The panel was redrawn with new data, not opened again; the achievement line waits for the pop-up to go.
+  assert(t.ui.again.panel&&!t.ui.again.pop&&!t.ui.toasts.some(x=>x.ic==='trophy'));
+  t.press('checkin');t.press('close');assert(t.view.pop==='renderReward'&&t.view.panel==='checkin','a pop-up takes the taps first');
+  t.ok();t.press('checkin');assert(club.coins===50&&!t.view.pop&&t.ui.toasts.some(x=>x.ic==='trophy'&&x.text.includes('晨泳打卡')));
+  t.press('close');assert(t.view.panel===''&&t.layer('base').d.badges.checkin===false);
+  // The doubled sign-in is the ad's reward; a failed ad signs nothing.
+  let adOk=false;
+  ({club,t}=fresh({showAd:()=>adOk}));t.press('confirm-swimmer','male');
+  t.press('open','checkin');t.press('checkin-double');await settle();
+  assert(club.coins===0&&club.signin().canSign&&!t.view.pop&&t.ui.toasts.pop().tone==='warn');
+  adOk=true;t.press('checkin-double');await settle();
+  assert(club.coins===100&&!club.signin().canSign&&t.view.pop==='renderReward'&&t.layer('pop').d.rewards[0].amount===100);
+  t.ok();t.press('close');
+  // Without an ad host the double entry is refused with a line of text and pays nothing.
+  ({club,t}=fresh({showAd:undefined}));t.press('confirm-swimmer','male');
+  t.press('open','checkin');assert(!t.layer('panel').d.canDouble);
+  t.press('checkin-double');await settle();assert(club.coins===0&&club.signin().canSign&&t.ui.toasts.pop().text==='广告暂不可用');
+  t.press('close');t.press('chest');t.press('topup','coin');t.press('topup','ticket');await settle();
+  assert(club.coins===0&&club.tickets===5&&!t.view.pop&&t.layer('base').d.chest===null);
+
+  // Tasks and achievements are claimed from their panels; what was granted is shown once.
+  ({club,t}=fresh({},{v:1,coins:1000,hand:'male'}));
+  assert(t.view.panel===''&&club.coins===1000);
+  club.admit('sunset');club.track('distance',{venue:'sunset',meters:400});club.track('time',{venue:'sunset',dt:300,moving:true});club.leave();club.dismiss();
+  club.notices.length=0;t.app.refresh();
+  assert(t.view.pop==='renderReward'&&t.layer('pop').d.kind==='levelup'&&t.layer('pop').d.level===club.level().level);
+  t.press('open','tasks');assert(t.view.panel==='');t.ok();
+  t.press('open','tasks');
+  let list=t.layer('panel').d.list;const done=list.find(x=>x.state==='claim');
+  assert(done&&t.layer('base').d.badges.tasks>0&&t.layer('panel').d.tabs[0].badge>0);
+  let coins=club.coins;const due=club.tasks().daily.find(x=>x.kind+':'+x.slot===done.id).reward.coins;
+  t.press('claim-task',done.id);
+  assert(club.coins===coins+due&&t.view.pop==='renderReward'&&t.layer('panel').d.list.find(x=>x.id===done.id).state==='done');
+  t.ok();t.press('claim-task',done.id);assert(club.coins===coins+due&&!t.view.pop);
+  const node=t.layer('panel').d.activity.nodes.find(n=>n.state==='ready');
+  if(node){coins=club.coins;t.press('claim-node',node.at);assert(club.coins>coins&&t.view.pop);t.ok();}
+  t.press('tab','weekly');assert(t.layer('panel').d.tab==='weekly'&&t.layer('panel').d.list.every(x=>x.id.startsWith('weekly:')));
+  // "Go" leaves the panel for the place the task is done at.
+  t.press('tab','daily');t.press('go','shop');assert(t.view.panel==='shop'&&t.view.panels.length===1);
+  t.press('close');assert(t.view.panel==='');
+  // With an ad on offer a claim asks first, because the doubled reward is the claim itself.
+  t.press('open','achievements');t.press('tab','swim');
+  let rows=t.layer('panel').d.rows.filter(x=>x.state==='claim');
+  assert(rows.length>1&&t.layer('panel').d.tab==='swim');
+  coins=club.coins;
+  t.press('claim-ach',rows[0].id);
+  assert(t.view.pop==='renderReward'&&t.layer('pop').d.canDouble&&club.coins===coins,'nothing is paid before the choice');
+  t.press('ok');assert(club.coins===coins+rows[0].reward.amount&&t.view.pop==='renderReward'&&!t.layer('pop').d.canDouble);
+  t.ok();
+  coins=club.coins;
+  t.press('claim-ach',rows[1].id);t.press('double');assert(club.busy);
+  t.press('ok');t.press('close');assert(t.view.pop&&club.coins===coins,'taps wait for the ad');
+  await settle();
+  assert(club.coins===coins+2*rows[1].reward.amount&&t.view.pop==='renderReward'&&!t.layer('pop').d.canDouble&&t.view.pops===1);
+  t.ok();
+  coins=club.coins;const rest=t.layer('panel').d.claimTotal.amount;
+  t.press('claim-all');assert(rest>0&&club.coins===coins+rest&&t.view.pop==='renderReward');
+  t.ok();assert(!t.layer('panel').d.rows.some(x=>x.state==='claim'));
+  t.press('close');t.ok();
+  assert(t.view.panel===''&&!club.level().claimable&&t.layer('base').d.badges.achievements===0,'level rewards are paid back in the lobby');
+
+  // Shop: a price is confirmed before it is paid; the new band can go straight on.
+  t.press('open','shop');
+  assert(t.view.panel==='shop'&&t.layer('panel').d.slot==='band'&&t.layer('panel').d.wallet.coins===club.coins);
+  coins=club.coins;
+  t.press('preview','coral_cord');assert(t.layer('panel').d.selected==='coral_cord');
+  t.press('buy','coral_cord');assert(t.view.pop==='renderConfirm'&&t.layer('pop').d.cost.amount===60&&club.coins===coins);
+  t.press('cancel');assert(!t.view.pop&&club.coins===coins&&!club.shop().items.find(i=>i.id==='coral_cord').owned);
+  t.press('buy','coral_cord');t.press('buy-now','coral_cord');
+  assert(club.coins===coins-60&&t.view.pop==='renderReward'&&t.layer('pop').d.kind==='gear'&&club.ledger.gear===0);
+  t.press('equip','coral_cord');assert(club.ledger.gear===1&&!t.view.pop&&t.layer('panel').d.items.find(i=>i.id==='coral_cord').equipped);
+  t.press('buy','coral_cord');assert(!t.view.pop&&club.coins===coins-60);
+  // Lacquers: bought and worn like a band, taken off through the bare item.
+  t.press('slot','nail');assert(t.layer('panel').d.slot==='nail'&&t.layer('panel').d.items.find(i=>i.id===model.BARE).equipped);
+  t.press('buy','nail_tea');t.press('buy-now','nail_tea');t.press('ok');
+  assert(club.ledger.nail==='none'&&club.shop().items.find(i=>i.id==='nail_tea').owned);
+  t.press('equip','nail_tea');assert(club.ledger.nail==='tea'&&!t.layer('panel').d.items.find(i=>i.id===model.BARE).equipped);
+  t.press('equip',model.BARE);assert(club.ledger.nail==='none'&&t.layer('panel').d.items.find(i=>i.id===model.BARE).equipped);
+  // A try-on is an ad; the item stays unowned.
+  t.press('slot','band');t.press('tryon','aurora_trail');await settle();
+  assert(t.layer('panel').d.items.find(i=>i.id==='aurora_trail').trying&&!club.shop().items.find(i=>i.id==='aurora_trail').owned);
+  // The wardrobe's shortcut to the other half replaces the panel instead of stacking.
+  t.press('open','locker');assert(t.view.panel==='locker'&&t.view.panels.length===1);
+  t.press('open','swimmer');assert(t.view.panels.join()==='locker,swimmer');
+  t.press('close');t.press('close');assert(t.view.panel==='');
+
+  // Settings are the saved ones and the sound follows at once.
+  t.press('open','settings');
+  assert(t.layer('panel').d.music===100&&t.layer('panel').d.vibrate===true);
+  t.press('volume','music:0');t.press('volume','ambient:25');t.press('toggle','calm');t.press('toggle','vibrate');t.press('toggle','nope');t.press('volume','nope:0');
+  assert(!club.settings.music&&club.settings.ambient&&club.settings.calm&&!club.settings.vibrate&&!t.s.music&&t.s.ambient);
+  assert.deepStrictEqual([t.layer('panel').d.music,t.layer('panel').d.ambient,t.layer('panel').d.calm,t.layer('panel').d.vibrate],[0,100,true,false]);
+  t.press('volume','music:50');t.press('close');assert(club.settings.music&&t.s.music&&t.view.panel==='');
+
+  // In the lobby a sideways drag on the pool picture changes the venue; on a panel it does nothing.
+  const drag=(from,to)=>{t.app.pointer('down',from,.5,3);t.app.pointer('move',(from+to)/2,.5,3);t.app.pointer('up',to,.5,3);};
+  drag(.7,.3);assert(t.s.venue===GARDEN&&t.view.selected==='rain'&&t.layer('base').d.selected==='rain');
+  drag(.5,.53);assert(t.s.venue===GARDEN);
+  drag(.3,.7);assert(t.s.venue===BAY);
+  t.press('open','tasks');drag(.7,.3);assert(t.s.venue===BAY);t.press('close');
+  // The top-up pop-up runs the ad and stays until it has paid.
+  while(club.offer('tickets')==='full'){t.press('join','sunset');assert(club.active);t.exit();}
+  const tickets=club.tickets;
+  t.press('topup','ticket');assert(t.view.pop==='renderTopup'&&t.layer('pop').d.offers[0].id==='tickets');
+  t.press('offer','tickets');assert(club.busy);
+  t.press('join','sunset');assert(!club.active,'nothing else starts while an ad plays');
+  await settle();
+  assert(club.tickets===tickets+3&&t.view.pop==='renderReward'&&t.layer('pop').d.rewards[0].kind==='ticket');
+  t.ok();
+  // The free chest pays within its range and then counts down.
+  coins=club.coins;t.press('chest');await settle();
+  assert(club.coins-coins>=20&&club.coins-coins<=60&&t.view.pop==='renderReward');
+  t.ok();assert(t.layer('base').d.chest.state==='wait'&&t.layer('base').d.chest.seconds===180);
+  t.press('chest');await settle();assert(!t.view.pop&&t.ui.toasts.pop().text.includes('后可以再开'));
+  const shows=t.ui.shows;
+  c.add(1000);t.app.frame();assert(t.ui.shows===shows,'the countdown alone does not rebuild the lobby every second');
+  c.add(180000);t.app.frame();assert(t.layer('base').d.chest.state==='ad');
+
+  // Three minutes in the pool: the interstitial follows the leave and the settlement can then be doubled.
+  const shown=[];
+  ({club,t}=fresh({showAd:(id,type)=>{shown.push(id+':'+type);return true;}},{v:1,hand:'male'}));
+  t.press('join','sunset');
+  assert(t.view.base==='hud'&&club.tickets===4);
+  club.track('distance',{venue:'sunset',meters:130});club.track('time',{venue:'sunset',dt:200,moving:true});
+  t.press('pause');assert(t.layer('panel').d.distance===130&&t.layer('panel').d.coins===26);
+  t.press('open','settings');assert(t.view.panels.join()==='pause,settings');
+  t.press('close');assert(t.view.panel==='pause');
+  t.press('leave');t.press('leave-now');
+  assert(club.busy&&t.view.panel==='result'&&shown.join()==='leave_break:interstitial');
+  await settle();
+  let res=t.layer('panel').d;
+  assert(res.canDouble&&res.coins===26&&res.distance===130&&res.records.distance&&res.level.gained===130&&club.coins===26);
+  t.press('double-result');await settle();
+  assert(t.view.panel===''&&shown[1]==='settle_double:rewarded'&&t.ui.toasts.pop().text==='再领 26 金币');
+  // The level reward waited for the settlement to close.
+  assert(t.view.pop==='renderReward'&&t.layer('pop').d.kind==='levelup'&&t.layer('pop').d.level===club.level().level);
+  assert.strictEqual(club.coins,52+t.layer('pop').d.rewards.filter(x=>x.kind==='coin').reduce((n,x)=>n+x.amount,0));
+  assert(t.layer('pop').d.unlocks.join()==='新场馆开放 · 听雨庭');
+  t.ok();assert(!club.level().claimable);
+  // A venue behind a level opens once for an ad; that visit takes no ticket.
+  ({club,t}=fresh({},{v:1,hand:'male'}));
+  // Too dear: said in a line, no confirmation.
+  t.press('open','shop');t.press('buy','coral_cord');
+  assert(!t.view.pop&&t.ui.toasts.pop().tone==='warn'&&!club.shop().items.find(i=>i.id==='coral_cord').owned);
+  t.press('close');
+  assert(t.layer('base').d.venues[2].state==='trial');
+  t.press('trial','baths');await settle();await settle();
+  assert(club.active==='baths'&&club.tickets===5&&t.s.venue.id==='baths'&&t.s.stage==='swim');
+  t.press('pause');assert(t.layer('panel').d.trial);
+  t.exit();assert(club.entry('baths')==='locked');
+
+  // In the pool the club's notices become HUD feedback; the lobby never sees them twice.
+  ({club,t}=fresh({},{v:1,hand:'male'}));
+  t.press('join','sunset');t.advance(30,true);
+  club.track('distance',{venue:'sunset',meters:100});t.advance(2);
+  const fx=t.calls.fx.filter(f=>f.kind==='achievement');
+  assert(fx.length>=1&&fx[0].name&&fx[0].reward.amount>0&&!club.notices.length&&!t.ui.toasts.length);
+  // A single-venue preview shows no achievements, tasks or settlement, and leaving starts it over.
+  const saved=JSON.stringify(box.data);
+  const demo=visit(createClub(box.host,'canyon'));
+  assert(demo.view.base==='hud'&&demo.view.panel===''&&demo.s.stage==='swim'&&demo.s.venue.id==='canyon');
+  demo.advance(30,true);demo.s.club.track('distance',{venue:'canyon',meters:300});demo.advance(40,true);
+  assert(!demo.calls.fx.some(f=>f.kind==='achievement'||f.kind==='coin')&&!demo.ui.toasts.length&&!demo.s.club.notices.length);
+  assert(demo.layer('base').d.task===null);
+  demo.press('pause');assert(demo.view.panel==='pause'&&demo.layer('panel').d.preview);
+  demo.press('leave');
+  assert(!demo.view.pop&&demo.view.panel===''&&demo.s.stage==='swim'&&demo.s.distance===0&&demo.s.club.active==='canyon'&&JSON.stringify(box.data)===saved);
+}
+// The swim HUD is refreshed every frame without being rebuilt every frame.
+function testHudDriver(){
+  const c=clock(),buzz=[];
+  const run=extra=>{
+    const club=createClub({now:c.now,load:()=>({v:1,hand:'male'})});
+    const t=visit(club,{screens:extra,host:{vibrate:type=>buzz.push(type)}});
+    t.press('join','sunset');t.advance(1500,true);
+    return t;
+  };
+  // With in-place patches (the page): a rebuild only when the hint goes or the task bar changes.
+  let patches=0;
+  let t=run({patchHud:()=>{patches++;return true;}});
+  const d=t.layer('base').d,session=t.s.club.session();
+  assert(t.s.distance>20&&d.distance===Math.floor(session.meters)&&d.coins===session.coins&&d.combo===t.s.chain);
+  assert(t.calls.renders.renderHud<=4&&patches>20&&t.calls.updates>300&&t.calls.updates<1500,JSON.stringify([t.calls.renders,patches,t.calls.updates]));
+  const kinds=()=>t.calls.fx.map(f=>f.kind+(f.kind==='achievement'?'':':'+(f.text||f.amount)));
+  assert(kinds().includes('coin:1')&&kinds().includes('combo:蹬壁滑行')&&kinds().includes('combo:发现 · 拾光')&&kinds().some(k=>k.startsWith('record:本馆最快单趟')),kinds().join());
+  assert(buzz.includes('light')&&buzz.includes('medium'));
+  // A new save reaches a dozen first tiers in its first length: the banners queue, and a backlog is merged into one.
+  const banners=t.calls.fx.filter(f=>f.kind==='achievement');
+  assert(banners.length>=2&&banners.length<=8&&banners.some(f=>/^\d+ 项成就$/.test(f.name)&&f.reward.amount>0),JSON.stringify(banners));
+  // The pace events of the swim become one line each, one at a time.
+  t.calls.fx.length=0;
+  const pace=t.s.pace;pace.perfects++;pace.sprints++;pace.windedAt=t.s.clock;pace.rushedAt=t.s.clock;
+  t.advance(1);pace.rushedAt=t.s.clock;t.advance(1);
+  assert.deepStrictEqual(kinds().filter(k=>k.startsWith('combo')),['combo:节奏完美']);
+  t.advance(400);
+  assert.deepStrictEqual(kinds().filter(k=>k.startsWith('combo')),['combo:节奏完美','combo:冲刺！','combo:岔气了，放慢缓一缓','combo:太快了，手臂跟不上']);
+  assert(buzz.includes('heavy'));
+  // Each stroke buzzes once; switched off, none do.
+  buzz.length=0;t.s.club.setSetting('vibrate',false);t.advance(200,true);assert(!buzz.length);
+  // Without them (a bare interface layer): rebuilt at most twice a second, never mid-feedback.
+  t=run();
+  assert(t.calls.renders.renderHud>5&&t.calls.renders.renderHud<=50&&t.layer('base').d.distance===Math.floor(t.s.club.session().meters),JSON.stringify(t.calls.renders));
+  // Paused and resumed, the same node carries on.
+  const renders=t.calls.renders.renderHud;
+  t.press('pause');t.advance(60);t.press('resume');t.advance(3,true);
+  assert(t.s.stage==='swim'&&t.calls.renders.renderHud<=renders+1);
+}
+// The real interface functions fed the real view models: nothing prints as a hole, and every tappable
+// element is an action the controller answers on that screen.
+async function testScreens(){
+  const B=require('./tools/bundle.cjs'),vm=require('vm');
+  const ui=await B.script("module.exports=require('./ui/index.js');",{globalName:'screens',minify:false});
+  const node=markup=>({markup,querySelector:()=>null,querySelectorAll:()=>[]});
+  const document={createElement:()=>{const t={content:{firstElementChild:null}};
+    Object.defineProperty(t,'innerHTML',{set(v){t.content.firstElementChild=node(v);}});return t;}};
+  const real=vm.runInNewContext(ui.js+';screens',{document,console,setTimeout(){}});
+  const screens={updateHud(){},hudFeedback(){}};
+  for(const k in real)if(k.startsWith('render'))screens[k]=d=>Object.assign(real[k](d),{d});
+  // Actions drawn by the interface layer that have nothing behind them yet (see src/app/stopgap.js).
+  const DEAD=new Set(['open:rank','quality','link','skin','banner']);
+  const c=clock(2026,0,5,12);
+  const seen=new Set();
+  function check(t,where){
+    for(const layer of ['base','panel','pop']){
+      const n=t.layer(layer);
+      if(!n)continue;
+      const text=n.markup.replace(/<svg[\s\S]*?<\/svg>/g,'');
+      assert(!/undefined|NaN|\[object |null/.test(text),where+' '+layer+': '+(text.match(/.{0,60}(undefined|NaN|\[object |null).{0,40}/)||[''])[0]);
+      for(const m of text.matchAll(/data-act="([^"]*)"(?:[^>]*?data-arg="([^"]*)")?/g)){
+        const [,act,arg]=m,key=act+':'+(arg||'');
+        seen.add(act);
+        if(layer!==(t.view.pop?'pop':t.view.panel?'panel':'base'))continue;
+        assert(t.app.handles(act)||DEAD.has(act)||DEAD.has(key),where+': nothing answers '+key);
+      }
+    }
+    return t.layer(t.view.pop?'pop':t.view.panel?'panel':'base').markup;
   }
-  game.input('down',.5,.5,7);game.input('up',.5,.5,7);
-  club.admit('sunset');s.menu='';hud.paint(s);s.menu='pause';hud.paint(s);s.menu='resume';hud.paint(s);
-  s.portrait=true;hud.paint(s);s.portrait=false;
-  for(const k of ['lobby:join','lobby:medals','lobby:shop','lobby:tickets','shop:buy','shop:item:jade_ring','medals:more','settings:calm'])assert(zones[k],k);
+  for(const ads of [true,false]){
+    const box=store(c,ads?{showAd:()=>true}:{});
+    box.data={v:1,coins:2000};
+    const club=createClub(box.host),t=visit(club,{screens,host:{now:c.now,canVibrate:true,thumb:id=>'t/'+id+'.webp',version:'1.0'}});
+    const tag=ads?'ads':'no ads';
+    let m=check(t,tag+' first swimmer');
+    assert(m.includes('男手')&&m.includes('女手'));
+    t.press('pick','female');check(t,tag+' swimmer');t.press('confirm-swimmer','female');
+    m=check(t,tag+' lobby');
+    assert(m.includes('落日湾')&&m.includes('t/sunset.webp')&&m.includes('2,000')&&m.includes('data-act="join"'));
+    assert.strictEqual(m.includes('data-act="chest"'),ads);
+    for(const id of ['rain','aurora']){t.press('venue',id);check(t,tag+' lobby '+id);}
+    t.press('venue','sunset');
+    for(const panel of ['checkin','tasks','achievements','shop','locker','settings']){
+      t.press('open',panel);m=check(t,tag+' '+panel);
+      assert.strictEqual(t.view.panel,panel);
+      if(panel==='checkin')assert.strictEqual(m.includes('checkin-double'),ads);
+      if(panel==='tasks'){assert.strictEqual(m.includes('data-act="swap"'),ads);t.press('tab','weekly');check(t,tag+' weekly');}
+      if(panel==='achievements')for(const tab of ['swim','skill','explore','collect','club','secret']){t.press('tab',tab);check(t,tag+' achievements '+tab);}
+      if(panel==='shop'){
+        t.press('preview','jade_ring');assert.strictEqual(check(t,tag+' shop item').includes('data-act="tryon"'),ads);
+        t.press('buy','coral_cord');assert(check(t,tag+' confirm').includes('60'));
+        t.press('buy-now','coral_cord');check(t,tag+' new gear');t.press('equip','coral_cord');
+        t.press('slot','nail');m=check(t,tag+' nails');assert(m.includes('本色')&&m.includes('人鱼姬'));
+      }
+      if(panel==='settings')assert(m.includes('data-act="volume"')&&m.includes('data-act="toggle"'));
+      t.press('close');
+    }
+    t.press('open','checkin');t.press('checkin');check(t,tag+' sign-in reward');t.ok();t.press('close');
+    t.press('topup','ticket');if(ads){check(t,tag+' top-up');t.press('cancel');}else assert(!t.view.pop);
+    // Into the pool.
+    t.press('join','sunset');t.advance(900,true);
+    m=check(t,tag+' hud');assert(m.includes('data-act="pause"')&&t.view.base==='hud');
+    club.track('distance',{venue:'sunset',meters:420});club.track('time',{venue:'sunset',dt:200,moving:true});t.advance(40,true);
+    check(t,tag+' hud later');
+    t.press('pause');m=check(t,tag+' pause');assert(m.includes('data-act="resume"')&&m.includes('data-act="leave"'));
+    t.press('open','settings');check(t,tag+' settings in the pool');t.press('close');
+    t.press('leave');check(t,tag+' leave?');t.press('leave-now');await settle();
+    m=check(t,tag+' result');assert(t.view.panel==='result'&&m.includes('claim-result'));
+    assert.strictEqual(m.includes('double-result'),ads);
+    t.press('claim-result');
+    assert(t.view.pop==='renderReward'&&t.layer('pop').d.kind==='levelup');check(t,tag+' level up');t.ok();
+    t.press('open','achievements');m=check(t,tag+' achievements to claim');
+    const id=t.layer('panel').d.rows.find(r=>r.state==='claim').id;
+    t.press('claim-ach',id);check(t,tag+' achievement reward');assert.strictEqual(t.layer('pop').d.canDouble,ads);
+    t.ok();t.press('claim-all');check(t,tag+' all achievements');t.ok();t.press('close');t.ok();
+    t.press('open','tasks');check(t,tag+' tasks to claim');
+    for(const x of t.layer('panel').d.list.filter(x=>x.state==='claim')){t.press('claim-task',x.id);check(t,tag+' task reward');t.ok();}
+    check(t,tag+' tasks claimed');t.press('close');t.ok();
+    check(t,tag+' lobby after');
+  }
+  for(const act of ['profile','topup','open','venue','join','trial','locked','chest','pause','resume','leave','volume','toggle','close','claim-result','double-result',
+    'slot','preview','buy','equip','tryon','tab','claim-ach','claim-all','claim-task','go','swap','claim-node','checkin','checkin-double','pick','nail',
+    'confirm-swimmer','ok','double','cancel','offer','buy-now','leave-now'])assert(seen.has(act),'never drawn: '+act);
 }
 async function testStreams(){
   const fs=require('fs'),path=require('path');
@@ -1309,23 +1746,85 @@ async function testStreams(){
     }
   }finally{globalThis.DecompressionStream=ds;process.chdir(cwd);}
 }
+// A venue's resources arrive while the player keeps tapping, switches away, or loses the network.
 async function testLoading(){
-  let resolve,ready=false,action='join';
-  const loading=new Promise(done=>{resolve=done;});
-  const club=createClub({now:clock().now});
-  const test=createGame(null,{prepare:()=>ready?null:loading},{control:()=>action},{layers(){},stop(){},play(){}},club);
-  const press=()=>test.input('down',.5,.5,1);
-  press();press();assert(club.tickets===5&&test.s.loading);
-  test.cancel();ready=true;resolve();await loading;
-  assert(!test.s.loading&&!club.active&&club.tickets===5);
-  press();assert(club.tickets===4&&club.active==='sunset');
+  const c=clock();
+  function setup(){
+    const jobs=[],state={suspended:false,ready:new Set()};
+    const view={prepare(v,swim){
+      const key=v.id+(swim?':swim':'');
+      if(state.ready.has(key))return null;
+      let done,fail;
+      const p=new Promise((a,b)=>{done=()=>{state.ready.add(key);a();};fail=()=>b(Error('offline'));});
+      jobs.push({key,done,fail});
+      return p;
+    }};
+    const club=createClub({now:c.now,load:()=>({v:1,hand:'male'})});
+    const t=visit(club,{view,host:{suspended:()=>state.suspended}});
+    return {t,club,jobs,state};
+  }
+  // Tapping "enter" twice while loading admits once, and the ticket goes only when the pool is ready.
+  let {t,club,jobs,state}=setup();
+  t.press('join','sunset');t.press('join','sunset');t.stroke(.3);
+  assert(club.tickets===5&&!club.active&&t.view.loading==='join:sunset'&&jobs.length===1&&t.ui.toasts.length===1&&t.ui.toasts[0].hold===0);
+  jobs[0].done();await settle();
+  assert(jobs.length===2&&jobs[1].key==='sunset:swim'&&club.tickets===5);
+  jobs[1].done();await settle();
+  assert(club.tickets===4&&club.active==='sunset'&&t.s.stage==='swim'&&t.view.base==='hud'&&!t.view.loading&&t.ui.toasts[0].removed);
+  // Doing something else gives the entry up: nothing is admitted when the load lands later.
+  ({t,club,jobs,state}=setup());
+  t.press('join','sunset');t.press('open','tasks');
+  assert(!t.view.loading&&t.view.panel==='tasks'&&t.ui.toasts[0].removed);
+  jobs[0].done();await settle();
+  assert(!club.active&&club.tickets===5&&t.s.stage==='gallery'&&jobs.length===1);
+  t.press('close');
+  // Browsing to another venue loads it and shows it; a later pick wins over an earlier one.
+  t.press('venue','rain');t.press('venue','baths');
+  assert(t.view.selected==='baths'&&t.s.venue===BAY&&t.view.loading==='venue:baths');
+  for(const j of jobs.slice(1))j.done();
+  await settle();
+  assert(t.s.venue.id==='baths'&&!t.view.loading&&t.s.stage==='gallery');
+  // The page going to the background does not cancel a load: it is carried through when it lands.
+  ({t,club,jobs,state}=setup());
+  t.press('join','sunset');
+  state.suspended=true;t.game.cancel();club.flush();
+  jobs[0].done();await settle();jobs[1].done();await settle();
+  assert(club.active==='sunset'&&club.tickets===4&&t.s.stage==='swim');
+  // A load that fails in the background is retried by itself on return.
+  ({t,club,jobs,state}=setup());
+  t.press('join','sunset');
+  state.suspended=true;jobs[0].fail();await settle();
+  assert(!club.active&&!t.view.pop&&!t.view.loading&&jobs.length===1);
+  state.suspended=false;t.app.resumed();
+  assert(t.view.loading==='join:sunset'&&jobs.length===2);
+  jobs[1].done();await settle();jobs[2].done();await settle();
+  assert(club.active==='sunset'&&club.tickets===4);
+  // In the foreground a failure says so and offers the retry; declining leaves the lobby as it was.
+  ({t,club,jobs,state}=setup());
+  t.press('venue','rain');jobs[0].fail();await settle();
+  assert(t.view.pop==='renderConfirm'&&t.layer('pop').d.act==='retry'&&t.s.venue===BAY&&!t.view.loading);
+  t.press('retry');assert(t.view.loading==='venue:rain'&&jobs.length===2&&!t.view.pop);
+  jobs[1].fail();await settle();t.press('cancel');
+  assert(!t.view.pop&&t.view.selected==='sunset'&&t.s.venue===BAY&&!club.active&&club.tickets===5);
+  // Going on with a visit after a reload waits for the pool the same way and takes no ticket.
+  const box=store(c);
+  box.data={v:1,hand:'male'};
+  const first=createClub(box.host);
+  assert(first.admit('sunset'));first.track('distance',{venue:'sunset',meters:30});first.flush();
+  const pending=[];
+  const again=visit(createClub(box.host),{view:{prepare:()=>new Promise(done=>pending.push(done))}});
+  assert(again.view.panel==='pause'&&again.s.stage==='paused');
+  again.press('resume');again.press('resume');again.stroke(.4);
+  assert(again.s.stage==='paused'&&pending.length===1&&again.view.loading==='resume');
+  pending[0]();await settle();pending[1]();await settle();
+  assert(again.s.stage==='swim'&&again.view.panel===''&&again.s.club.tickets===4&&again.layer('base')===again.ui.layers.base);
 }
 async function run(){
   testTables();testPaceTiers();testCalendar();testProfile();testStats();testLevel();testShop();testAds();testTaskDraw();testSignin();
   await testSwimmer();await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testTrials();
-  await testBundle();testHud();await testLoading();await testStreams();
+  await testBundle();testModel();await testApp();testHudDriver();await testScreens();await testLoading();await testStreams();
   await testAdHost();testTapHost();await testAssets();
-  console.log('Verified meta layer, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless meshes and GPU rig');
+  console.log('Verified meta layer, view models, controller flows, HUD driver, interface screens on real data, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless meshes and GPU rig');
   finished=true;
 }
 // A promise that never settles would otherwise let Node exit 0 halfway through.

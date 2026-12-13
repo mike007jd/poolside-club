@@ -14,6 +14,7 @@ process.chdir(__dirname);
 const pack=require('./tools/pack.cjs');
 const {bundle,uiImages,forbidden}=require('./tools/bundle.cjs');
 const {HANDS}=require('./src/hands.js');
+const {VENUES}=require('./src/venues.js');
 const playtest=process.argv.includes('--playtest'),dev=process.argv.includes('--dev');
 const NAME='poolside-club'+(playtest?'-playtest':'')+(dev?'-dev':'');
 // 只有不带这两个参数的才是发行包：要过发行内容检查，并打 zip。
@@ -68,6 +69,15 @@ async function main(){
     else if(ext==='.mp3')emit(key,fs.readFileSync('assets/'+name),'mp3','音频');
   }
   for(const key in pack.lod)emit('low_'+key,pack.texture(key,true),'webp','低清贴图');
+
+  // 场馆缩略图（大厅选馆条、结算页的照片），清单里是 thumb_<馆 id>。取 design/venues/thumbs 的小图；
+  // 赤岩温泉没有概念图，和界面预览页一样从实景截图里裁。
+  for(const v of VENUES){
+    const small=path.join('design','venues','thumbs',v.id+'.webp'),live=path.join('design','venues','live',v.id+'.jpg');
+    const data=fs.existsSync(small)?fs.readFileSync(small):
+      execFileSync('cwebp',['-quiet','-q','80','-crop','318','0','963','602','-resize','384','240',live,'-o','-'],{maxBuffer:1<<24});
+    emit('thumb_'+v.id,data,'webp','界面图片');
+  }
 
   // 手部网格：pack.hands() 每种手型生成一个文件，运行时 platform-web 的 load() 只取用到的那只，
   // 解包后交给 render.prepareSwimmer。

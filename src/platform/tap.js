@@ -7,6 +7,7 @@ function isTapHost(win){
   return !!win.tap||/\bTapTap\b/i.test(ua);
 }
 
+const canVibrate=win=>!!win.tap&&typeof win.tap.vibrateShort==='function';
 // 短振动（约 15 ms）。type: 'light' | 'medium' | 'heavy'。宿主没有该能力或失败时静默返回 false。
 function vibrate(win,type='light'){
   const tap=win.tap;
@@ -45,4 +46,4 @@ function readCapsule(win,safe={}){
   const right=win.innerWidth-Math.max(safe.right||0,CAPSULE_GAP),top=Math.max(safe.top||0,CAPSULE_GAP);
   return {left:right-CAPSULE_W,top,right,bottom:top+CAPSULE_H,width:CAPSULE_W,height:CAPSULE_H};
 }
-module.exports={isTapHost,vibrate,readCapsule};
+module.exports={isTapHost,canVibrate,vibrate,readCapsule};
