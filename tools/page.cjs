@@ -6,17 +6,20 @@ const {VENUES}=require('../src/venues.js');
 const {AVATARS,BY_HAND}=require('../src/avatars.js');
 
 // A WebView's local file server need not provide HTTP compression. Keep the UI in
-// the first navigation, compress just its text and never evaluate packed scripts.
-function stylesheet(css){
-  const bytes=Buffer.from(css.replace(/url\((["']?)img\//g,'url($1ui/img/'));
+// the first navigation. Unpack the stylesheet and asset index as data.
+function stylesheet(css,assets={}){
+  const paths=css.replace(/url\((["']?)img\//g,'url($1ui/img/');
+  const bytes=Buffer.from(JSON.stringify([paths,assets]));
   const data=deflateRawSync(bytes,{level:9}).toString('base64');
-  const {outputFiles}=esbuild.buildSync({write:false,bundle:true,minify:true,format:'iife',target:'es2020',
+  const {outputFiles}=esbuild.buildSync({write:false,bundle:true,minify:true,format:'iife',globalName:'PoolAssets',target:'es2020',
     stdin:{resolveDir:__dirname,contents:`
       const inflate=require('../libs/tiny-inflate.js');
       const style=document.createElement('style');
       const data=Uint8Array.from(atob('${data}'),c=>c.charCodeAt(0));
-      style.textContent=new TextDecoder().decode(inflate(data,new Uint8Array(${bytes.length})));
+      const [css,assets]=JSON.parse(new TextDecoder().decode(inflate(data,new Uint8Array(${bytes.length}))));
+      style.textContent=css;
       document.head.appendChild(style);
+      module.exports=assets;
     `}});
   return require('./bundle.cjs').inflateLicense+'\n'+outputFiles[0].text;
 }
@@ -32,7 +35,7 @@ function opening(key,version,avatars,defaults,places){
       const avatar=avatars.includes(saved.avatar)?saved.avatar:defaults[saved.hand];
       images.push('ui/img/avatar/'+avatar+'.webp','ui/img/lobby-coin.webp','ui/img/lobby-ticket.webp',...places);
     }
-  }else images.push('ui/img/pick-male.webp','ui/img/pick-female.webp');
+  }else images.push('ui/img/pick-male.webp','ui/img/pick-female.webp','ui/img/title.webp');
   // A missing optional portrait should not disable the app or its controls.
   window.poolArtReady=Promise.all(images.map(src=>new Promise(done=>{
     const image=new Image();
@@ -66,7 +69,7 @@ canvas:active{cursor:grabbing}
 <body><div id="launch"></div>
 <!-- Materials (CC0) https://polyhaven.com/a/marble_01 https://polyhaven.com/a/teak_veneer https://polyhaven.com/a/cliff_side https://polyhaven.com/a/rock_face_04 https://polyhaven.com/a/marble_cliff_04 -->
 <!-- Audio created with Stable Audio 3 on ggpc. Powered by Stability AI. -->
-<script>${stylesheet(css)}${js.replace(/<\/script/gi,'<\\/script')}</script>
+<script>${stylesheet(css,assets)}${js.replace(/<\/script/gi,'<\\/script')}</script>
 </body></html>
 `;
 }

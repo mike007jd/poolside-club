@@ -54,6 +54,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   // 只有几个数在变的界面（倒计时、进度）：界面层给了就地更新的函数就不重建节点。
   const PATCH={renderTopup:'updateTopup',renderLoading:'updateLoading'};
   function put(layer,name,data){
+    if(layer==='panel'&&name&&!screens[name]&&host.library){
+      const failed=host.library()==='failed';
+      name=failed?'renderLoadFail':'renderLoading';
+      data=failed?{title:'界面载入中断',act:'retry-panels',cancel:'返回',cancelAct:'close'}:{text:'正在打开',cancelAct:'close'};
+    }
     const key=name?name+'\n'+JSON.stringify(data):'';
     if(shown[layer]===key)return;
     shown[layer]=key;

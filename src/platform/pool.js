@@ -13,21 +13,7 @@ const ROOMS=Object.fromEntries(VENUES.map(v=>[v.id,COMMON.concat(REQUIRED[v.id]|
 const scenery=v=>ROOMS[v.id];
 const warn=e=>console.warn(e);
 
-// Classic scripts work under the host's local H5 URL scheme, without eval or a second module loader.
-function loadEngine(url){
-  if(window.PoolWorld)return Promise.resolve(window.PoolWorld);
-  return new Promise((resolve,reject)=>{
-    const script=document.createElement('script');
-    const done=()=>{
-      clearTimeout(timeout);script.onload=script.onerror=null;script.remove();
-      if(window.PoolWorld)resolve(window.PoolWorld);
-      else reject(Error('泳池渲染器载入失败'));
-    };
-    const timeout=setTimeout(done,20000);
-    script.onload=script.onerror=done;script.src=url;
-    document.head.appendChild(script);
-  });
-}
+const {loadScript}=require('./scripts.js');
 
 async function decode(blob,texture){
   if(typeof createImageBitmap==='function'){
@@ -64,7 +50,7 @@ function createPool({screen,club,preview,assets,world}){
 
   function start(){
     if(engine)return engine;
-    engine=loadEngine(world).then(runtime=>{
+    engine=loadScript(world,'PoolWorld').then(runtime=>{
       if(closed)throw Error('泳池已关闭');
       const {T,makeRenderer}=runtime;
       for(const key of MAPS)textures[key]=new T.Texture();

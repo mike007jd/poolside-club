@@ -3,7 +3,8 @@ const {createPool}=require('./platform/pool.js');
 const {createBudget}=require('./platform/quality.js');
 const {createGame}=require('./game-core.js');
 const {createApp}=require('./app/controller.js');
-const UI=require('./ui/index.js');
+const UI=require('./ui/shell.js');
+const {panelLoader}=require('./platform/scripts.js');
 const {VENUES}=require('./venues.js');
 const {createClub}=require('./meta/index.js');
 const {deviceStore,createArchive}=require('./platform/archive.js');
@@ -19,7 +20,7 @@ const {vibrate,canVibrate,readCapsule,createPlayer}=require('./platform/tap.js')
 const {audioBank}=require('./platform/sound.js');
 // Stroke, breath and turn effects, fetched once the first venue is interactive.
 const EFFECTS=['left0','left1','left2','right0','right1','right2','air','air2','surface','exhale','dip','subdip','muffleL','muffleR','award'];
-async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leaderboards,shareTemplate,world,report=false}={}){
+async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leaderboards,shareTemplate,world,panels,report=false}={}){
   const welcome=document.getElementById('launch'),screen=document.createElement('canvas');
   screen.id='drift';
   screen.setAttribute('aria-label','晴湾泳社，横屏左右滑动选馆。入水后左右交替轻点或下划，左上角暂停。');
@@ -43,11 +44,14 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   let raf=0,last=0,off=false,paused=false;
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
   const player=createPlayer(window,()=>{if(app)app.refresh();});
+  const screens={...UI};
+  const library=panelLoader(panels,screens,()=>{if(!off)app.refresh();});
   const ui=UI.createUI(root,(act,arg,element)=>{
     if(lost){
       if(act==='restart-graphics'&&!club.busy)window.location.reload();
       return;
     }
+    if(act==='retry-panels'){library(true);app.refresh();return;}
     if(act==='profile'&&!preview&&!club.busy&&!game.s.portrait){
       const spot=element&&(element.querySelector('.pcard-av')||element);
       if(spot&&player.request(spot.getBoundingClientRect())){ui.toast('再点一下头像，使用 TapTap 的头像和昵称');return;}
@@ -58,8 +62,8 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   const thumb=id=>{try{return assets.url('thumb_'+id);}catch(_){return '';}};
   const competition=createCompetitionHost(window,{leaderboards,shareTemplate});
   const photos=preview?null:createPhotos(window,playtest);
-  const app=createApp({club,game,ui,screens:UI,view:render,sound,host:{
-    event:analytics.event,photos,archive,shortcuts:preview?null:shortcuts(window),
+  const app=createApp({club,game,ui,screens,view:render,sound,host:{
+    library,event:analytics.event,photos,archive,shortcuts:preview?null:shortcuts(window),
     canSave:canSave(window.tap)||!window.tap||!!window.navigator?.share,
     saveReport:async report=>saveJpeg(window,await render.poster(report),'晴湾泳社-'+report.title+'-'+report.date+'.jpg'),
     thumb,card:id=>{try{return assets.url('card_'+id);}catch(_){return '';}},competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
@@ -232,13 +236,14 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   });
   await nextFrame();await nextFrame();
   if(off)return;
+  if(!preview&&club.hand)library();
   if(preview)sound.warm(EFFECTS);
   else{
     try{
       await render.open(initial);
       if(off)return;
       paint();
-      render.warm().then(()=>{if(!off)sound.warm(EFFECTS);}).catch(e=>{if(!off)console.warn(e);});
+      render.warm().then(()=>{if(!off){sound.warm(EFFECTS);library();}}).catch(e=>{if(!off)console.warn(e);});
     }catch(e){
       if(off)return;
       console.warn(e);

@@ -96,7 +96,7 @@ export function renderLoading(d={}){
   const p=d.progress;
   return el(`<div class="modal pop pop-load preparing"><div class="load"><b class="load-t">${esc(d.text||'加载中')}</b>
 <span class="${cx('load-bar',p==null&&'idle',p===0&&'begin')}"><i style="width:${p==null?'':(Math.max(0,Math.min(1,p))*100).toFixed(1)+'%'}"></i></span>
-${btn('取消',{act:'cancel-load',kind:'plain'})}</div></div>`);
+${btn('取消',{act:d.cancelAct||'cancel-load',kind:'plain'})}</div></div>`);
 }
 export function updateLoading(node,d={}){
   const t=node.querySelector('.load-t'),b=node.querySelector('.load-bar'),p=d.progress;
@@ -116,6 +116,6 @@ export function renderLoadFail(d={}){
   return el(`<div class="modal pop pop-load"><section class="dialog">
 <i class="dialog-ic">${icon('offline')}</i><h2 class="dialog-h">${esc(d.title||'载入失败')}</h2>
 ${d.text?`<div class="dialog-b"><div class="dialog-t"><p>${esc(d.text)}</p></div></div>`:''}
-<div class="dialog-f">${d.cancel?btn(d.cancel,{kind:'plain',act:'cancel',wide:true}):''}${btn(d.ok||'重试',{ic:'refresh',act:d.act||'retry',wide:true})}</div>
+<div class="dialog-f">${d.cancel?btn(d.cancel,{kind:'plain',act:d.cancelAct||'cancel',wide:true}):''}${btn(d.ok||'重试',{ic:'refresh',act:d.act||'retry',wide:true})}</div>
 </section></div>`);
 }

@@ -16,7 +16,7 @@ ${o.id===d.selected?`<i class="scard-ok">${icon('check')}</i>`:''}</button>`).jo
     `<button class="${cx('tap sopt-b',x.id===d.nail&&'on')}" data-act="nail" data-arg="${x.id}" aria-label="${esc(x.name||x.id)}">${nailArt(x.color,x.finish)}</button>`).join('')}</span>`:'';
   if(d.first)return el(`<section class="scr welcome">
     <div class="welcome-title">
-      <h1>晴湾泳社</h1>
+      <h1><img src="ui/img/title.webp" alt="晴湾泳社" width="700" height="234" draggable="false"></h1>
       <div>${icon('stroke')} ${d.goal?'泳友目标 '+esc(d.goal):'左右交替轻点，向下划得更远'}</div>
       ${d.archive?`<button class="tap restore-start" data-act="archive">${icon('refresh')}找回云存档</button>`:''}
     </div>

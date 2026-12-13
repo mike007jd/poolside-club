@@ -5,7 +5,7 @@
 .lobby::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;
   background:linear-gradient(180deg,rgba(var(--shade-rgb),.4),rgba(var(--shade-rgb),0)) top/100% 5.6rem no-repeat,linear-gradient(0deg,rgba(var(--shade-rgb),.52),rgba(var(--shade-rgb),0)) bottom/100% 13rem no-repeat}
 /* 顶行到胶囊左边为止；右上角什么都不放 */
-.lob-top{position:absolute;top:.6rem;left:calc(var(--sl) + 1.6rem);right:calc(var(--capx) + 1.6rem);display:flex;align-items:center;gap:1.5rem;height:4.4rem}
+.lob-top{position:absolute;top:.6rem;left:calc(var(--sl) + 1.6rem);right:calc(max(var(--capx),var(--sr) + 104px) + 1.6rem);display:flex;align-items:center;gap:1.5rem;height:4.4rem}
 .pcard{display:flex;align-items:center;gap:.8rem;flex:none;height:4.4rem;text-shadow:var(--ts)}
 .pcard-av{position:relative;flex:none;width:3.6rem;height:3.6rem;border-radius:50%;overflow:hidden;background:var(--plate)}
 .pcard-av .art{position:absolute;left:0;top:0}
@@ -528,7 +528,8 @@
   background:linear-gradient(0deg,rgba(3,18,26,.87),rgba(3,18,26,.38) 26%,transparent 50%),
     radial-gradient(ellipse at top left,rgba(1,20,31,.8),rgba(3,18,26,.26) 39%,transparent 62%),#133949 url(img/bay.webp) center/cover no-repeat;pointer-events:auto}
 .welcome-title{display:flex;align-items:flex-start;flex-direction:column;gap:1.1rem;text-shadow:0 .2rem 1.4rem rgba(0,22,29,.4)}
-.welcome-title h1{font:900 4.8rem/1.12 var(--font);letter-spacing:.34rem;margin:0}
+.welcome-title h1{font:900 4.8rem/1.12 var(--font);letter-spacing:.34rem;margin:-.75rem 0 -.65rem -.55rem}
+.welcome-title h1 img{display:block;object-fit:contain;width:23rem;height:7.67rem;filter:drop-shadow(0 .15rem .85rem rgba(0,22,29,.32))}
 .welcome-title>div{display:flex;align-items:center;gap:.8rem;font-size:1.44rem;letter-spacing:.06rem;color:rgba(255,255,255,.94)}
 .welcome-title .ic{font-size:2.1rem}
 .welcome-floor{display:flex;gap:2rem;align-items:center}

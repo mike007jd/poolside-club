@@ -12,7 +12,7 @@ const {createHash}=require('crypto');
 const {execFileSync}=require('child_process');
 process.chdir(__dirname);
 const pack=require('./tools/pack.cjs');
-const {bundle,worldScript,uiImages,forbidden}=require('./tools/bundle.cjs');
+const {bundle,worldScript,panelScript,uiImages,forbidden}=require('./tools/bundle.cjs');
 const {HANDS}=require('./src/hands.js');
 const {VENUES}=require('./src/venues.js');
 const playtest=process.argv.includes('--playtest'),dev=process.argv.includes('--dev');
@@ -74,11 +74,13 @@ async function main(){
   for(const id of Object.keys(require('./art/gear.json')))mesh('gear_'+id,await pack.gear(id),'腕饰');
 
   const tap=release?tapConfig():{};
-  const engine=await worldScript();
+  const [engine,library]=await Promise.all([worldScript(),panelScript()]);
+  const panels=hashed(library.js,'panels','js');
+  write(panels,library.js,'脚本');
   const worldBody='/*!\n'+fs.readFileSync('libs/LICENSE','utf8')+'*/\n'+min+';\n'+engine.js;
   const world=hashed(worldBody,'world','js');
   write(world,worldBody,'脚本');
-  const out=await bundle({config:{assets:manifest,world,report:release,...tap},playtest,dev});
+  const out=await bundle({config:{world,panels,report:release,...tap},playtest,dev});
   const problems=release?forbidden(out.js):[];
   if(problems.length)throw Error('发行脚本含不该有的内容：\n'+problems.join('\n'));
   // 界面图片：CSS 的 url(img/…) 相对 ui/ui.*.css，JS 里 import 的图片也落在同一位置。
@@ -91,7 +93,7 @@ async function main(){
   write('index.html',html,'index.html');
 
   // 再查一遍写出的全部文本文件。
-  if(release)for(const f of [world,'index.html']){
+  if(release)for(const f of [world,panels,'index.html']){
     const found=forbidden(fs.readFileSync(path.join(ROOT,f),'utf8'));
     if(found.length)throw Error(f+' 含不该有的内容：\n'+found.join('\n'));
   }

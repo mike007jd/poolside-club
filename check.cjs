@@ -1321,12 +1321,31 @@ async function testBundle(){
   assert(dev.inputs.includes('tools/debug-handle.cjs')&&B.DEV_MARKS.every(m=>dev.js.includes(m))&&B.forbidden(dev.js).length===B.DEV_MARKS.length);
   assert(!release.inputs.some(f=>f.startsWith('tools/'))&&!trial.inputs.includes('tools/debug-handle.cjs'));
   assert(!B.DEV_MARKS.some(m=>release.js.includes(m)||trial.js.includes(m)),'release bundle carries the frame-stepping handle');
-  for(const f of ['src/platform-web.js','src/app/controller.js','src/app/model.js','src/app/hud.js','src/ui/index.js','src/ui/screens/lobby.js',
+  for(const f of ['src/platform-web.js','src/app/controller.js','src/app/model.js','src/app/hud.js','src/ui/shell.js','src/ui/screens/lobby.js',
     'src/meta/index.js','src/platform/ads.js','src/platform/pool.js'])
     assert(release.inputs.includes(f),f);
   // The game ships the interface layer but never its preview fixtures, and the canvas interface is gone.
   assert(!release.inputs.includes('src/ui/fixtures.js')&&!release.inputs.includes('src/hud.js')&&!trial.inputs.includes('src/ui/fixtures.js'));
   assert(!release.js.includes('PoolThree=('),'three.js ships as its own script');
+  const panels=await B.panelScript();
+  const lazy=require('./src/platform/scripts.js').panelLoader;
+  let requests=0,updates=0;
+  const kit={},extra=lazy('panels.js',kit,()=>updates++,async(url,name)=>{
+    assert.equal(url,'panels.js');assert.equal(name,'PoolPanels');
+    if(++requests===1)throw Error('offline');
+    return {renderTasks:()=>42};
+  });
+  assert.equal(extra(),'loading');extra();assert.equal(requests,1);
+  await Promise.resolve();
+  assert.equal(extra(),'failed');assert.equal(requests,1);
+  assert.equal(extra(true),'loading');extra(true);await Promise.resolve();
+  assert.equal(extra(),'ready');assert.equal(updates,2);assert.equal(requests,2);assert.equal(kit.renderTasks(),42);
+  for(const file of ['wardrobe','achievements','tasks','checkin','avatar','rank','clubhouse','camera','cafe']){
+    const path='src/ui/screens/'+file+'.js';
+    assert(!release.inputs.includes(path)&&panels.inputs.includes(path),path);
+  }
+  assert(!panels.inputs.includes('src/ui/fixtures.js'));
+  assert.deepStrictEqual(B.forbidden(panels.js),[]);
   const engine=await B.worldScript();
   for(const f of ['src/render.js','src/world.js','src/expeditions.js','src/shaders.js','src/unpack.js','libs/tiny-inflate.js']){
     assert(!release.inputs.includes(f)&&engine.inputs.includes(f),'noncritical dependency '+f);
@@ -1340,9 +1359,11 @@ async function testBundle(){
   assert(html.includes('ui/img/bay.webp')&&!html.includes('url(img/')&&!html.includes('<script src='));
   assert.equal(html.match(/<\/script>/g).length,2);
   assert.deepStrictEqual(B.forbidden(html),[]);
-  const sheet=require('./tools/page.cjs').stylesheet(release.css);
+  const sampleManifest={hands:{size:10719,mesh:{layout:[['ns',3,14]]}},sunset:{url:'assets/海湾.webp',size:37}};
+  const sheet=require('./tools/page.cjs').stylesheet(release.css,sampleManifest);
   const head={appendChild(node){this.text=node.textContent;}};
-  vm.runInNewContext(sheet,{atob,TextDecoder,document:{head,createElement:()=>({})}});
+  const decoded=vm.runInNewContext(sheet+';JSON.stringify(PoolAssets)',{atob,TextDecoder,document:{head,createElement:()=>({})}});
+  assert.deepStrictEqual(JSON.parse(decoded),sampleManifest);
   assert.equal(head.text,release.css.replace(/url\((["']?)img\//g,'url($1ui/img/'));
   assert(sheet.includes('Devon Govett')&&sheet.length<release.css.length/2);
   assert(release.css.includes('.pc')&&release.css.length>20000);

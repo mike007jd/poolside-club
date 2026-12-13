@@ -18,12 +18,12 @@ const common={bundle:true,write:false,charset:'utf8',legalComments:'none',logLev
 const inflateLicense=fs.readFileSync(path.join(root,'libs','tiny-inflate.js'),'utf8').match(/^\/\*[\s\S]*?\*\//)[0].replace(/^\/\*/,'/*!');
 const imageLoaders=Object.fromEntries(['.webp','.png','.jpg','.jpeg','.gif','.svg','.avif'].map(e=>[e,'file']));
 
-// config 原样交给 platform-web 的 boot()：{assets: 资源清单, tapEnabled: 是否开通广告变现}。
+// The HTML decoder supplies PoolAssets. Only the channel flags and script names remain here.
 // 试玩版在入口前多一行模拟广告宿主；发行入口里没有这一行，playtest.cjs 不会进入发行脚本。
 // 开发版（dev）把 boot() 的结果交给逐帧步进句柄 tools/debug-handle.cjs，取景工具 tools/closeup.cjs 靠它定格；
 // 发行入口同样没有这一层，句柄不会进入发行脚本。
 function entry(config,playtest,dev){
-  const boot="require('./platform-web.js').boot("+JSON.stringify({...config,playtest:!!playtest})+')';
+  const boot="require('./platform-web.js').boot({..."+JSON.stringify({...config,playtest:!!playtest})+",assets:PoolAssets})";
   return (playtest?"require('../playtest.cjs')();\n":'')+(dev?"require('../tools/debug-handle.cjs')("+boot+')':boot)+';';
 }
 // 返回 {js, inputs, files}；files 是 JS 里 import 的图片（相对产物根目录的路径与内容）。
@@ -57,6 +57,9 @@ function uiImages(dir=src){
     }
   })(base);
   return list;
+}
+function panelScript(){
+  return script("module.exports=require('./ui/panels.js');",{globalName:'PoolPanels'});
 }
 async function worldScript({minify=true}={}){
   return script(`module.exports={T:require('libs/three.js'),...require('./render.js'),
@@ -95,4 +98,4 @@ function forbidden(code){
   for(const m of fixtureMarks())if(code.includes(m))found.push('界面假数据 fixtures.js：'+m);
   return found;
 }
-module.exports={bundle,worldScript,script,styles,uiImages,entry,forbidden,inflateLicense,PLAYTEST_MARKS,DEV_MARKS};
+module.exports={bundle,worldScript,panelScript,script,styles,uiImages,entry,forbidden,inflateLicense,PLAYTEST_MARKS,DEV_MARKS};
