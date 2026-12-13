@@ -47,7 +47,7 @@ function createPool({screen,club,preview,assets,world,install}){
   const skin=fit=>[presets.HANDS[hand()].asset,'dermis','pores',...gearKeys(wear(fit))];
   const textures={},worlds={},tasks=new Map(),loaded=new Set(),drafts=new Set(),pending=new Map();
   let fullSize=!!preview;
-  let render,engine,size,closed=false,picked,nail,band,watch,painted=false,room;
+  let render,engine,pendingSize,closed=false,picked,nail,band,watch,painted=false,room;
 
   function start(){
     if(engine)return engine;
@@ -66,7 +66,6 @@ function createPool({screen,club,preview,assets,world,install}){
       catch(e){e.needsWebGL=true;throw e;}
       const bay=!preview&&!club.active?{night:club.ledger.night}:null;
       render=makeRenderer(T,renderer,textures,v=>worlds[v.id],bay);
-      if(size)render.resize(...size);
       return runtime;
     }).catch(e=>{engine=null;throw e;});
     return engine;
@@ -159,10 +158,12 @@ function createPool({screen,club,preview,assets,world,install}){
       room=s.venue;
     }
     dress(s.fitting);
+    // Resizing clears the WebGL buffer. Keep the last frame until we can replace it.
+    if(pendingSize){render.resize(...pendingSize);pendingSize=null;}
     render.draw(s);painted=true;
     return true;
   }
-  function resize(...dims){size=dims;render?.resize(...dims);}
+  function resize(...dims){pendingSize=dims;}
   function destroy(){closed=true;pending.clear();render?.destroy();}
   return {prepare,resize,preselect,draw,warm,destroy,invalidate:()=>render?.invalidate(),capture:(s,mark)=>render.capture(s,mark),
     get renderer(){return render;},

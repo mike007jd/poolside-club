@@ -1,20 +1,21 @@
 'use strict';
 const assert=require('node:assert/strict'),vm=require('node:vm');
 const {script}=require('../tools/bundle.cjs');
-const {BAY,CANYON}=require('../src/venues.js');
+const {BAY,GARDEN,CANYON}=require('../src/venues.js');
 
 // Real pool loader with an isolated browser surface. No GPU or network needed.
 module.exports=async function verify(){
   const {js}=await script("module.exports=require('./platform/pool.js');",{globalName:'pool'});
   for(const mode of ['world','hands','crossing','late']){
-    const calls={},marks=[],disposed=[];
+    const calls={},marks=[],disposed=[],frames=[];
     let textures,release;
     const pending=new Promise(resolve=>release=resolve);
     const runtime={
       T:{Texture:class {dispose(){}},WebGLRenderer:class {}},
       makeRenderer(_t,_r,maps){
         textures=maps;
-        return {prepareSwimmer(){},setHand(){},invalidate(){},destroy(){}};
+        return {prepareSwimmer(){},setHand(){},setNail(){},setWear(){},invalidate(){},destroy(){},
+          resize(...size){frames.push(size);},draw(){frames.push('paint');}};
       },
       unpack:async x=>x,makeWorld:x=>x
     };
@@ -51,6 +52,17 @@ module.exports=async function verify(){
       assert.equal(disposed.includes('low_'+key),low,key);
     }
     assert.deepEqual(marks,['pool:swimmer','pool:detail']);
+    // Changing the drawing buffer clears it. Never resize between two presented frames,
+    // including when a scene is still loading or several scale changes arrive together.
+    view.resize(844,390,2,1200000);
+    assert(view.draw({venue:BAY}));
+    view.resize(844,390,2,920000);
+    view.resize(844,390,2,720000);
+    assert.equal(view.draw({venue:GARDEN}),false);
+    assert.deepEqual(frames,[[844,390,2,1200000],'paint']);
+    assert(view.draw({venue:BAY}));
+    assert(view.draw({venue:BAY}));
+    assert.deepEqual(frames,[[844,390,2,1200000],'paint',[844,390,2,720000],'paint','paint']);
     view.destroy();
   }
   console.log('Verified interrupted renderer and hand loads, overlapping venues, full-size upgrades and bitmap disposal');
