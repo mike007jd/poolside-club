@@ -16,6 +16,8 @@
 const M=require('./model.js');
 const {createHud}=require('./hud.js');
 const {VENUES,venue:findVenue}=require('../venues.js');
+// 「加载中」整屏没有按钮：一步等这么久还没有结果就当作失败，玩家至少能重试或取消。
+const LOAD_TIMEOUT=25000;
 
 function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const s=game.s,preview=!!club.preview;
@@ -157,12 +159,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       while(list.length){
         const [v,swim]=list[0],work=view.prepare&&view.prepare(v,swim);
         if(work){
-          const fresh=!loading;
+          const fresh=!loading,at=now();
           if(fresh)loading={what,token,total:steps.length,text:(what.startsWith('venue:')?'正在前往 · ':'准备入水 · ')+v.name};
-          loading.done=steps.length-list.length;
+          loading.done=steps.length-list.length;loading.at=at;
+          loading.expire=()=>{if(serial===token){serial++;failed();}};
           // 第一步由发起它的那次操作收尾时画出来；之后每做完一步在这里推进度。
           if(!fresh)refresh();
           work.then(()=>{if(serial===token){list.shift();next();}},()=>{if(serial===token)failed();});
+          // 超时后 serial 已经换了：迟到的结果不再接。
           return;
         }
         list.shift();
@@ -461,6 +465,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   // 每帧一次，在 game.tick 之后。
   function frame(){
     drain();
+    if(loading&&now()-loading.at>LOAD_TIMEOUT&&!(host.suspended&&host.suspended()))loading.expire();
     if(s.stage==='swim'&&base==='hud'&&!s.portrait)hud.frame(s);
     else if(!club.busy){
       const t=Math.floor(now()/1000);
@@ -473,6 +478,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   // 页面回到前台（或广告、竖屏结束）。
   function resumed(){
+    // 后台里的时间不算在加载超时里。
+    if(loading)loading.at=now();
     if(retry){const again=retry;retry=null;again();}
     settle();
   }

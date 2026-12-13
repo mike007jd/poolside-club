@@ -2110,6 +2110,19 @@ async function testLoading(){
   t.press('retry');assert(t.view.loading==='venue:rain'&&jobs.length===2&&!t.view.pop&&t.layer('pop').screen==='renderLoading');
   jobs[1].fail();await settle();assert(t.view.pop==='renderLoadFail');t.press('cancel');
   assert(!t.view.pop&&!t.layer('pop')&&t.view.selected==='sunset'&&t.s.venue===BAY&&!club.active&&club.tickets===5);
+  // A load that neither lands nor fails would leave the player behind a screen with no button: after 25 seconds
+  // it counts as failed, and what arrives later is ignored. Time spent in the background does not count.
+  {
+    const v=setup();v.t=visit(v.club,{view:{prepare:(venue,swim)=>new Promise(done=>v.jobs.push({done}))},host:{now:c.now,suspended:()=>v.state.suspended}});
+    v.t.press('venue','rain');c.add(24000);v.t.app.frame();
+    assert(v.t.view.loading==='venue:rain'&&!v.t.view.pop);
+    v.state.suspended=true;c.add(60000);v.t.app.frame();assert(v.t.view.loading==='venue:rain');
+    v.state.suspended=false;v.t.app.resumed();c.add(24000);v.t.app.frame();assert(v.t.view.loading==='venue:rain');
+    c.add(2000);v.t.app.frame();
+    assert(!v.t.view.loading&&v.t.view.pop==='renderLoadFail'&&v.t.s.venue===BAY);
+    v.jobs[0].done();await settle();assert(v.t.s.venue===BAY&&v.t.view.pop==='renderLoadFail');
+    v.t.press('cancel');assert(!v.t.view.pop&&v.t.view.selected==='sunset');
+  }
   // A reward waiting to be shown comes first; the loading state is behind it and is there when it is taken.
   ({t,club,jobs,state}=setup());
   t.press('venue','rain');t.press('open','checkin');t.press('checkin');
