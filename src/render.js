@@ -265,6 +265,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
   const droplets=waterEntry();
   const glints=require('./gleam.js').makeGleam(T,mat);
   const lanterns=require('./night.js').lanterns(T,mat);
+  const regatta=require('./regatta.js').regatta(T,mat,S.root);
   const swimmersBelow=require('./companions.js').companions(T,mat);
   let glinting=false,following=false;
   // One screen-aligned stroke per falling drop. The shader uses the same
@@ -343,7 +344,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     renderer.render(screen,flat);
     if(state.reef)renderer.render(reef.animals,camera);
     if(following)renderer.render(swimmersBelow.layer,camera);
-    if(unis.night.value)renderer.render(lanterns.layer,camera);
+    if(venue.id===BAY.id)renderer.render(unis.night.value?lanterns.layer:regatta.layer,camera);
     if(glinting)renderer.render(glints.layer,camera);
   }
   let lastFrame=null,backdrop=-1,revision=-1;
@@ -438,7 +439,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...Object.values(textures),fsGeom,...mats,blank,...Object.values(swimmers).map(s=>s.paint.map),...Object.values(gears).flatMap(g=>[g.paint.map,...Object.values(g.shapes)])])x.dispose();
     for(const layer of [scene,arms,spray])layer.traverse(obj=>{if(obj.geometry)obj.geometry.dispose();});
     for(const tex of Object.values(textures))if(tex.image&&tex.image.close)tex.image.close();
-    reef?.dispose();glints.dispose();swimmersBelow.dispose();lanterns.dispose();renderer.dispose();
+    reef?.dispose();glints.dispose();swimmersBelow.dispose();lanterns.dispose();regatta.dispose();renderer.dispose();
   }
   function capture(s){invalidate();draw(s);return renderer.domElement;}
   return {resize,draw,capture,lens:data.lens,prepareReef,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,restore,destroy};

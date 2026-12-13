@@ -156,18 +156,21 @@ function yellowtail(T){
   }
   return b.finish();
 }
-function gull(T){
-  const b=builder(T),{surface,oval,rod}=b;
-  oval(60,0xecece5,[0,0,0],.243,.087,.084,8,5);
-  oval(60,0xfffdee,[.202,.064,0],.085,.081,.079,8,5);
-  rod(60,0xd98a27,[.259,.062,0],[.347,.056,0],.029,.004);
-  surface(60,0xcfdee0,1,1,(u,v)=>[-.15-.24*v,v*.034,(u-.5)*(.096+.157*v)]);
-  for(const side of sides)surface(61,0xf0efec,2,12,(u,v)=>{
+function seabird({surface,oval,rod},id){
+  oval(id,0xecece5,[0,0,0],.243,.087,.084,8,5);
+  oval(id,0xfffdee,[.202,.064,0],.085,.081,.079,8,5);
+  rod(id,0xd98a27,[.259,.062,0],[.347,.056,0],.029,.004);
+  surface(id,0xcfdee0,1,1,(u,v)=>[-.15-.24*v,v*.034,(u-.5)*(.096+.157*v)]);
+  for(const side of sides)surface(id+1,0xf0efec,2,12,(u,v)=>{
     const tip=v>.72?[.022,.039,.051]:v>.49?[.49,.54,.56]:[.91,.92,.86];
     const width=.185*(1.-v*v*v);
     const x=.11*sin(PI*v)-.23*v*v+(u-.51)*width;
     return [x,.154*sin(PI*v)+.044*sin(PI*u)*(1.-v),side*.664*v,tip];
   });
+}
+function gull(T){
+  const b=builder(T);
+  seabird(b,60);
   return b.finish();
 }
-module.exports={turtle,cetacean,manta,jellyfish,yellowtail,gull};
+module.exports={turtle,cetacean,manta,jellyfish,yellowtail,gull,seabird};

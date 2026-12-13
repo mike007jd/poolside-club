@@ -107,30 +107,32 @@ function boathouse({box,rod,surface,oval}){
   }
 }
 
-function boats({rod,surface,box}){
+function sailboat({rod,surface,box},id,local,sailColor,scale=1,yaw=0){
+  surface(id,0x36281e,24,5,(u,v)=>{
+    const t=u*TAU,x=cos(t),z=sin(t)*(.63-.11*x);
+    return local(x*(1.52+.34*v),-.41+v*.65+x*x*.13,z*(.81+.19*v));
+  });
+  for(let j=0;j<=2;j++)surface(id,j===0?blue:white,24,1,(u,v)=>{
+    const x=cos(u*TAU),z=sin(u*TAU)*(.63-.11*x);
+    const width=1.-(j===2?v:0);
+    return local(x*1.861*width,.24+.049*(j+v)+x*x*.13*width,z*width);
+  });
+  box(id,white,local(-.38,.53,0),.86*scale,.31*scale,.65*scale,yaw);
+  for(const j of [-1,1])box(id,0x143751,local(-.36,.55,j*.33),.56*scale,.16*scale,.021*scale,yaw);
+  rod(id,trim,local(0,0,0),local(0,4.4,0),.032,.019);
+  for(const side of [-1,1]){
+    rod(id,trim,local(0,4.35,0),local(side*1.8,.42,0),.012);
+    for(let j=0;j<4;j++)surface(id,side<0||j===2?white:sailColor,6,3,(u,t)=>{
+      const v=(j+t)/4;
+      return local(side*(.078+u*(1-v)*(side<0?1.33:1.66)),.67+v*3.58*(side<0?1:.82),.63*sin(PI*u)*(1-v));
+    });
+  }
+}
+function boats(batch){
   for(const [theta,r,scale,yaw] of [[.65,36,1,.02],[1.5,45,.85,.46],[3.47,41,1.42,0],[5.71,38,.97,.93]]){
     const center=ring(r,theta,.1);
     const local=(x,y,z)=>plus(center,scale*(x*cos(yaw)+z*sin(yaw)),scale*y,scale*(z*cos(yaw)-x*sin(yaw)));
-    const sailColor=theta>.7?0xf5a347:0xee5f38;
-    surface(19,0x36281e,24,5,(u,v)=>{
-      const t=u*TAU,x=cos(t),z=sin(t)*(.63-.11*x);
-      return local(x*(1.52+.34*v),-.41+v*.65+x*x*.13,z*(.81+.19*v));
-    });
-    for(let j=0;j<=2;j++)surface(19,j===0?blue:white,24,1,(u,v)=>{
-      const x=cos(u*TAU),z=sin(u*TAU)*(.63-.11*x);
-      const width=1.-(j===2?v:0);
-      return local(x*1.861*width,.24+.049*(j+v)+x*x*.13*width,z*width);
-    });
-    box(19,white,local(-.38,.53,0),.86*scale,.31*scale,.65*scale,yaw);
-    for(const j of [-1,1])box(19,0x143751,local(-.36,.55,j*.33),.56*scale,.16*scale,.021*scale,yaw);
-    rod(19,trim,center,local(0,4.4,0),.032,.019);
-    for(const side of [-1,1]){
-      rod(19,trim,local(0,4.35,0),local(side*1.8,.42,0),.012);
-      for(let j=0;j<4;j++)surface(19,side<0||j===2?white:sailColor,6,3,(u,t)=>{
-        const v=(j+t)/4;
-        return local(side*(.078+u*(1-v)*(side<0?1.33:1.66)),.67+v*3.58*(side<0?1:.82),.63*sin(PI*u)*(1-v));
-      });
-    }
+    sailboat(batch,19,local,theta>.7?0xf5a347:0xee5f38,scale,yaw);
   }
 }
-module.exports={boathouse,boats};
+module.exports={boathouse,boats,sailboat};

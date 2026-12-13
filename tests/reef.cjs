@@ -32,7 +32,14 @@ function inspect(T){
   for(let slot=0;slot<COUNT;slot++)check(garden(T,slot),true);
   check(forms.turtle(T));check(forms.cetacean(T,true));check(forms.cetacean(T,false));
   check(forms.manta(T));check(forms.jellyfish(T));check(forms.yellowtail(T));check(forms.gull(T));
-  return triangles;
+  const coast=require('../src/regatta.js').regatta(T,()=>new T.RawShaderMaterial(),'');
+  const before=triangles;
+  assert.equal(coast.layer.children.length,1);
+  const skiff=coast.layer.children[0];
+  check(skiff.geometry);
+  assert(triangles-before<8000,'bay sailing scene exceeds one background batch');
+  skiff.material.dispose();
+  return before;
 }
 const advance=(game,n)=>{for(let i=0;i<n;i++)game.tick(1/60);};
 function sign(){
