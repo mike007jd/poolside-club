@@ -219,7 +219,7 @@ const SCREENS={
   portrait:{name:'竖屏提示',states:[''],view(){return {portrait:true};}},
   loading:{name:'加载中',states:['','progress','fail','fail-only'],view(st){
     if(st==='fail'||st==='fail-only'){if(st==='fail-only')F.loadFail.cancel='';return {base:lobbyBase(),pop:UI.renderLoadFail(F.loadFail)};}
-    return {base:lobbyBase(),pop:UI.renderLoading(st==='progress'?{text:'正在取回泳馆',progress:.62}:F.loading)};
+    return {base:lobbyBase(),pop:UI.renderLoading(st==='progress'?{text:'准备入水 · 落日湾',hint:'转身时，等双圈重合再轻点蹬壁',progress:.5}:F.loading)};
   }},
   // 飘字在三种场合的位置：大厅、开着面板、开着弹窗（确认框 / 领奖）
   toasts:{name:'飘字',states:['','panel','pop','reward'],view(st){

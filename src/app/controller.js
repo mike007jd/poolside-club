@@ -132,7 +132,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const p=top(),q=pops[0];
     if(p)put('panel',...PANELS[p.id](p));else put('panel');
     if(q)put('pop',q.screen,dataOf(q));
-    else if(loading)put('pop','renderLoading',{text:loading.text,...(loading.total>1?{progress:loading.done/loading.total}:{})});
+    else if(loading)put('pop','renderLoading',{...loading.message,...(loading.total>1?{progress:loading.done/loading.total}:{})});
     else put('pop');
   }
   function open(id,params={},{replace=false}={}){
@@ -222,6 +222,17 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(loading)record('wait',{stage:loading.what.split(':')[0],venue:loading.venue,action,wait_ms:Math.max(0,Math.round(now()-loading.start))});
     loading=null;
   }
+  function loadMessage(what,v){
+    const [kind,id]=what.split(':');
+    if(kind==='camera')return {text:'准备取景 · '+v.name,hint:'拖动画面调整取景角度'};
+    if(kind==='fitting')return {text:'正在准备试衣镜',hint:'左右拖动，转动手腕看细节'};
+    if(kind==='venue')return {text:'正在前往 · '+v.name,hint:v.hint};
+    const race=kind==='race'?id:s.race?.id;
+    const breast=focus?.breast??club.ledger.breast;
+    const hint=race?course(race,club.today).rule:breast?'按住划水，双圈重合时松手蹬腿':
+      !v.loop&&!club.read('all.turns')?'转身时，等双圈重合再轻点蹬壁':v.hint;
+    return {text:'准备入水 · '+v.name,hint};
+  }
   function ready(what,steps,then){
     if(loading&&loading.what===what)return;
     const token=++serial,list=steps.slice();
@@ -239,8 +250,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         const [v,swim]=list[0],work=view.prepare&&view.prepare(v,swim);
         if(work){
           const fresh=!loading,at=now();
-          if(fresh)loading={what,token,start:at,venue:v.id,total:steps.length,text:what.startsWith('fitting:')?'正在准备试衣镜':
-            (what.startsWith('venue:')?'正在前往 · ':'准备入水 · ')+v.name};
+          if(fresh)loading={what,token,start:at,venue:v.id,total:steps.length,message:loadMessage(what,v)};
           loading.done=steps.length-list.length;loading.at=at;
           loading.expire=()=>{if(serial===token){serial++;failed('timeout');}};
           // 第一步由发起它的那次操作收尾时画出来；之后每做完一步在这里推进度。

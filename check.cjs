@@ -2338,7 +2338,7 @@ async function testScreens(){
     const t=visit(club,{screens,view:{prepare:(v,swim)=>v.id==='rain'?new Promise((_,no)=>{fail=no;}):swim?new Promise(()=>{}):null},host:{now:c.now,thumb:id=>'t/'+id+'.webp'}});
     t.press('venue','rain');
     check(t,'loading');let m=t.layer('pop').markup;
-    assert(m.includes('pop-load')&&m.includes('正在前往 · 听雨庭')&&m.includes('load-bar idle')&&m.includes('data-act="cancel-load"'));
+    assert(m.includes('pop-load')&&m.includes('正在前往 · 听雨庭')&&m.includes(GARDEN.hint)&&m.includes('load-bar idle')&&m.includes('data-act="cancel-load"'));
     fail(Error('offline'));await settle();
     m=check(t,'load failed');
     assert(m.includes('载入失败')&&m.includes('data-act="retry"')&&m.includes('data-act="cancel"')&&m.includes('取消'));
@@ -2513,10 +2513,11 @@ async function testLoading(){
   // Meanwhile the whole screen is the loading state (no toast, nothing queued): a line and the steps done so far.
   const cover=()=>t.layer('pop')&&t.layer('pop').screen,told=()=>t.layer('pop').d;
   assert(club.tickets===5&&!club.active&&t.view.loading==='join:sunset'&&jobs.length===1&&!t.ui.toasts.length&&!t.view.pop);
-  assert(cover()==='renderLoading');assert.deepStrictEqual(told(),{text:'准备入水 · 落日湾',progress:0});
+  const intro={text:'准备入水 · 落日湾',hint:'转身时，等双圈重合再轻点蹬壁'};
+  assert(cover()==='renderLoading');assert.deepStrictEqual(told(),{...intro,progress:0});
   jobs[0].done();await settle();
   assert(jobs.length===2&&jobs[1].key==='sunset:swim'&&club.tickets===5);
-  assert.deepStrictEqual(told(),{text:'准备入水 · 落日湾',progress:.5});
+  assert.deepStrictEqual(told(),{...intro,progress:.5});
   jobs[1].done();await settle();
   assert(club.tickets===4&&club.active==='sunset'&&t.s.stage==='swim'&&t.view.base==='hud'&&!t.view.loading&&!t.layer('pop'));
   // Cancelling at either step or while changing venues must also invalidate late results.
@@ -2527,6 +2528,19 @@ async function testLoading(){
     assert(v.t.app.handles('cancel-load'));
     v.t.press('cancel-load');v.jobs[stage].done();await settle();
     assert(!v.t.view.loading&&!v.t.layer('pop')&&!v.club.active&&v.club.tickets===5&&v.t.s.venue===BAY);
+  }
+  // Slow entry explains the chosen stroke or event without changing admission.
+  {
+    const {t,club}=setup();
+    t.press('style');t.press('join','sunset');
+    assert(t.layer('pop').d.hint.includes('松手蹬腿'));
+    t.press('cancel-load');t.press('open','events');
+    for(const event of require('./src/race.js').EVENTS){
+      t.press('race',event.id);
+      assert.equal(t.layer('pop').d.hint,event.rule);
+      t.press('cancel-load');
+    }
+    assert(!club.active&&club.tickets===5);
   }
   // Doing something else gives the entry up: nothing is admitted when the load lands later.
   ({t,club,jobs,state}=setup());
@@ -2539,7 +2553,7 @@ async function testLoading(){
   t.press('venue','rain');t.press('venue','baths');
   assert(t.view.selected==='baths'&&t.s.venue===BAY&&t.view.loading==='venue:baths');
   // One step has no fraction to show: the bar just runs.
-  assert(t.layer('pop').screen==='renderLoading');assert.deepStrictEqual(t.layer('pop').d,{text:'正在前往 · 蓝穹浴场'});
+  assert(t.layer('pop').screen==='renderLoading');assert.deepStrictEqual(t.layer('pop').d,{text:'正在前往 · 蓝穹浴场',hint:BATHS.hint});
   for(const j of jobs.slice(1))j.done();
   await settle();
   assert(t.s.venue.id==='baths'&&!t.view.loading&&t.s.stage==='gallery');

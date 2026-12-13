@@ -375,6 +375,8 @@
 .preparing{background:linear-gradient(0deg,rgba(3,17,24,.79),rgba(6,24,30,.62) 62%,rgba(3,17,24,.8))}
 .preparing .load{text-shadow:var(--ts)}
 .preparing .btn{min-width:10rem;background:var(--plate);margin-top:1.1rem}
+.load-tip{position:absolute;bottom:calc(var(--sb) + 3rem);font-size:1.45rem;color:var(--txs);text-shadow:var(--ts);animation:pc-fade .3s .75s both}
+.load-tip:empty{display:none}
 .load{display:flex;flex-direction:column;align-items:center;gap:1.4rem;width:26rem;max-width:calc(100% - 6.4rem)}
 .load-t{font:700 1.5rem/1.2 var(--font);letter-spacing:.2rem;margin-right:-.2rem;white-space:nowrap}
 .load-bar{position:relative;display:block;width:100%;height:.3rem;overflow:hidden;background:rgba(255,255,255,.22)}

@@ -95,19 +95,21 @@ export function renderPortrait(){
 }
 
 /**
- * 加载中：整屏一行字加一根细进度线（d.progress 0–1；不给就是来回走的不定进度）。d: {text, progress?}
+ * 加载中：一行字加一根细进度线，慢连接再显示本场提示。d: {text, progress?, hint?}
  * 进度变了用 updateLoading(node, d) 就地改。
  */
 export function renderLoading(d={}){
   const p=d.progress;
   return el(`<div class="modal pop pop-load preparing"><div class="load"><b class="load-t">${esc(d.text||'加载中')}</b>
 <span class="${cx('load-bar',p==null&&'idle',p===0&&'begin')}"><i style="width:${p==null?'':(Math.max(0,Math.min(1,p))*100).toFixed(1)+'%'}"></i></span>
-${btn('取消',{act:d.cancelAct||'cancel-load',kind:'plain'})}</div></div>`);
+${btn('取消',{act:d.cancelAct||'cancel-load',kind:'plain'})}</div><span class="load-tip">${esc(d.hint||'')}</span></div>`);
 }
 export function updateLoading(node,d={}){
   const t=node.querySelector('.load-t'),b=node.querySelector('.load-bar'),p=d.progress;
   if(!t||!b)return false;
   t.textContent=d.text||'加载中';
+  const tip=node.querySelector('.load-tip');
+  if(tip.textContent!==(d.hint||''))tip.textContent=d.hint||'';
   b.classList.toggle('idle',p==null);
   b.classList.toggle('begin',p===0);
   b.firstElementChild.style.width=p==null?'':(Math.max(0,Math.min(1,p))*100).toFixed(1)+'%';
