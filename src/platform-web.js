@@ -213,7 +213,8 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   const overlay=makeHud(T,factory);
   const opening=prepare([...new Set(common.concat(required[initial.id]||[],preview?[]:['loggia']))]);
   render=makeRenderer(T,renderer,factory,textures,v=>worlds[v.id],overlay);
-  render.prepare=(v,swim)=>prepare(swim?skin():required[v.id]||[]);
+  // 入水前先对一次存档里的选择：界面可能在同一帧里刚调过 club.setHand 就点了入水，要取的是新选的那只手。
+  render.prepare=(v,swim)=>{if(swim)dress();return prepare(swim?skin():required[v.id]||[]);};
   // 每帧比对一次存档里的选择，变了才动渲染层：界面只管调 club.setHand / equip / unequip。
   // 网格取失败时不在这里重试，留在原来那只手上，等下次改选或入水前的 render.prepare 再取。
   function dress(){

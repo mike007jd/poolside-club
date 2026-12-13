@@ -252,4 +252,6 @@ async function main(){
     console.log('共 '+count+' 张，输出在 '+path.resolve(o.out));
   }finally{await stop();}
 }
-main().catch(e=>{console.error(e.message||e);process.exitCode=1;});
+// 其他开发脚本可以 require 这个文件，借用临时静态服务和无头浏览器这两段。
+if(require.main===module)main().catch(e=>{console.error(e.message||e);process.exitCode=1;});
+else module.exports={serve,findChrome,browser};
