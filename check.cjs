@@ -599,14 +599,21 @@ function testPaceTiers(){
   const report={},ladder={};
   for(const v of VENUES){
     // The lake has no wall to brake for, so its second lap, with a running start, is the fast one.
-    const goals=tiers('fastest_'+v.id),seconds=v.loop?goals[2]*1.75:goals[2]+1;
-    assert(goals.length===6&&goals[0]>=v.length);
+    const goals=M.stats.LENGTH_TIMES[v.id],seconds=v.loop?goals[2]*1.75:goals[2]+1;
+    assert(goals.length===5&&goals[0]>=v.length&&goals.every((g,i)=>!i||g<goals[i-1]));
+    // The ladder: two times once, then each of the next three once and often; the counts are 1000 m of lengths
+    // (250 m for the top), more than a first visit holds.
+    const a=ACHIEVEMENTS.find(x=>x.id==='fastest_'+v.id),n=Math.max(5,Math.round(1000/v.length/5)*5);
+    assert.deepStrictEqual(a.tiers.map(t=>[t.order,t.goal,t.stat.split(/[.:]/)[1]]),
+      [['min',goals[0],'fastest'],['min',goals[1],'fastest'],['max',n,'quick0'],['min',goals[3],'fastest'],['max',n,'quick1'],
+        ['min',goals[4],'fastest'],['max',Math.max(3,Math.round(250/v.length)),'quick2']],v.id);
+    assert(a.tiers.every(t=>t.order==='min'?t.unit==='s'&&/最快单[趟圈]用时$/.test(t.desc):t.unit===(v.loop?'圈':'趟')&&/不超过 [\d.]+ 秒的[趟圈]数$/.test(t.desc)));
     const mash=swimmer(steady(5/60,true),{venue:v.id,seconds}),boost=swimmer(steady(.52,true),{venue:v.id,seconds});
     const sprint=swimmer(racer(.4),{venue:v.id,seconds});
     const lengths=[mash,boost,sprint].map(m=>reached(goals,m.fastest));
-    assert(lengths[0]===3&&lengths[1]>=4&&lengths[1]<6&&lengths[2]===6,v.id+' lengths '+lengths+' '+[mash.fastest,boost.fastest,sprint.fastest]);
+    assert(lengths[0]===3&&lengths[1]===4&&lengths[2]===5,v.id+' lengths '+lengths+' '+[mash.fastest,boost.fastest,sprint.fastest]);
     // The last goal leaves a simulated sprinter 1.5–4% to spare.
-    assert(sprint.fastest<goals[5]*.985&&sprint.fastest>goals[5]*.96,v.id+' margin '+sprint.fastest/goals[5]);
+    assert(sprint.fastest<goals[4]*.985&&sprint.fastest>goals[4]*.96,v.id+' margin '+sprint.fastest/goals[4]);
     report[v.id]=[mash.fastest,boost.fastest,sprint.fastest].map(x=>+x.toFixed(2));
     // Kept-up speed and stroke rate, [speed tier, rate tier]: mashed pulls, quick taps, steady cruise pulls, the
     // boost tempo, a sprint at the fastest even beat, and a sprint eased to last (just inside the sprint tempo).
@@ -639,7 +646,7 @@ function testPaceTiers(){
     assert(goals.length===8&&goals[7]<=top*.97&&goals[7]>=top*.9&&goals[6]>=top*.8,id+' '+goals.slice(6)+' of '+top);
   }
   // Unhurried and quick taps, then steady and uneven pulls, on the first pool.
-  const goals=tiers('fastest_sunset');
+  const goals=M.stats.LENGTH_TIMES.sunset;
   const row=[swimmer(steady(1),{seconds:27}),swimmer(steady(.8),{seconds:23}),swimmer(steady(.6),{seconds:20}),swimmer(steady(.7,true),{seconds:16}),swimmer((s,k)=>({gap:k%2?.36:.68,pull:true}),{seconds:16})];
   assert.deepStrictEqual(row.map(m=>reached(goals,m.fastest)),[1,1,2,3,3]);
   console.log('Fastest lengths, mash / boost / sprint',report);
@@ -764,12 +771,12 @@ function testAds(){
   assert.strictEqual(ads.check('nope',t),'unknown');
   assert.strictEqual(ads.check('free_chest',t),null);
   ads.record('free_chest',t);
-  assert(ads.check('free_chest',t+179000)==='cooldown'&&ads.wait('free_chest',t+100000)===80&&!ads.check('free_chest',t+180000));
-  for(let i=1;i<5;i++)ads.record('free_chest',t+i*200000);
+  assert(ads.check('free_chest',t+1799000)==='cooldown'&&ads.wait('free_chest',t+100000)===1700&&!ads.check('free_chest',t+1800000));
+  for(let i=1;i<4;i++)ads.record('free_chest',t+i*2000000);
   assert.strictEqual(ads.check('free_chest',t+1e7),'cap');
   ads.rollDay();assert(!ads.check('free_chest',t+1e7));
-  assert(!ads.record('leave_break',t)&&state.rewarded===5);
-  for(let i=5;i<M.ads.VIP_ADS-1;i++)ads.record('tickets',t);
+  assert(!ads.record('leave_break',t)&&state.rewarded===4);
+  for(let i=4;i<M.ads.VIP_ADS-1;i++)ads.record('tickets',t);
   assert(!ads.vip&&ads.record('tickets',t)&&ads.vip);
 }
 function testTaskDraw(){
@@ -874,7 +881,7 @@ async function testClubFlow(){
   while(!club.vip){
     const id=['tickets','free_chest'].find(p=>!club.offer(p));
     if(id)assert((await club.watch(id)).ok);
-    else c.add(club.offer('free_chest')==='cooldown'?181000:86400000);
+    else c.add(club.offer('free_chest')==='cooldown'?1801000:86400000);
   }
   assert(club.wallet().vipAds===15&&club.notices.some(n=>n.type==='vip'));
   club=createClub(box.host);
@@ -948,16 +955,20 @@ async function testEconomy(){
   const E=require('./tools/economy.cjs');
   // A novice's first length, tapped slowly, unevenly, mashed, or mashed with full pulls: three banners at
   // most (the water moment, the timed length, one kept-up pace), worth no more than 150 m of mileage coins.
-  // Whoever arrives able to sprint gets no more banners than that: one tier of speed, one of rate, the timed length.
+  // Whoever arrives able to sprint gets no more than that either: one tier of speed, one of rate, two of the timed length.
   for(const kind of ['casual','skilled','expert']){
     const f=E.firstLength(kind,1);
-    assert(f.banners<=3&&f.list.filter(x=>/^(speed|cadence) /.test(x)).every(x=>/ 0→1$/.test(x))&&f.coins<=60,JSON.stringify(f));
+    assert(f.banners<=3&&f.list.filter(x=>/^(speed|cadence) /.test(x)).every(x=>/ 0→1$/.test(x))&&f.coins<=25,JSON.stringify(f));
+    assert(f.list.filter(x=>/^fastest_/.test(x)).every(x=>/ 0→[12]$/.test(x)),JSON.stringify(f.list));
   }
+  // A whole first visit leaves the best sprinter on the second tier of the timed lengths: the third is 40 of them.
+  const first=await E.session('expert',{minutes:6});
+  assert(first.visits===1&&first.reached.fastest_sunset===2,JSON.stringify(first.reached));
   const firsts=[];
   for(const kind of E.NOVICES)for(const seed of [1,2,3]){
     const f=E.firstLength(kind,seed);
     firsts.push(f.kind+' '+f.banners+'/'+f.coins);
-    assert(f.banners<=3&&f.tiers<=5&&f.coins<=30,JSON.stringify(f));
+    assert(f.banners<=3&&f.tiers<=4&&f.coins<=25,JSON.stringify(f));
     // Of speed and stroke rate a novice gets the lowest tier at most.
     assert(f.list.filter(x=>/^(speed|cadence) /.test(x)).every(x=>/ 0→1$/.test(x)),JSON.stringify(f.list));
   }
@@ -976,11 +987,17 @@ async function testEconomy(){
   // A swimmer who arrives with the rhythm has one tier of each after the first visit and is in the middle of the
   // ladders after five: the totals take lengths, not skill.
   assert(expert.steps[0]==='sunset 1/1'&&tier(expert,'speed')>=3&&tier(expert,'speed')<=5&&tier(expert,'cadence')>=3&&tier(expert,'cadence')<=5,expert.steps.join());
-  // Watching every ad on offer does not open a third venue either.
-  const ads=await E.session('expert',{ads:true});
-  assert(ads.level<=5&&ads.venues<=3&&ads.from.ads>0&&ads.coins>expert.coins,JSON.stringify(ads));
+  // Watching every ad on offer is worth a tenth to a third more coins and no experience: it opens no venue,
+  // skips no level, and still does not pay for the dearest band (1400), let alone the dearest lacquer (1800).
+  const watched=[];
+  for(const base of rows){
+    const ads=await E.session(base.kind,{ads:true});
+    watched.push(ads);
+    assert(ads.coins<1400&&ads.coins>=base.coins*1.1&&ads.coins<=base.coins*1.35,base.kind+' '+base.coins+' → '+ads.coins);
+    assert(ads.xp===base.xp&&ads.level===base.level&&ads.venues===base.venues&&ads.from.ads>0&&ads.from.ads<=130,JSON.stringify(ads));
+  }
   console.log('First length, banners/coins',firsts.join(', '));
-  console.log('First half hour, coins / xp / level / tiers',Object.fromEntries([...rows,ads].map(r=>[r.kind+(r.ads?'+ads':''),[r.coins,r.xp,r.level,r.tiers].join(' / ')])));
+  console.log('First half hour, coins / xp / level / tiers',Object.fromEntries([...rows,...watched].map(r=>[r.kind+(r.ads?'+ads':''),[r.coins,r.xp,r.level,r.tiers].join(' / ')])));
 }
 async function testSettlement(){
   const calls=[],c=clock();
@@ -1000,7 +1017,7 @@ async function testSettlement(){
   assert((await request).ok&&club.coins===before+5&&(await club.watch('settle_double')).reason==='none');
   assert.deepStrictEqual(calls,['settle_double:rewarded','settle_double:rewarded']);
   assert.strictEqual(club.tickets,3);
-  assert.strictEqual(walk(club,600).double,100);
+  assert.strictEqual(walk(club,600).double,30);
   club.dismiss();assert((await club.watch('settle_double')).reason==='none');
   // Interstitials follow visits of three minutes or more, respect the gap, and pay nothing.
   assert(!walk(club,10,179).interstitial);
@@ -1081,8 +1098,18 @@ async function testAchievementRules(){
   club.track('length',{seconds:30});assert(fast().tier===0);
   club.track('length',{seconds:21});assert(fast().tier===1);
   club.track('length',{seconds:25});assert(fast().tier===1&&fast().value===21);
-  club.track('length',{seconds:14});assert(fast().tier===3&&!fast().done);
-  club.track('length',{seconds:12});assert(fast().tier===6&&fast().done);
+  // A time swum once is one tier; the next asks for that pace often: 40 lengths of the 25 m pool inside 15 s.
+  club.track('length',{seconds:14});
+  assert(fast().tier===2&&fast().order==='max'&&fast().unit==='趟'&&fast().goal===40&&fast().value===1&&fast().desc==='在落日湾用时不超过 15 秒的趟数');
+  // One 12-second length is the fastest there is and still two tiers: the rest is lengths.
+  club.track('length',{seconds:12});assert(fast().tier===2&&fast().value===2);
+  for(let i=0;i<38;i++)club.track('length',{seconds:14.9});
+  // The fortieth brings the count and, with it, the 13.4 s already swum; the next count has the one 12-second length.
+  assert(fast().tier===4&&fast().goal===40&&fast().value===1&&fast().desc.includes('13.4 秒'));
+  for(let i=0;i<39;i++)club.track('length',{seconds:13});
+  assert(fast().tier===6&&fast().goal===10&&fast().value===1&&!fast().done);
+  for(let i=0;i<9;i++)club.track('length',{seconds:12.2});
+  assert(fast().tier===7&&fast().done);
   // The kept-up ladders read a stat per tier: the row shows the next tier's own goal, progress and wording.
   const speed=()=>club.achievements().find(x=>x.id==='speed');
   assert(speed().tier===0&&speed().goal===15&&speed().desc.includes('1.8 m/s 以上一口气')&&speed().descs.length===8);
@@ -1106,7 +1133,7 @@ async function testAchievementRules(){
   // Claim the three distance tiers reached at once; doubled through an ad.
   const coins=club.coins,xp=club.level().xp,claim=await club.watch('achievement_double',{id:'distance'});
   const pay=M.achievements.BY_ID.distance.tiers.slice(0,3).reduce((s,t)=>s+t.reward.coins,0);
-  assert(claim.ok&&claim.reward.from===0&&claim.reward.to===3&&club.coins===coins+2*pay&&club.level().xp===xp+2*pay);
+  assert(claim.ok&&claim.reward.from===0&&claim.reward.to===3&&club.coins===coins+2*pay&&club.level().xp===xp+pay);
   assert((await club.watch('achievement_double',{id:'distance'})).reason==='invalid');
   assert(!club.claimAchievement('distance')&&club.claimAchievement('kilometre').reward.coins>0);
   // Night swims count between midnight and five.
@@ -1138,8 +1165,8 @@ async function testTrials(){
   club.leave();assert(club.ledger.gear===0);
   // Free chest: random coins within the table range, with a cooldown.
   const before=club.coins,r=await club.watch('free_chest');
-  assert(r.ok&&club.coins-before>=20&&club.coins-before<=60&&(await club.watch('free_chest')).reason==='cooldown');
-  assert(club.ads().find(p=>p.id==='free_chest').wait===180);
+  assert(r.ok&&club.coins-before>=20&&club.coins-before<=40&&(await club.watch('free_chest')).reason==='cooldown');
+  assert(club.ads().find(p=>p.id==='free_chest').wait===1800);
 }
 async function testBundle(){
   // esbuild resolves modules by path: same-named files stay distinct, CommonJS and src/ui ES modules mix.
@@ -1336,7 +1363,7 @@ async function testAdHost(){
     const c=clock(),club=createClub({now:c.now,showAd:ads.show,adReady:()=>ads.ready()});
     let coins=club.coins,r=club.watch('free_chest');await settle();ad.close({isEnded:false});
     assert(!(await r).ok&&club.coins===coins);
-    c.add(200000);coins=club.coins;r=club.watch('free_chest');await settle();ad.close({isEnded:true});
+    c.add(2000000);coins=club.coins;r=club.watch('free_chest');await settle();ad.close({isEnded:true});
     assert((await r).ok&&club.coins>coins);
   }
   // Host order: PoolsideAds bridge, then tap, then adBreak.
@@ -1505,7 +1532,7 @@ function testModel(){
   assert.deepStrictEqual([d.wallet,d.vip,d.ticketCost,d.selected,d.topup],[{coins:0,tickets:5},false,1,'sunset',{coin:true,ticket:true}]);
   assert.deepStrictEqual(d.venues.map(v=>v.state),['open','trial','trial','trial','trial','trial']);
   assert(d.venues.every(v=>v.thumb==='t/'+v.id&&v.best===0)&&d.venues[1].unlock==='泳社 2 级开放'&&d.venues[0].unlock==='');
-  assert(d.chest.state==='ad'&&d.chest.seconds===0&&d.chest.left===5&&d.badges.checkin===true);
+  assert(d.chest.state==='ad'&&d.chest.seconds===0&&d.chest.left===4&&d.badges.checkin===true);
   // Nothing that needs an ad is offered where no ad can play, and nothing is given in its place.
   d=model.lobby(bare,{selected:'nope',now:c.now()});
   assert(d.chest===null&&d.selected==='sunset'&&!d.topup.coin&&!d.topup.ticket);
@@ -1525,8 +1552,8 @@ function testModel(){
     const day=M.calendar.dayOf(c.now()),states=(club,kind)=>model.topup(club,kind).offers.map(o=>[o.state,o.disabled,o.seconds]);
     assert.deepStrictEqual(states(ads,'ticket'),[['full',true,0]]);
     assert.deepStrictEqual(states(clubOf({v:SAVE,day,tickets:2}),'ticket'),[['ready',false,0]]);
-    assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:1},last:{free_chest:c.now()-60000}}}),'coin'),[['wait',true,120]]);
-    assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:5,tickets:6}}}),'coin'),[['out',true,0]]);
+    assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:1},last:{free_chest:c.now()-60000}}}),'coin'),[['wait',true,1740]]);
+    assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:4,tickets:6}}}),'coin'),[['out',true,0]]);
   }
   // Monday noon: the daily list resets at midnight, the weekly one next Monday.
   assert.strictEqual(model.tasks(ads,{now:c.now()}).resetSeconds,43200);
@@ -1763,17 +1790,17 @@ async function testApp(){
   // The free chest pays within its range and then counts down.
   coins=club.coins;t.press('chest');await settle();
   assert(club.coins-coins>=20&&club.coins-coins<=60&&t.view.pop==='renderReward');
-  t.ok();assert(t.layer('base').d.chest.state==='wait'&&t.layer('base').d.chest.seconds===180);
+  t.ok();assert(t.layer('base').d.chest.state==='wait'&&t.layer('base').d.chest.seconds===1800);
   t.press('chest');await settle();assert(!t.view.pop&&t.ui.toasts.pop().text.includes('后可以再开'));
   // While it does, the coin top-up lists it greyed out with the time left: the button takes no tap,
   // the countdown runs by itself, and the entry comes back when the wait is over.
   t.press('topup','coin');
   let offer=()=>t.layer('pop').d.offers[0];
-  assert(t.view.pop==='renderTopup'&&offer().state==='wait'&&offer().disabled&&offer().seconds===180&&offer().note==='3:00 后可以再领');
+  assert(t.view.pop==='renderTopup'&&offer().state==='wait'&&offer().disabled&&offer().seconds===1800&&offer().note==='30:00 后可以再领');
   coins=club.coins;const said=t.ui.toasts.length;t.press('offer','free_chest');await settle();
   assert(!club.busy&&club.coins===coins&&t.view.pop==='renderTopup'&&t.ui.toasts.length===said);
-  c.add(4000);t.app.frame();assert(offer().seconds===176&&offer().note==='2:56 后可以再领'&&t.ui.again.pop,'redrawn in place of itself, without the entrance');
-  c.add(176000);t.app.frame();assert(offer().state==='ready'&&!offer().disabled&&offer().seconds===0&&offer().note.startsWith('今天还可以领 4 次'));
+  c.add(4000);t.app.frame();assert(offer().seconds===1796&&offer().note==='29:56 后可以再领'&&t.ui.again.pop,'redrawn in place of itself, without the entrance');
+  c.add(1796000);t.app.frame();assert(offer().state==='ready'&&!offer().disabled&&offer().seconds===0&&offer().note.startsWith('今天还可以领 3 次'));
   t.press('offer','free_chest');await settle();
   assert(club.coins>coins&&t.view.pop==='renderReward');t.ok();
   // An interface that can patch the pop-up is not asked to rebuild it for a second gone by, only when an entry changes state.
@@ -1782,15 +1809,15 @@ async function testApp(){
     v.press('topup','coin');
     const builds=v.calls.renders.renderTopup,was=v.layer('pop');
     c.add(1000);v.app.frame();c.add(1000);v.app.frame();v.app.frame();
-    assert.deepStrictEqual(patched,[179,178]);assert(v.calls.renders.renderTopup===builds&&v.layer('pop')===was);
-    c.add(178000);v.app.frame();
+    assert.deepStrictEqual(patched,[1799,1798]);assert(v.calls.renders.renderTopup===builds&&v.layer('pop')===was);
+    c.add(1798000);v.app.frame();
     assert(v.calls.renders.renderTopup===builds+1&&v.layer('pop').d.offers[0].state==='ready');
     v.press('cancel');assert(!v.view.pop);
   }
   t.app.refresh();
   const shows=t.ui.shows;
   c.add(1000);t.app.frame();assert(t.ui.shows===shows,'the countdown alone does not rebuild the lobby every second');
-  c.add(180000);t.app.frame();assert(t.layer('base').d.chest.state==='ad');
+  c.add(1800000);t.app.frame();assert(t.layer('base').d.chest.state==='ad');
 
   // Three minutes in the pool: the interstitial follows the leave and the settlement can then be doubled.
   const shown=[];
@@ -1805,12 +1832,12 @@ async function testApp(){
   assert(club.busy&&t.view.panel==='result'&&shown.join()==='leave_break:interstitial');
   await settle();
   let res=t.layer('panel').d;
-  assert(res.canDouble&&res.coins===46&&res.double===46&&res.distance===230&&!res.records.distance&&res.level.gained===230&&club.coins===46);
+  assert(res.canDouble&&res.coins===46&&res.double===30&&res.distance===230&&!res.records.distance&&res.level.gained===230&&club.coins===46);
   t.press('double-result');await settle();
-  assert(t.view.panel===''&&shown[1]==='settle_double:rewarded'&&t.ui.toasts.pop().text==='再领 46 金币');
+  assert(t.view.panel===''&&shown[1]==='settle_double:rewarded'&&t.ui.toasts.pop().text==='再领 30 金币');
   // The level reward waited for the settlement to close.
   assert(t.view.pop==='renderReward'&&t.layer('pop').d.kind==='levelup'&&t.layer('pop').d.level===club.level().level);
-  assert.strictEqual(club.coins,92+t.layer('pop').d.rewards.filter(x=>x.kind==='coin').reduce((n,x)=>n+x.amount,0));
+  assert.strictEqual(club.coins,76+t.layer('pop').d.rewards.filter(x=>x.kind==='coin').reduce((n,x)=>n+x.amount,0));
   assert(t.layer('pop').d.unlocks.join()==='新场馆开放 · 听雨庭');
   t.ok();assert(!club.level().claimable);
   // A venue behind a level opens once for an ad; that visit takes no ticket.
@@ -1982,7 +2009,7 @@ async function testScreens(){
     if(ads){
       // A chest just opened: the coin top-up lists it with the wait and a button that cannot be tapped.
       t.press('chest');await settle();t.ok();t.press('topup','coin');m=check(t,tag+' top-up on cooldown');
-      assert(/3:00 后可以再领/.test(m)&&/<button[^>]*data-act="offer"[^>]*disabled/.test(m)&&!/adtag/.test(m));
+      assert(/30:00 后可以再领/.test(m)&&/<button[^>]*data-act="offer"[^>]*disabled/.test(m)&&!/adtag/.test(m));
       t.press('cancel');
     }
   }

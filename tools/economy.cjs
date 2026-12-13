@@ -8,7 +8,7 @@
 const {createGame}=require('../src/game-core.js');
 const {createClub}=require('../src/meta/index.js');
 const {VENUES}=require('../src/venues.js');
-const A=require('../src/meta/achievements.js');
+const A=require('../src/meta/achievements.js'),D=require('../src/meta/ads.js');
 const {SWIFT,BRISK}=require('../src/meta/stats.js');
 
 function rng(seed){
@@ -148,8 +148,8 @@ function session(kind,{minutes=30,stint=300,lobby=45,ads=false,seed=1}={}){
   const take=(key,f)=>{const before=club.coins;f();log[key]+=club.coins-before;};
   const claims=async()=>{
     if(ads){
-      // 双倍留给最值钱的三项。
-      const best=club.achievements().filter(a=>a.claimable).sort((a,b)=>b.due.coins-a.due.coins).slice(0,3);
+      // 双倍留给最值钱的几项（每日次数在 ads.js）。
+      const best=club.achievements().filter(a=>a.claimable).sort((a,b)=>b.due.coins-a.due.coins).slice(0,D.PLACEMENT.achievement_double.daily);
       for(const a of best){const before=club.coins;if((await club.watch('achievement_double',{id:a.id})).ok)log.achievements+=club.coins-before;}
     }
     take('achievements',()=>club.claimAchievements());
@@ -204,6 +204,12 @@ if(require.main===module)(async()=>{
   const rows=[];
   for(const ads of [false,true])for(const kind of ['slow','uneven','mashpull','casual','skilled','expert'])rows.push(await session(kind,{ads}));
   console.table(rows.map(({from,steps,reached,...r})=>({...r,...Object.fromEntries(Object.entries(from).map(([k,v])=>['￥'+k,v]))})));
+  // 不看广告 / 看满广告：金币、经验、等级，以及看满广告多出来的金币占比。
+  console.table(rows.filter(r=>!r.ads).map(r=>{
+    const w=rows.find(x=>x.ads&&x.kind===r.kind);
+    return {kind:r.kind,coins:r.coins,'coins+ads':w.coins,'+%':Math.round((w.coins/r.coins-1)*100),xp:r.xp,'xp+ads':w.xp,level:r.level,'level+ads':w.level};
+  }));
+  console.table(D.PLACEMENTS.map(p=>({id:p.id,type:p.type,daily:p.daily,cooldown:p.cooldown,reward:JSON.stringify(p.reward)})));
   for(const r of rows)if(!r.ads)console.log(r.kind,'速度/划频档位逐次入馆',r.steps.join('  '),process.argv.includes('--detail')?JSON.stringify(r.reached):'');
   console.log('成就总档数',A.TOTAL_TIERS,'全部领完的金币',A.ACHIEVEMENTS.reduce((n,a)=>n+a.tiers.reduce((m,t)=>m+t.reward.coins,0),0));
 })();

@@ -275,9 +275,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const take=()=>{const c=club.claimAchievement(id);if(c)granted('成就奖励',c.reward);};
     // 双倍是发奖本身：要在领取之前问。
     if(club.offer('achievement_double',{id})){take();return;}
-    pop('renderReward',M.rewardPop(club,a.name,a.due,{canDouble:true}),{
+    pop('renderReward',M.rewardPop(club,a.name,a.due,{canDouble:true,doubleText:'金币双倍'}),{
       ok:take,
-      double(){ad('achievement_double',{id},c=>{pops.shift();if(c)granted('成就奖励 ×2',c.reward);});return false;}
+      double(){ad('achievement_double',{id},c=>{pops.shift();if(c)granted('成就奖励 · 金币双倍',c.reward);});return false;}
     });
   }
   function topup(kind){

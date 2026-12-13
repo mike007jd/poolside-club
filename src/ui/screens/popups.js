@@ -1,5 +1,5 @@
 // 弹出层：领奖演出（普通 / 腕饰与美甲 / 升级 / 新场馆 / VIP）、确认框、金币泳券领取、等待；另有竖屏提示、加载中、载入失败三个整屏状态。
-// 领奖动作：ok / double（看广告双倍，d.canDouble 为真才有）/ equip(<物品 id>)
+// 领奖动作：ok / double（看广告双倍，d.canDouble 为真才有；d.doubleText 换按钮上的字，比如只翻金币时写「金币双倍」）/ equip(<物品 id>)
 // 确认动作：d.act（确认）/ cancel
 // 领取动作：offer(<offer id>) / cancel
 import {el,esc,num,cx,runCounts} from '../dom.js';
@@ -27,7 +27,7 @@ export function renderReward(d){
   }else if(d.kind==='vip'){
     hero=`<div class="pr-col"><div class="pr-big">${icon('ticket')}</div>${d.text?`<div class="pr-name"><b>${esc(d.text)}</b></div>`:''}</div>`;
   }
-  if(d.canDouble)acts=btn('收下',{kind:'plain',act:'ok',size:'lg'})+btn('双倍领取',{ad:true,act:'double',size:'lg'});
+  if(d.canDouble)acts=btn('收下',{kind:'plain',act:'ok',size:'lg'})+btn(d.doubleText||'双倍领取',{ad:true,act:'double',size:'lg'});
   // 同一张奖励重画（比如双倍的广告没看完）不重播；内容换了才算新的一次演出
   const sig=[d.kind,d.title,d.gear?d.gear.id:'',d.level||'',(d.rewards||[]).map(r=>r.kind+(r.amount||'')+(r.gear?r.gear.id:'')).join('+')].join('|');
   return runCounts(el(`<div class="${cx('modal pop pop-reward','k-'+d.kind,d.kind==='gear'&&d.gear&&'r'+d.gear.rarity)}" data-sig="${esc(sig)}"><div class="pr-body"><h2 class="pr-title">${esc(d.title)}</h2><div class="pr-main">${hero}${items?`<div class="pr-items">${items}</div>`:''}</div><div class="pr-acts">${acts}</div></div></div>`));

@@ -102,9 +102,9 @@ function createClub(host={},preview=false){
     }
     return ups.length;
   }
-  // Apply a reward. Coins, xp and tickets scale by `mult`; items never do.
-  function grant(reward,mult=1){
-    const r=reward||{},out={coins:Math.round((r.coins||0)*mult),xp:Math.round((r.xp||0)*mult),
+  // Apply a reward. Coins and tickets scale by `mult`, xp by `xpMult`; items never do.
+  function grant(reward,mult=1,xpMult=mult){
+    const r=reward||{},out={coins:Math.round((r.coins||0)*mult),xp:Math.round((r.xp||0)*xpMult),
       tickets:Math.round((r.tickets||0)*mult),items:[],refunds:[]};
     if(r.item&&P.ITEMS[r.item]){
       if(shop.grant(r.item)){out.items.push(r.item);notify('item',{item:r.item});}
@@ -163,7 +163,7 @@ function createClub(host={},preview=false){
     d.active='';d.trial=null;
     settlement={venue:s.venue,meters:s.meters,seconds:s.seconds,lengths:s.lengths,coins:s.coins,double:0,interstitial:false};
     // Offer the doubled mileage coins once, for visits of at least 25 m.
-    if(s.coins>=5){settlement.double=Math.min(100,s.coins);if(offer('settle_double'))settlement.double=0;}
+    if(s.coins>=5){settlement.double=Math.min(D.PLACEMENT.settle_double.reward.cap,s.coins);if(offer('settle_double'))settlement.double=0;}
     settlement.interstitial=!offer('leave_break');
     save();return {...settlement};
   }
@@ -191,7 +191,8 @@ function createClub(host={},preview=false){
   function claimAchievement(id,mult=1){
     const c=achievements.claim(id);
     if(!c)return null;
-    const reward=sum(c.rewards.map(r=>grant(r,mult)));
+    // The ad doubles the coins; the experience is earned once.
+    const reward=sum(c.rewards.map(r=>grant(r,mult,1)));
     save();return {id,from:c.from,to:c.to,reward};
   }
   function claimAchievements(){
@@ -218,7 +219,7 @@ function createClub(host={},preview=false){
     roll();
     const c=signin.sign(d.day);
     if(!c)return null;
-    const reward=grant(c.reward,mult);
+    const reward=grant(c.reward,mult,1);
     settle(['signin.total','signin.best']);save();
     return {day:c.day,reward};
   }

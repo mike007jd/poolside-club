@@ -123,7 +123,7 @@ export const result={
   coins:262,xp:180,
   level:{level:12,xp:340,xpNext:500,gained:180},  // 领取前的等级与经验，界面自己算是否升级
   canDouble:true,                // 现在能不能看广告翻倍
-  double:100                     // 看完广告再发多少金币（翻倍封顶 100，不一定等于 coins）
+  double:30                      // 看完广告再发多少金币（翻倍封顶 30，不一定等于 coins）
 };
 
 // ——— 4. 商店 / 更衣室 ———
@@ -321,7 +321,7 @@ export const confirmBuy={title:'确认购买',text:'',ok:'购买',cancel:'再看
 export const topup={
   kind:'coin',
   offers:[
-    {id:'free_chest',ad:true,reward:{kind:'coin',amount:20},left:3,max:5,note:'今天还可以领 3 次 · 随机 20–60 枚'},
+    {id:'free_chest',ad:true,reward:{kind:'coin',amount:20},left:3,max:4,note:'今天还可以领 3 次 · 随机 20–40 枚'},
     {id:'tickets',ad:true,reward:{kind:'ticket',amount:3},left:1,max:6,note:'今天还可以领 1 次'}
   ]
 };

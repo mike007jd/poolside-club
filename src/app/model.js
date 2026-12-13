@@ -154,7 +154,7 @@ function result(club,{before=null,thumb=()=>''}={}){
     coins:r.coins,xp,
     level:{level:from.level,xp:cap(from)?1:from.into,xpNext:cap(from)?1:from.need,gained:before&&!cap(from)?Math.max(0,l.xp-from.xp):0},
     canDouble:!club.offer('settle_double'),
-    // 翻倍实际再发的金币（封顶 100），不一定等于 coins。
+    // 翻倍实际再发的金币（有封顶，见 ads.js），不一定等于 coins。
     double:r.double
   };
 }
@@ -279,8 +279,8 @@ function settings(club,{canVibrate=false,version=''}={}){
   return {music:set.music?100:0,ambient:set.ambient?100:0,vibrate:canVibrate&&set.vibrate,calm:set.calm,
     canVibrate,quality:'',qualities:[],version,playerId:''};
 }
-function rewardPop(club,title,reward,{canDouble=false}={}){
-  return {kind:'reward',title,rewards:rewards(club,reward),canDouble};
+function rewardPop(club,title,reward,{canDouble=false,doubleText=''}={}){
+  return {kind:'reward',title,rewards:rewards(club,reward),canDouble,doubleText};
 }
 function gearPop(club,id){
   const i=club.shop().items.find(x=>x.id===id);
