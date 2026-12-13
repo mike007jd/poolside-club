@@ -18,8 +18,7 @@ const {createPhotos}=require('./platform/photos.js');
 const {vibrate,canVibrate,readCapsule,createPlayer}=require('./platform/tap.js');
 
 const {audioBank}=require('./platform/sound.js');
-// Stroke, breath and turn effects, fetched once the first venue is interactive.
-const EFFECTS=['left0','left1','left2','right0','right1','right2','air','air2','surface','exhale','dip','subdip','muffleL','muffleR','award'];
+
 async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leaderboards,shareTemplate,world,panels,report=false}={}){
   const welcome=document.getElementById('launch'),screen=document.createElement('canvas');
   screen.id='drift';
@@ -94,7 +93,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     if(preview||warming)return;
     warming=true;
     render.warm().then(()=>{
-      if(!off){sound.warm(EFFECTS);library();}
+      if(!off)library();
     },e=>{warming=false;if(!off)console.warn(e);});
   }
   function paint(){
@@ -103,6 +102,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     if(!revealed){
       revealed=true;screen.style.opacity='';welcome.remove();
       milestone('world');warm();
+      if(game.s.ambient)sound.warmStart();
     }
     if(!entered&&game.s.stage==='swim'){
       entered=true;milestone('swim');warm();
@@ -257,9 +257,8 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   });
   await nextFrame();await nextFrame();
   if(off)return;
-  if(!preview&&club.hand)library();
-  if(preview)sound.warm(EFFECTS);
-  else{
+  if(!preview){
+    if(club.hand)library();
     try{
       await render.open(initial);
       if(off)return;

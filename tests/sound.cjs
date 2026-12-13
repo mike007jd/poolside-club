@@ -17,7 +17,13 @@ async function verify(){
     return new Promise((resolve,reject)=>{pending[key]=ready=>ready?resolve({key,type:'audio/mpeg'}):reject(Error('local protocol'));});
   }};
   const bank=audioBank(assets,win),voices=url=>sounds.filter(a=>a.src===url);
+  bank.layers(false,false);
+  assert.deepEqual(loads,{});
+  bank.warmStart();
+  assert.deepEqual(loads,{left1:1,right1:1,sweep:1,whip:1});
+  assert.equal(sounds.length,0);
   bank.warm(['left0','left0','dip']);bank.layers(true,true,'sunset');
+  assert.equal(loads.left1,1);assert.equal(loads.dip,1);assert.equal(loads.muffleR,1);
   assert.equal(loads.left0,1);
   bank.play('left0');bank.play('left0');
   pending.left0(true);await next();

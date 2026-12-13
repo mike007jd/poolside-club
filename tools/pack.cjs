@@ -99,10 +99,15 @@ async function gear(id){
   return mesh(Buffer.concat(parts),parts[0].length,rows,{slot:b.slot,alloy:b.alloy,albedo:{type:'image/webp',size:b.image.length}});
 }
 const lod={wave:[320,320],bay:[1600,400],finish:[128,128],loggia:[768,768],dermis:[192,384],pores:[128,128]};
+// These temporary maps share the first swim download with the stroke sounds.
+const lodQuality={loggia:90,dermis:86};
 function texture(key,small=false){
   // Do not subsample RGB channels which encode different physical quantities.
+  const draft=small&&lodQuality[key];
+  const quality=draft||(key==='dermis'?96:key==='bay'||key==='grove'?95:93);
   const options=['wave','finish','pores'].includes(key)?['-lossless']:
-    ['-sharp_yuv','-q',key==='dermis'?'96':key==='bay'||key==='grove'?'95':'93'];
+    ['-sharp_yuv','-q',String(quality)];
+  if(draft)options.push('-m','6');
   if(small)options.push('-resize',...lod[key].map(String));
   else if(key==='bay'||key==='grove')options.push('-resize','3072','768');
   else if(['loggia','court','vault'].includes(key))options.push('-resize','1536','1536');
