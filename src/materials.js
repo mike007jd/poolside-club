@@ -50,10 +50,12 @@ uniform vec4 complexion,lacquer,sheen;
 float visibilityAt(vec3 pos,float cosine){
   vec3 q=lightCoord(pos);
   if(max(abs(q.x-.5),abs(q.y-.5))>.495)return 1.;
+  // Clean skin has no grain to hide the depth map's texel steps where the key light grazes it.
+  float slack=complexion.y*min(.008,.0015*sqrt(1.-cosine*cosine)/max(cosine,.05));
   float a=0.;
   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
     vec2 h=texture2D(handDepth,q.xy+vec2(float(i),float(j))/640.).rg;
-    float d=(h.x+h.y/255.-q.z)*2.25;
+    float d=(h.x+h.y/255.-q.z)*2.25-slack;
     a+=smoothstep(.0017,.005+.004*(1.-cosine),d);
   }
   return 1.-a/9.;
@@ -142,7 +144,8 @@ vec3 skin(vec3 p,vec3 n,vec3 v,float k,vec2 uv,vec2 meta){
   // Warm transmission at the fingertips, broader scattering across the palm.
   vec3 L=normalize(mix(sun,keyDir,through));
   float d=dot(N,L),nv=sat(dot(v,N)),up=sat(.49+.51*N.y);
-  float exposed=visibilityAt(p+n*.0013,sat(dot(n,keyDir)));
+  float facingKey=sat(dot(n,keyDir));
+  float exposed=visibilityAt(p+n*(.0013+.004*silk*sqrt(1.-facingKey*facingKey)),facingKey);
   vec3 shadowTint=mix(vec3(.39,.213,.16),vec3(1.),exposed);
   float back=pow(sat(dot(-v,L)),3.);
   float wrap=pow(sat((d+.39)/1.39),1.51);
