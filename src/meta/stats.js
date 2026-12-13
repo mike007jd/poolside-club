@@ -72,7 +72,7 @@ function createStats(state){
         put('strokes',1,v);
         put('chain',data.chain|0,v);
         const gap=+data.interval;
-        if(!data.alternating||!(gap>0)||gap>=1.6)beats=[];
+        if(!data.alternating||data.rushed||!(gap>0)||gap>=1.6)beats=[];
         else{
           beats.push(gap);
           if(beats.length>WINDOW)beats.shift();

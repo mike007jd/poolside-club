@@ -17,15 +17,18 @@ function def(id,name,desc,group,stat,unit,goals,o={}){
     })});
 }
 // Venue-themed names: [metres, turns or laps, fastest length, water moment], then fastest-length
-// goals in seconds. The first goal is a relaxed 1.25 m/s; the last is about 4% above the best
-// measured with full-power pulls (the swim speed clamp bounds these, not practice time).
+// goals in seconds, set from simulated swimmers (check.cjs holds them to it). Unhurried taps reach
+// the first two, quick taps or steady pulls the third, strong cruise pulls the fourth. The fifth
+// is out of reach of mashing and needs the boost tempo held in rhythm, and the last a sprint
+// spent well: it sits about 2% above a simulated swimmer who sprints evenly and eases off in time.
+// The lake's laps after the first start at speed, so its goals are set from those.
 const THEMES={
-  sunset:['碎金拾浪','落日折返','追日','拾光者',[26,22,19,16.5,14.5]],
-  rain:['檐雨听涟','庭中回身','疾雨穿庭','檐下客',[16,13.5,12,10.5,9.5]],
-  baths:['穹下星游','拱下翻滚','流星过穹','穹顶观星',[36,30,26,22,19.5]],
-  station:['舷窗夜航','深站蹬壁','深流疾行','深海回声',[52,44,37,31,27]],
-  aurora:['极光巡湖','绕岛环光','极光一瞬','极昼守望',[100,85,70,58,51]],
-  canyon:['霞谷温汤','赤壁回旋','霞光掠谷','流霞知音',[42,35,30,25,22]]
+  sunset:['碎金拾浪','落日折返','追日','拾光者',[26,22,18.5,15,13.4,12.8,12.2]],
+  rain:['檐雨听涟','庭中回身','疾雨穿庭','檐下客',[16,13.5,12,9.8,8.85,8.5,8.3]],
+  baths:['穹下星游','拱下翻滚','流星过穹','穹顶观星',[36,30,25,20.4,18,17.1,16.65]],
+  station:['舷窗夜航','深站蹬壁','深流疾行','深海回声',[52,44,35,28.4,25,23.7,23.4]],
+  aurora:['极光巡湖','绕岛环光','极光一瞬','极昼守望',[100,85,67,53.5,47,44.6,43.6]],
+  canyon:['霞谷温汤','赤壁回旋','霞光掠谷','流霞知音',[42,35,28.5,23,20.4,19.3,18.9]]
 };
 // Distance and venues.
 def('distance','逐浪千里','累计游泳里程','distance','all.meters','m',
@@ -44,9 +47,12 @@ for(const v of VENUES){
   def('notes_'+v.id,note,'在'+v.name+'触发「'+v.note+'」的次数','explore','all.notes:'+v.id,'次',[1,5,15,40,100]);
 }
 def('session_lengths','往返不息','单次入馆完成的趟数','lengths','all.sessionLengths','趟',[2,4,8,16,30,50]);
-// Speed and rhythm.
-def('speed','破水而出','最高瞬时速度','speed','all.speed','m/s',[1,1.3,1.6,1.8,2,2.2],{weight:1.5});
-def('cadence','双桨如飞','最高划频（连续交替划水）','speed','all.cadence','划/分',[40,55,70,85,95,104],{weight:1.5});
+// Speed and rhythm. Cruise strokes top out at 2.24 m/s and about 100 strokes a minute. Beyond
+// that the speed goals need the boost tempo in rhythm (2.5), a sprint (2.8), a full sprint with
+// strong pulls (3) and one at close to the fastest even beat (3.2); the rate goals count only
+// unrushed beats, and the last two need a sprint tempo held for four strokes.
+def('speed','破水而出','最高瞬时速度','speed','all.speed','m/s',[1,1.4,1.8,2.2,2.5,2.8,3,3.2],{weight:1.5});
+def('cadence','双桨如飞','最高划频（连续交替划水）','speed','all.cadence','划/分',[40,60,80,100,120,135,148,156],{weight:1.5});
 def('chain','左右开弓','最长左右交替连划','endurance','all.chain','划',[8,16,32,64,128,256,512]);
 def('streak','一气呵成','最长连续游泳时间','endurance','all.streak','s',[30,90,180,360,600,1200,1800]);
 def('session_meters','长泳不歇','单次入馆游泳里程','endurance','all.sessionMeters','m',[50,150,300,500,800,1500,2500]);

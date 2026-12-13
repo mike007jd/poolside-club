@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('assert');
-const {createGame}=require('./src/game-core.js');
+const {createGame,PACE}=require('./src/game-core.js');
 const events=[];
 const g=createGame(null,null,{control:(x,y)=>y<.1?(x<.5?'music':'ambient'):''},{layers(){},stop(){},play(key){events.push(key);}},require('./src/meta/index.js').createClub({},'sunset'));
 const s=g.s;
@@ -29,22 +29,34 @@ const T=require('vm').runInNewContext(require('fs').readFileSync(require('path')
 const {dock,kick,cameraPitch}=require('./src/turn.js');
 const {joints}=require('./src/kick.js');
 const orientation=()=>new T.Quaternion().setFromEuler(new T.Euler(cameraPitch(s),-s.yaw,s.roll+s.twist,'YXZ'));
-function sequence(interval,hz){
-  const turns=[];let peakRoll=0,peakSpeed=0,peakTurn=0,leftBank=0,rightBank=0;
+// Taps every `interval` frames; `pull` drags each one down for full power.
+function sequence(interval,hz,pull){
+  const turns=[];let peakRoll=0,peakSpeed=0,peakTurn=0,peakSwim=0,leftBank=0,rightBank=0;
   g.standby();events.length=0;
   let prev=orientation(),down=false,back=false,entries=0,pushes=0;
   for(let i=0;i<60*hz;i++){
     const old=s.mode,dist=s.distance,z=s.z,h=s.heading;
-    if(i%interval===0)tap(i%(interval*2)? .25:.75);
+    if(i%interval===0){
+      const x=i%(interval*2)? .25:.75;
+      if(pull){g.input('down',x,.4,1);g.input('move',x,.7,1);g.input('up',x,.7,1);}
+      else tap(x);
+    }
     g.tick(1/hz);
     const q=orientation(),angularSpeed=2*Math.acos(Math.min(1,Math.abs(q.dot(prev))))*hz;
     prev=q;
-    assert(s.distance>=dist&&Math.abs(s.z)<=12.501&&s.speed<=2.861);
+    // The push off the wall stays under 2.86 m/s and a full sprint under the swim limit.
+    assert(s.distance>=dist&&Math.abs(s.z)<=12.501&&s.speed<=(s.mode==='turn'?2.861:PACE.top));
     assert(Math.abs(s.z-z)*hz<3.95&&Math.abs(s.roll)<=.0698);
     assert(angularSpeed<5.7,'view discontinuity '+angularSpeed);
+    // Between the walls the view turns far slower than in a tumble, at any stroke rate.
+    if(s.mode==='swim'&&old==='swim'){
+      assert(angularSpeed<.8,'swim view '+angularSpeed);
+      peakSwim=Math.max(peakSwim,angularSpeed*180/Math.PI);
+    }
     if(s.mode!==old){
       turns.push([s.mode,+(i/hz).toFixed(2)]);
-      if(s.mode==='turn'){down=back=false;entries++;}
+      // Every tumble starts within the cruise speed, however fast the approach.
+      if(s.mode==='turn'){down=back=false;entries++;assert(s.entry.speed<=PACE.cruise);}
       else if(old==='turn')assert(h===-s.heading&&down&&back&&!s.wet&&s.speed>.52);
     }
     if(s.mode==='turn'){
@@ -71,9 +83,12 @@ function sequence(interval,hz){
   assert.deepStrictEqual(sounds,Array.from({length:entries},()=>['tumble','plant','surge']).flat().slice(0,sounds.length));
   assert.strictEqual(sounds.filter(k=>k==='plant').length,s.lengths);
   assert(sounds.filter(k=>k==='surge').length>=pushes);
-  console.log({interval,hz,distance:s.distance,turns,peakRoll,leftBank,rightBank,peakSpeed,peakTurn});
+  console.log({interval,hz,pull:!!pull,distance:s.distance,turns,peakRoll,leftBank,rightBank,peakSpeed,peakTurn,peakSwim});
+  return peakSpeed;
 }
 sequence(42,60);sequence(5,60);sequence(63,90);sequence(84,120);
+// Even full-power pulls at a sprint tempo: the same turn, the same view limits, a higher top speed.
+assert(sequence(24,60,true)>2.95&&sequence(36,90,true)>2.95&&sequence(48,120,true)>2.95);
 console.log('Glide distance in meters', {tap:glide,pull});
 g.standby();assert.strictEqual(s.distance,0);assert.strictEqual(s.mode,'idle');
 // The two sides of the pool must disturb independently. Test events against
@@ -126,6 +141,164 @@ for(const hz of [60,90,120]){
   step(300);
   assert(dips>=3&&intakes>=3&&!s.wet);
   console.log('Gesture playback',hz,'Hz',dips,'dives',intakes,'breaths in motion');
+}
+
+// Tempo, rhythm and sprint. A swimmer is a fresh preview visit driven by a plan that returns
+// the gap to the next beat ({gap, pull, rest}); beats alternate sides and fall on whole frames.
+function swimmer(plan,{venue='sunset',seconds=30,hz=60,calm=false,watch}={}){
+  const club=require('./src/meta/index.js').createClub({},venue);
+  if(calm)club.setSetting('calm',true);
+  const game=createGame(null,null,{control:()=>''},{layers(){},stop(){},play(){}},club),s=game.s;
+  game.standby();
+  const view=()=>new T.Quaternion().setFromEuler(new T.Euler(cameraPitch(s),-s.yaw,s.roll+s.twist,'YXZ'));
+  const m={s,club,peak:0,mean:0,frames:0,gears:[0,0,0,0],spin:0,spinRms:0,roll:0,phase:1,low:1,rhythm:0,tempo:1,lengths:[]};
+  let prev=view(),due=0,k=0;
+  for(let i=0;i<seconds*hz;i++){
+    const t=i/hz,mode=s.mode,lengths=s.lengths,stamina=s.pace.stamina;
+    if(t>=due-1e-9){
+      const b=plan(s,k,t);
+      if(!b.rest){
+        const x=k++%2?.75:.25;
+        game.input('down',x,.4,1);if(b.pull)game.input('move',x,.7,1);game.input('up',x,b.pull?.7:.4,1);
+      }
+      due+=b.gap;
+    }
+    game.tick(1/hz);
+    const q=view(),spin=2*Math.acos(Math.min(1,Math.abs(q.dot(prev))))*hz,p=s.pace;prev=q;
+    assert(['glide','cruise','sprint'].includes(p.zone)&&p.gear===(p.gear|0)&&p.gear>=0&&p.gear<=3);
+    assert(p.stamina>=0&&p.stamina<=1&&p.rhythm>=0&&p.rhythm<=1&&p.tempo>=PACE.floor-1e-9&&p.tempo<=1&&p.spm>=0&&p.max===PACE.top);
+    // Through a turn and through a sprint the only stamina that comes back is a breath's worth.
+    if((mode==='turn'&&s.mode==='turn')||p.gear===3){
+      const gain=p.stamina-stamina;
+      assert(gain<=1e-12||Math.abs(gain-PACE.breath)<1e-9||p.stamina===1,'stamina '+gain);
+    }
+    if(s.mode==='swim'&&mode==='swim'){
+      m.peak=Math.max(m.peak,s.speed);m.mean+=s.speed;m.frames++;m.gears[p.gear]++;
+      m.spin=Math.max(m.spin,spin);m.spinRms+=spin*spin;m.roll=Math.max(m.roll,Math.abs(s.roll));
+      m.low=Math.min(m.low,p.stamina);m.rhythm=Math.max(m.rhythm,p.rhythm);m.tempo=Math.min(m.tempo,p.tempo);
+      assert(Math.abs(p.top-m.peak)<1e-12);
+      const [a,b]=s.arms;
+      if(a.active&&b.active)m.phase=Math.min(m.phase,Math.abs(a.phase-b.phase));
+      for(const arm of s.arms)assert(arm.pose.every(Number.isFinite)&&arm.bones.every(Number.isFinite));
+    }
+    if(s.mode==='turn'&&mode==='swim')assert(s.entry.speed<=PACE.cruise);
+    if(s.lengths>lengths)m.lengths.push(t);
+    if(watch)watch(s,t,m);
+  }
+  m.mean/=m.frames;m.spinRms=Math.sqrt(m.spinRms/m.frames);
+  m.speed=club.read('all.speed');m.cadence=club.read('all.cadence');m.fastest=club.read('all.fastest:'+venue);
+  return m;
+}
+const steady=(gap,pull)=>()=>({gap,pull});
+// Quicken into a sprint, ease to the boost tempo before the stamina runs out until half of it is
+// back, cruise if winded anyway.
+function racer(fast,{pull=true,greedy=false}={}){
+  let gap=.6,eased=false;
+  return s=>{
+    const p=s.pace;
+    if(p.stamina<.14)eased=!greedy;
+    if(p.stamina>.5)eased=false;
+    const goal=p.winded?(greedy?fast:.72):eased?.52:fast;
+    gap=goal>gap?goal:Math.max(goal,gap*.9);
+    return {gap,pull};
+  };
+}
+{
+  // Slow swimming is the pre-tempo game to the last digit: these are its distances and peaks.
+  assert.strictEqual(glide,1.0210519401254619);assert.strictEqual(pull,1.8161021354619957);
+  const calm=(m,distance,peak)=>{
+    assert.strictEqual(m.s.distance,distance);assert.strictEqual(m.peak,peak);
+    assert(m.gears[2]+m.gears[3]===0&&m.tempo===1&&m.low===1&&!m.s.pace.perfects&&!m.s.pace.sprints);
+  };
+  calm(swimmer(steady(.8),{seconds:45}),53.028733730904676,1.49486155986936);
+  calm(swimmer(steady(.8,true),{seconds:45}),71.79902532907548,2.24);
+  calm(swimmer(steady(.7),{seconds:45}),56.4402512669913,1.5892802791847949);
+  calm(swimmer(steady(1.2),{seconds:45}),41.00543087413338,1.2467643309526464);
+  // Mashing is ignored by the arms, so it stays the old top pace and earns no stroke rate.
+  const mash=swimmer(steady(5/60,true),{seconds:45});
+  calm(mash,77.36941243822376,2.24);
+  assert(mash.cadence===0&&mash.s.pace.rhythm===0&&mash.s.pace.rushedAt>40);
+
+  // Three gears from the same full-power pulls: the quicker and more even the beats, the faster.
+  const cruise=swimmer(steady(.7,true)),boost=swimmer(steady(.52,true)),sprint=swimmer(racer(.4));
+  const first=m=>m.lengths[0];
+  assert(cruise.peak===2.24&&cruise.gears[2]===0);
+  assert(boost.gears[2]>boost.frames*.6&&boost.gears[3]===0&&boost.peak>2.45&&boost.peak<2.75&&boost.low===1);
+  assert(sprint.gears[3]>sprint.frames*.25&&sprint.peak>2.95&&sprint.peak<PACE.top&&sprint.low<.2);
+  assert(first(mash)>first(cruise)*.93&&first(boost)<first(cruise)*.92&&first(boost)<first(mash)*.95&&first(sprint)<first(boost)*.94);
+  assert(boost.mean>cruise.mean*1.08&&sprint.cadence>145&&boost.cadence>110&&boost.cadence<120&&cruise.cadence<90);
+  assert(boost.s.pace.perfects>=1&&boost.s.pace.sprints===0&&sprint.s.pace.sprints>=1&&sprint.s.pace.perfects>=1);
+  // Light taps follow the same ladder lower down.
+  const taps=[.8,.52,.4].map(gap=>swimmer(gap<.5?racer(gap,{pull:false}):steady(gap)));
+  assert(taps[0].peak<1.6&&taps[1].peak>1.75&&taps[2].peak>2&&taps[2].peak<2.4&&first(taps[2])<first(taps[1])&&first(taps[1])<first(taps[0]));
+
+  // Rhythm: the same number of beats, unevenly spaced, wastes the quicker arms.
+  const ragged=swimmer((s,k)=>({gap:k%2?.36:.68,pull:true}));
+  assert(ragged.rhythm<PACE.lock&&ragged.s.pace.perfects===0&&ragged.s.pace.sprints===0&&ragged.gears[3]===0);
+  assert(ragged.peak<2.4&&ragged.mean<boost.mean*.96&&first(ragged)>first(boost)*1.04);
+  // The cue fires once when the rhythm fills, not on every beat that keeps it full.
+  let cues=0,stamp=-10;
+  const even=swimmer(steady(.52,true),{seconds:9,watch(s){
+    if(s.pace.perfectAt!==stamp){stamp=s.pace.perfectAt;cues++;assert(s.pace.perfect&&s.pace.rhythm===1&&s.pace.gear===2);}
+  }});
+  assert(cues===1&&even.s.pace.perfects===1&&even.s.pace.perfect&&Math.abs(even.s.pace.spm-60/.52)<4);
+
+  // Sprint: on the lake, with no walls, a full tank lasts a few seconds of all-out strokes.
+  let began=-1,winded=-1,cleared=-1,again=-1,breaths=0,slowed=0;
+  const lake=swimmer(s=>{
+    const p=s.pace;
+    return {gap:p.winded||(winded>0&&again<0&&p.stamina<.9)?.75:.4,pull:true};
+  },{venue:'aurora',seconds:40,watch(s,t,m){
+    const p=s.pace;
+    if(began<0&&p.gear===3){began=t;assert(s.time-p.sprintAt<.05&&p.sprints===1&&p.rhythm>=PACE.lock-PACE.fade);}
+    if(began>0&&winded<0){
+      // One held breath: the head stays down for the whole sprint.
+      if(t>began+1.4&&Math.abs(s.breathe)>.01)breaths++;
+      if(p.winded){winded=t;assert(s.time-p.windedAt<.05&&p.stamina<PACE.cost);}
+    }
+    if(winded>0&&cleared<0){
+      assert(p.gear<3);
+      // Winded, the rhythm stops counting: the pace falls back under the cruise limit.
+      if(t>winded+1.5){assert(s.speed<=PACE.cruise+1e-9);slowed++;}
+      if(!p.winded){cleared=t;assert(p.stamina>=PACE.second);}
+    }
+    if(cleared>0&&again<0&&p.gear===3)again=t;
+  }});
+  assert(began>1&&began<4&&winded-began>5&&winded-began<9&&breaths===0&&slowed>60,'sprint '+[began,winded,breaths,slowed]);
+  assert(cleared-winded>2&&cleared-winded<6&&again>cleared&&lake.s.pace.sprints>=2&&lake.peak>2.95,'recovery '+[winded,cleared,again,lake.s.pace.sprints,lake.peak]);
+  // Stopping to float brings the stamina back fastest; a boost holds it, give or take a breath.
+  const rest=swimmer((s,k,t)=>t<12?{gap:.4,pull:true}:{gap:.5,rest:true},{venue:'aurora',seconds:24});
+  assert(rest.low<.1&&rest.s.pace.stamina===1&&!rest.s.pace.winded&&rest.s.pace.gear===0&&rest.s.pace.zone==='glide'&&rest.s.pace.spm<1);
+  // Easing off in time keeps the rhythm, and beats sprinting until winded.
+  const spent=swimmer(racer(.4,{greedy:true}),{venue:'station',seconds:36});
+  const paced=swimmer(racer(.4),{venue:'station',seconds:36});
+  assert(spent.s.pace.windedAt>0&&paced.s.pace.windedAt<0&&first(paced)<first(spent)-.3,'pacing '+[first(paced),first(spent)]);
+
+  // The view: quicker strokes roll the head less, so it turns no faster than at a cruise.
+  for(const hz of [60,90,120]){
+    const slow=swimmer(steady(.7,true),{hz,seconds:20}),quick=swimmer(racer(.37),{hz,seconds:20}),wild=swimmer(steady(.12,true),{hz,seconds:20});
+    assert(quick.gears[3]>quick.frames*.3&&quick.tempo<PACE.floor+.01);
+    for(const m of [slow,quick,wild])assert(m.spin<.8&&m.phase>.3,'view '+[hz,m.spin,m.phase]);
+    assert(quick.spin<=slow.spin*1.05&&quick.spinRms<slow.spinRms&&wild.spinRms<slow.spinRms*1.15,'spin '+[hz,slow.spin,quick.spin,slow.spinRms,quick.spinRms,wild.spinRms]);
+    // The calm setting still cuts roll and pan at a sprint.
+    const still=swimmer(racer(.37),{hz,seconds:20,calm:true});
+    assert(still.roll<=.0698*.32+1e-9&&still.spinRms<quick.spinRms*.75&&quick.roll>still.roll*2,'calm '+[still.roll,still.spinRms,quick.spinRms]);
+    if(hz===60)console.log('Swim view, peak and rms rad/s',{cruise:[slow.spin,slow.spinRms],sprint:[quick.spin,quick.spinRms],mash:[wild.spin,wild.spinRms],calmSprint:[still.spin,still.spinRms]});
+  }
+
+  // One finger sweeping side to side: quicker sweeps make quicker and harder strokes.
+  const sweep=(gap,seconds=20)=>{
+    const club=require('./src/meta/index.js').createClub({},'aurora'),powers=[],track=club.track;
+    club.track=(type,data)=>{if(type==='stroke')powers.push(data.power);return track(type,data);};
+    const game=createGame(null,null,{control:()=>''},{layers(){},stop(){},play(){}},club);
+    game.standby();game.input('down',.25,.5,1);
+    for(let i=1;i<=seconds*60;i++){game.input('move',.5-.25*Math.cos(Math.PI*i/60/gap),.5,1);game.tick(1/60);}
+    return {distance:game.s.distance,power:powers.reduce((a,b)=>a+b,0)/powers.length,top:game.s.pace.top,sprints:game.s.pace.sprints};
+  };
+  const lazy=sweep(.9),brisk=sweep(.5),flat=sweep(.4);
+  assert(Math.abs(lazy.power-.95)<.03&&lazy.top<2.1&&!lazy.sprints&&brisk.power>1.03&&brisk.distance>lazy.distance*1.2&&flat.power>1.12&&flat.sprints>=1&&flat.top>2.8,'sweep '+JSON.stringify([lazy,brisk,flat]));
+  console.log('Tempo',{firstLength:{cruise:first(cruise),mash:first(mash),ragged:first(ragged),boost:first(boost),sprint:first(sprint)},
+    peak:{cruise:cruise.peak,boost:boost.peak,sprint:sprint.peak},sprintSeconds:winded-began,recoverSeconds:cleared-winded,sweep:[lazy.distance,brisk.distance,flat.distance]});
 }
 
 // Check the shipped GLB against the loader, including the offset of lane one.
@@ -289,9 +462,8 @@ function testTables(){
   }
   for(const v of VENUES)for(const k of ['meters_','fastest_','notes_'])assert(ids.has(k+v.id));
   assert(ACHIEVEMENTS.filter(a=>a.hidden).length>=3&&ACHIEVEMENTS.some(a=>a.order==='min'));
-  // Speed goals stay below the swim clamp of 2.24 m/s; fastest lengths stay above 2 m/s averages.
-  assert(ACHIEVEMENTS.find(a=>a.id==='speed').tiers.every(t=>t.goal<2.24));
-  for(const v of VENUES)assert(ACHIEVEMENTS.find(a=>a.id==='fastest_'+v.id).tiers.every(t=>t.goal>v.length/2));
+  // Speed, stroke rate and fastest-length goals are held to simulated swimmers in testPaceTiers.
+  assert(ACHIEVEMENTS.find(a=>a.id==='speed').tiers.every(t=>t.goal<PACE.top));
   // A turn resets the chain (about 20 strokes per 25 m), so straight pools cap it per length.
   for(const a of ACHIEVEMENTS){
     const v=a.stat.split(':')[1];
@@ -341,6 +513,37 @@ function testProfile(){
   const preview=M.profile.createProfile({load:()=>{throw Error('no load');},save:()=>{throw Error('no save');}},{preview:true});
   preview.touch();preview.flush();
 }
+// Which goals each kind of swimmer reaches: easy strokes the first ones, mashing never more than
+// the old top pace, the boost tempo in rhythm the next, and only a well-spent sprint the last.
+function testPaceTiers(){
+  const {ACHIEVEMENTS}=M.achievements;
+  const tiers=id=>ACHIEVEMENTS.find(a=>a.id===id).tiers.map(t=>t.goal);
+  const reached=(goals,value,min)=>goals.filter(g=>min?value<=g:value>=g).length;
+  const speed=tiers('speed'),rate=tiers('cadence'),report={};
+  assert(speed.length===8&&rate.length===8);
+  for(const v of VENUES){
+    // The lake has no wall to brake for, so its second lap, with a running start, is the fast one.
+    const goals=tiers('fastest_'+v.id),seconds=v.loop?goals[3]*1.75:goals[3]+1;
+    assert(goals.length===7&&goals[0]>=v.length);
+    const mash=swimmer(steady(5/60,true),{venue:v.id,seconds}),boost=swimmer(steady(.52,true),{venue:v.id,seconds});
+    const sprint=swimmer(racer(.4),{venue:v.id,seconds}),flat=swimmer(racer(.35),{venue:v.id,seconds:12});
+    const lengths=[mash,boost,sprint].map(m=>reached(goals,m.fastest,true));
+    assert(lengths[0]===4&&lengths[1]>=5&&lengths[1]<7&&lengths[2]===7,v.id+' lengths '+lengths+' '+[mash.fastest,boost.fastest,sprint.fastest]);
+    // The last goal leaves a simulated sprinter 1.5–4% to spare.
+    assert(sprint.fastest<goals[6]*.985&&sprint.fastest>goals[6]*.96,v.id+' margin '+sprint.fastest/goals[6]);
+    const speeds=[mash,boost,sprint,flat].map(m=>reached(speed,m.speed)),rates=[mash,boost,sprint,flat].map(m=>reached(rate,m.cadence));
+    assert(speeds[0]===4&&speeds[1]===5&&speeds[2]===7&&speeds[3]===8,v.id+' speeds '+speeds+' '+[sprint.speed,flat.speed]);
+    assert(rates[0]===0&&rates[1]===4&&rates[2]===7&&rates[3]===8,v.id+' rates '+rates);
+    report[v.id]=[mash.fastest,boost.fastest,sprint.fastest].map(x=>+x.toFixed(2));
+  }
+  // Unhurried and quick taps, then steady and uneven pulls, on the first pool.
+  const goals=tiers('fastest_sunset');
+  const row=[swimmer(steady(1),{seconds:27}),swimmer(steady(.8),{seconds:23}),swimmer(steady(.6),{seconds:20}),swimmer(steady(.7,true),{seconds:16}),swimmer((s,k)=>({gap:k%2?.36:.68,pull:true}),{seconds:16})];
+  assert.deepStrictEqual(row.map(m=>reached(goals,m.fastest,true)),[1,2,3,4,4]);
+  assert.deepStrictEqual(row.map(m=>reached(speed,m.speed)),[1,2,2,4,4]);
+  assert.deepStrictEqual(row.map(m=>reached(rate,m.cadence)),[2,2,4,3,4]);
+  console.log('Fastest lengths, mash / boost / sprint',report);
+}
 function testStats(){
   const state=M.stats.normalize({}),st=M.stats.createStats(state);
   st.apply('enter',{},{venue:'sunset'});
@@ -349,6 +552,11 @@ function testStats(){
   st.apply('stroke',{alternating:false,interval:3,chain:1},{venue:'sunset'});
   st.apply('stroke',{alternating:true,interval:.2,chain:2},{venue:'sunset'});
   assert(Math.abs(st.get('all','cadence')-75)<1e-9);
+  // A rushed beat breaks the run: four quick strokes with one rushed among them set no rate.
+  for(let i=0;i<8;i++)st.apply('stroke',{alternating:true,interval:.4,chain:i+1,rushed:i%3===2},{venue:'sunset'});
+  assert(Math.abs(st.get('all','cadence')-75)<1e-9);
+  for(let i=0;i<4;i++)st.apply('stroke',{alternating:true,interval:.4,chain:i+1,rushed:false},{venue:'sunset'});
+  assert(Math.abs(st.get('all','cadence')-150)<1e-9);
   st.apply('length',{seconds:22},{venue:'sunset'});st.apply('length',{seconds:25},{venue:'sunset'});
   st.apply('length',{seconds:0},{venue:'sunset'});
   assert(st.get('all','fastest','sunset')===22&&st.get('all','fastest','rain')===undefined);
@@ -642,7 +850,8 @@ async function testAchievementRules(){
   club.track('length',{seconds:30});assert(fast().tier===0);
   club.track('length',{seconds:21});assert(fast().tier===2);
   club.track('length',{seconds:25});assert(fast().tier===2&&fast().value===21);
-  club.track('length',{seconds:14});assert(fast().tier===5&&fast().done);
+  club.track('length',{seconds:14});assert(fast().tier===4&&!fast().done);
+  club.track('length',{seconds:12});assert(fast().tier===7&&fast().done);
   // Secrets stay hidden until reached.
   const secret=()=>club.achievements().find(x=>x.id==='kilometre');
   assert(secret().secret&&secret().name==='？？？');
@@ -1021,7 +1230,7 @@ async function testLoading(){
   press();assert(club.tickets===4&&club.active==='sunset');
 }
 async function run(){
-  testTables();testCalendar();testProfile();testStats();testLevel();testShop();testAds();testTaskDraw();testSignin();
+  testTables();testPaceTiers();testCalendar();testProfile();testStats();testLevel();testShop();testAds();testTaskDraw();testSignin();
   await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testTrials();
   await testBundle();testHud();await testLoading();await testStreams();
   await testAdHost();testTapHost();await testAssets();
