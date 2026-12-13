@@ -12,17 +12,20 @@
 //   draw()       按当前状态重画一帧。
 //   state / render / club  game-core 的状态对象、渲染器（setHand、setNail、resize…）、运营层门面。
 'use strict';
-module.exports=function debugHandle(mounted){
-  return mounted.then(app=>{
+module.exports=function debugHandle(boot){
+  const raf=window.requestAnimationFrame.bind(window),caf=window.cancelAnimationFrame.bind(window);
+  const parked=new Map();
+  let held=new URLSearchParams(window.location.search).has('hold'),parking=false,serial=0;
+  // 加载期间也要跑首屏回调，但不能让初始两帧的真实间隔进入模拟。
+  window.requestAnimationFrame=f=>{
+    if(!parking)return held?raf(()=>f(0)):raf(f);
+    parked.set(--serial,f);return serial;
+  };
+  window.cancelAnimationFrame=id=>{if(id<0)parked.delete(id);else caf(id);};
+  return boot().then(app=>{
     if(!app)return;
     const {game,render,club}=app,step=game.tick;
-    const raf=window.requestAnimationFrame.bind(window),caf=window.cancelAnimationFrame.bind(window);
-    const parked=new Map();
-    let held=false,parking=false,serial=0;
-    // 平台层每帧通过 game.tick 和 window.requestAnimationFrame 走，这里接管这两处，平台层代码不用认识句柄。
     game.tick=dt=>{if(!held)step(dt);};
-    window.requestAnimationFrame=f=>{if(!parking)return raf(f);parked.set(--serial,f);return serial;};
-    window.cancelAnimationFrame=id=>{if(id<0)parked.delete(id);else caf(id);};
     function hold(on){
       held=parking=!!on;
       if(held)return;
@@ -31,10 +34,7 @@ module.exports=function debugHandle(mounted){
     }
     const debug={kind:'poolside-frame-stepper',state:game.s,render,club,tick:step,input:game.input,
       draw:()=>render.draw(game.s),frame:app.app.frame,hold,ready:Promise.resolve()};
-    if(new URLSearchParams(window.location.search).has('hold')){
-      held=true;
-      debug.ready=new Promise(done=>raf(()=>raf(()=>{parking=true;done();})));
-    }
+    if(held)debug.ready=new Promise(done=>raf(()=>raf(()=>{parking=held;done();})));
     globalThis.game.debug=debug;
   });
 };

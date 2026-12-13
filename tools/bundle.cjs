@@ -20,11 +20,11 @@ const imageLoaders=Object.fromEntries(['.webp','.png','.jpg','.jpeg','.gif','.sv
 
 // The HTML decoder supplies PoolAssets. Only the channel flags and script names remain here.
 // 试玩版在入口前多一行模拟广告宿主；发行入口里没有这一行，playtest.cjs 不会进入发行脚本。
-// 开发版（dev）把 boot() 的结果交给逐帧步进句柄 tools/debug-handle.cjs，取景工具 tools/closeup.cjs 靠它定格；
+// 开发版（dev）把 boot 函数交给逐帧步进句柄 tools/debug-handle.cjs，取景工具 tools/closeup.cjs 靠它定格；
 // 发行入口同样没有这一层，句柄不会进入发行脚本。
 function entry(config,playtest,dev){
   const boot="require('./platform-web.js').boot({..."+JSON.stringify({...config,playtest:!!playtest})+",assets:PoolAssets})";
-  return (playtest?"require('../playtest.cjs')();\n":'')+(dev?"require('../tools/debug-handle.cjs')("+boot+')':boot)+';';
+  return (playtest?"require('../playtest.cjs')();\n":'')+(dev?"require('../tools/debug-handle.cjs')(()=>"+boot+')':boot)+';';
 }
 // 返回 {js, inputs, files}；files 是 JS 里 import 的图片（相对产物根目录的路径与内容）。
 async function script(contents,{minify=true,globalName,dir=src}={}){

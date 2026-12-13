@@ -173,8 +173,12 @@ precision highp float;
 uniform mat4 projectionMatrix,viewMatrix,modelMatrix;
 uniform float now;
 attribute vec3 position,normal;
+#ifdef HAND
+attribute vec2 bakeUV;
+#else
 attribute vec2 uv;
-attribute vec3 bakeUV;${scan?`
+attribute vec3 bakeUV;
+#endif${scan?`
 attribute vec3 anatomy;
 attribute vec2 atlas;
 varying vec3 digit;
@@ -188,10 +192,14 @@ ${skinning}
 #endif
 void main(){
 #ifdef HAND
+  // The sign of the dorsal chart is the arm side, even on the wristband.
+  // Reconstruct the same rest coordinates on the mirrored arm before skinning.
+  T=vec2(sign(bakeUV.x)*position.x,-position.z);restY=position.y;
   mat4 skin=modelMatrix*joint();
   P=(skin*vec4(dressed(position,kind),1.)).xyz;
   N=mat3(skin)*normal;
 #else
+  T=uv;restY=bakeUV.z;
   P=(modelMatrix*vec4(position,1.)).xyz;
   if(kind==13.){
     P.x+=.018*sin(P.z*2.3+now*.86)+.009*sin(3.1*P.x+now*1.81);
@@ -215,7 +223,7 @@ void main(){
   if(kind==19.)localNormal.z/=max(.001,dot(modelMatrix[2].xyz,modelMatrix[2].xyz));
   N=mat3(modelMatrix)*localNormal;
 #endif
-  T=uv; L=bakeUV.xy; restY=bakeUV.z; K=kind;${scan?`
+  L=bakeUV.xy; K=kind;${scan?`
   digit=anatomy; A=atlas;`:''}
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }

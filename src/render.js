@@ -154,13 +154,13 @@ function makeRenderer(T,renderer,textures,loadWorld){
     for(const type of Object.keys(presets.HANDS)){
       const g=new T.BufferGeometry(),position=take('position_'+type),normal=take('normal_'+type);
       // Inner faces turn to the forearm's axis (bind-space z): they sit in the arm's shadow.
-      const bake=new Float32Array(3*n);
+      const bake=new Float32Array(2*n);
       for(let i=0;i<n;i++){
         const x=position[3*i],y=position[3*i+1],r=Math.hypot(x,y)||1;
-        bake[3*i+1]=Math.max(0,-(normal[3*i]*x+normal[3*i+1]*y)/r);
+        bake[2*i+1]=Math.max(0,-(normal[3*i]*x+normal[3*i+1]*y)/r);
       }
       g.setAttribute('position',attribute(T,position,3));g.setAttribute('normal',attribute(T,normal,3));
-      g.setAttribute('atlas',attribute(T,take('atlas'),2));g.setAttribute('bakeUV',attribute(T,bake,3));
+      g.setAttribute('atlas',attribute(T,take('atlas'),2));g.setAttribute('bakeUV',attribute(T,bake,2));
       g.setAttribute('kind',attribute(T,kind,1));g.setAttribute('rig',attribute(T,rig,3));
       g.setIndex(attribute(T,Uint16Array.from(take('index')),1));
       shapes[type]=g;

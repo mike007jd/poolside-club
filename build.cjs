@@ -22,7 +22,7 @@ const release=!playtest&&!dev;
 const outArg=process.argv.indexOf('--out');
 if(outArg>=0&&!process.argv[outArg+1])throw Error('--out 后面要跟输出目录');
 const DIST=outArg>=0?process.argv[outArg+1]:'out/dist',ROOT=path.join(DIST,NAME),ZIP=path.join(DIST,NAME+'.zip');
-const ZIP_WARN=25*1024*1024;// TapTap 上同厂商约 30 MB 的 H5 包可正常上架，留出余量提前预警。
+const ZIP_WARN=25000000,ZIP_TARGET=30000000; // 项目按十进制 MB 控制发行包体。
 const min=fs.readFileSync('libs/three.js','utf8');
 
 const {tapConfig}=require('./tools/taptap.cjs');
@@ -38,7 +38,7 @@ async function main(){
     const file=path.join(ROOT,rel);
     fs.mkdirSync(path.dirname(file),{recursive:true});
     fs.writeFileSync(file,data);
-    sizes[kind]=(sizes[kind]||0)+data.length;
+    sizes[kind]=(sizes[kind]||0)+Buffer.byteLength(data);
   }
   function emit(key,data,ext,kind,extra){
     const url=hashed(data,'assets/'+key,ext);
@@ -98,7 +98,7 @@ async function main(){
     if(found.length)throw Error(f+' 含不该有的内容：\n'+found.join('\n'));
   }
 
-  const mb=n=>(n/1048576).toFixed(2)+' MB';
+  const mb=n=>(n/1000000).toFixed(2)+' MB';
   let total=0;
   console.log(ROOT);
   const label=s=>s+' '.repeat(Math.max(1,12-[...s].reduce((w,c)=>w+(c.charCodeAt(0)>255?2:1),0)));
@@ -111,7 +111,8 @@ async function main(){
   fs.rmSync(ZIP,{force:true});
   execFileSync('zip',['-r','-X','-q','-9',path.basename(ZIP),NAME,'-x','*.DS_Store','*/._*'],{cwd:DIST});
   const zipSize=fs.statSync(ZIP).size;
-  console.log(ZIP,mb(zipSize));
-  if(zipSize>ZIP_WARN)console.warn('警告：zip 超过 '+mb(ZIP_WARN)+' 预警线，上传前确认 TapTap H5 包体限制');
+  console.log(ZIP,mb(zipSize),zipSize+' 字节');
+  if(zipSize>ZIP_TARGET)throw Error('zip 超过项目的 '+mb(ZIP_TARGET)+' 包体目标');
+  if(zipSize>ZIP_WARN)console.warn('zip 超过 '+mb(ZIP_WARN)+' 预警线，剩余空间 '+mb(ZIP_TARGET-zipSize));
 }
 main().catch(err=>{console.error(err);process.exitCode=1;});

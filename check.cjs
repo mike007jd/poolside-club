@@ -1330,6 +1330,26 @@ async function testBundle(){
   assert(dev.inputs.includes('tools/debug-handle.cjs')&&B.DEV_MARKS.every(m=>dev.js.includes(m))&&B.forbidden(dev.js).length===B.DEV_MARKS.length);
   assert(!release.inputs.some(f=>f.startsWith('tools/'))&&!trial.inputs.includes('tools/debug-handle.cjs'));
   assert(!B.DEV_MARKS.some(m=>release.js.includes(m)||trial.js.includes(m)),'release bundle carries the frame-stepping handle');
+  // ?hold must include both asynchronous boot frames, even if the GPU was late.
+  {
+    const frames=[],seen=[],win={location:{search:'?hold'},cancelAnimationFrame(){},
+      requestAnimationFrame(f){return frames.push(f);}};
+    const sandbox={window:win,URLSearchParams,game:{},module:{}};
+    vm.runInNewContext(require('fs').readFileSync('tools/debug-handle.cjs','utf8'),sandbox);
+    const sim={tick:dt=>seen.push(dt)};
+    await sandbox.module.exports(async()=>{
+      for(const ms of [23,107]){
+        win.requestAnimationFrame(t=>seen.push(t));frames.shift()(ms);
+      }
+      return {game:sim,app:{}};
+    });
+    const debug=sandbox.game.debug;
+    frames.shift()(200);frames.shift()(300);await debug.ready;
+    sim.tick(.2);debug.tick(.01);
+    win.requestAnimationFrame(t=>seen.push(t));assert(!frames.length);
+    debug.hold(false);frames.shift()(400);sim.tick(.3);
+    assert.deepStrictEqual(seen,[0,0,.01,400,.3]);
+  }
   for(const f of ['src/platform-web.js','src/app/controller.js','src/app/model.js','src/ui/shell.js','src/ui/screens/lobby.js',
     'src/meta/index.js','src/platform/ads.js','src/platform/pool.js'])
     assert(release.inputs.includes(f),f);
@@ -2342,6 +2362,12 @@ async function testStreams(){
     // 第二个参数：贴图不转码，测试不依赖 cwebp 和 out/。
     const packed=await pack.hands(type,true);
     const hands=await unpack(packed);
+    const packedAttrs=Object.fromEntries(hands.attributes.map(([key,array,n])=>[key,{array,n}]));
+    assert.equal(packedAttrs.bakeUV.n,2);
+    assert(!packedAttrs.uv);
+    for(const [key,bits] of Object.entries({position:20,normal:12,atlas:16})){
+      assert(packedAttrs[key].array.every(x=>Number.isInteger(x*2**bits)),type+' '+key);
+    }
     const rigs=[];
     const swimmer=require('./src/swimmer.js').makeSwimmer(T,(geometry,palette)=>{
       rigs.push({geometry,palette});return new T.Mesh(geometry);
@@ -2359,6 +2385,11 @@ async function testStreams(){
     }
     const left=rigs[0].geometry.attributes.position,right=rigs[1].geometry.attributes.position;
     assert(left.count>right.count);
+    const side=rigs.map(r=>r.geometry.attributes.bakeUV);
+    for(let i=0;i<right.count;i++){
+      assert(side[0].getX(i)<0&&side[1].getX(i)===-side[0].getX(i));
+      assert.equal(side[0].getY(i),side[1].getY(i));
+    }
     for(let i=0;i<right.count;i++)assert(left.getX(i)===-right.getX(i)&&left.getY(i)===right.getY(i));
     // 手型标记里的动画修饰（女手有、男手没有）原样随网格下发。
     const marks=JSON.parse(fs.readFileSync('art/hands/'+type+'.json','utf8'));
@@ -2592,7 +2623,7 @@ async function run(){
   require('./tests/quality.cjs')();
   await require('./tests/sound.cjs')();
   await testClockBack();await testAdHost();testTapHost();testTapPlayer();await testAssets();
-  console.log('Verified meta layer, view models, controller flows, HUD driver, interface screens on real data, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless meshes and GPU rig');
+  console.log('Verified meta layer, view models, controller flows, HUD driver, interface screens on real data, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless venue meshes, compact hand attributes and GPU rig');
   finished=true;
 }
 // A promise that never settles would otherwise let Node exit 0 halfway through.

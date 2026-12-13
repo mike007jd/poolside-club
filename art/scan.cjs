@@ -672,19 +672,19 @@ async function build(type){
 }
 
 // 打成游戏吃的左臂属性表（src/swimmer.js 按 side 镜像出右臂）：
-//   position 米，(x,y,-z)；uv 静止平面坐标（米）；kind 15 皮肤、17/18/25 腕带；
-//   bakeUV 手背度（带左右手符号）、接触遮蔽、静止高度；anatomy 甲面横向、甲面纵向、贴图权重（袖筒渐变到均色）；
+//   position 米，(x,y,-z)，静止平面坐标和高度由顶点着色器从这里还原；kind 15 皮肤、17/18/25 腕带；
+//   bakeUV 手背度（带左右手符号）、接触遮蔽；anatomy 甲面横向、甲面纵向、贴图权重（袖筒渐变到均色）；
 //   rig 两根骨和混合值；atlas 底色贴图坐标。
 function emit(b){
   const {m,skin,chart,normal,count,plainVertexCount,bare,L}=b,side=-1;
-  const position=new Float32Array(count*3),norm=new Float32Array(count*3),uv=new Float32Array(count*2),kind=new Float32Array(count);
-  const bakeUV=new Float32Array(count*3),anatomy=new Float32Array(count*3),rig=new Float32Array(count*3),atlas=new Float32Array(count*2);
+  const position=new Float32Array(count*3),norm=new Float32Array(count*3),kind=new Float32Array(count);
+  const bakeUV=new Float32Array(count*2),anatomy=new Float32Array(count*3),rig=new Float32Array(count*3),atlas=new Float32Array(count*2);
   for(let i=0;i<count;i++){
     const x=m.pos[3*i],y=m.pos[3*i+1],z=m.pos[3*i+2];
     position.set([x*side*.001,y*.001,-z*.001],3*i);norm.set([normal[3*i]*side,normal[3*i+1],-normal[3*i+2]],3*i);
-    uv.set([x*.001,z*.001],2*i);kind[i]=m.kind[i];atlas.set([m.uv[2*i],m.uv[2*i+1]],2*i);
+    kind[i]=m.kind[i];atlas.set([m.uv[2*i],m.uv[2*i+1]],2*i);
     const plain=i<plainVertexCount;
-    bakeUV.set([side*(.1+smooth(.5+.749*normal[3*i+1])),plain?(b.shade.charCodeAt(i)-48)/64:0,y*.001],3*i);
+    bakeUV.set([side*(.1+smooth(.5+.749*normal[3*i+1])),plain?(b.shade.charCodeAt(i)-48)/64:0],2*i);
     anatomy.set(i<bare?[chart[2*i],chart[2*i+1],m.tone[i]]:[0,-1,m.tone[i]],3*i);
     const wrist=sat((RIG.hinge-z)/RIG.span),inHand=i<bare;
     const digit=inHand?skin.digit[i]:0,bone=inHand?skin.bone[i]:0,blend=inHand?skin.blend[i]:0;
@@ -694,7 +694,7 @@ function emit(b){
   const index=Uint32Array.from(m.idx);
   for(let i=0;i<index.length;i+=3){const a=index[i];index[i]=index[i+1];index[i+1]=a;}
   const limits=L.digits.map(g=>g.joints.map(j=>j.map(v=>v*.001)));
-  return {attributes:{position,normal:norm,uv,kind,anatomy,bakeUV,rig,atlas},index,limits,thumb:b.thumb,
+  return {attributes:{position,normal:norm,kind,anatomy,bakeUV,rig,atlas},index,limits,thumb:b.thumb,
     plainIndexCount:b.plainIndexCount,plainVertexCount:b.plainVertexCount};
 }
 module.exports={inspect,build,emit,band,nails,sleeve,NAIL,bind,repose,normals,nearest,REST,RIG,landmarks,section,bounds,readGlb,weld,repair,graph,geodesic,canonical,vec:{sub,add,mul,dot,cross,len,unit,sat,smooth}};

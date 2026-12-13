@@ -46,6 +46,9 @@ function webp(source,options,name){
   }
   return file;
 }
+// 顶点坐标最大单轴误差约 0.48 微米，2048 贴图的采样偏移不超过 1/64 像素。
+// 关节、蒙皮权重、材质编号和索引保持原值。
+const handGrid={position:20,normal:12,anatomy:16,bakeUV:14,atlas:16};
 // raw：不转码（npm test 用，保持纯 Node）——原图原样带上，均色与配平留默认值；网格与正式构建逐字节相同。
 async function hands(type,raw=false){
   const scan=require('../art/scan.cjs'),built=await scan.build(type),hand=scan.emit(built);
@@ -69,7 +72,8 @@ async function hands(type,raw=false){
   const rows=[],parts=[Buffer.concat([image,Buffer.alloc(-image.length&3)])];
   for(const [name,array] of Object.entries(hand.attributes)){
     const count=hand.attributes.position.length/3;
-    rows.push([name,array.length/count,count]);parts.push(Buffer.from(array.buffer));
+    rows.push([name,array.length/count,count]);
+    parts.push(handGrid[name]?grid(array,handGrid[name]):Buffer.from(array.buffer));
   }
   rows.push(['index',1,hand.index.length]);parts.push(Buffer.from(hand.index.buffer));
   console.log('Hand ('+type+') triangles',hand.index.length/3,'vertices',hand.attributes.position.length/3,'texture',image.length);
