@@ -489,7 +489,7 @@ function visit(club,{view={},host={},screens:extra}={}){
     assert(require('fs').existsSync(__dirname+'/assets/'+name+'.mp3'),name);
   }};
   const game=createGame(audio,club),ui=fakeUi(),{screens,calls}=fakeScreens(extra);
-  const app=createApp({club,game,ui,screens,view,sound:audio,host});
+  const app=createApp({club,game,ui,screens,view,sound:audio,host:{event:require('./tools/tap-events.cjs').validate,...host}});
   const press=(act,arg)=>app.act(act,arg);
   function stroke(x){app.pointer('down',x,.36,1);app.pointer('up',x,.68,1);}
   function advance(t,swim=false){

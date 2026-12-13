@@ -42,6 +42,7 @@
 | `npm test` | 检查动作、场景、赛制、存档、经济、界面、平台适配、发行脚本和资源 |
 | `node tools/launch-check.cjs out/dist/poolside-club 5 0,10,4 4` | Chrome 本地、10 Mbps 和 4 Mbps 各测五次，禁用缓存与 HTTP 压缩，CPU 降速四倍。末尾可传回访存档 JSON |
 | `node tools/economy.cjs` | 对照不同划水习惯下的等级、金币、装备与成就 |
+| `node tools/tap-events.cjs` | 在 `out/运营/` 生成 TapDB 自定义事件和属性登记表，供后台预登记和核对 |
 | `node tools/retention.cjs 15 7 40 1,.4,.3,.25,.2,.18,.15` | 按每日 15 分钟、7 天、每组 40 条路线和假设的活跃占比，估算每次展示所需收入。选择率、填充率、完播率和回访都是模拟输入 |
 
 [网页入口](src/platform-web.js)先安装可操作的选馆与设置，随后加载含 Three.js 的世界脚本、泳姿与场景，附加面板可单独重试。`pool:interactive` 标记首个可操作界面，`pool:world` 标记首个 3D 场景，`pool:swimmer` 标记手部就绪，`pool:swim` 标记入水，`pool:detail` 标记高清场景资源就绪。
@@ -56,7 +57,7 @@
 
 [激励点位表](src/meta/ads.js)定义单项上限、冷却和奖励。[运营层](src/meta/index.js)再检查进度和领取条件。累计游满 50 米或入水两次后开放大部分可选奖励。赞助、里程加倍、补券、调饮团购、咖啡营收、赴约回礼、个人目标、宝箱和装扮试用等均由玩家主动选择。看完 15 次激励视频后永久免券。广告不直接奖励经验或改变比赛成绩。
 
-[榜单与分享](src/platform/competition.js)只在宿主可用时联网，个人最佳独立保留。[TapDB](src/platform/analytics.js)通过宿主记录启动、有效时长、游泳、泳社、活动和激励视频事件。自定义事件不携带姓名、头像或照片，统计故障不阻塞入水。
+[榜单与分享](src/platform/competition.js)只在宿主可用时联网，个人最佳独立保留。[TapDB](src/platform/analytics.js)通过宿主记录启动、有效时长、游泳、泳社、活动和激励视频事件。自定义事件和同名属性需按[元数据规则](https://developer.taptap.cn/docs/sdk/tapdb/features/custom-event/meta-data/)预登记。自定义事件不携带姓名、头像或照片，统计故障不阻塞入水。
 
 ## 美术与音频
 

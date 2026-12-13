@@ -12,7 +12,10 @@ module.exports=async function fitting(visit){
   const view={prepare(v,fit){
     if(fit?.id==='jade_ring')return new Promise((resolve,reject)=>{request={resolve,reject};});
   }};
-  const t=visit(c,{view}),use=t.press,s=t.s;
+  const events=[],t=visit(c,{view,host:{event(name,data){
+    require('../tools/tap-events.cjs').validate(name,data);
+    if(name==='wait')events.push(data.action);
+  }}}),use=t.press,s=t.s;
   const next=()=>new Promise(resolve=>setImmediate(resolve));
   const same=JSON.stringify([c.shop(),c.wallet(),s.arms]);
   use('open','shop');use('preview','jade_ring');use('inspect','jade_ring');
@@ -23,6 +26,7 @@ module.exports=async function fitting(visit){
   assert.equal(t.view.pop,'renderLoadFail');
   use('retry');request.resolve();await next();
   assert.equal(t.view.panel,'fitting');
+  assert.deepEqual(events,['cancel','error','ready']);
   t.app.pointer('down',.23,.45,4);t.app.pointer('move',.71,.51,4);
   assert(s.fitting.angle>1);use('zoom');assert.equal(s.fitting.zoom,2);
   use('change','next');assert.equal(s.fitting.id,'tide_chain');

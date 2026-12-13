@@ -195,7 +195,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function invited(id,target){
     if(preview||!course(id,club.today))return;
     const valid=activeTarget(target,id,club.today);
-    invitation={event:id,target:valid};record('invited',{mode:id,goal:!!valid});settle();
+    invitation={event:id,target:valid};record('invited',{mode:id,has_target:!!valid});settle();
   }
 
   // ——— 广告 ———
@@ -218,13 +218,16 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   // steps: [[venue, swim], …] 依次备好后执行 then。同一个请求重复点不叠加；换了别的请求，旧的作废。
   // 页面进后台不取消加载：回来时已经接上。后台里失败的，回到前台自动再试；前台失败给「载入失败」，可以重试或取消。
   // 等待期间整屏是「加载中」：一行字加进度（几步里做完了几步；只有一步时是不定进度）。
-  function endLoading(){loading=null;}
+  function endLoading(action){
+    if(loading)record('wait',{stage:loading.what.split(':')[0],venue:loading.venue,action,wait_ms:Math.max(0,Math.round(now()-loading.start))});
+    loading=null;
+  }
   function ready(what,steps,then){
     if(loading&&loading.what===what)return;
     const token=++serial,list=steps.slice();
-    endLoading();retry=null;
-    function failed(){
-      endLoading();
+    endLoading('replaced');retry=null;
+    function failed(reason='error'){
+      endLoading(reason);
       const again=()=>ready(what,steps,then);
       if(host.suspended&&host.suspended()){retry=again;refresh();return;}
       pop('renderLoadFail',{title:'载入失败',text:'场馆没有取到，检查网络后再试一次。',ok:'重试',cancel:'取消',act:'retry'},
@@ -236,10 +239,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         const [v,swim]=list[0],work=view.prepare&&view.prepare(v,swim);
         if(work){
           const fresh=!loading,at=now();
-          if(fresh)loading={what,token,total:steps.length,text:what.startsWith('fitting:')?'正在准备试衣镜':
+          if(fresh)loading={what,token,start:at,venue:v.id,total:steps.length,text:what.startsWith('fitting:')?'正在准备试衣镜':
             (what.startsWith('venue:')?'正在前往 · ':'准备入水 · ')+v.name};
           loading.done=steps.length-list.length;loading.at=at;
-          loading.expire=()=>{if(serial===token){serial++;failed();}};
+          loading.expire=()=>{if(serial===token){serial++;failed('timeout');}};
           // 第一步由发起它的那次操作收尾时画出来；之后每做完一步在这里推进度。
           if(!fresh)refresh();
           work.then(()=>{if(serial===token){list.shift();next();}},()=>{if(serial===token)failed();});
@@ -249,13 +252,13 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         list.shift();
       }
       const waited=!!loading;
-      endLoading();then();
+      endLoading('ready');then();
       if(waited)settle();
     })();
   }
   function abandon(){
     if(!loading&&!retry)return;
-    serial++;endLoading();retry=null;selected=s.venue.id;
+    serial++;endLoading('cancel');retry=null;selected=s.venue.id;
   }
 
   // ——— 选馆、入馆、暂停、离馆 ———

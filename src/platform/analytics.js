@@ -3,7 +3,7 @@
 // All events are best-effort; missing, blocked or failed analytics never hold up a swim.
 const ignore=()=>{};
 function createAnalytics(tap,enabled){
-  const off={start:ignore,event:ignore,tick:ignore,flush:ignore,close:ignore,offers:ignore};
+  const off={start:ignore,event:ignore,calendar:ignore,tick:ignore,flush:ignore,close:ignore,offers:ignore};
   if(!enabled||typeof tap?.getTapDBDataAnalysisManager!=='function')return off;
   let state='waiting',manager,elapsed=0,water=0,day=0;
   const pending=[];
@@ -20,10 +20,12 @@ function createAnalytics(tap,enabled){
   function start(cohort,props){
     if(state!=='waiting')return;
     day=cohort;state='starting';
+    for(const data of pending)data.properties.cohort_day=day;
+    pending.unshift({eventName:'pool_open',properties:{...props,cohort_day:day}});
     const success=()=>{
       if(state!=='starting')return;
-      state='ready';event('open',props);
-      for(const data of pending.splice(0)){data.properties.cohort_day=day;send(data);}
+      state='ready';
+      for(const data of pending.splice(0))send(data);
     };
     try{
       manager=tap.getTapDBDataAnalysisManager();
@@ -34,6 +36,12 @@ function createAnalytics(tap,enabled){
   function flush(){
     if(elapsed>=.5)event('play',{active_ms:Math.round(elapsed*1000),swim_ms:Math.round(water*1000)});
     elapsed=water=0;
+  }
+  // Keep an overnight swim distinct from coming back to a backgrounded WebView.
+  function calendar(next,source){
+    if(state==='waiting'||state==='off'||next<=day)return;
+    flush();day=next;
+    event('calendar',{source});
   }
   function tick(dt,swimming){
     if(state==='off'||dt<=0||dt>1)return;
@@ -67,6 +75,6 @@ function createAnalytics(tap,enabled){
     // A caller may tear down the game while an animation is still pending.
     return Object.assign(changed,{dispose(){observer.disconnect();clearTimeout(timer);}});
   }
-  return {event,start,tick,flush,close,offers};
+  return {event,start,calendar,tick,flush,close,offers};
 }
 module.exports={createAnalytics};

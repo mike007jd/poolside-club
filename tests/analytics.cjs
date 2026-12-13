@@ -19,7 +19,16 @@ async function verify(){
   assert.deepEqual(logged,[['pool_open',{...initial,cohort_day:1}],['pool_enter',{mode:'sprint',cohort_day:1}]]);
   p.tick(.1,false);p.tick(.7,true);p.tick(180,false);p.flush();p.flush();
   assert.deepEqual(logged[2],['pool_play',{active_ms:800,swim_ms:700,cohort_day:1}]);
-  p.close();p.event('start');assert.equal(logged.length,3);
+  p.tick(.6,true);p.calendar(2,'continuous');p.calendar(2,'resume');
+  assert.deepEqual(logged[3],['pool_play',{active_ms:600,swim_ms:600,cohort_day:1}]);
+  assert.deepEqual(logged[4],['pool_calendar',{source:'continuous',cohort_day:2}]);
+  p.close();p.event('start');assert.equal(logged.length,5);
+  const held=createAnalytics(tap,true);
+  held.start(2,initial);held.calendar(4,'resume');held.event('load',{stage:'swim',ms:3021});ack();
+  assert.deepEqual(logged.slice(-3).map(([name,p])=>[name,p.cohort_day]),[['pool_open',2],['pool_calendar',4],['pool_load',4]]);
+  const {validate}=require('../tools/tap-events.cjs');
+  for(const [name,props] of logged)validate(name.slice(5),props);
+  assert.throws(()=>validate('enter',{goal:true}));
   const calendar=fresh();
   assert.equal(calendar.club.dayIndex,0);
   calendar.wait(86400);assert.equal(calendar.club.dayIndex,1);

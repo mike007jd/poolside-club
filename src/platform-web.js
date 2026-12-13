@@ -83,16 +83,20 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     const cs=window.getComputedStyle(probe);
     ui.setCapsule(readCapsule(window,{top:parseFloat(cs.paddingTop)||0,right:parseFloat(cs.paddingRight)||0}));
   }
-  let revealed=false,entered=false;
+  let revealed=false,entered=false,checkDayAt=0;
+  function milestone(stage){
+    performance.mark('pool:'+stage);
+    analytics.event('load',{stage,ms:Math.round(performance.now())});
+  }
   function paint(){
     if(lost||revealed&&app.coversPool)return;
     if(!render.draw(game.s))return;
     if(!revealed){
       revealed=true;screen.style.opacity='';welcome.remove();
-      performance.mark('pool:world');
+      milestone('world');
     }
     if(!entered&&game.s.stage==='swim'){
-      entered=true;performance.mark('pool:swim');
+      entered=true;milestone('swim');
     }
   }
   function resize(){
@@ -108,6 +112,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     if(off||paused)return;
     const delta=last>0?(ms-last)*.001:0;
     let d=Math.min(.12,delta);last=ms;
+    if(report&&ms>=checkDayAt){checkDayAt=ms+1000;analytics.calendar(club.dayIndex,'continuous');}
     analytics.tick(delta,game.s.stage==='swim'&&game.s.mode!=='idle');
     sound.step(d);
     while(d>0){const h=d<.017?d:1/60;game.tick(h);d-=h;}
@@ -147,7 +152,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     const kind=e.type.slice(7);
     if(kind==='down'){
       if(e.button!==0)return;
-      if(!interacted){interacted=true;performance.mark('pool:firstInput');}
+      if(!interacted){interacted=true;milestone('firstInput');}
       if(e.target!==screen){uiPointers.set(e.pointerId,e.isPrimary?null:button(e.target));sound.unlock();return;}
     }else if(uiPointers.has(e.pointerId)){
       if(kind==='move')return;
@@ -164,7 +169,11 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     app.pointer(kind,e.clientX/window.innerWidth,e.clientY/window.innerHeight,e.pointerId);
   }
   for(const kind of ['down','up','move','cancel'])listen(window,'pointer'+kind,dispatch);
-  listen(window,'resize',resize);listen(document,'visibilitychange',syncPause);
+  listen(window,'resize',resize);
+  listen(document,'visibilitychange',()=>{
+    syncPause();
+    if(report&&!paused)analytics.calendar(club.dayIndex,'resume');
+  });
   listen(window,'blur',()=>{game.cancel();app.interrupt();});
   function destroy(){
     if(off)return;off=true;ads.cancel();player.dismiss();photos?.dispose();
