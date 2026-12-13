@@ -10,7 +10,7 @@ const root=path.join(__dirname,'..'),src=path.join(root,'src');
 const IMAGE=/\.(webp|png|jpe?g|gif|svg|avif)$/i;
 
 // libs/three.js 是带全局 PoolThree 的 IIFE，check.cjs 与 pack.hands 用 vm 直接执行它，
-// 所以原样作为独立脚本先于游戏脚本加载；源码里的 require('libs/three.js') 取这个全局。
+// 与渲染代码一起按需加载，源码里的 require('libs/three.js') 取这个全局。
 const threeGlobal={name:'three-global',setup(b){
   b.onResolve({filter:/^libs\/three\.js$/},()=>({path:'PoolThree',namespace:'three-global'}));
   b.onLoad({filter:/.*/,namespace:'three-global'},()=>({contents:'module.exports=PoolThree;',loader:'js'}));
@@ -32,11 +32,12 @@ function entry(config,playtest,dev){
 async function script(contents,{minify=true,globalName,dir=src}={}){
   dir=fs.realpathSync(dir);
   const out=await esbuild.build({...common,stdin:{contents,resolveDir:dir,sourcefile:'boot.js',loader:'js'},
-    format:'iife',globalName,target:'es2020',minify,metafile:true,plugins:[threeGlobal],banner:{js:inflateLicense},
+    format:'iife',globalName,target:'es2020',minify,metafile:true,plugins:[threeGlobal],
     outdir:'/dist',outbase:dir,entryNames:'game',assetNames:'[dir]/[name]',loader:imageLoaders});
   const js=out.outputFiles.find(f=>f.path==='/dist/game.js');
   const files=out.outputFiles.filter(f=>f!==js).map(f=>({path:path.relative('/dist',f.path),contents:f.contents}));
-  return {js:js.text,inputs:Object.keys(out.metafile.inputs),files};
+  const inputs=Object.keys(out.metafile.inputs);
+  return {js:(inputs.includes('libs/tiny-inflate.js')?inflateLicense+'\n':'')+js.text,inputs,files};
 }
 // dir 下的 ui/ui.css 与 ui/screens.css 合成一份；图片 url() 保持原样，由 uiImages() 复制到产物的 ui/img/。
 async function styles({minify=true,dir=src}={}){
@@ -58,6 +59,10 @@ function uiImages(dir=src){
     }
   })(base);
   return list;
+}
+async function worldScript({minify=true}={}){
+  return script(`module.exports={T:require('libs/three.js'),...require('./render.js'),
+    ...require('./world.js'),...require('./unpack.js')};`,{globalName:'PoolWorld',minify});
 }
 async function bundle({config={},playtest=false,dev=false,minify=true}={}){
   const [game,css]=await Promise.all([script(entry(config,playtest,dev),{minify}),styles({minify})]);
@@ -92,4 +97,4 @@ function forbidden(code){
   for(const m of fixtureMarks())if(code.includes(m))found.push('界面假数据 fixtures.js：'+m);
   return found;
 }
-module.exports={bundle,script,styles,uiImages,entry,forbidden,PLAYTEST_MARKS,DEV_MARKS};
+module.exports={bundle,worldScript,script,styles,uiImages,entry,forbidden,PLAYTEST_MARKS,DEV_MARKS};

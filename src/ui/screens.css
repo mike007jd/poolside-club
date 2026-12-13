@@ -473,10 +473,15 @@
 .offer .btn:disabled{pointer-events:none}
 .offer-none{padding:2.4rem 0 1rem;text-align:center;font:600 1.3rem/1 var(--font);color:var(--tx2)}
 /* 加载中 / 载入失败 */
+.pc.pool-wait>.pc-layer:not([data-layer=pop]){visibility:hidden}
+.preparing{background:linear-gradient(0deg,rgba(3,17,24,.79),rgba(6,24,30,.62) 62%,rgba(3,17,24,.8))}
+.preparing .load{text-shadow:var(--ts)}
+.preparing .btn{min-width:10rem;background:var(--plate);margin-top:1.1rem}
 .load{display:flex;flex-direction:column;align-items:center;gap:1.4rem;width:26rem;max-width:calc(100% - 6.4rem)}
 .load-t{font:700 1.5rem/1.2 var(--font);letter-spacing:.2rem;margin-right:-.2rem;white-space:nowrap}
 .load-bar{position:relative;display:block;width:100%;height:.3rem;overflow:hidden;background:rgba(255,255,255,.22)}
 .load-bar i{display:block;height:100%;background:var(--acc);transition:width .2s}
+.load-bar.begin::before{content:"";position:absolute;inset:0 auto 0 0;width:34%;background:var(--acc);animation:load-run 1.2s ease-in-out infinite}
 .load-bar.idle i{position:absolute;left:0;top:0;width:34%;animation:load-run 1.2s ease-in-out infinite}
 @keyframes load-run{0%{transform:translateX(-100%)}100%{transform:translateX(295%)}}
 .dialog-ic{display:flex;justify-content:center;margin-bottom:1rem;font-size:3.4rem;color:var(--tx2)}
@@ -513,6 +518,10 @@
 .welcome-floor{display:flex;gap:2rem;align-items:center}
 .welcome .scards{flex:none;gap:1rem;width:19rem;height:9.1rem}
 .welcome .scard-art{background-size:auto 127%}
+.welcome .sw-male{background-image:url(img/pick-male.webp)}
+.welcome .sw-female{background-image:url(img/pick-female.webp)}
+.lobby .ic-coin{background-image:url(img/lobby-coin.webp)}
+.lobby .ic-ticket{background-image:url(img/lobby-ticket.webp)}
 .welcome .scard-txt{padding:1.5rem 0 .65rem;background:linear-gradient(0deg,rgba(6,15,19,.95),transparent)}
 .welcome .scard-name{font-size:1.26rem;letter-spacing:.12rem}
 .welcome .scard-desc{display:none}

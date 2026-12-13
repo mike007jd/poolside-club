@@ -1,15 +1,11 @@
 'use strict';
-const T=require('libs/three.js');
-const {makeWorld}=require('./world.js');
-const {makeRenderer}=require('./render.js');
+const {createPool}=require('./platform/pool.js');
 const {createGame}=require('./game-core.js');
 const {createApp}=require('./app/controller.js');
 const UI=require('./ui/index.js');
 const {VENUES}=require('./venues.js');
-const presets=require('./hands.js');
-const {ITEMS}=require('./meta/shop.js');
 const {createClub}=require('./meta/index.js');
-const {unpack}=require('./unpack.js');
+const {storageKey}=require('./meta/profile.js');
 const {createAssets}=require('./platform/assets.js');
 const {createAds}=require('./platform/ads.js');
 const {createCompetitionHost}=require('./platform/competition.js');
@@ -17,7 +13,7 @@ const {createPhotos}=require('./platform/photos.js');
 const {vibrate,canVibrate,readCapsule,createPlayer}=require('./platform/tap.js');
 
 function localClub(preview,ads,playtest){
-  const key=playtest?'poolside.playtest.v1':'poolside.club.v1';
+  const key=storageKey(playtest);
   return createClub({
     showAd:ads.show,adReady:ads.ready,
     load(){
@@ -137,116 +133,19 @@ function audioBank(assets){
 }
 // Stroke, breath and turn effects, fetched once the first venue is interactive.
 const EFFECTS=['left0','left1','left2','right0','right1','right2','air','air2','surface','exhale','dip','subdip','muffleL','muffleR','award'];
-async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leaderboards,shareTemplate}={}){
+async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leaderboards,shareTemplate,world,report=false}={}){
   const welcome=document.getElementById('launch'),screen=document.createElement('canvas');
   screen.id='drift';
   screen.setAttribute('aria-label','晴湾泳社，横屏左右滑动选馆。入水后左右交替轻点或下划，左上角暂停。');
   // 界面层（src/ui）是盖在画布上的 DOM：除了可点的元素和面板，其余部分 pointer-events:none，指针直接落到画布。
   const root=document.createElement('div');
   root.id='ui';
-  let renderer;
-  try {
-    renderer=new T.WebGLRenderer({canvas:screen,antialias:false,alpha:false,powerPreference:'high-performance'});
-  } catch(error) {
-    welcome.message('请使用支持 WebGL 2 的浏览器打开');
-    return;
-  }
   // own：广告弹出后玩家又点到了游戏自己的画面（画布或界面），见 platform/ads.js 的兜底。
   const ads=createAds({win:window,tapEnabled,
     blocked:()=>off||document.hidden||game.s.portrait,
     closed:()=>off,changed:()=>syncPause(),own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets),club=localClub(preview,ads,playtest);
-  const initial=VENUES.find(v=>v.id===(club.active||preview))||VENUES[0];
-  const textures={},tasks={},worlds={},loaded=new Set();
-  const common=['wave','finish','marble_01','teak_veneer','bay'];
-  const required={sunset:['sunset','loggia'],rain:['rain','court','grove'],baths:['baths','vault'],aurora:['ridges','spruce','summits','gneiss'],canyon:['strata']};
-  // 手型、甲色和腕饰跟随存档（club.hand、club.ledger 的 nail / gear / band / watch，含试戴）；
-  // ?hand=f&nail=red&band=<物品 id>&watch=<物品 id 或 none> 只是盖过存档里的选择，不写存档。
-  // 每种手型一个网格文件，只取要显示的那只：换手时才取另一只，取到后才切过去。还没选手型时按男手显示。
-  // 腕饰模型每件一个文件（gear_<模型 id>），戴上或试戴时才取，入水前和手一起备好。
-  const query=new URLSearchParams(window.location.search);
-  const lookOf=id=>id==='none'?{}:ITEMS[id]&&ITEMS[id].look;
-  const forced={hand:presets.hand(query.get('hand')),nail:presets.nail(query.get('nail')),band:lookOf(query.get('band')),watch:lookOf(query.get('watch'))};
-  const handOf=Object.fromEntries(Object.entries(presets.HANDS).map(([type,h])=>[h.asset,type]));
-  let picked=null,nail=null,idle=false;
-  const hand=()=>picked||'male';
-  const wear=()=>{
-    const band=forced.band||{gear:club.ledger.gear,model:club.ledger.band};
-    return {gear:band.gear||0,band:band.model||'',watch:forced.watch?forced.watch.model||'':club.ledger.watch};
-  };
-  const gearKeys=w=>[w.band,w.watch].filter(Boolean).map(id=>'gear_'+id);
-  const skin=()=>[presets.HANDS[hand()].asset,'dermis','pores',...gearKeys(wear())];
-  for(const key of [...common,'mineral','spruce','summits','strata','gneiss','loggia','court','grove','vault','dermis','pores'])textures[key]=new T.Texture();
-  let render;
-  const progressive=['bay','loggia','wave','finish'];
-  let closed=false;
-  // Each call fetches its file, decodes it and keeps only the decoded result.
-  async function load(key,upgrade=false){
-    const id=!preview&&!upgrade&&progressive.includes(key)?'low_'+key:key;
-    if(textures[key]){
-      const texture=textures[key];
-      let image;
-      if(typeof createImageBitmap==='function'){
-        const blob=await assets.blob(id);
-        if(closed)return;
-        try{
-          image=await createImageBitmap(blob,{
-            imageOrientation:texture.flipY?'flipY':'none',premultiplyAlpha:'none',colorSpaceConversion:'none'
-          });
-          texture.flipY=false;
-        }catch(_){/* Some older WebViews cannot decode WebP as a bitmap. */}
-      }
-      if(!image){image=new Image();image.src=assets.url(id);await image.decode();}
-      if(closed){if(image.close)image.close();return;}
-      if(texture.image){
-        texture.dispose();
-        if(texture.image.close)texture.image.close();
-      }
-      texture.image=image;texture.needsUpdate=true;
-      if(upgrade)render.invalidate();
-    }else if(key==='ridges'){
-      const bytes=await assets.bytes(id);
-      if(closed)return;
-      worlds.aurora=bytes;
-    }else if(key.startsWith('gear_')){
-      const source=await unpack(await assets.mesh(key));
-      if(closed)return;
-      render.prepareGear(key.slice(5),source);
-    }else if(handOf[key]){
-      const source=await unpack(await assets.mesh(id));
-      if(closed)return;
-      render.prepareSwimmer(source,handOf[key]);
-      if(handOf[key]===hand())render.setHand(hand());
-    }else{
-      const v=VENUES.find(v=>v.id===key);
-      worlds[key]=makeWorld(await unpack(await assets.mesh(id)),v);
-    }
-    loaded.add(key);
-  }
-  function prepare(keys){
-    if(keys.every(k=>loaded.has(k)))return null;
-    return Promise.all(keys.map(k=>tasks[k]||(tasks[k]=load(k).catch(e=>{delete tasks[k];throw e;}))));
-  }
-  const opening=prepare([...new Set(common.concat(required[initial.id]||[],preview?[]:['loggia']))]);
-  render=makeRenderer(T,renderer,textures,v=>worlds[v.id]);
-  // 入水前先对一次存档里的选择：界面可能在同一帧里刚调过 club.setHand 就点了入水，要取的是新选的那只手。
-  render.prepare=(v,swim)=>{if(swim)dress();return prepare(swim?skin():required[v.id]||[]);};
-  // 每帧比对一次存档里的选择，变了才动渲染层：界面只管调 club.setHand / equip / unequip。
-  // 网格取失败时不在这里重试，留在原来那只手上，等下次改选或入水前的 render.prepare 再取。
-  function dress(){
-    const n=forced.nail||club.ledger.nail,h=forced.hand||club.hand,w=wear();
-    if(n!==nail)render.setNail(nail=n);
-    render.setWear(w);
-    if(idle)for(const key of gearKeys(w))if(!loaded.has(key)&&!tasks[key]){const work=prepare([key]);if(work)work.catch(err=>console.warn(err));}
-    if(h===picked)return;
-    picked=h;
-    const key=presets.HANDS[hand()].asset;
-    if(loaded.has(key))render.setHand(hand());
-    else if(h&&idle){const work=prepare([key]);if(work)work.catch(err=>console.warn(err));}
-  }
-  dress();
-  await opening;
-  if(preview)await prepare([...skin(),'mineral']);
+  const render=createPool({screen,club,preview,assets,world});
   const game=createGame(sound,club);
   let raf=0,last=0,elapsed=0,frames=0,batches=0,cap=2073600,off=false,paused=false;
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
@@ -277,12 +176,24 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     const cs=window.getComputedStyle(probe);
     ui.setCapsule(readCapsule(window,{top:parseFloat(cs.paddingTop)||0,right:parseFloat(cs.paddingRight)||0}));
   }
+  let revealed=false,entered=false;
+  function paint(){
+    if(revealed&&app.coversPool)return;
+    if(!render.draw(game.s))return;
+    if(!revealed){
+      revealed=true;screen.style.opacity='';welcome.remove();
+      performance.mark('pool:world');
+    }
+    if(!entered&&game.s.stage==='swim'){
+      entered=true;performance.mark('pool:swim');
+    }
+  }
   function resize(){
     if(window.innerWidth<2||window.innerHeight<2)return;
     game.s.portrait=window.innerHeight>=window.innerWidth;
     ui.portrait(game.s.portrait);
     render.resize(window.innerWidth,window.innerHeight,Math.min(2.6,Math.max(1.15,window.devicePixelRatio||1)),cap);
-    if(game.s.portrait)render.draw(game.s);
+    if(game.s.portrait)paint();
     capsule();
     syncPause();
   }
@@ -293,9 +204,8 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     sound.step(d);
     while(d>0){const h=d<.017?d:1/60;game.tick(h);d-=h;}
     app.frame();
-    dress();
-    render.draw(game.s);
-    if(delta>0&&delta<1){
+    paint();
+    if(revealed&&!app.coversPool&&game.s.stage!=='paused'&&delta>0&&delta<1){
       elapsed+=delta;frames++;
       if(elapsed>1.4){
         const fps=frames/elapsed;
@@ -320,12 +230,14 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   // 不拦默认行为、不捕获，按钮的 click 和列表的滚动照常；落在画布上的才是划水和大厅里的滑动换馆。
   // 浏览器只给第一根手指合成 click：一只手按在水里时用另一只手点暂停，click 不会来，这里替它补上。
   const uiPointers=new Map();
+  let interacted=false;
   const button=el=>el&&el.closest?el.closest('[data-act]'):null;
   function dispatch(e){
     if(off||paused)return;
     const kind=e.type.slice(7);
     if(kind==='down'){
       if(e.button!==0)return;
+      if(!interacted){interacted=true;performance.mark('pool:firstInput');}
       if(e.target!==screen){uiPointers.set(e.pointerId,e.isPrimary?null:button(e.target));sound.unlock();return;}
     }else if(uiPointers.has(e.pointerId)){
       if(kind==='move')return;
@@ -345,49 +257,70 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   listen(window,'resize',resize);listen(document,'visibilitychange',syncPause);
   listen(window,'blur',()=>game.cancel());
   function destroy(){
-    if(off)return;off=closed=true;ads.cancel();player.dismiss();photos?.dispose();
+    if(off)return;off=true;ads.cancel();player.dismiss();photos?.dispose();
     window.cancelAnimationFrame(raf);for(const f of listeners)f();
-    game.cancel();club.flush();sound.dispose();render.destroy();
-    root.remove();probe.remove();
+    game.cancel();club.flush();assets.close();sound.dispose();render.destroy();
+    root.remove();probe.remove();screen.remove();welcome.remove();
   }
   document.body.appendChild(probe);
-  resize();listen(window,'pagehide',e=>{if(!e.persisted)destroy();});
-  render.draw(game.s);
-  welcome.replaceWith(screen);
-  screen.after(root);
-  performance.mark('pool:interactive');
-  // Let the opening draw reach the compositor before preparing the swimmer.
-  window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
-    if(off)return;
-    idle=true;
-    if(preview){sound.warm(EFFECTS);return;}
-    // Keep both layers live: these are higher resolution samples for the same
-    // textures, not a still image or a separate launch scene.
-    Promise.all([...progressive,'mineral'].map(k=>load(k,true))).then(()=>performance.mark('pool:detail')).catch(()=>{});
-    // 还没选手型的新玩家先只取共用的皮肤贴图，网格等选定后再取。
-    const ready=prepare(picked?skin():['dermis','pores']);
-    if(ready)ready.then(()=>{performance.mark('pool:swimmer');sound.warm(EFFECTS);}).catch(err=>console.warn(err));
-    else sound.warm(EFFECTS);
-  }));
+  listen(window,'pagehide',e=>{if(!e.persisted)destroy();});
   listen(screen,'webglcontextlost',e=>{e.preventDefault();sound.pause();window.cancelAnimationFrame(raf);});
   listen(screen,'webglcontextrestored',()=>window.location.reload());
-  globalThis.game={startRound:game.startRound,destroy};
+  const initial=game.s.venue;
+  if(preview)await render.open(initial);
+  if(off)return;
+  screen.style.opacity='0';
+  welcome.after(screen,root);
+  resize();
+  if(preview)paint();
   if(!paused)raf=window.requestAnimationFrame(tick);
+  const nextFrame=()=>new Promise(resolve=>window.requestAnimationFrame(resolve));
+  // Paint the actual selection, lobby or saved visit with its input handlers installed.
+  // Hidden tabs and the portrait prompt are not an interactive game screen.
+  let visible=false,painted=false;
+  function interactive(){
+    if(!painted||visible||off||document.hidden||game.s.portrait)return;
+    visible=true;performance.mark('pool:interactive');
+    if(report&&typeof window.tap?.reportScene==='function'){
+      try{window.tap.reportScene({sceneId:7,costTime:Math.round(performance.now()),success(){},fail(){}});}catch(_){}
+    }
+  }
+  listen(document,'visibilitychange',interactive);
+  listen(window,'resize',interactive);
+  Promise.resolve(window.poolArtReady).then(async()=>{
+    await nextFrame();await nextFrame();painted=true;interactive();
+  });
+  await nextFrame();await nextFrame();
+  if(off)return;
+  if(preview)sound.warm(EFFECTS);
+  else{
+    try{
+      await render.open(initial);
+      if(off)return;
+      paint();
+      render.warm().then(()=>{if(!off)sound.warm(EFFECTS);}).catch(e=>{if(!off)console.warn(e);});
+    }catch(e){
+      if(off)return;
+      console.warn(e);
+      if(e.needsWebGL)window.launchError('需要 WebGL 2，轻点重新打开');
+      else if(!app.view.loading&&!app.view.pop)ui.toast('场馆载入中断，入水时将重试');
+    }
+  }
+  if(off)return;
+  globalThis.game={startRound:game.startRound,destroy};
   // 返回值只有开发构建的逐帧步进句柄（tools/debug-handle.cjs）在用，发行入口不接。
-  return {game,render,club,app};
+  return {game,render:render.renderer,club,app};
 }
 // Page entry. config comes from build.cjs: {assets: manifest, tapEnabled, playtest}.
 // ?venue=<id> opens that venue directly as a preview that neither reads nor writes the save.
 function boot(config){
-  const welcome=document.getElementById('launch');
   const id=new URLSearchParams(window.location.search).get('venue');
   const venue=VENUES.find(v=>v.id===id),preview=venue?venue.id:false;
   if(venue)document.title=venue.name+' · 独立预览 · 晴湾泳社';
   const assets=createAssets(config.assets||{});
-  return mount(assets,preview,{playtest:!!config.playtest,tapEnabled:config.tapEnabled===true,leaderboards:config.leaderboards,shareTemplate:config.shareTemplate}).catch(function(error){
+  return mount(assets,preview,{...config,report:!!config.report&&!preview}).catch(function(error){
     console.error(error);
-    welcome.message('场馆载入失败，轻点重试');
-    window.addEventListener('pointerdown',function(){window.location.reload();},{once:true});
+    window.launchError(error.needsWebGL?'需要 WebGL 2，轻点重新打开':'场馆载入失败，轻点重试');
   });
 }
 module.exports={mount,boot};

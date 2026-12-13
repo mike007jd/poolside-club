@@ -65,7 +65,10 @@ export function createUI(root,emit=()=>{}){
         root.classList.toggle('has-panel',!!node);
         if(node?.classList.contains('print')||node?.classList.contains('full-card'))toasts.replaceChildren();
       }
-      if(layer==='pop')root.classList.toggle('has-pop',!!node);
+      if(layer==='pop'){
+        root.classList.toggle('has-pop',!!node);
+        root.classList.toggle('pool-wait',!!node?.classList.contains('pop-load'));
+      }
       if(node){
         host.appendChild(node);
         host.querySelectorAll('.scroll').forEach((s,i)=>{if(again&&keep[i]&&s.dataset.key===old?.querySelectorAll('.scroll')[i]?.dataset.key)s.scrollTop=keep[i];});

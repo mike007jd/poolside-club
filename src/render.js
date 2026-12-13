@@ -52,6 +52,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
   const unis={};
   for(const key of Object.keys(data))unis[key]={value:data[key]};
   const mats=[];
+  let disposed=false;
   function mat(v,f,depth=true){
     let m=new T.RawShaderMaterial({glslVersion:'300 es',vertexShader:'#define attribute in\n#define varying out\n'+v,fragmentShader:'#define varying in\n#define texture2D texture\n#define gl_FragColor outputPixel\nout highp vec4 outputPixel;\n'+f,uniforms:unis,side:T.DoubleSide,depthTest:depth,depthWrite:depth,blending:T.NoBlending});
     mats.push(m);return m;
@@ -186,13 +187,16 @@ function makeRenderer(T,renderer,textures,loadWorld){
     flat.needsUpdate=true;
     const paint={map:flat},blob=new Blob([image.bytes],{type:image.type});
     const show=picture=>{
+      if(disposed){picture.close?.();return;}
       const map=new T.Texture(picture);
       map.flipY=false;map.anisotropy=4;map.needsUpdate=true;
       paint.map=map;flat.dispose();invalidate();
     };
     const fallback=()=>{
+      if(disposed)return;
       const picture=new Image(),url=URL.createObjectURL(blob);
       picture.onload=()=>{URL.revokeObjectURL(url);show(picture);};
+      picture.onerror=()=>URL.revokeObjectURL(url);
       picture.src=url;
     };
     if(typeof createImageBitmap==='function')
@@ -341,8 +345,8 @@ function makeRenderer(T,renderer,textures,loadWorld){
     const time=s.time;unis.now.value=time;
     unis.mineral.value=textures.mineral.image?textures.mineral:stoneMap;
     useVenue(s);
-    unis.night.value=venue===BAY&&s.club.ledger.night?1:0;
-    if(venue===BAY)data.sun.set(...(unis.night.value?[.328,.162,-.934]:SUN)).normalize();
+    unis.night.value=venue.id===BAY.id&&s.club.ledger.night?1:0;
+    if(venue.id===BAY.id)data.sun.set(...(unis.night.value?[.328,.162,-.934]:SUN)).normalize();
     unis.opened.value=1;
     unis.gear.value=wear.gear;
     unis.bandWidth.value=[1,.68][wear.gear];
@@ -410,6 +414,8 @@ function makeRenderer(T,renderer,textures,loadWorld){
     quad(post,null);
   }
   function destroy(){
+    disposed=true;
+    for(const row of [...Object.values(swimmers),...Object.values(gears)])row.paint.map.image?.close?.();
     for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...Object.values(textures),fsGeom,...mats,blank,...Object.values(swimmers).map(s=>s.paint.map),...Object.values(gears).flatMap(g=>[g.paint.map,...Object.values(g.shapes)])])x.dispose();
     for(const layer of [scene,arms,spray])layer.traverse(obj=>{if(obj.geometry)obj.geometry.dispose();});
     for(const tex of Object.values(textures))if(tex.image&&tex.image.close)tex.image.close();

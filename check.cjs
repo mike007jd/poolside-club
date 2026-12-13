@@ -1309,12 +1309,24 @@ async function testBundle(){
   assert(!release.inputs.some(f=>f.startsWith('tools/'))&&!trial.inputs.includes('tools/debug-handle.cjs'));
   assert(!B.DEV_MARKS.some(m=>release.js.includes(m)||trial.js.includes(m)),'release bundle carries the frame-stepping handle');
   for(const f of ['src/platform-web.js','src/app/controller.js','src/app/model.js','src/app/hud.js','src/ui/index.js','src/ui/screens/lobby.js',
-    'src/meta/index.js','src/platform/ads.js','src/unpack.js','libs/tiny-inflate.js'])
+    'src/meta/index.js','src/platform/ads.js','src/platform/pool.js'])
     assert(release.inputs.includes(f),f);
   // The game ships the interface layer but never its preview fixtures, and the canvas interface is gone.
   assert(!release.inputs.includes('src/ui/fixtures.js')&&!release.inputs.includes('src/hud.js')&&!trial.inputs.includes('src/ui/fixtures.js'));
   assert(!release.js.includes('PoolThree=('),'three.js ships as its own script');
-  assert(release.js.startsWith('/*! tiny-inflate')&&release.js.includes('Devon Govett'),'tiny-inflate license header');
+  const engine=await B.worldScript();
+  for(const f of ['src/render.js','src/world.js','src/expeditions.js','src/shaders.js','src/unpack.js','libs/tiny-inflate.js']){
+    assert(!release.inputs.includes(f)&&engine.inputs.includes(f),'noncritical dependency '+f);
+  }
+  assert(engine.js.startsWith('/*! tiny-inflate')&&engine.js.includes('Devon Govett'),'tiny-inflate license header');
+  assert.deepStrictEqual(B.forbidden(engine.js),[]);
+  const engineModule=vm.runInNewContext(engine.js+';PoolWorld',{PoolThree:T});
+  assert.equal(typeof engineModule.makeRenderer,'function');
+  const html=require('./tools/page.cjs').page({title:'晴湾泳社',playtest:false,js:release.js,css:release.css,
+    assets:Object.fromEntries(VENUES.map(v=>['thumb_'+v.id,{url:v.id+'.webp'}]))});
+  assert(html.includes('ui/img/bay.webp')&&!html.includes('url(img/')&&!html.includes('<script src='));
+  assert.equal(html.match(/<\/script>/g).length,2);
+  assert.deepStrictEqual(B.forbidden(html),[]);
   assert(release.css.includes('.pc')&&release.css.length>20000);
   // CommonJS modules and the interface layer's ES modules resolve into one script.
   const probe=await B.script(`module.exports={ui:require('./ui/index.js'),app:require('./app/controller.js'),
@@ -1669,6 +1681,19 @@ async function testAssets(){
   await assert.rejects(async()=>assets.bytes('nope'));
   // A failed request leaves nothing behind: the next call fetches again.
   assert((await assets.bytes('hull')).length===4&&asked.length===4);
+  let stalled=true,signal;
+  const interrupted=createAssets(manifest,{fetch:(url,opts)=>{
+    signal=opts.signal;return stalled?new Promise(()=>{}):fetch(url);
+  },timeout:30});
+  await assert.rejects(interrupted.bytes('wave'),/中断/);
+  assert(signal.aborted);
+  stalled=false;
+  assert.equal((await interrupted.bytes('hull')).length,4);
+  stalled=true;
+  const pending=interrupted.blob('wave');
+  interrupted.close();
+  await assert.rejects(pending,/中断/);
+  await assert.rejects(interrupted.blob('wave'),/已关闭/);
 }
 // View models: what the interface is told, for a host with rewarded ads and one without.
 function testModel(){
@@ -2215,7 +2240,7 @@ async function testScreens(){
     const t=visit(club,{screens,view:{prepare:(v,swim)=>v.id==='rain'?new Promise((_,no)=>{fail=no;}):swim?new Promise(()=>{}):null},host:{now:c.now,thumb:id=>'t/'+id+'.webp'}});
     t.press('venue','rain');
     check(t,'loading');let m=t.layer('pop').markup;
-    assert(m.includes('pop-load')&&m.includes('正在前往 · 听雨庭')&&m.includes('load-bar idle')&&!m.includes('data-act'));
+    assert(m.includes('pop-load')&&m.includes('正在前往 · 听雨庭')&&m.includes('load-bar idle')&&m.includes('data-act="cancel-load"'));
     fail(Error('offline'));await settle();
     m=check(t,'load failed');
     assert(m.includes('载入失败')&&m.includes('data-act="retry"')&&m.includes('data-act="cancel"')&&m.includes('取消'));
@@ -2385,6 +2410,15 @@ async function testLoading(){
   assert.deepStrictEqual(told(),{text:'准备入水 · 落日湾',progress:.5});
   jobs[1].done();await settle();
   assert(club.tickets===4&&club.active==='sunset'&&t.s.stage==='swim'&&t.view.base==='hud'&&!t.view.loading&&!t.layer('pop'));
+  // Cancelling at either step or while changing venues must also invalidate late results.
+  for(const [action,id,stage] of [['join','sunset',0],['join','sunset',1],['venue','rain',0]]){
+    const v=setup();
+    v.t.press(action,id);
+    if(stage){v.jobs[0].done();await settle();}
+    assert(v.t.app.handles('cancel-load'));
+    v.t.press('cancel-load');v.jobs[stage].done();await settle();
+    assert(!v.t.view.loading&&!v.t.layer('pop')&&!v.club.active&&v.club.tickets===5&&v.t.s.venue===BAY);
+  }
   // Doing something else gives the entry up: nothing is admitted when the load lands later.
   ({t,club,jobs,state}=setup());
   t.press('join','sunset');t.press('open','tasks');

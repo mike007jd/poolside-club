@@ -20,7 +20,7 @@ const {cameraPanels}=require('./camera.js');
 const {BOARDS,course}=require('../race.js');
 const {createHud}=require('./hud.js');
 const {VENUES,venue:findVenue}=require('../venues.js');
-// 「加载中」整屏没有按钮：一步等这么久还没有结果就当作失败，玩家至少能重试或取消。
+// 每一步能主动取消，超时后另给重试入口。
 const LOAD_TIMEOUT=25000;
 
 function createApp({club,game,ui,screens,view={},sound={},host={}}){
@@ -77,7 +77,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const camera=cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh});
   const PANELS={
     ...camera.controls,
-    club:p=>['renderClubhouse',{...House.clubhouse(club,p,thumb,image),album:!!host.photos}],
+    club:p=>['renderClubhouse',{...House.clubhouse(club,p,scenic,image),album:!!host.photos}],
     postcards:p=>['renderPostcards',House.postcards(club,p,image)],
     photo:p=>['renderPhoto',p.data],
     events:p=>['renderEvents',Cup.menu(club,p.event,scenic)],
@@ -280,7 +280,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     // 没游出去就不弹结算。
     if(r?.event){
       open('podium',{result:r});chime(.88);buzz('heavy');
-    }else if(r&&r.meters>=1)open('result',{data:M.result(club,{before,thumb})});
+    }else if(r&&r.meters>=1)open('result',{data:M.result(club,{before,thumb:scenic})});
     if(r?.meters>=1&&network)network.submit(club.standings(),club.today);
     before=null;
     // 游满三分钟的离馆插屏：先把大厅和结算画出来再播，播完再刷新，结算上的「翻倍」这时才可用。
@@ -600,6 +600,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         const p=top();
         if(!club.hands().some(h=>h.id===arg))return;
         p.selected=arg;
+        if(p.first)view.preselect?.(arg);
       },
       nail(arg){top().nail=arg;},
       locked(){say('先在商店买下这款美甲');},
@@ -616,7 +617,6 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         if(p.nail===M.BARE)club.unequip('nail');
         else if(p.nail)club.equip(p.nail);
         close();
-
       }
     }
   };
@@ -632,6 +632,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(f(arg)!==false&&pops[0]===q)pops.shift();
       settle();return;
     }
+    if(loading&&name==='cancel-load'){abandon();settle();return;}
     const p=top(),table=p?PANEL[p.id]:BASE[base],f=table&&table[name];
     if(!f)return;
     // 加载中再点同一个入口不叠加；做别的事就放弃还没完成的入馆。
@@ -699,11 +700,13 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   start();
   // 现在这个界面认不认这个动作（check.cjs 用它核对界面上每个可点元素都有着落）。
   function handles(name){
+    if(loading&&!pops.length&&name==='cancel-load')return true;
     const q=pops[0],p=top(),table=q?q.on:p?PANEL[p.id]:BASE[base];
     return !!(table&&table[name]);
   }
   return {act,pointer,frame,resumed,handles,invited,refresh:settle,
     // 给测试和调试看的只读状态。
+    get coversPool(){return !!top()?.first||top()?.id==='print';},
     get view(){return {base,panel:top()?top().id:'',panels:panels.map(p=>p.id),pop:pops[0]?pops[0].screen:'',pops:pops.length,
       selected,loading:loading?loading.what:''};}};
 }

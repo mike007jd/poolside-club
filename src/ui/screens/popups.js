@@ -94,14 +94,16 @@ export function renderPortrait(){
  */
 export function renderLoading(d={}){
   const p=d.progress;
-  return el(`<div class="modal pop pop-load"><div class="load"><b class="load-t">${esc(d.text||'加载中')}</b>
-<span class="${cx('load-bar',p==null&&'idle')}"><i style="width:${p==null?'':(Math.max(0,Math.min(1,p))*100).toFixed(1)+'%'}"></i></span></div></div>`);
+  return el(`<div class="modal pop pop-load preparing"><div class="load"><b class="load-t">${esc(d.text||'加载中')}</b>
+<span class="${cx('load-bar',p==null&&'idle',p===0&&'begin')}"><i style="width:${p==null?'':(Math.max(0,Math.min(1,p))*100).toFixed(1)+'%'}"></i></span>
+${btn('取消',{act:'cancel-load',kind:'plain'})}</div></div>`);
 }
 export function updateLoading(node,d={}){
   const t=node.querySelector('.load-t'),b=node.querySelector('.load-bar'),p=d.progress;
   if(!t||!b)return false;
   t.textContent=d.text||'加载中';
   b.classList.toggle('idle',p==null);
+  b.classList.toggle('begin',p===0);
   b.firstElementChild.style.width=p==null?'':(Math.max(0,Math.min(1,p))*100).toFixed(1)+'%';
   return true;
 }

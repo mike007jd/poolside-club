@@ -94,7 +94,7 @@ async function gear(id){
   parts.push(grid(b.g.uv,14),Buffer.from(b.g.idx.buffer));
   return mesh(Buffer.concat(parts),parts[0].length,rows,{slot:b.slot,alloy:b.alloy,albedo:{type:'image/webp',size:b.image.length}});
 }
-const lod={wave:[320,320],bay:[1600,400],finish:[128,128],loggia:[768,768]};
+const lod={wave:[320,320],bay:[1600,400],finish:[128,128],loggia:[768,768],dermis:[192,384],pores:[128,128]};
 function texture(key,small=false){
   // Do not subsample RGB channels which encode different physical quantities.
   const options=['wave','finish','pores'].includes(key)?['-lossless']:

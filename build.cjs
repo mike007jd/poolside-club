@@ -12,7 +12,7 @@ const {createHash}=require('crypto');
 const {execFileSync}=require('child_process');
 process.chdir(__dirname);
 const pack=require('./tools/pack.cjs');
-const {bundle,uiImages,forbidden}=require('./tools/bundle.cjs');
+const {bundle,worldScript,uiImages,forbidden}=require('./tools/bundle.cjs');
 const {HANDS}=require('./src/hands.js');
 const {VENUES}=require('./src/venues.js');
 const playtest=process.argv.includes('--playtest'),dev=process.argv.includes('--dev');
@@ -26,6 +26,7 @@ const ZIP_WARN=25*1024*1024;// TapTap 上同厂商约 30 MB 的 H5 包可正常�
 const min=fs.readFileSync('libs/three.js','utf8');
 
 const {tapConfig}=require('./tools/taptap.cjs');
+const {page}=require('./tools/page.cjs');
 
 async function main(){
   try{fs.statSync('out');}catch(_){throw Error('out 指向 /Volumes/T5/out/poolside-club，外置盘未挂载');}
@@ -73,50 +74,24 @@ async function main(){
   for(const id of Object.keys(require('./art/gear.json')))mesh('gear_'+id,await pack.gear(id),'腕饰');
 
   const tap=release?tapConfig():{};
-  const out=await bundle({config:{assets:manifest,...tap},playtest,dev});
+  const engine=await worldScript();
+  const worldBody='/*!\n'+fs.readFileSync('libs/LICENSE','utf8')+'*/\n'+min+';\n'+engine.js;
+  const world=hashed(worldBody,'world','js');
+  write(world,worldBody,'脚本');
+  const out=await bundle({config:{assets:manifest,world,report:release,...tap},playtest,dev});
   const problems=release?forbidden(out.js):[];
   if(problems.length)throw Error('发行脚本含不该有的内容：\n'+problems.join('\n'));
-  const threeFile=hashed(min,'three','js'),gameFile=hashed(out.js,'game','js'),cssFile=hashed(out.css,'ui/ui','css');
-  write(threeFile,'/*!\n'+fs.readFileSync('libs/LICENSE','utf8')+'*/\n'+min,'脚本');
-  write(gameFile,out.js,'脚本');
-  write(cssFile,out.css,'样式');
   // 界面图片：CSS 的 url(img/…) 相对 ui/ui.*.css，JS 里 import 的图片也落在同一位置。
   for(const img of uiImages())write(img.path,fs.readFileSync(img.file),'界面图片');
   for(const f of out.files)if(!fs.existsSync(path.join(ROOT,f.path)))write(f.path,Buffer.from(f.contents),'界面图片');
   sizes['界面图片']=sizes['界面图片']||0;
 
   const title=playtest?'晴湾泳社 · 试玩':dev?'晴湾泳社 · 开发':'晴湾泳社';
-  const html=`<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<link rel="icon" href="data:,"><title>${title}</title>
-<link rel="stylesheet" href="${cssFile}">
-<style>html,body,canvas{display:block;margin:0;width:100%;height:100%;overflow:hidden;background:#071c23;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}canvas{cursor:grab}canvas:active{cursor:grabbing}</style></head>
-<body><canvas id="launch"></canvas>
-<script>
-(function(canvas){
-  const ctx=canvas.getContext('2d'),w=canvas.width=innerWidth*2,h=canvas.height=innerHeight*2;
-  canvas.message=function(label){
-    const gradient=ctx.createLinearGradient(0,0,0,h);
-    gradient.addColorStop(0,'#233a49');gradient.addColorStop(1,'#07292f');
-    ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff4db';
-    ctx.font='600 57px "Songti SC","STSong",serif';ctx.fillText('${title.split('').join(' ')}',w/2,h/2-34);
-    ctx.fillStyle='#dfd6c0';ctx.font='400 27px sans-serif';ctx.fillText(label,w/2,h/2+55);
-  };
-  canvas.message('正在准备泳池…');
-})(document.getElementById('launch'));
-</script>
-<!-- Materials (CC0) https://polyhaven.com/a/marble_01 https://polyhaven.com/a/teak_veneer https://polyhaven.com/a/cliff_side https://polyhaven.com/a/rock_face_04 https://polyhaven.com/a/marble_cliff_04 -->
-<!-- Audio created with Stable Audio 3 on ggpc. Powered by Stability AI. -->
-<script src="${threeFile}"></script>
-<script src="${gameFile}"></script>
-</body></html>
-`;
+  const html=page({title,playtest,assets:manifest,css:out.css,js:out.js});
   write('index.html',html,'index.html');
 
   // 再查一遍写出的全部文本文件。
-  if(release)for(const f of [gameFile,cssFile,'index.html']){
+  if(release)for(const f of [world,'index.html']){
     const found=forbidden(fs.readFileSync(path.join(ROOT,f),'utf8'));
     if(found.length)throw Error(f+' 含不该有的内容：\n'+found.join('\n'));
   }

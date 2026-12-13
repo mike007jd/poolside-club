@@ -3,6 +3,7 @@
 // at most once per `interval` ms unless flushed. Unknown versions start fresh.
 // 4: swims carry their own ledger and event, with a shared UTC+8 calendar for the club.
 const VERSION=4;
+const storageKey=playtest=>playtest?'poolside.playtest.v1':'poolside.club.v1';
 function createProfile(host,{preview=false,normalize=x=>x,interval=2000}={}){
   const now=()=>host.now?host.now():Date.now();
   let raw=null;
@@ -33,4 +34,4 @@ function counters(o){
   for(const [k,v] of Object.entries(obj(o)))if(Number.isFinite(v)&&v>=0)out[k]=v;
   return out;
 }
-module.exports={createProfile,VERSION,num,int,obj,counters};
+module.exports={createProfile,VERSION,storageKey,num,int,obj,counters};
