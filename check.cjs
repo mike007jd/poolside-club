@@ -190,7 +190,10 @@ function swimmer(plan,{venue='sunset',seconds=30,hz=60,calm=false,watch}={}){
     if(watch)watch(s,t,m);
   }
   m.mean/=m.frames;m.spinRms=Math.sqrt(m.spinRms/m.frames);
-  m.speed=club.read('all.speed');m.cadence=club.read('all.cadence');m.fastest=club.read('all.fastest:'+venue);
+  m.speed=club.read('all.speed');m.fastest=club.read('all.fastest:'+venue);
+  // Kept up: metres in one go at each pace, strokes in one even run at each rate (src/meta/stats.js).
+  const kept=require('./src/meta/stats.js');
+  m.swift=kept.SWIFT.map((_,i)=>club.read('all.swift'+i));m.brisk=kept.BRISK.map((_,i)=>club.read('all.brisk'+i));
   return m;
 }
 const steady=(gap,pull)=>()=>({gap,pull});
@@ -221,7 +224,7 @@ function racer(fast,{pull=true,greedy=false}={}){
   // Mashing is ignored by the arms, so it stays the old top pace and earns no stroke rate.
   const mash=swimmer(steady(5/60,true),{seconds:45});
   calm(mash,77.36941243822376,2.24);
-  assert(mash.cadence===0&&mash.s.pace.rhythm===0&&mash.s.pace.rushedAt>40);
+  assert(mash.brisk[0]===0&&mash.swift[0]>15&&mash.swift[1]===0&&mash.s.pace.rhythm===0&&mash.s.pace.rushedAt>40);
 
   // Three gears from the same full-power pulls: the quicker and more even the beats, the faster.
   const cruise=swimmer(steady(.7,true)),boost=swimmer(steady(.52,true)),sprint=swimmer(racer(.4));
@@ -230,7 +233,12 @@ function racer(fast,{pull=true,greedy=false}={}){
   assert(boost.gears[2]>boost.frames*.6&&boost.gears[3]===0&&boost.peak>2.45&&boost.peak<2.75&&boost.low===1);
   assert(sprint.gears[3]>sprint.frames*.25&&sprint.peak>2.95&&sprint.peak<PACE.top&&sprint.low<.2);
   assert(first(mash)>first(cruise)*.93&&first(boost)<first(cruise)*.92&&first(boost)<first(mash)*.95&&first(sprint)<first(boost)*.94);
-  assert(boost.mean>cruise.mean*1.08&&sprint.cadence>145&&boost.cadence>110&&boost.cadence<120&&cruise.cadence<90);
+  assert(boost.mean>cruise.mean*1.08);
+  // What each keeps up: the cruise no quick rate at all, the boost its rate and pace for whole lengths
+  // without a sprint's, the sprint both until the stamina is spent.
+  assert(cruise.brisk[0]===0&&cruise.swift[0]>20&&cruise.swift[1]===0,'cruise '+cruise.brisk+' '+cruise.swift);
+  assert(boost.brisk[1]>=14&&boost.brisk[2]===0&&boost.swift[1]>18&&boost.swift[2]===0,'boost '+boost.brisk+' '+boost.swift);
+  assert(sprint.brisk[2]>=12&&sprint.swift[2]>12,'sprint '+sprint.brisk+' '+sprint.swift);
   assert(boost.s.pace.perfects>=1&&boost.s.pace.sprints===0&&sprint.s.pace.sprints>=1&&sprint.s.pace.perfects>=1);
   // Light taps follow the same ladder lower down.
   const taps=[.8,.52,.4].map(gap=>swimmer(gap<.5?racer(gap,{pull:false}):steady(gap)));
@@ -496,24 +504,29 @@ function visit(club,{view={},host={},screens:extra}={}){
   return {press,stroke,advance,ok,exit,layer,app,game,calls,s:game.s,ui:ui.log,get view(){return app.view;}};
 }
 function testTables(){
-  const {ACHIEVEMENTS,TOTAL_TIERS}=M.achievements,{CATALOG,ITEMS,SLOTS}=M.shop;
+  const {ACHIEVEMENTS,TOTAL_TIERS,BY_ID}=M.achievements,{CATALOG,ITEMS,SLOTS}=M.shop;
   const ids=new Set(ACHIEVEMENTS.map(a=>a.id));
   assert.strictEqual(ids.size,ACHIEVEMENTS.length);
   assert(TOTAL_TIERS>=150);
   const groups=new Set(ACHIEVEMENTS.map(a=>a.group));
   for(const g of ['distance','venue','lengths','speed','endurance','explore','collect','club','secret'])assert(groups.has(g),g);
   for(const a of ACHIEVEMENTS){
-    assert(validKey(a.stat),a.id+' '+a.stat);
     a.tiers.forEach((t,i)=>{
-      if(i)assert(a.order==='min'?t.goal<a.tiers[i-1].goal:t.goal>a.tiers[i-1].goal,a.id);
+      assert(validKey(t.stat)&&t.desc,a.id+' '+t.stat);
+      // Goals rise along a stat; a ladder that changes stat (a faster pace) may start lower again.
+      if(i&&t.stat===a.tiers[i-1].stat)assert(a.order==='min'?t.goal<a.tiers[i-1].goal:t.goal>a.tiers[i-1].goal,a.id);
       assert(t.reward.coins>0&&t.reward.xp>0);
+      // Flat next to mileage: one tier is never worth more than 1500 m of coins, and the first three 25 m each.
+      assert(t.reward.coins<=300&&(i>2||a.hidden||a.group==='collect'||a.id==='level'||t.reward.coins<=10),a.id+' pays '+t.reward.coins);
       if(t.reward.item)assert(ITEMS[t.reward.item],t.reward.item);
     });
   }
   for(const v of VENUES)for(const k of ['meters_','fastest_','notes_'])assert(ids.has(k+v.id));
   assert(ACHIEVEMENTS.filter(a=>a.hidden).length>=3&&ACHIEVEMENTS.some(a=>a.order==='min'));
-  // Speed, stroke rate and fastest-length goals are held to simulated swimmers in testPaceTiers.
-  assert(ACHIEVEMENTS.find(a=>a.id==='speed').tiers.every(t=>t.goal<PACE.top));
+  // Nothing is an achievement for a momentary peak: speed and stroke rate count what was kept up
+  // (testPaceTiers holds their goals, and the fastest lengths, to simulated swimmers).
+  assert(ACHIEVEMENTS.every(a=>a.tiers.every(t=>!/\.(speed|cadence)$/.test(t.stat))));
+  for(const id of ['speed','cadence'])assert(BY_ID[id].tiers.every(t=>/^all\.(swift|brisk)\d$/.test(t.stat)&&/以上/.test(t.desc)));
   // A turn resets the chain (about 20 strokes per 25 m), so straight pools cap it per length.
   for(const a of ACHIEVEMENTS){
     const v=a.stat.split(':')[1];
@@ -573,47 +586,89 @@ function testProfile(){
 // Which goals each kind of swimmer reaches: easy strokes the first ones, mashing never more than
 // the old top pace, the boost tempo in rhythm the next, and only a well-spent sprint the last.
 function testPaceTiers(){
-  const {ACHIEVEMENTS}=M.achievements;
+  const {ACHIEVEMENTS}=M.achievements,E=require('./tools/economy.cjs');
   const tiers=id=>ACHIEVEMENTS.find(a=>a.id===id).tiers.map(t=>t.goal);
-  const reached=(goals,value,min)=>goals.filter(g=>min?value<=g:value>=g).length;
-  const speed=tiers('speed'),rate=tiers('cadence'),report={};
-  assert(speed.length===8&&rate.length===8);
+  const reached=(goals,value)=>goals.filter(g=>value<=g).length;
+  const report={},ladder={};
   for(const v of VENUES){
     // The lake has no wall to brake for, so its second lap, with a running start, is the fast one.
-    const goals=tiers('fastest_'+v.id),seconds=v.loop?goals[3]*1.75:goals[3]+1;
-    assert(goals.length===7&&goals[0]>=v.length);
+    const goals=tiers('fastest_'+v.id),seconds=v.loop?goals[2]*1.75:goals[2]+1;
+    assert(goals.length===6&&goals[0]>=v.length);
     const mash=swimmer(steady(5/60,true),{venue:v.id,seconds}),boost=swimmer(steady(.52,true),{venue:v.id,seconds});
-    const sprint=swimmer(racer(.4),{venue:v.id,seconds}),flat=swimmer(racer(.35),{venue:v.id,seconds:12});
-    const lengths=[mash,boost,sprint].map(m=>reached(goals,m.fastest,true));
-    assert(lengths[0]===4&&lengths[1]>=5&&lengths[1]<7&&lengths[2]===7,v.id+' lengths '+lengths+' '+[mash.fastest,boost.fastest,sprint.fastest]);
+    const sprint=swimmer(racer(.4),{venue:v.id,seconds});
+    const lengths=[mash,boost,sprint].map(m=>reached(goals,m.fastest));
+    assert(lengths[0]===3&&lengths[1]>=4&&lengths[1]<6&&lengths[2]===6,v.id+' lengths '+lengths+' '+[mash.fastest,boost.fastest,sprint.fastest]);
     // The last goal leaves a simulated sprinter 1.5–4% to spare.
-    assert(sprint.fastest<goals[6]*.985&&sprint.fastest>goals[6]*.96,v.id+' margin '+sprint.fastest/goals[6]);
-    const speeds=[mash,boost,sprint,flat].map(m=>reached(speed,m.speed)),rates=[mash,boost,sprint,flat].map(m=>reached(rate,m.cadence));
-    assert(speeds[0]===4&&speeds[1]===5&&speeds[2]===7&&speeds[3]===8,v.id+' speeds '+speeds+' '+[sprint.speed,flat.speed]);
-    assert(rates[0]===0&&rates[1]===4&&rates[2]===7&&rates[3]===8,v.id+' rates '+rates);
+    assert(sprint.fastest<goals[5]*.985&&sprint.fastest>goals[5]*.96,v.id+' margin '+sprint.fastest/goals[5]);
     report[v.id]=[mash.fastest,boost.fastest,sprint.fastest].map(x=>+x.toFixed(2));
+    // Kept-up speed and stroke rate, [speed tier, rate tier]: mashed pulls, quick taps, steady cruise pulls, the
+    // boost tempo, a sprint at the fastest even beat, and a sprint eased to last (just inside the sprint tempo).
+    ladder[v.id]=[E.trial(v.id,steady(5/60,true)),E.trial(v.id,steady(.6)),E.trial(v.id,steady(.7,true)),E.trial(v.id,steady(.52,true)),
+      E.trial(v.id,E.pacer(.35),150),E.trial(v.id,E.pacer(29/60),150)].map(m=>[m.speed,m.cadence]);
+  }
+  // Mashing and cruising keep the first speed goal and no rate; quick steady taps the first rate goal and no
+  // speed; the boost tempo three of each. None of them gets further in any pool, however long they swim.
+  // The 15 m pool is too short for any speed goal.
+  for(const v of VENUES){
+    const [mash,taps,cruise,boost,flat,paced]=ladder[v.id],room=v.id==='rain'?0:1;
+    assert.deepStrictEqual([mash,taps,cruise],[[room,0],[0,1],[room,0]],v.id+' '+JSON.stringify(ladder[v.id]));
+    assert.deepStrictEqual(boost,v.id==='rain'?[0,2]:[3,3],v.id+' boost '+boost);
+    // Past that it is a sprint, and how far it goes is stamina: spending the tank at the fastest beat
+    // stops at the fifth goals wherever it is swum.
+    assert(flat[0]<=5&&flat[1]<=5&&paced[0]>=flat[0]&&paced[1]>=flat[1],v.id+' sprint '+flat+' '+paced);
+  }
+  // Eased to last, the sprint goes as far as the pool lets it: the fifth speed goal in the 25 m pool, the
+  // sixth in the 35 m one, the seventh in the 40 and 50 m ones, the last on the lake alone.
+  assert.deepStrictEqual(VENUES.map(v=>ladder[v.id][5][0]),[5,0,6,7,8,7],JSON.stringify(ladder));
+  assert(ladder.sunset[5][1]>=5&&ladder.sunset[5][1]<8&&ladder.aurora[5][1]===8&&ladder.station[5][1]===8);
+  // The last two goals are close to what a full tank gives at the best tempo found.
+  const best={swift:0,brisk:0};
+  for(const frames of [27,28,29,30])for(const pull of [true,false]){
+    const m=E.trial('aurora',E.pacer(frames/60,pull),150);
+    best.swift=Math.max(best.swift,m.swift[2]);best.brisk=Math.max(best.brisk,m.brisk[2]);
+  }
+  for(const [id,top] of [['speed',best.swift],['cadence',best.brisk]]){
+    const goals=tiers(id);
+    assert(goals.length===8&&goals[7]<=top*.97&&goals[7]>=top*.9&&goals[6]>=top*.8,id+' '+goals.slice(6)+' of '+top);
   }
   // Unhurried and quick taps, then steady and uneven pulls, on the first pool.
   const goals=tiers('fastest_sunset');
   const row=[swimmer(steady(1),{seconds:27}),swimmer(steady(.8),{seconds:23}),swimmer(steady(.6),{seconds:20}),swimmer(steady(.7,true),{seconds:16}),swimmer((s,k)=>({gap:k%2?.36:.68,pull:true}),{seconds:16})];
-  assert.deepStrictEqual(row.map(m=>reached(goals,m.fastest,true)),[1,2,3,4,4]);
-  assert.deepStrictEqual(row.map(m=>reached(speed,m.speed)),[1,2,2,4,4]);
-  assert.deepStrictEqual(row.map(m=>reached(rate,m.cadence)),[2,2,4,3,4]);
+  assert.deepStrictEqual(row.map(m=>reached(goals,m.fastest)),[1,1,2,3,3]);
   console.log('Fastest lengths, mash / boost / sprint',report);
+  console.log('Kept-up speed and rate tiers, mash / taps / cruise / boost / flat sprint / paced sprint',ladder,'full tank',best);
 }
 function testStats(){
   const state=M.stats.normalize({}),st=M.stats.createStats(state);
   st.apply('enter',{},{venue:'sunset'});
-  for(let i=0;i<6;i++)st.apply('stroke',{alternating:true,interval:.8,chain:i+1},{venue:'sunset'});
-  assert(Math.abs(st.get('all','cadence')-75)<1e-9&&st.get('day','chain','sunset')===6);
+  const brisk=()=>[0,1,2].map(i=>st.get('all','brisk'+i)),swift=()=>[0,1,2].map(i=>+st.get('all','swift'+i).toFixed(2));
+  const strokes=(n,interval,extra={})=>{for(let i=0;i<n;i++)st.apply('stroke',{alternating:true,interval,chain:i+1,...extra},{venue:'sunset'});};
+  // Stroke rate is the run of even strokes at a rate or above, not a moment: 75 a minute is no brisk rate.
+  strokes(6,.8);
+  assert.deepStrictEqual(brisk(),[0,0,0]);assert(st.get('day','chain','sunset')===6);
+  strokes(5,.58);strokes(4,.5);
+  assert.deepStrictEqual(brisk(),[8,4,0]);
+  // A stroke out of turn, a rushed beat, an uneven one or a winded swimmer each start the run over.
   st.apply('stroke',{alternating:false,interval:3,chain:1},{venue:'sunset'});
-  st.apply('stroke',{alternating:true,interval:.2,chain:2},{venue:'sunset'});
-  assert(Math.abs(st.get('all','cadence')-75)<1e-9);
-  // A rushed beat breaks the run: four quick strokes with one rushed among them set no rate.
   for(let i=0;i<8;i++)st.apply('stroke',{alternating:true,interval:.4,chain:i+1,rushed:i%3===2},{venue:'sunset'});
-  assert(Math.abs(st.get('all','cadence')-75)<1e-9);
-  for(let i=0;i<4;i++)st.apply('stroke',{alternating:true,interval:.4,chain:i+1,rushed:false},{venue:'sunset'});
-  assert(Math.abs(st.get('all','cadence')-150)<1e-9);
+  assert.deepStrictEqual(brisk(),[8,4,2]);
+  strokes(4,.4);st.apply('stroke',{alternating:true,interval:.47,chain:5},{venue:'sunset'});strokes(3,.47);
+  assert.deepStrictEqual(brisk(),[8,6,6]);
+  strokes(6,.47,{winded:true});
+  assert.deepStrictEqual(brisk(),[8,6,6]);
+  strokes(7,.47);
+  assert.deepStrictEqual(brisk(),[8,7,7]);assert(st.get('session','brisk2')===7&&st.get('all','brisk2','sunset')===7);
+  // Speed is the metres swum in one go while the mean of the last two seconds stays at a pace or above.
+  const swim=(seconds,mps)=>{for(let i=0;i<seconds*60;i++){st.apply('time',{dt:1/60,moving:true},{venue:'sunset'});st.apply('speed',{mps,dt:1/60},{venue:'sunset'});}};
+  swim(1.5,3);assert.deepStrictEqual(swift(),[0,0,0]);assert(st.get('all','speed')===3);
+  // The stretch starts with the two seconds that brought the mean up, and ends when the mean drops.
+  swim(1.5,3);assert.deepStrictEqual(swift(),[9,9,9]);
+  swim(2,2.2);assert.deepStrictEqual(swift(),[13.4,13.4,12.3]);
+  swim(3,1.9);assert.deepStrictEqual(swift(),[19.1,14.03,12.3]);
+  // A turn (no speed samples for a while) ends it too.
+  for(let i=0;i<120;i++)st.apply('time',{dt:1/60,moving:true},{venue:'sunset'});
+  swim(3,1.9);assert.deepStrictEqual(swift(),[19.1,14.03,12.3]);
+  swim(8,1.9);assert.deepStrictEqual(swift(),[20.9,14.03,12.3]);
   st.apply('length',{seconds:22},{venue:'sunset'});st.apply('length',{seconds:25},{venue:'sunset'});
   st.apply('length',{seconds:0},{venue:'sunset'});
   assert(st.get('all','fastest','sunset')===22&&st.get('all','fastest','rain')===undefined);
@@ -629,8 +684,12 @@ function testLevel(){
   const {levelOf,START,MAX,need}=M.level;
   for(let l=1;l<MAX;l++){assert.strictEqual(levelOf(START[l-1]),l);assert.strictEqual(levelOf(START[l]-.5),l);assert(need(l+1)>need(l)||l+1===MAX);}
   assert.strictEqual(levelOf(1e9),MAX);
-  // Swimming alone at 1.25 m/s: level 4 inside ten minutes, level 12 after about two hours.
-  assert(START[3]/1.25<600&&START[11]/1.25>1.8*3600);
+  // Venues open at levels 2, 4, 6, 9 and 12. Swimming alone, even at a steady 2.24 m/s cruise, half an hour
+  // does not reach level 6 (two new venues at most); at an easy 1.25 m/s the second venue is there within
+  // three minutes and the last after some 21 km.
+  assert(START[1]/1.25<180&&START[5]/2.24>1800&&START[11]>20000&&START[11]<25000);
+  // A level's own reward is small change next to the mileage that earned it (5 m a coin).
+  for(let l=2;l<MAX;l++)assert(M.level.rewardOf(l).coins<=need(l-1)/5);
   const state=M.level.normalize({}),lv=M.level.createLevel(state);
   assert(!lv.unlocked('rain'));
   assert.deepStrictEqual(lv.add(START[3]),[2,3,4]);
@@ -726,7 +785,7 @@ function testTaskDraw(){
   assert(!a.tasks.swap(0));
   const c=a.tasks.claim('daily',0);
   assert(c.reward.coins>0&&a.state.activity===25&&c.chests.join()==='20');
-  assert(!a.tasks.claim('daily',0)&&a.tasks.claimChest(20).coins===30&&!a.tasks.claimChest(20)&&!a.tasks.claimChest(40));
+  assert(!a.tasks.claim('daily',0)&&a.tasks.claimChest(20).coins===M.tasks.CHESTS[0].reward.coins&&!a.tasks.claimChest(20)&&!a.tasks.claimChest(40));
   const before=a.state.daily[1].id;
   assert(a.tasks.swap(1)&&a.state.daily[1].id!==before&&a.state.swaps===1);
 }
@@ -840,9 +899,10 @@ async function testClubFlow(){
   }
   assert(club.read('meta.venues')===6&&club.read('meta.notes')===6);
   assert(club.read('all.streak')>30&&club.read('all.seconds')>120&&club.read('all.turns')>=5&&club.read('all.breaths')>10);
-  assert(club.read('all.cadence')>0&&club.read('all.speed')>1&&club.read('all.strokes')>50);
+  assert(club.read('all.swift0')>10&&club.read('all.brisk0')===0&&club.read('all.speed')>1&&club.read('all.strokes')>50);
   const list=club.achievements(),venues=list.find(x=>x.id==='venues');
-  assert(venues.tier===6&&venues.claimable===6);
+  // The first venue is where everybody starts: the goals count from the second.
+  assert(venues.tier===5&&venues.claimable===5&&venues.done);
   // Claimed rewards plus mileage coins minus purchases is the whole balance change.
   const before=club.coins,claimed=[];
   // Claimed experience can level up and unlock the level achievement in turn.
@@ -868,8 +928,43 @@ async function testClubFlow(){
   st.track('distance',{venue:'rain',meters:500});
   assert(st.read('all.streak')===10&&st.read('all.seconds')===60&&st.continuous===0&&st.read('all.meters')===30&&st.coins===6);
   const ach=Object.fromEntries(st.achievements().map(x=>[x.id,x]));
-  assert(ach.distance.tier===1&&ach.seconds.tier===1&&ach.streak.tier===0);
+  // Thirty metres and a minute in the water are not achievements yet.
+  assert(ach.distance.tier===0&&ach.seconds.tier===0&&ach.streak.tier===0&&ach.distance.goal===100&&ach.distance.value===30);
   console.log('Club flow: entry, resume, tickets, ad isolation, VIP, six venues, claims, shop, preview and interruptions verified');
+}
+// New accounts played by simulated swimmers (tools/economy.cjs): achievements are long goals, not a welcome gift.
+async function testEconomy(){
+  const E=require('./tools/economy.cjs');
+  // A novice's first length, tapped slowly, unevenly, mashed, or mashed with full pulls: three banners at
+  // most (the water moment, the timed length, one kept-up pace), worth no more than 150 m of mileage coins.
+  const firsts=[];
+  for(const kind of E.NOVICES)for(const seed of [1,2,3]){
+    const f=E.firstLength(kind,seed);
+    firsts.push(f.kind+' '+f.banners+'/'+f.coins);
+    assert(f.banners<=3&&f.tiers<=5&&f.coins<=30,JSON.stringify(f));
+    // Of speed and stroke rate a novice gets the lowest tier at most.
+    assert(f.list.filter(x=>/^(speed|cadence) /.test(x)).every(x=>/ 0→1$/.test(x)),JSON.stringify(f.list));
+  }
+  // The first half hour, five visits of five minutes with everything claimed in between. Without ads nobody
+  // opens more than two new venues (level 6 is the third) or can pay for the dearest band (1400) or lacquer (1800),
+  // and achievements pay less than the swimming itself.
+  const rows=[];
+  for(const kind of ['slow','casual','expert']){
+    const r=await E.session(kind);
+    rows.push(r);
+    assert(r.visits===5&&r.level>=3&&r.level<=5&&r.venues<=3&&r.coins<1400&&r.from.achievements<r.from.mileage,JSON.stringify(r));
+  }
+  const [slow,casual,expert]=rows,tier=(r,id)=>r.reached[id]||0;
+  assert(tier(slow,'speed')===0&&tier(slow,'cadence')===0&&tier(casual,'speed')===1&&tier(casual,'cadence')===0);
+  assert(slow.coins<casual.coins&&casual.coins<expert.coins&&slow.coins>400&&slow.tiers<=30&&expert.tiers<=70,JSON.stringify(rows.map(r=>[r.coins,r.tiers])));
+  // A swimmer who already has the rhythm stops at the fifth speed goal in the 25 m pool and gets the sixth only
+  // with the 35 m one; the last two are out of reach of the first half hour whatever the skill.
+  assert(/^sunset [45]\/[4-7]$/.test(expert.steps[0])&&tier(expert,'speed')<=6&&tier(expert,'cadence')<=7,expert.steps.join());
+  // Watching every ad on offer does not open a third venue either.
+  const ads=await E.session('expert',{ads:true});
+  assert(ads.level<=5&&ads.venues<=3&&ads.from.ads>0&&ads.coins>expert.coins,JSON.stringify(ads));
+  console.log('First length, banners/coins',firsts.join(', '));
+  console.log('First half hour, coins / xp / level / tiers',Object.fromEntries([...rows,ads].map(r=>[r.kind+(r.ads?'+ads':''),[r.coins,r.xp,r.level,r.tiers].join(' / ')])));
 }
 async function testSettlement(){
   const calls=[],c=clock();
@@ -959,29 +1054,42 @@ async function testAchievementRules(){
   club.admit('sunset');
   club.track('distance',{meters:600});
   const n=club.notices.find(x=>x.type==='achievement'&&x.achievement==='distance');
-  assert(n&&n.from===0&&n.to===4&&typeof n.id==='number');
-  assert(club.notices.some(x=>x.type==='level'&&x.level===4)&&club.notices.some(x=>x.type==='unlock'&&x.venue==='baths'));
+  assert(n&&n.from===0&&n.to===2&&typeof n.id==='number');
+  assert(club.notices.some(x=>x.type==='level'&&x.level===2)&&club.notices.some(x=>x.type==='unlock'&&x.venue==='rain')&&!club.notices.some(x=>x.type==='level'&&x.level===3));
   assert(club.describe(n).includes('逐浪千里'));
   const a=club.achievements().find(x=>x.id==='distance');
-  assert(a.tier===4&&a.claimable===4&&a.goal===1000&&a.value===600);
+  assert(a.tier===2&&a.claimable===2&&a.goal===1500&&a.value===600);
   // Fastest length: smaller is better, unset counts as nothing.
   const fast=()=>club.achievements().find(x=>x.id==='fastest_sunset');
   assert(fast().tier===0&&fast().value===null);
   club.track('length',{seconds:30});assert(fast().tier===0);
-  club.track('length',{seconds:21});assert(fast().tier===2);
-  club.track('length',{seconds:25});assert(fast().tier===2&&fast().value===21);
-  club.track('length',{seconds:14});assert(fast().tier===4&&!fast().done);
-  club.track('length',{seconds:12});assert(fast().tier===7&&fast().done);
+  club.track('length',{seconds:21});assert(fast().tier===1);
+  club.track('length',{seconds:25});assert(fast().tier===1&&fast().value===21);
+  club.track('length',{seconds:14});assert(fast().tier===3&&!fast().done);
+  club.track('length',{seconds:12});assert(fast().tier===6&&fast().done);
+  // The kept-up ladders read a stat per tier: the row shows the next tier's own goal, progress and wording.
+  const speed=()=>club.achievements().find(x=>x.id==='speed');
+  assert(speed().tier===0&&speed().goal===15&&speed().desc.includes('1.8 m/s')&&speed().descs.length===8);
+  const hold=(mps,seconds)=>{for(let i=0;i<seconds*60;i++){club.track('time',{dt:1/60,moving:true});club.track('speed',{mps,dt:1/60});}};
+  hold(2.2,7.5);
+  assert(speed().tier===2&&speed().goal===20&&Math.abs(speed().value-16.5)<.1&&speed().desc.includes('2.15 m/s'));
+  // A momentary 3.3 m/s is no tier at all.
+  club.track('time',{dt:5,moving:true});hold(3.3,1.5);assert(speed().tier===2&&club.read('all.speed')===3.3);
+  // Tiers are taken in order: 15 m at a sprint is past the fourth goal but short of the third's 20 m.
+  hold(3.3,3);assert(speed().tier===2);
+  hold(3.3,2);assert(speed().tier===5&&speed().goal===25&&speed().desc.includes('2.4 m/s'));
   // Secrets stay hidden until reached.
   const secret=()=>club.achievements().find(x=>x.id==='kilometre');
-  assert(secret().secret&&secret().name==='？？？');
+  assert(secret().secret&&secret().name==='？？？'&&secret().descs.every(x=>x==='？？？'));
   club.track('distance',{meters:400});
   assert(!secret().secret&&secret().name==='千米一游'&&secret().claimable===1);
+  club.track('distance',{meters:700});
+  assert(club.notices.some(x=>x.type==='level'&&x.level===4)&&club.notices.some(x=>x.type==='unlock'&&x.venue==='baths'));
   club.leave();
-  // Claim all four distance tiers plus the fifth at once; doubled through an ad.
+  // Claim the three distance tiers reached at once; doubled through an ad.
   const coins=club.coins,xp=club.level().xp,claim=await club.watch('achievement_double',{id:'distance'});
-  const pay=M.achievements.BY_ID.distance.tiers.slice(0,5).reduce((s,t)=>s+t.reward.coins,0);
-  assert(claim.ok&&claim.reward.from===0&&claim.reward.to===5&&club.coins===coins+2*pay&&club.level().xp===xp+2*pay);
+  const pay=M.achievements.BY_ID.distance.tiers.slice(0,3).reduce((s,t)=>s+t.reward.coins,0);
+  assert(claim.ok&&claim.reward.from===0&&claim.reward.to===3&&club.coins===coins+2*pay&&club.level().xp===xp+2*pay);
   assert((await club.watch('achievement_double',{id:'distance'})).reason==='invalid');
   assert(!club.claimAchievement('distance')&&club.claimAchievement('kilometre').reward.coins>0);
   // Night swims count between midnight and five.
@@ -1345,7 +1453,7 @@ function testModel(){
   // In the pool the numbers are the club's: a reloaded page keeps the visit although game.s starts over.
   const game=createGame({layers(){},stop(){},play(){}},ads),s=game.s;
   ads.admit('sunset');const before={level:ads.level(),speed:ads.read('all.speed'),meters:ads.read('all.sessionMeters')};
-  ads.track('distance',{venue:'sunset',meters:61});ads.track('length',{venue:'sunset',seconds:30});ads.track('speed',{venue:'sunset',mps:1.84});
+  ads.track('distance',{venue:'sunset',meters:61});ads.track('length',{venue:'sunset',seconds:25});ads.track('speed',{venue:'sunset',mps:1.84});
   ads.track('time',{venue:'sunset',dt:42,moving:true});
   const h=model.hud(s,ads,{task:model.hudTask(ads),hint:'x'});
   assert(h.distance===61&&h.coins===12&&h.lap.index===ads.session().lengths+1&&h.lap.length===25&&h.speed.best>=1.84&&h.hint==='x');
@@ -1357,10 +1465,21 @@ function testModel(){
   ads.leave();
   let r=model.result(ads,{before,thumb});
   assert(r.distance===61&&r.coins===12&&r.xp===61&&r.seconds===42&&r.topSpeed===1.84&&r.venue.thumb==='t/sunset'&&r.canDouble&&r.double===12);
-  assert(r.records.distance&&r.records.topSpeed&&r.level.level===1&&r.level.xp===0&&r.level.gained===61);
+  // A first visit has nothing to beat: no record is called against an empty best.
+  assert(!r.records.distance&&!r.records.topSpeed&&r.level.level===1&&r.level.xp===0&&r.level.gained===61);
   // Without the snapshot nothing is called a record and the bar does not move.
   r=model.result(ads);
   assert(!r.records.distance&&!r.records.topSpeed&&!r.level.gained&&r.level.level===ads.level().level);
+  // From the second visit on a record is a better mark than the one before; equalling the best
+  // (top speed is capped, so that is where good swimmers end up) is not.
+  const again=(meters,mps)=>{
+    const snap={level:ads.level(),speed:ads.read('all.speed'),meters:ads.read('all.sessionMeters')};
+    ads.admit('sunset');ads.track('distance',{venue:'sunset',meters});ads.track('speed',{venue:'sunset',mps});ads.leave();
+    return model.result(ads,{before:snap}).records;
+  };
+  assert.deepStrictEqual(again(70,PACE.top),{distance:true,topSpeed:true});
+  assert.deepStrictEqual(again(70,PACE.top),{distance:false,topSpeed:false});
+  assert.deepStrictEqual(again(80,2),{distance:true,topSpeed:false});
   a=model.achievements(ads);
   const row=a.rows.find(x=>x.state==='claim'),real=ads.achievements().find(x=>x.id===row.id);
   assert(row.reward.amount===real.due.coins&&real.due.coins>0&&a.claimTotal.amount===a.rows.filter(x=>x.state==='claim').reduce((n,x)=>n+x.reward.amount,0));
@@ -1387,7 +1506,8 @@ async function testApp(){
   t.press('pick','nope');t.press('pick','male');assert(t.layer('panel').d.selected==='male'&&t.layer('panel').d.nail===model.BARE&&club.hand==='');
   t.press('pick','female');t.press('nail',model.BARE);t.press('confirm-swimmer','female');
   assert(club.hand==='female'&&club.ledger.nail==='none'&&t.view.panel===''&&box.data.hand==='female');
-  ({club,t}=fresh());
+  // (This player signed in twice long ago: the third time is an achievement.)
+  ({club,t}=fresh({},{v:1,signin:{last:M.calendar.dayOf(c.now())-10,step:1,total:2,streak:2,best:2}}));
   t.press('confirm-swimmer','female');assert(club.hand==='female'&&club.ledger.nail==='nude');
   // Later the same screen is reached from the avatar and can be closed.
   t.press('profile');assert(t.view.panel==='swimmer'&&!t.layer('panel').d.first);
@@ -1521,20 +1641,20 @@ async function testApp(){
   ({club,t}=fresh({showAd:(id,type)=>{shown.push(id+':'+type);return true;}},{v:1,hand:'male'}));
   t.press('join','sunset');
   assert(t.view.base==='hud'&&club.tickets===4);
-  club.track('distance',{venue:'sunset',meters:130});club.track('time',{venue:'sunset',dt:200,moving:true});
-  t.press('pause');assert(t.layer('panel').d.distance===130&&t.layer('panel').d.coins===26);
+  club.track('distance',{venue:'sunset',meters:230});club.track('time',{venue:'sunset',dt:200,moving:true});
+  t.press('pause');assert(t.layer('panel').d.distance===230&&t.layer('panel').d.coins===46);
   t.press('open','settings');assert(t.view.panels.join()==='pause,settings');
   t.press('close');assert(t.view.panel==='pause');
   t.press('leave');t.press('leave-now');
   assert(club.busy&&t.view.panel==='result'&&shown.join()==='leave_break:interstitial');
   await settle();
   let res=t.layer('panel').d;
-  assert(res.canDouble&&res.coins===26&&res.distance===130&&res.records.distance&&res.level.gained===130&&club.coins===26);
+  assert(res.canDouble&&res.coins===46&&res.double===46&&res.distance===230&&!res.records.distance&&res.level.gained===230&&club.coins===46);
   t.press('double-result');await settle();
-  assert(t.view.panel===''&&shown[1]==='settle_double:rewarded'&&t.ui.toasts.pop().text==='再领 26 金币');
+  assert(t.view.panel===''&&shown[1]==='settle_double:rewarded'&&t.ui.toasts.pop().text==='再领 46 金币');
   // The level reward waited for the settlement to close.
   assert(t.view.pop==='renderReward'&&t.layer('pop').d.kind==='levelup'&&t.layer('pop').d.level===club.level().level);
-  assert.strictEqual(club.coins,52+t.layer('pop').d.rewards.filter(x=>x.kind==='coin').reduce((n,x)=>n+x.amount,0));
+  assert.strictEqual(club.coins,92+t.layer('pop').d.rewards.filter(x=>x.kind==='coin').reduce((n,x)=>n+x.amount,0));
   assert(t.layer('pop').d.unlocks.join()==='新场馆开放 · 听雨庭');
   t.ok();assert(!club.level().claimable);
   // A venue behind a level opens once for an ad; that visit takes no ticket.
@@ -1582,11 +1702,21 @@ function testHudDriver(){
   assert(t.s.distance>20&&d.distance===Math.floor(session.meters)&&d.coins===session.coins&&d.combo===t.s.chain);
   assert(t.calls.renders.renderHud<=4&&patches>20&&t.calls.updates>300&&t.calls.updates<1500,JSON.stringify([t.calls.renders,patches,t.calls.updates]));
   const kinds=()=>t.calls.fx.map(f=>f.kind+(f.kind==='achievement'?'':':'+(f.text||f.amount)));
-  assert(kinds().includes('coin:1')&&kinds().includes('combo:蹬壁滑行')&&kinds().includes('combo:发现 · 拾光')&&kinds().some(k=>k.startsWith('record:本馆最快单趟')),kinds().join());
+  assert(kinds().includes('coin:1')&&kinds().includes('combo:蹬壁滑行')&&kinds().includes('combo:发现 · 拾光'),kinds().join());
   assert(buzz.includes('light')&&buzz.includes('medium'));
-  // A new save reaches a dozen first tiers in its first length: the banners queue, and a backlog is merged into one.
+  // A new save's first length shows three banners at most, one at a time: the water moment, the timed length, a kept-up pace.
   const banners=t.calls.fx.filter(f=>f.kind==='achievement');
-  assert(banners.length>=2&&banners.length<=8&&banners.some(f=>/^\d+ 项成就$/.test(f.name)&&f.reward.amount>0),JSON.stringify(banners));
+  assert(banners.length>=1&&banners.length<=3&&!banners.some(f=>/项成就$/.test(f.name)),JSON.stringify(banners));
+  assert(banners.some(f=>f.name==='破水而出 Ⅰ'&&f.text.includes('1.8 m/s')));
+  // A venue's first timed length has nothing to beat, so it is not called a record; a faster one after it is.
+  assert(t.s.lengths===1&&!kinds().some(k=>k.startsWith('record')),kinds().join());
+  t.s.club.track('length',{venue:'sunset',seconds:60});t.advance(2);assert(!kinds().some(k=>k.startsWith('record')));
+  t.s.club.track('length',{venue:'sunset',seconds:9});t.advance(2);assert(kinds().includes('record:本馆最快单趟 9.0 秒'),kinds().join());
+  // When several do land together the backlog is merged into one banner.
+  t.calls.fx.length=0;
+  t.s.club.track('distance',{venue:'sunset',meters:1600});t.advance(600);
+  const merged=t.calls.fx.filter(f=>f.kind==='achievement');
+  assert(merged.length>=1&&merged.length<=2&&merged.some(f=>/^\d+ 项成就$/.test(f.name)&&f.reward.amount>0),JSON.stringify(merged));
   // The pace events of the swim become one line each, one at a time.
   t.calls.fx.length=0;
   const pace=t.s.pace;pace.perfects++;pace.sprints++;pace.windedAt=t.s.clock;pace.rushedAt=t.s.clock;
@@ -1879,7 +2009,7 @@ async function testLoading(){
 }
 async function run(){
   testTables();testPaceTiers();testCalendar();testProfile();testStats();testLevel();testShop();testAds();testTaskDraw();testSignin();
-  await testSwimmer();await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testTrials();
+  await testSwimmer();await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testEconomy();await testTrials();
   await testBundle();testModel();await testApp();testHudDriver();await testScreens();await testLoading();await testStreams();
   await testAdHost();testTapHost();await testAssets();
   console.log('Verified meta layer, view models, controller flows, HUD driver, interface screens on real data, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless meshes and GPU rig');

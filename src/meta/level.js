@@ -1,11 +1,12 @@
 'use strict';
 // Club level from experience: one point per metre plus task and achievement rewards.
-// Level 4 arrives within the first session; level 12 (the last venue) after about two hours of swimming.
+// The second venue (level 2) opens within the first few minutes, the third (level 4) in about half an
+// hour, the fourth (level 6) not before a second sitting, and the last (level 12) after some 21 km.
 const {obj,num,int}=require('./profile.js');
 const {VENUES}=require('../venues.js');
 const MAX=30;
 // Experience needed to go from `level` to `level+1`.
-const need=level=>level>=MAX?Infinity:10*Math.round((80*level+8*level*level)/10);
+const need=level=>level>=MAX?Infinity:350*level-150;
 const START=[0];
 for(let l=1;l<MAX;l++)START.push(START[l-1]+need(l));
 function levelOf(xp){
@@ -15,11 +16,11 @@ function levelOf(xp){
 }
 // Reward for reaching `level` (2..MAX).
 function rewardOf(level){
-  const r={coins:50+30*level};
+  const r={coins:10*level};
   if(level%3===0)r.tickets=2;
   if(level===10)r.item='koi_scale';
   if(level===20)r.item='dawn_regatta';
-  if(level===MAX)r.coins+=1000;
+  if(level===MAX)r.coins+=500;
   return r;
 }
 const unlockOf=id=>(VENUES.find(v=>v.id===id)||{unlockLevel:Infinity}).unlockLevel;

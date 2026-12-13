@@ -4,6 +4,7 @@
 //   挡位、趟次、金币、任务进度                 → screens.patchHud(node, d)；界面层不能就地改时限速重建节点
 //   场馆、任务条换了一条、操作提示出现或消失     → 重建节点（等正在播放的即时反馈播完）
 // 一次性事件（节奏完美、进入冲刺、岔气、水景、新纪录、金币入袋）靠计数和时间戳的变化检测，入水时取基准。
+// 新纪录要有上一次的成绩可比：一个馆头一趟的用时不算。
 // 不碰 DOM：节点只在 screens 和 ui 之间传递。
 const M=require('./model.js');
 const HINT='左右交替轻点，或向下划水';
@@ -71,7 +72,8 @@ function createHud({club,ui,screens,host={},sound={}}){
       b.lengths=session.lengths;
       const fastest=club.read('all.fastest:'+v.id);
       if(fastest>0&&(b.fastest==null||fastest<b.fastest-1e-9)){
-        if(!club.preview)fx(s,{kind:'record',text:'本馆最快单'+(v.loop?'圈':'趟')+' '+fastest.toFixed(1)+' 秒'});
+        // 头一次在这个馆计时没有可比的成绩，不算破纪录。
+        if(!club.preview&&b.fastest!=null)fx(s,{kind:'record',text:'本馆最快单'+(v.loop?'圈':'趟')+' '+fastest.toFixed(1)+' 秒'});
         b.fastest=fastest;
       }else if(v.loop)fx(s,{kind:'record',text:'环湖一圈 · '+session.lengths*v.length+' m'});
     }

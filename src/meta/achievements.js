@@ -1,90 +1,110 @@
 'use strict';
 // Data-driven achievements. Each points at one stat key read through ctx.read(key),
 // has ascending goals (descending for `order:'min'`), and pays per tier on claim.
+// A goal written {goal,stat,desc} reads a stat of its own: the kept-up speed and stroke rate ladders
+// raise the pace as well as the distance.
+//
+// They are long goals, not a welcome gift (tools/economy.cjs plays new accounts against these tables):
+// - A first length shows three banners at most. Only a venue's water moment, its first timed length
+//   and one kept-up pace can come that early; every counter starts beyond the first length.
+// - Speed and stroke rate are what was kept up (`swift`, `brisk` in stats.js), never a peak.
+// - A tier pays in the order of a few lengths of mileage coins (5 m a coin), and half an hour of a new
+//   account reaches about thirty tiers.
 const {VENUES}=require('../venues.js');
 const {obj,int}=require('./profile.js');
-const PAY=[10,20,30,40,60,80,100,130,160,200,250,300,360,420,500];
+const {SWIFT,BRISK}=require('./stats.js');
+const PAY=[5,5,5,10,10,15,20,30,40,60,80,100,150,200,300];
 const EPS=1e-7;
 const defs=[];
 function def(id,name,desc,group,stat,unit,goals,o={}){
   const weight=o.weight||1;
   defs.push({id,name,desc,group,stat,unit,order:o.order||'max',hidden:!!o.hidden,
-    tiers:goals.map((goal,i)=>{
+    tiers:goals.map((g,i)=>{
+      const step=typeof g==='number'?{goal:g}:g;
       const coins=Math.round(PAY[Math.min(i+(o.shift||0),PAY.length-1)]*weight/5)*5;
       const reward={coins,xp:coins};
       if(o.items&&o.items[i])reward.item=o.items[i];
-      return {goal,reward};
+      return {goal:step.goal,stat:step.stat||stat,desc:step.desc||desc,reward};
     })});
 }
 // Venue-themed names: [metres, turns or laps, fastest length, water moment], then fastest-length
 // goals in seconds, set from simulated swimmers (check.cjs holds them to it). Unhurried taps reach
-// the first two, quick taps or steady pulls the third, strong cruise pulls the fourth. The fifth
+// the first, quick taps or steady pulls the second, strong cruise pulls the third. The fourth
 // is out of reach of mashing and needs the boost tempo held in rhythm, and the last a sprint
 // spent well: it sits about 2% above a simulated swimmer who sprints evenly and eases off in time.
 // The lake's laps after the first start at speed, so its goals are set from those.
 const THEMES={
-  sunset:['碎金拾浪','落日折返','追日','拾光者',[26,22,18.5,15,13.4,12.8,12.2]],
-  rain:['檐雨听涟','庭中回身','疾雨穿庭','檐下客',[16,13.5,12,9.8,8.85,8.5,8.3]],
-  baths:['穹下星游','拱下翻滚','流星过穹','穹顶观星',[36,30,25,20.4,18,17.1,16.65]],
-  station:['舷窗夜航','深站蹬壁','深流疾行','深海回声',[52,44,35,28.4,25,23.7,23.4]],
-  aurora:['极光巡湖','绕岛环光','极光一瞬','极昼守望',[100,85,67,53.5,47,44.6,43.6]],
-  canyon:['霞谷温汤','赤壁回旋','霞光掠谷','流霞知音',[42,35,28.5,23,20.4,19.3,18.9]]
+  sunset:['碎金拾浪','落日折返','追日','拾光者',[26,18.5,15,13.4,12.8,12.2]],
+  rain:['檐雨听涟','庭中回身','疾雨穿庭','檐下客',[16,12,9.8,8.85,8.5,8.3]],
+  baths:['穹下星游','拱下翻滚','流星过穹','穹顶观星',[36,25,20.4,18,17.1,16.65]],
+  station:['舷窗夜航','深站蹬壁','深流疾行','深海回声',[52,35,28.4,25,23.7,23.4]],
+  aurora:['极光巡湖','绕岛环光','极光一瞬','极昼守望',[100,67,53.5,47,44.6,43.6]],
+  canyon:['霞谷温汤','赤壁回旋','霞光掠谷','流霞知音',[42,28.5,23,20.4,19.3,18.9]]
 };
 // Distance and venues.
 def('distance','逐浪千里','累计游泳里程','distance','all.meters','m',
-  [25,100,250,500,1000,2000,3500,5000,7500,10000,15000,20000,30000,42195,60000],{items:{9:'lighthouse'}});
+  [100,500,1500,3000,5000,7500,10000,15000,20000,30000,42195,60000,80000,100000],{items:{6:'lighthouse'}});
 for(const v of VENUES){
   const [meters,turns,fast,note,times]=THEMES[v.id];
-  def('meters_'+v.id,meters,'在'+v.name+'累计游泳里程','venue','all.meters:'+v.id,'m',[50,150,400,800,1500,3000,5000,8000]);
-  if(v.loop)def('laps_'+v.id,turns,'在'+v.name+'环岛游完的圈数','lengths','all.laps:'+v.id,'圈',[1,3,10,25,50,100],{weight:1.5});
+  def('meters_'+v.id,meters,'在'+v.name+'累计游泳里程','venue','all.meters:'+v.id,'m',[200,600,1500,3000,5000,8000,12000]);
+  if(v.loop)def('laps_'+v.id,turns,'在'+v.name+'环岛游完的圈数','lengths','all.laps:'+v.id,'圈',[2,5,10,25,50,100],{weight:1.5});
   else{
+    // The same metres in every pool: 125, 500, 1500, 3750, 7500 and 12500 m of lengths.
     const k=25/v.length;
     def('turns_'+v.id,turns,'在'+v.name+'蹬壁折返的次数','lengths','all.turns:'+v.id,'次',
-      [1,10,40,100,250,500].map((n,i)=>i?Math.max(i+1,Math.round(n*k/5)*5||n):1));
+      [5,20,60,150,300,500].map(n=>Math.max(3,Math.round(n*k/5)*5)));
   }
-  def('fastest_'+v.id,fast,v.name+'最快单'+(v.loop?'圈':'趟')+'用时','speed','all.fastest:'+v.id,'s',
-    times,{order:'min',weight:1.5});
-  def('notes_'+v.id,note,'在'+v.name+'触发「'+v.note+'」的次数','explore','all.notes:'+v.id,'次',[1,5,15,40,100]);
+  def('fastest_'+v.id,fast,v.name+'最快单'+(v.loop?'圈':'趟')+'用时','speed','all.fastest:'+v.id,'s',times,{order:'min'});
+  def('notes_'+v.id,note,'在'+v.name+'触发「'+v.note+'」的次数','explore','all.notes:'+v.id,'次',[1,10,30,80,200]);
 }
-def('session_lengths','往返不息','单次入馆完成的趟数','lengths','all.sessionLengths','趟',[2,4,8,16,30,50]);
-// Speed and rhythm. Cruise strokes top out at 2.24 m/s and about 100 strokes a minute. Beyond
-// that the speed goals need the boost tempo in rhythm (2.5), a sprint (2.8), a full sprint with
-// strong pulls (3) and one at close to the fastest even beat (3.2); the rate goals count only
-// unrushed beats, and the last two need a sprint tempo held for four strokes.
-def('speed','破水而出','最高瞬时速度','speed','all.speed','m/s',[1,1.4,1.8,2.2,2.5,2.8,3,3.2],{weight:1.5});
-def('cadence','双桨如飞','最高划频（连续交替划水）','speed','all.cadence','划/分',[40,60,80,100,120,135,148,156],{weight:1.5});
-def('chain','左右开弓','最长左右交替连划','endurance','all.chain','划',[8,16,32,64,128,256,512]);
-def('streak','一气呵成','最长连续游泳时间','endurance','all.streak','s',[30,90,180,360,600,1200,1800]);
-def('session_meters','长泳不歇','单次入馆游泳里程','endurance','all.sessionMeters','m',[50,150,300,500,800,1500,2500]);
-def('seconds','水中时光','累计游泳时间','endurance','all.seconds','s',[60,300,900,1800,3600,7200,14400,28800,57600]);
-def('strokes','千臂划水','累计划水次数','endurance','all.strokes','划',[50,300,1000,3000,8000,20000,50000]);
-def('breaths','吐纳之间','累计换气次数','endurance','all.breaths','次',[10,60,200,800,2000,5000,12000]);
+def('session_lengths','往返不息','单次入馆完成的趟数','lengths','all.sessionLengths','趟',[8,16,30,50,80,120]);
+// Speed and rhythm, as kept up: metres swum in one go at a pace or above, strokes in one even run at
+// a rate or above (stats.js). Cruise pulls keep 1.8 m/s, so the first speed goal is there for the
+// asking; quick steady taps make the first rate goal. 2.15 m/s and 112 a minute need the boost tempo in
+// rhythm. 2.4 m/s and 124 a minute are a sprint, which is stamina: easing the tempo to just inside
+// the sprint stretches a full tank to 38 m and 32 strokes. Speed is also a matter of room: a length of
+// the 25 m pool has 20 m of it for the fifth goal, the 35 m pool 28 m for the sixth, the 50 m one 35 m
+// for the seventh, and the last, at 94% of the tank, takes the lake. The last rate goal is 94% of the
+// tank too (check.cjs holds all of this to simulated swimmers).
+const kept=(table,unit,text,goals)=>goals.map(([i,goal])=>({goal,stat:'all.'+unit+i,desc:text(table[i])}));
+def('speed','破水而出','保持高速一口气游过的最远距离','speed','all.swift0','m',
+  kept(SWIFT,'swift',v=>'保持 '+v+' m/s 以上一口气游过的最远距离',[[0,15],[1,12],[1,20],[2,12],[2,18],[2,25],[2,33],[2,36]]));
+def('cadence','双桨如飞','保持快频均匀交替连划的最多划数','speed','all.brisk0','划',
+  kept(BRISK,'brisk',v=>'每分钟 '+v+' 划以上均匀交替连划的最多划数',[[0,12],[1,10],[1,16],[2,8],[2,14],[2,20],[2,26],[2,30]]));
+// A turn resets the chain: 30 takes the 35 m pool, 45 the 50 m one, the rest the lake.
+def('chain','左右开弓','最长左右交替连划','endurance','all.chain','划',[30,45,100,200,400,800]);
+def('streak','一气呵成','最长连续游泳时间','endurance','all.streak','s',[60,180,360,600,1200,1800,3600]);
+def('session_meters','长泳不歇','单次入馆游泳里程','endurance','all.sessionMeters','m',[200,500,1000,1500,2500,4000]);
+def('seconds','水中时光','累计游泳时间','endurance','all.seconds','s',[300,1800,3600,7200,14400,28800,57600,100000]);
+def('strokes','千臂划水','累计划水次数','endurance','all.strokes','划',[500,2000,5000,10000,20000,50000,100000]);
+def('breaths','吐纳之间','累计换气次数','endurance','all.breaths','次',[100,500,1500,4000,8000,15000]);
 // Exploration.
-def('venues','巡游六境','游过的场馆','explore','meta.venues','馆',[1,2,3,4,5,6]);
-def('notes','水光收藏','发现的水景','explore','meta.notes','景',[1,2,3,4,5,6],{weight:1.5});
+def('venues','巡游六境','游过的场馆','explore','meta.venues','馆',[2,3,4,5,6]);
+def('notes','水光收藏','发现的水景','explore','meta.notes','景',[2,3,4,5,6],{weight:1.5});
 // Collection. Goals track items that can be worn today.
 def('owned','腕间藏家','拥有的腕饰件数','collect','shop.owned','件',[2,3,4,5,6]);
-def('rare','珍藏一抹霞','拥有稀有及以上腕饰','collect','shop.rare','件',[1,2],{weight:2});
-def('band_set','六环俱全','集齐全部可佩戴手环','collect','shop.band','件',[6],{weight:3,shift:4});
+def('rare','珍藏一抹霞','拥有稀有及以上腕饰','collect','shop.rare','件',[1,2],{weight:2,shift:4});
+def('band_set','六环俱全','集齐全部可佩戴手环','collect','shop.band','件',[6],{weight:2,shift:8});
 // Club life.
-def('signin_total','晨泳打卡','累计签到天数','club','signin.total','天',[1,3,7,14,30,60,100,180,365]);
-def('signin_streak','风雨无阻','最长连续签到','club','signin.best','天',[2,3,7,14,30,60]);
-def('daily_tasks','泳社日课','完成的每日任务','club','all.dailyTasks','条',[1,4,12,28,60,120,240,400]);
-def('level','泳社之星','泳社等级','club','level','级',[2,5,10,15,20,25,30],{items:{6:'aurora_compass'}});
+def('signin_total','晨泳打卡','累计签到天数','club','signin.total','天',[3,7,14,30,60,100,180,365]);
+def('signin_streak','风雨无阻','最长连续签到','club','signin.best','天',[3,7,14,30,60]);
+def('daily_tasks','泳社日课','完成的每日任务','club','all.dailyTasks','条',[4,12,28,60,120,240,400]);
+def('level','泳社之星','泳社等级','club','level','级',[5,10,15,20,25,30],{shift:2,items:{5:'aurora_compass'}});
 // Secrets show as ？？？ until reached.
-def('rain_float','听雨入定','在听雨庭檐下静浮满 60 秒','secret','all.float:rain','s',[60],{hidden:true,weight:4,shift:3});
-def('kilometre','千米一游','单次入馆游满 1000 米','secret','all.sessionMeters','m',[1000],{hidden:true,weight:4,shift:3});
-def('night','星夜独泳','凌晨 0–5 点游满 50 米','secret','all.nightMeters','m',[50],{hidden:true,weight:4,shift:3});
+def('rain_float','听雨入定','在听雨庭檐下静浮满 60 秒','secret','all.float:rain','s',[60],{hidden:true,weight:2,shift:5});
+def('kilometre','千米一游','单次入馆游满 1000 米','secret','all.sessionMeters','m',[1000],{hidden:true,weight:2,shift:5});
+def('night','星夜独泳','凌晨 0–5 点游满 50 米','secret','all.nightMeters','m',[50],{hidden:true,weight:2,shift:5});
 // Turns reset the chain, so long chains only happen on the lake.
-def('aurora_chain','环湖百划','在极光环湖一口气交替连划 100 次','secret','all.chain:aurora','划',[100],{hidden:true,weight:4,shift:3});
+def('aurora_chain','环湖百划','在极光环湖一口气交替连划 100 次','secret','all.chain:aurora','划',[100],{hidden:true,weight:2,shift:5});
 const ACHIEVEMENTS=defs;
 const BY_STAT={};
-for(const a of defs)(BY_STAT[a.stat]||(BY_STAT[a.stat]=[])).push(a);
+for(const a of defs)for(const stat of new Set(a.tiers.map(t=>t.stat)))(BY_STAT[stat]||(BY_STAT[stat]=[])).push(a);
 const BY_ID_A=Object.fromEntries(defs.map(a=>[a.id,a]));
-// Tiers reached by `value`. Unset `min` stats reach nothing.
-function tierOf(a,value){
+// Tiers reached, reading each tier's stat through `read`. Unset `min` stats reach nothing.
+function tierOf(a,read){
   let n=0;
   for(const t of a.tiers){
+    const value=read(t.stat);
     const ok=a.order==='min'?Number.isFinite(value)&&value>0&&value<=t.goal+EPS:value+EPS>=t.goal;
     if(!ok)break;n++;
   }
@@ -104,7 +124,7 @@ function createAchievements(state,ctx){
   function refresh(keys){
     const out=[],list=keys?keys.flatMap(k=>BY_STAT[k]||[]):defs;
     for(const a of list){
-      const r=state[a.id],from=r?r.reached:0,to=tierOf(a,ctx.read(a.stat));
+      const r=state[a.id],from=r?r.reached:0,to=tierOf(a,ctx.read);
       if(to>from){rec(a.id).reached=to;out.push({id:a.id,from,to});}
     }
     return out;
@@ -119,9 +139,11 @@ function createAchievements(state,ctx){
   const pending=id=>{const r=state[id];return r?r.reached-r.claimed:0;};
   function list(){
     return defs.map(a=>{
-      const r=state[a.id]||{reached:0,claimed:0},secret=a.hidden&&!r.reached,v=ctx.read(a.stat);
-      const next=a.tiers[Math.min(r.reached,a.tiers.length-1)];
-      return {id:a.id,group:a.group,name:secret?'？？？':a.name,desc:secret?'？？？':a.desc,unit:a.unit,order:a.order,
+      const r=state[a.id]||{reached:0,claimed:0},secret=a.hidden&&!r.reached;
+      const next=a.tiers[Math.min(r.reached,a.tiers.length-1)],v=ctx.read(next.stat);
+      // `desc`, `value` and `goal` are the next tier's; `descs` and `goals` list every tier's.
+      return {id:a.id,group:a.group,name:secret?'？？？':a.name,desc:secret?'？？？':next.desc,unit:a.unit,order:a.order,
+        descs:a.tiers.map(t=>secret?'？？？':t.desc),
         hidden:a.hidden,secret,tier:r.reached,claimed:r.claimed,tiers:a.tiers.length,
         value:Number.isFinite(v)?v:null,goal:next.goal,goals:a.tiers.map(t=>t.goal),
         claimable:r.reached-r.claimed,done:r.reached===a.tiers.length,

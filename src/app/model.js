@@ -93,7 +93,7 @@ const GEARS=['滑行','巡航','加速','冲刺'];
 // 泳中任务条：今天第一条还没做完的任务。
 function hudTask(club){
   const t=club.tasks().daily.find(x=>!x.done);
-  return t?{name:'每日 · '+t.name,value:shown(t.progress,t.stat==='speed'?'m/s':''),goal:t.goal}:null;
+  return t?{name:'每日 · '+t.name,value:shown(t.progress,''),goal:t.goal}:null;
 }
 // session: club.session()；本次里程、趟数、金币以运营层为准（刷新页面后 game.s 会归零，存档里的这次入馆不会）。
 function hud(s,club,{session,task=null,hint=''}={}){
@@ -113,7 +113,7 @@ function hud(s,club,{session,task=null,hint=''}={}){
 function achievementFx(club,n){
   const a=club.achievements().find(x=>x.id===n.achievement);
   if(!a)return null;
-  return {kind:'achievement',name:a.name+(a.tiers>1?' '+ROMAN[n.to-1]:''),text:a.desc,
+  return {kind:'achievement',name:a.name+(a.tiers>1?' '+ROMAN[n.to-1]:''),text:a.descs[n.to-1]||a.desc,
     reward:a.due.coins?{kind:'coin',amount:a.due.coins}:null};
 }
 
@@ -127,7 +127,8 @@ function pause(s,club){
     trial:!club.preview&&!!info&&!info.unlocked,preview:!!club.preview};
 }
 // 离馆后调用。before 是入水时的快照 {level:club.level(), speed, meters}（刷新页面后是接着游那一刻的）：
-// 经验条从快照画到现在，新纪录和快照里的最好成绩比。没有快照就按现在的等级显示，不标升级和新纪录。
+// 经验条从快照画到现在，新纪录和快照里的最好成绩比；快照里还没有成绩（新号第一次入馆）就没有可比的，不标新纪录。
+// 没有快照就按现在的等级显示，不标升级和新纪录。最高速度到 3.3 m/s 封顶后只会打平，打平不算新纪录。
 function result(club,{before=null,thumb=()=>''}={}){
   const r=club.settlement,l=club.level();
   if(!r)return null;
@@ -139,7 +140,7 @@ function result(club,{before=null,thumb=()=>''}={}){
   return {
     venue:{id:v.id,name:v.name,thumb:thumb(v.id)},
     distance:Math.floor(r.meters+1e-7),laps:r.lengths,topSpeed:top,seconds:r.seconds,
-    records:{distance:!!before&&r.meters>before.meters+.5,topSpeed:!!before&&top>before.speed+.005},
+    records:{distance:!!before&&before.meters>0&&r.meters>before.meters+.5,topSpeed:!!before&&before.speed>0&&top>before.speed+.005},
     coins:r.coins,xp,
     level:{level:from.level,xp:cap(from)?1:from.into,xpNext:cap(from)?1:from.need,gained:before&&!cap(from)?Math.max(0,l.xp-from.xp):0},
     canDouble:!club.offer('settle_double'),
@@ -188,7 +189,7 @@ function achievementRow(a){
   return {
     id:a.id,cat:ACH_CAT[a.group]||'swim',name:a.name,icon:ACH_ICON[a.group]||'trophy',hidden:a.secret,
     // 用时类成就越小越好，界面的进度条只会从小往大画：没达成时进度留空，把最好成绩写进说明。
-    desc:min&&state==='doing'?a.desc+(best?'（最好 '+best+' '+a.unit+'）':'')+'不超过':a.desc,
+    desc:min&&state==='doing'?a.descs[i]+(best?'（最好 '+best+' '+a.unit+'）':'')+'不超过':a.descs[i],
     tier:i+1,tiers:a.tiers,tierName:a.tiers>1?ROMAN[i]:'',
     value:state!=='doing'?goal:min?0:Math.min(goal,best||0),goal,unit:a.unit,
     reward:{kind:'coin',amount:state==='claim'?a.due.coins:a.reward?a.reward.coins:0},
@@ -211,7 +212,7 @@ function achievements(club,{tab='all'}={}){
 
 // ——— 6. 任务 ———
 const TASK_ICON={meters:'dist',sessionMeters:'dist',lengths:'laps',turns:'laps',chain:'stroke',strokes:'stroke',breaths:'buoy',notes:'eye',
-  seconds:'time',streak:'time',visits:'checkin',buys:'shop',equips:'band',speed:'speed',dailyTasks:'tasks'};
+  seconds:'time',streak:'time',visits:'checkin',buys:'shop',equips:'band',swift0:'speed',dailyTasks:'tasks'};
 // 「前往」跳到哪里：商店、更衣室、指定的馆，其余回大厅去游。
 const taskGo=t=>t.stat==='buys'?'shop':t.stat==='equips'?'locker':t.venue?'venue:'+t.venue:'swim';
 function tasks(club,{tab='daily',now=Date.now()}={}){
@@ -219,7 +220,7 @@ function tasks(club,{tab='daily',now=Date.now()}={}){
   const row=x=>{
     const state=x.claimed?'done':x.done?'claim':'doing';
     return {id:x.kind+':'+x.slot,name:x.name,icon:TASK_ICON[x.stat]||'tasks',
-      value:shown(x.progress,x.stat==='speed'?'m/s':''),goal:x.goal,points:x.reward.activity||0,
+      value:shown(x.progress,''),goal:x.goal,points:x.reward.activity||0,
       reward:{kind:'coin',amount:x.reward.coins},rewards:rewards(club,x.reward),state,
       swap:x.kind==='daily'&&state==='doing'&&!club.offer('task_swap',{slot:x.slot}),
       go:state==='doing'?taskGo(x):''};

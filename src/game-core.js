@@ -182,7 +182,7 @@ function createGame(sound,club=createClub()){
       s.chain=alternating&&interval<1.6?s.chain+1:1;
       // A queued stroke starts late and the next one on time, so the rate is no faster than the beats.
       strokeGap=Math.max(interval,beatGap);
-      track('stroke',{hand:a.side<0?'left':'right',power,interval:strokeGap,alternating:!!alternating,chain:s.chain,rushed:p.rushedAt>previous});
+      track('stroke',{hand:a.side<0?'left':'right',power,interval:strokeGap,alternating:!!alternating,chain:s.chain,rushed:p.rushedAt>previous,winded:p.winded});
       if(s.chain%8===0){s.streakAt=s.time;if(s.canyon)discover();}
       strokeCounter++;lastHand=a.side;previous=s.time;
       // A sprint is swum on one held breath.
@@ -310,7 +310,7 @@ function createGame(sound,club=createClub()){
     const moving=s.speed>.23||s.mode==='turn';
     if(s.distance>oldDistance)track('distance',{meters:s.distance-oldDistance});
     track('time',{dt,moving});
-    if(s.mode==='swim')track('speed',{mps:s.speed});
+    if(s.mode==='swim')track('speed',{mps:s.speed,dt});
     if(s.lengths!==oldLengths){
       // One length (a lap on the lake), timed in swim time from the previous one.
       track('length',{seconds:lengthAt==null?0:s.time-lengthAt});lengthAt=s.time;
