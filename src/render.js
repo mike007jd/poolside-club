@@ -104,11 +104,10 @@ function makeRenderer(T,renderer,textures,loadWorld){
   let handId='male';
   function prepareSwimmer(source,id='male'){
     if(swimmers[id])return;
-    // A scanned hand (art/scan.cjs) carries its own colour texture and a nail chart: compile the
-    // extra inputs only for it. The procedural hand and the scene (including legs) keep the original ones.
-    const scan=!!source.albedo;
-    const skin=mat('#define HAND\n'+S.roomVert(scan),S.roomFrag(scan));
-    const flat=source.tone||[0,0,0],paint=scan?colourMap(source.albedo,flat):{map:blank},tone=vec(...flat),tint=vec(...(source.tint||[1,1,1]));
+    // Every hand (art/scan.cjs) carries its own colour texture and a nail chart: only its material
+    // compiles those inputs. The scene (including legs) keeps the original ones.
+    const skin=mat('#define HAND\n'+S.roomVert(true),S.roomFrag(true));
+    const paint=colourMap(source.albedo,source.tone),tone=vec(...source.tone),tint=vec(...source.tint);
     const meshes=[];
     const rig=require('./swimmer.js').makeSwimmer(T,(g,palette)=>{
       const arm=new T.Mesh(g,skin);

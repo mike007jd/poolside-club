@@ -25,10 +25,9 @@ async function unpack(data){
     offset+=words.byteLength;
   }
   if(offset!==size)throw Error('模型长度不匹配');
-  // 场景是整个 GLB；手是属性表加关节。扫描手模的头部另带一张底色贴图（压缩图片字节）和袖筒的均色。
+  // 场景是整个 GLB；手是属性表加关节，头部另带一张底色贴图（压缩图片字节），还有袖筒的均色和整体配色。
   if(!data.limits)return buffer;
-  const hand={attributes,limits:data.limits,plainIndexCount:data.plainIndexCount,plainVertexCount:data.plainVertexCount,style:data.style,thumb:data.thumb};
-  if(data.albedo)Object.assign(hand,{albedo:{type:data.albedo.type,bytes:new Uint8Array(buffer,0,data.albedo.size)},tone:data.tone,tint:data.tint});
-  return hand;
+  return {attributes,limits:data.limits,plainIndexCount:data.plainIndexCount,plainVertexCount:data.plainVertexCount,style:data.style,thumb:data.thumb,
+    albedo:{type:data.albedo.type,bytes:new Uint8Array(buffer,0,data.albedo.size)},tone:data.tone,tint:data.tint};
 }
 module.exports={unpack};

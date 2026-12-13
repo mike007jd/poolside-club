@@ -42,8 +42,8 @@ void main(){
   gl_Position=vec4(2.*v.xy-1.,1.-2.*y,1.);
 }
 `;
-// scan：扫描手模（art/scan.cjs）。底色取自图集贴图，指甲按顶点带来的甲面坐标在片元里裁，
-// 光照、湿膜、水珠、透光和水下焦散与程序化的手共用。
+// scan：手（art/scan.cjs 转出的扫描手模）。底色取自图集贴图，指甲按顶点带来的甲面坐标在片元里裁，甲油只上在手上。
+// 不带 scan 的是场景里的腿：底色、毛孔和静脉取自 dermis 图集。光照、湿膜、水珠、透光和水下焦散两边共用。
 const materials=scan=>`
 uniform sampler2D dermis,pores,handDepth,stoneMap,teakMap,finishMap;
 // complexion: fairness, fineness. lacquer: nail colour and cover. sheen: clear coat, pearl.
@@ -87,9 +87,7 @@ float glossPeak(vec3 n,vec3 v,vec3 l,float a){
   return D*vis*nl*(.023+.977*pow(1.-hv,5.));
 }
 vec3 skin(vec3 p,vec3 n,vec3 v,float k,vec2 uv,vec2 meta){
-  bool leg=k==19.;${scan?`
-  bool nail=false;`:`
-  bool nail=k==16.;`}
+  bool leg=k==19.;
   float fair=complexion.x,silk=complexion.y;
   float onBack=leg?.81:sat(abs(meta.x)-.1);
   float palm=1.-onBack,side=sign(meta.x);
@@ -99,7 +97,7 @@ vec3 skin(vec3 p,vec3 n,vec3 v,float k,vec2 uv,vec2 meta){
   vec2 tx=dFdx(uv),ty=dFdy(uv);
   vec2 mm=1000.*uv;
   float arm=1.-smoothstep(-45.,9.,mm.y);
-  float sideEdge=(1.-smoothstep(.15,.915,abs(onBack*2.-1.)))*(nail||leg?0.:1.);
+  float sideEdge=(1.-smoothstep(.15,.915,abs(onBack*2.-1.)))*(leg?0.:1.);
   float through=sunken*(.111+.767*smoothstep(.032,.174,-p.y));
   float right=smoothstep(0.,1.,side);
   float arc=atan(uv.x,restY+.000001)*.029;
@@ -149,10 +147,10 @@ ${scan?`
 ${scan?`
   vec3 sn=normalize(mix(n,fine,mix(.94,.18,plate)));
   vec3 N=normalize(mix(n,sn,mix(.49,.13,plate)));`:`
-  vec3 sn=normalize(mix(n,fine,nail?.18:.94));
-  vec3 N=normalize(mix(n,sn,nail?.13:.49));`}
+  vec3 sn=normalize(mix(n,fine,.94));
+  vec3 N=normalize(mix(n,sn,.49));`}
   float rough=clamp(.302-.38*pigment+.055*arm+.032*palm+.038*through,.213,.497);
-  if(nail)rough=.17;${scan?`
+${scan?`
   rough=mix(rough,.19,plate);`:''}
   float ambient=1.-sat(occlusion*1.42)*(.83-.2*fair);
   if(side<0.)ambient*=1.-.39*exp(-.429*max(abs(mm.y+41.4)-10.,0.));
@@ -163,14 +161,7 @@ ${scan?`
   flesh*=vec3(1.)+min(.0,hue)*vec3(.146,.13,-.36);
   flesh*=max(.37,1.+pigment*.98+(skinData.b-.442)*.117);${scan?`
   flesh=paint*vec3(1.-.052*arm,1.-.023*arm,1.+.019*arm);`:''}
-  vec3 edgeColor=vec3(.806,.135,.048);
-  if(nail){
-    float edge=smoothstep(.797,.904,onBack);
-    float moon=1.-smoothstep(.035,.196,onBack);
-    flesh=mix(mix(vec3(.724,.304,.213),vec3(.8,.43,.36),fair),vec3(.891,.661,.471),edge+.49*moon);
-    flesh*=.97+.06*sin(mm.x*18.)+.32*pigment;
-    edgeColor*=.6;
-  }${scan?`
+  vec3 edgeColor=vec3(.806,.135,.048);${scan?`
   edgeColor*=1.-.4*plate;`:''}
   // Warm transmission at the fingertips, broader scattering across the palm.
   vec3 L=normalize(mix(sun,keyDir,through));
@@ -205,7 +196,8 @@ ${scan?`
   c+=flesh*vec3(.041,.02,.027)*ambient*fresh;
   spec*=mix(mix(1.,.66,fresh),.32,plate);`:''}
   c+=spec*ambient*(1.-through*.65);
-  if(${scan?'plate>0.':'nail'}&&lacquer.a>0.){
+${scan?`
+  if(plate>0.&&lacquer.a>0.){
     // Opaque colour under a clear coat. The coat reflects off the geometric
     // normal with its own tight lobe, apart from the pore-broken sheen of wet skin.
     float gloss=sheen.x,pearl=sheen.y;
@@ -219,21 +211,17 @@ ${scan?`
     vec3 Rn=reflect(-v,n);
     vec3 room=skyHit(p,Rn);
     room=mix(room,vec3(.037,.297,.363),1.-smoothstep(-.14,.101,Rn.y));
-    float glaze=min(.24,.045+.955*pow(1.-facing,5.));${scan?'':`
-    vec3 shine=room*glaze*1.2;
-    shine+=specLight*(1.2*min(9.,glossPeak(n,v,L,.02))+.5*glossPeak(n,v,L,.08))*exposed;`}
+    float glaze=min(.24,.045+.955*pow(1.-facing,5.));
     // A soft skylight strip keeps a highlight on the nail where the key light is dim.
-    float strip=pow(sat(dot(Rn,normalize(vec3(.12,.93,.34)))),22.)+.5*pow(sat(dot(Rn,normalize(vec3(-.3,.82,-.48)))),40.);${scan?'':`
-    shine+=(skylight+vec3(.2,.21,.22))*strip*(1.1+1.5*pearl);`}
+    float strip=pow(sat(dot(Rn,normalize(vec3(.12,.93,.34)))),22.)+.5*pow(sat(dot(Rn,normalize(vec3(-.3,.82,-.48)))),40.);
     // A strip light along the finger, just off the line of sight. Across the
     // arch of the plate it always finds a normal, so the long streak that reads
     // as lacquer shows whichever way the hand is turned.
     vec3 axis=normalize(gradient(vec2(tx.y,ty.y),n,dx,dy));
     vec3 lamp=v+.19*side*cross(n,axis);
     lamp-=axis*dot(lamp,axis);
-    float seen=length(lamp),box=sat(dot(n,lamp/max(seen,.001)));${scan?'':`
-    shine+=(skylight*1.5+direct*.2*exposed+vec3(.1))*(.9*pow(box,260.)+.2*pow(box,18.))*smoothstep(.12,.5,seen)*(1.-.8*through);`}
-    float flake=texture2D(pores,uv*57.+side*.31).r;${scan?`
+    float seen=length(lamp),box=sat(dot(n,lamp/max(seen,.001)));
+    float flake=texture2D(pores,uv*57.+side*.31).r;
     float t=along;
     float enamel=smoothstep(.031-aa,.072+aa,border);
     float depth=smoothstep(.02,.47,border);
@@ -256,10 +244,8 @@ ${scan?`
     shine+=vec3(.18,.2,.24)*exp(-sq((across-.79+.092*t)/.044))*stripe*(.5+.5*up);
     shine+=vec3(.092,.087,.088)*exp(-sq((border-.136)/.06))*(1.-smoothstep(.04,.16,t));
     shine*=smoothstep(.02,.22,border)*(1.-.35*through);
-    c=mix(c,body+shine*gloss*ambient*(1.-through*.5),enamel);`:`
-    shine+=pearl*direct*.34*smoothstep(.62,.9,flake)*pow(sat(dot(Rn,L)),6.)*exposed;
-    c=mix(c,body+shine*gloss*ambient*(1.-through*.5),lacquer.a);`}
-  }
+    c=mix(c,body+shine*gloss*ambient*(1.-through*.5),enamel);
+  }`:''}
   // Individual droplets use a separate normal lobe and disappear below the water.
   vec2 beadUV=grainUV*.527+vec2(.041*side,.06);
   beadUV+=.056*vec2(sin(uv.y*42.7+side),sin(uv.x*64.+uv.y*17.));

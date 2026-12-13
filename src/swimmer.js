@@ -5,9 +5,9 @@ const {attribute}=require('./world.js');
 // space, including winding and the sign of the dorsal / volar skin chart.
 function makeHand(T,side,source){
   const {attributes,limits,plainIndexCount,plainVertexCount,style}=source;
-  // A scanned hand brings its thumb's own frame (rest space, right hand): the two
+  // The hand brings its thumb's own frame (rest space, right hand): the two
   // distal thumb joints hinge about the thumb's axes instead of the palm's.
-  const [tx,ty,tz,tw]=source.thumb||[0,0,0,1];
+  const [tx,ty,tz,tw]=source.thumb;
   const geom=new T.BufferGeometry();
   for(const [key,values,n] of attributes){
     if(key==='index'){
@@ -26,7 +26,7 @@ function makeHand(T,side,source){
   const wrist=new T.Quaternion(),arm=new T.Quaternion(),V=new T.Vector3(),Q=new T.Quaternion(),body=new T.Vector3(),elbow=new T.Vector3();
   const back=new T.Vector3(0,0,1),axis=new T.Vector3(),euler=new T.Euler();
   const one=new T.Vector3(1,1,1),tmp=new T.Vector3();
-  const thumb=source.thumb?new T.Quaternion(-tx,-side*ty,side*tz,tw):null,unthumb=thumb&&thumb.clone().invert();
+  const thumb=new T.Quaternion(-tx,-side*ty,side*tz,tw),unthumb=thumb.clone().invert();
   const frames=Array.from({length:5},()=>Array.from({length:4},()=>new T.Matrix4()));
   const forearm=Array.from({length:33},()=>new T.Matrix4());
 
@@ -67,7 +67,7 @@ function makeHand(T,side,source){
         }
         const twist=j===0?bones[5*f+4]:0;
         Q.setFromEuler(euler.set(-flex,spread,twist,'YXZ'));
-        if(thumb&&f===4&&j)Q.premultiply(thumb).multiply(unthumb);
+        if(f===4&&j)Q.premultiply(thumb).multiply(unthumb);
         tmp.copy(V).applyQuaternion(Q).negate().add(V);
         chain[j+1].compose(tmp,Q,one).premultiply(chain[j]);
       }
