@@ -46,19 +46,25 @@ function webp(source,options,name){
   }
   return file;
 }
-async function scanned(type){
+// raw：不转码（npm test 用，保持纯 Node）——原图原样带上，均色与配平留默认值；网格与正式构建逐字节相同。
+async function scanned(type,raw){
   const scan=require('../art/scan.cjs'),built=await scan.build(type),hand=scan.emit(built);
-  const image=fs.readFileSync(webp(built.image,ALBEDO,'hand-'+type));
+  const image=raw?built.image:fs.readFileSync(webp(built.image,ALBEDO,'hand-'+type));
+  const tone=[.5,.5,.5],mean=[0,0,0];
+  let tint=[1,1,1];
+  if(!raw){
   // 袖筒的均色：截口一圈顶点在贴图上的平均颜色（sRGB，0..1）。
   const small=webp(built.image,['-q','90','-resize','256','256'],'hand-'+type+'-tone');
   const ppm=execFileSync('dwebp',['-quiet','-ppm',small,'-o','-'],{maxBuffer:1<<24}),header=ppm.toString('latin1',0,20).match(/^P6\s+(\d+)\s+(\d+)\s+255\s/);
-  const [W,H]=[+header[1],+header[2]],at=header[0].length,tone=[0,0,0],mean=[0,0,0];
+  const [W,H]=[+header[1],+header[2]],at=header[0].length;
+  tone.fill(0);
   const texel=(i,c)=>ppm[at+3*(Math.min(H-1,Math.floor(built.m.uv[2*i+1]*H))*W+Math.min(W-1,Math.floor(built.m.uv[2*i]*W)))+c]/255;
   for(const i of built.cuff)for(let c=0;c<3;c++)tone[c]+=texel(i,c)/built.cuff.length;
   // 整只手的平均底色（线性）。手型标记里给了 flesh（线性反照率）就把贴图整体配到那个肤色，和腿、和另一只手型对得上。
   const linear=v=>v*v*(.4+.6*v);
   for(let i=0;i<built.bare;i++)for(let c=0;c<3;c++)mean[c]+=linear(texel(i,c))/built.bare;
-  const tint=built.marks.flesh?built.marks.flesh.map((v,c)=>Math.round(v/mean[c]*1000)/1000):[1,1,1];
+  if(built.marks.flesh)tint=built.marks.flesh.map((v,c)=>Math.round(v/mean[c]*1000)/1000);
+  }
   if(hand.attributes.position.length/3>65535)throw Error('Hand exceeds 16-bit index range');
   const rows=[],parts=[Buffer.concat([image,Buffer.alloc(-image.length&3)])];
   for(const [name,array] of Object.entries(hand.attributes)){
@@ -68,13 +74,13 @@ async function scanned(type){
   rows.push(['index',1,hand.index.length]);parts.push(Buffer.from(hand.index.buffer));
   console.log('Hand ('+type+') triangles',hand.index.length/3,'vertices',hand.attributes.position.length/3,'texture',image.length);
   const extra={limits:hand.limits,plainIndexCount:hand.plainIndexCount,plainVertexCount:hand.plainVertexCount,
-    albedo:{type:'image/webp',size:image.length},tone:tone.map(v=>Math.round(v*1000)/1000),tint};
+    albedo:{type:raw?built.mime:'image/webp',size:image.length},tone:tone.map(v=>Math.round(v*1000)/1000),tint};
   console.log('  mean albedo',mean.map(v=>v.toFixed(3)).join(' '),'tint',tint.join(' '));
   if(built.marks.style)extra.style=built.marks.style;
   return mesh(Buffer.concat(parts),parts[0].length,rows,extra);
 }
-async function hands(three,type='male'){
-  if(fs.existsSync('art/hands/'+type+'.glb'))return scanned(type);
+async function hands(three,type='male',raw=false){
+  if(fs.existsSync('art/hands/'+type+'.glb'))return scanned(type,raw);
   const {MeshoptSimplifier:opt}=await import('meshoptimizer/simplifier');
   await opt.ready;
   const T=vm.runInNewContext(three+';PoolThree');
