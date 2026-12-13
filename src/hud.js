@@ -1,9 +1,11 @@
 'use strict';
-const {VENUES,VIP,PACK,BADGES,GEAR,NOTES}=require('./club.js');
+const {VENUES}=require('./venues.js');
 const gold='#ffda8f',milk='#fff9e6',muted='#b2d3d8',ink='#072939',mint='#87ffe1',PI=Math.PI;
-const roman=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ'];
 const pad=x=>String(Math.floor(x)).padStart(2,'0');
 const duration=t=>Math.floor(t/60)+':'+pad(t%60);
+const metric=(a,v)=>v==null?'—':a.unit==='s'?duration(v):a.unit==='m/s'?v.toFixed(2)+' m/s':Math.floor(v)+' '+a.unit;
+// Wearable bands shown in the workshop, in catalog order.
+const bands=club=>club.shop().items.filter(i=>i.slot==='band'&&i.ready);
 function makeHud(T,makeCanvas){
   const sheet=makeCanvas(1200,800),c=sheet.getContext('2d'),texture=new T.CanvasTexture(sheet);
   texture.generateMipmaps=false;texture.minFilter=T.LinearFilter;
@@ -143,17 +145,17 @@ function makeHud(T,makeCanvas){
     hit(v.index,x,y,100,110);
   }
   function purse(s){
-    const p=s.club.ledger;
+    const w=s.club.wallet();
     const x=W-373;
     plaque(x,64,145,48,'#082737db','#c8a765');coin(x-48,63);
-    text(p.coins,x+17,64,p.coins>9999?19:25);
+    text(w.coins,x+17,64,w.coins>9999?19:25);
     hit('shop',x,64,148,82);
-    plaque(W-208,64,141,48,'#082737db',s.club.vip?gold:'#60d3bf');
-    ticket(W-245,64,.92);text(s.club.vip?'VIP':s.club.tickets,W-190,64,26,s.club.vip?gold:milk);
-    if(!s.club.vip){
-      bar(W-270,93,124,s.club.earned/VIP);
+    plaque(W-208,64,141,48,'#082737db',w.vip?gold:'#60d3bf');
+    ticket(W-245,64,.92);text(w.vip?'VIP':w.tickets,W-190,64,26,w.vip?gold:milk);
+    if(!w.vip){
+      bar(W-270,93,124,w.vipAds/w.vipNeed);
       c.save();c.shadowBlur=6*U;c.shadowColor='#051624';
-      text('VIP  '+s.club.earned+' / '+VIP,W-208,119,19,milk);
+      text('VIP  '+w.vipAds+' / '+w.vipNeed,W-208,119,19,milk);
       c.restore();
     }
     hit('tickets',W-208,75,151,110);
@@ -164,7 +166,7 @@ function makeHud(T,makeCanvas){
     box(0,0,W,188,grad(0,188,'#031623ba','#03162300'));
     box(0,H-430,W,430,grad(H-430,430,'#03152400','#0315248f','#031524f7'));
     crest(84,71,30,gold);text('晴 湾 泳 社',132,59,29,milk,'left',700,true);
-    text('P O O L S I D E   C L U B',133,88,13,gold,'left',700);
+    text('P O O L S I D E   C L U B     ·     L V  '+s.club.wallet().level,133,88,13,gold,'left',700);
     purse(s);
     c.save();c.shadowBlur=8*U;c.shadowColor='#041724';
     round('medals',W-83,H*.38,40,'成就');
@@ -178,13 +180,14 @@ function makeHud(T,makeCanvas){
     c.restore();
     const step=Math.min(126,(W-484)/5.7);
     for(const a of VENUES)pin(a,100+a.index*step,H-90,v===a);
-    const j=W-212;
-    const free=s.club.vip,ready=free||s.club.tickets;
-    button('join',ready?'入 水 畅 游':'补 充 泳 券',j,H-100,310,true);
-    text(free?'V I P    ·    六馆永久畅游':ready?(!s.club.ledger.spent?'赠券 3 张   ·   入馆消耗 1 张':'入馆消耗  1  张游泳券'):'看完广告领取  3  张游泳券',j,H-169,22,free?gold:milk);
+    const j=W-212,state=s.club.entry(v.id),open=v.unlockLevel<=s.club.wallet().level;
+    const free=s.club.vip,ready=state==='ok'||state==='active';
+    button('join',state==='locked'?'看 广 告 试 游':ready?'入 水 畅 游':'补 充 泳 券',j,H-100,310,true);
+    text(state==='locked'?'泳社 '+v.unlockLevel+' 级开放   ·   可试游一次':!open&&ready?'试游   ·   本次免券':
+      free?'V I P    ·    永久免券':ready?'入馆消耗  1  张   ·   剩余  '+s.club.tickets+'  张':'看完广告领取  3  张游泳券',j,H-169,22,free||state==='locked'?gold:milk);
   }
-  function bracelet(i,x,y,r){
-    const [,,base,trim]=GEAR[i];
+  function bracelet(look,x,y,r){
+    const {base,trim}=look;
     c.save();c.translate(x,y);c.rotate(-.36);c.scale(r/60,r/88);
     ring(0,15,52,ink,26);ring(0,7,52,grad(-60,123,trim,base,base,trim),24);
     ring(0,15,64,trim,3);ring(0,-4,55,trim,2);
@@ -196,7 +199,7 @@ function makeHud(T,makeCanvas){
     c.restore();
   }
   function panel(s){
-    const x=W/2,y=H/2,p=s.club.ledger,menu=s.menu;
+    const x=W/2,y=H/2,club=s.club,menu=s.menu;
     box(0,0,W,H,grad(0,H,'#031622ba','#062433ec','#031722ef'));
     const titles={pause:s.venue.name,resume:'上次的游程',medals:'潮汐勋章',shop:'腕饰工坊',settings:'泳社设置',tickets:'畅游通行证'};
     const back=menu!=='pause'&&menu!=='resume';
@@ -207,7 +210,8 @@ function makeHud(T,makeCanvas){
     if(menu==='pause'||menu==='resume'){
       const resume=menu==='resume';
       text(resume?s.venue.name+'    ·    已持入场券，继续不扣券':s.venue.en.split('').join(' '),x,y-213,21,gold);
-      const vals=resume?[Math.floor(p.total)+' m',duration(p.seconds),p.coins]:[Math.floor(s.distance)+' m',s.lengths,'+'+Math.max(0,p.coins-s.visitCoins)];
+      const t=club.totals(),visit=club.session();
+      const vals=resume?[Math.floor(t.meters)+' m',duration(t.seconds),club.coins]:[Math.floor(s.distance)+' m',s.lengths,'+'+(visit?visit.coins:0)];
       vals.forEach((a,i)=>{
         text(a,x+(i-1)*268,y-97,53,milk);
         text((resume?['累计里程','累计游时','金币']:['本次游程',s.lake?'完成环湖':'蹬壁转身','本次金币'])[i],x+(i-1)*268,y-32,23,muted);
@@ -217,57 +221,60 @@ function makeHud(T,makeCanvas){
       if(!s.club.preview)button('leave','结束并离馆',x-172,y+275,304);
       button('continue','继 续 游 泳',s.club.preview?x:x+172,y+275,306,true);
     }else if(menu==='tickets'){
-      const vip=s.club.vip,qty=s.club.tickets;
+      const w=club.wallet(),vip=w.vip,qty=w.tickets;
       ticket(x,y-148,2.5);
-      text(vip?'VIP   ·   六馆永久畅游':'剩余  '+qty+'  张游泳券',x,y-40,41,gold);
-      text(vip?'可自由进出首批全部六馆':'一张券可任选一馆，单次入馆不限时长',x,y+27,25);
-      text('累计获得  '+s.club.earned+' / '+VIP+'  张    ·    '+(vip?'VIP 已达成':'满 '+VIP+' 张永久解锁六馆'),x,y+110,24);
-      bar(x-336,y+155,672,s.club.earned/VIP);
+      text(vip?'VIP   ·   永久免券':'剩余  '+qty+'  张游泳券',x,y-40,41,gold);
+      text(vip?'已开放的场馆可自由进出':'每天首次打开补满 '+w.ticketCap+' 张，单次入馆不限时长',x,y+27,25);
+      text('激励广告  '+w.vipAds+' / '+w.vipNeed+'  次    ·    '+(vip?'VIP 已达成':'看满 '+w.vipNeed+' 次永久免券、免插屏'),x,y+110,24);
+      bar(x-336,y+155,672,w.vipAds/w.vipNeed);
       if(vip||qty)button('back',vip?'自由畅游':'返 回 选 馆',x,y+272,332,true);
-      else button('ad',s.club.busy?'加载中…':'看广告   +'+PACK+' 张券',x,y+272,418,true);
+      else button('ad',club.busy?'加载中…':'看广告   +3 张券',x,y+272,418,true);
     }else if(menu==='settings'){
       const labels=[['ambient','水声与环境音'],['music','场馆配乐'],['calm','舒缓镜头']];
       labels.forEach(([id,label],i)=>{
-        const j=y-140+i*120,enabled=p[id];
+        const j=y-140+i*120,enabled=club.settings[id];
         text(label,x-274,j,30,milk,'left');button(id,enabled?'开 启':'关 闭',x+168,j,206,enabled);
       });
       text('舒缓镜头会减弱转头和翻滚时的画面晃动',x,y+208,23,muted);
       button('back','返 回',x,y+303,245);
     }else if(menu==='shop'){
-      coin(W-203,72,20);text(p.coins,W-164,72,30,milk,'left');
-      const i=s.selected,[name,price]=GEAR[i],owned=p.owned&(1<<i);
-      bracelet(i,x-143,y-125,109);
-      text(name,x+15,y-150,38,milk,'left');
-      text(p.gear===i?'佩戴中':owned?'已收藏':price+'  金币',x+16,y-94,26,gold,'left');
-      GEAR.forEach((g,k)=>{
-        const j=x+(k-2.5)*151;
-        ring(j,y+59,60,k===i?'#245563':'#041d2c');ring(j,y+59,60,k===i?gold:'#54828c',k===i?4:1.4);
-        bracelet(k,j,y+55,39);
-        text(p.gear===k?'佩戴中':p.owned&(1<<k)?'已拥有':g[1],j,y+150,22,k===p.gear?mint:gold);
-        hit(k,j,y+74,145,165);
+      coin(W-203,72,20);text(club.coins,W-164,72,30,milk,'left');
+      const list=bands(club),item=list.find(g=>g.id===s.selected)||list[0];
+      const label=g=>g.equipped?'佩戴中':g.owned?'已拥有':g.price!=null?g.price:'签到获得';
+      bracelet(item.look,x-143,y-125,109);
+      text(item.name+'  ·  '+item.rarityName,x+15,y-150,38,milk,'left');
+      text(item.equipped?'佩戴中':item.owned?'已收藏':item.price!=null?item.price+'  金币':'七日签到第 7 天获得',x+16,y-94,26,gold,'left');
+      list.forEach((g,k)=>{
+        const j=x+(k-(list.length-1)/2)*151,on=g===item;
+        ring(j,y+59,60,on?'#245563':'#041d2c');ring(j,y+59,60,on?gold:'#54828c',on?4:1.4);
+        bracelet(g.look,j,y+55,39);
+        text(label(g),j,y+150,22,g.equipped?mint:gold);
+        hit('item:'+g.id,j,y+74,145,165);
       });
-      text('每游 5 m 获得 1 金币，达成勋章可额外获得金币',x,y+216,22,muted);
-      if(i===p.gear)button('back','完 成',x,y+302,322,true);
-      else button('buy',owned?'佩 戴':price<=p.coins?'购买并佩戴':'还差 '+(price-p.coins)+' 金币',x,y+302,328,true);
+      text('每游 5 m 获得 1 金币，任务、签到与成就另有奖励',x,y+216,22,muted);
+      if(item.equipped||!item.owned&&item.price==null)button('back','完 成',x,y+302,322,true);
+      else button('buy',item.owned?'佩 戴':item.price<=club.coins?'购买并佩戴':'还差 '+(item.price-club.coins)+' 金币',x,y+302,328,true);
     }else if(menu==='medals'){
-      const done=p.medals.reduce((a,b)=>a+b,0);
-      text('已获得  '+done+' / '+BADGES.reduce((a,b)=>a+b[2].length,0)+'   ·   '+['游程','挑战','收藏'][s.page],x,y-211,23,gold);
+      // Claimable achievements first, then the table order.
+      const all=club.achievements(),list=all.filter(a=>a.claimable).concat(all.filter(a=>!a.claimable));
+      const pages=Math.ceil(list.length/3),ready=all.reduce((n,a)=>n+a.claimable,0);
+      text('已达成  '+all.reduce((n,a)=>n+a.tier,0)+' / '+all.reduce((n,a)=>n+a.tiers,0)+'  档   ·   '+(s.page+1)+' / '+pages,x,y-211,23,gold);
       for(let k=0;k<3;k++){
-        const i=s.page*3+k,[,name,goals,unit]=BADGES[i],tier=p.medals[i];
-        const j=x+(k-1)*340,goal=goals[Math.min(tier,goals.length-1)],value=s.club.progress(i);
-        const label=a=>unit==='s'?duration(a):Math.floor(a)+unit;
+        const a=list[s.page*3+k];
+        if(!a)continue;
+        const j=x+(k-1)*340,tier=a.tier,v=a.value;
         ring(j,y-86,64,tier?'#1e666d':ink);ring(j,y-86,64,tier?gold:'#5d8790',3);
         ring(j,y-86,56,tier?gold:'#5d8790',1.5);
-        if(tier)text(roman[tier-1],j,y-85,43,gold,'center',700,true);
+        if(tier)text(tier+' / '+a.tiers,j,y-85,30,gold,'center',700,true);
         else crest(j,y-80,27,'#508493');
-        text(name,j,y+18,32,milk);
-        const metric=['累计游程','累计游时','最长连续游时','最佳交替连划','蹬壁转身','游过的场馆','发现的水景','环湖圈数','购入腕饰'];
-        text(metric[i],j,y+62,21,muted);
-        text(label(value)+'  /  '+label(goal),j,y+104,24,milk);
-        bar(j-125,y+138,250,value/goal);
-        text(tier===goals.length?'已集齐':('下一枚  +'+(6+tier*2)+' 金币'),j,y+189,22,gold);
+        text(a.name,j,y+18,32,milk);
+        text(a.desc,j,y+62,a.desc.length>12?17:21,muted);
+        text(a.secret?'？？？':metric(a,v)+'  /  '+metric(a,a.goal),j,y+104,24,milk);
+        bar(j-125,y+138,250,a.secret||v==null?0:a.order==='min'?a.goal/v:v/a.goal);
+        text(a.claimable?'可领取  '+a.claimable+'  档':a.done?'已集齐':'下一档  +'+a.reward.coins+' 金币',j,y+189,22,a.claimable?mint:gold);
       }
-      button('more','下一页    '+(s.page+1)+' / 3',x,y+302,320);
+      if(ready){button('claim','全部领取',x-180,y+302,300,true);button('more','下一页',x+180,y+302,300);}
+      else button('more','下一页    '+(s.page+1)+' / '+pages,x,y+302,320);
     }
   }
   function swim(s){
@@ -277,7 +284,7 @@ function makeHud(T,makeCanvas){
     text(Math.floor(s.distance)+' m',132,85,29,milk,'left');
     bar(132,109,157,s.advance/s.venue.length);
     if(!s.club.preview){
-      coin(W-154,62,16);text(s.club.ledger.coins,W-119,64,26,milk,'left');
+      coin(W-154,62,16);text(s.club.coins,W-119,64,26,milk,'left');
     }
     if(s.chain>=3)text(s.chain+' 连划',W/2,62,27,s.chain>=8?gold:milk);
     if(s.mode==='idle'||s.mode==='turn'&&s.turn>2){
@@ -287,8 +294,9 @@ function makeHud(T,makeCanvas){
     }
   }
   function paint(s){
-    const p=s.club.ledger,notice=s.loading?s.loading:s.clock<s.toastEnd?s.toast:!s.menu&&s.time-s.sceneAt<2.25?'发现  ·  '+NOTES[s.venue.index]:'';
-    const id=[s.portrait,s.menu,s.venue.index,p.gear,p.owned,p.coins,p.music,p.ambient,p.calm,p.packs,p.spent,s.selected,s.page,s.club.busy,s.club.bonus,notice,s.mode,s.chain,Math.floor(s.distance*4),s.turn>2].join('/');
+    const club=s.club,w=club.wallet(),set=club.settings,settled=club.settlement,bonus=settled?settled.double:0;
+    const notice=s.loading?s.loading:s.clock<s.toastEnd?s.toast:!s.menu&&s.time-s.sceneAt<2.25?'发现  ·  '+s.venue.note:'';
+    const id=[s.portrait,s.menu,s.venue.index,club.ledger.gear,w.coins,w.tickets,w.vip,w.vipAds,w.level,set.music,set.ambient,set.calm,s.selected,s.page,club.busy,bonus,notice,s.mode,s.chain,Math.floor(s.distance*4),s.turn>2].join('/');
     if(id===key)return false;
     key=id;zones=[];last=s.menu;
     c.save();c.scale(U,U);c.clearRect(0,0,W+2,H+2);c.lineCap='round';c.lineJoin='round';
@@ -300,11 +308,11 @@ function makeHud(T,makeCanvas){
       if(!s.menu)swim(s);
       else if(s.menu==='lobby')lobby(s);
       else panel(s);
-      if(!notice&&s.menu==='lobby'&&s.club.bonus){
+      if(!notice&&s.menu==='lobby'&&bonus){
         const x=W/2,y=150;
         plaque(x,y,456,67,'#062532ed','#e1c284',17);
         coin(x-186,y,16);
-        text('看广告  ·  再领 '+s.club.bonus+' 枚里程金币',x-12,y,24,gold);
+        text('看广告  ·  再领 '+bonus+' 枚里程金币',x-12,y,24,gold);
         hit('bonus',x-39,y,370,85);
         for(const d of [-1,1])path([x+177,y+10*d,x+197,y-10*d],milk,3);
         hit('dismiss',x+187,y,80,84);

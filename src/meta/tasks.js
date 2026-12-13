@@ -1,0 +1,157 @@
+'use strict';
+// Daily and weekly tasks drawn deterministically from the date, plus activity chests.
+// Progress reads day/week stats; summed stats count from the value at assignment.
+const {hash}=require('./calendar.js');
+const {BY_ID:VENUE}=require('../venues.js');
+const {obj,int,num}=require('./profile.js');
+const DAILY_COUNT=4,WEEKLY_COUNT=3,ACTIVITY=25;
+// id, name ({v} = venue name), stat, goal, coins, xp; `venue` tasks pick an unlocked venue.
+// Turns reset the stroke chain (about 20 per length at 落日湾), so long chains wait for the lake (`level`).
+const task=(id,name,stat,goal,coins,xp,o={})=>({id,name,stat,goal,reward:{coins,xp},...o});
+const DAILY=[
+  task('swim_300','今日游满 300 米','meters',300,40,40),
+  task('swim_800','今日游满 800 米','meters',800,70,60),
+  task('venue_meters','在{v}游满 150 米','meters',150,50,40,{venue:true}),
+  task('venue_lengths','在{v}完成 4 趟','lengths',4,50,40,{venue:true}),
+  task('lengths_10','今日完成 10 趟','lengths',10,50,40),
+  task('turns_6','完成 6 次蹬壁转身','turns',6,40,30),
+  task('chain_16','左右交替连划 16 次','chain',16,40,30),
+  task('chain_40','左右交替连划 40 次','chain',40,60,50,{level:9}),
+  task('breaths_40','今日换气 40 次','breaths',40,40,30),
+  task('notes_2','触发 2 次水景','notes',2,50,40),
+  task('venue_note','在{v}触发一次水景','notes',1,50,40,{venue:true}),
+  task('time_5','今日游泳满 5 分钟','seconds',300,40,40),
+  task('streak_90','连续游 90 秒不停','streak',90,50,40),
+  task('strokes_200','今日划水 200 次','strokes',200,40,30),
+  task('visits_2','今天入馆 2 次','visits',2,40,30),
+  task('buy_1','在腕饰工坊购买一件腕饰','buys',1,30,20,{shop:true}),
+  task('equip_1','更换一次佩戴的腕饰','equips',1,30,20),
+  task('speed_16','瞬时速度达到 1.6 m/s','speed',1.6,50,40),
+  task('session_200','单次入馆游满 200 米','sessionMeters',200,50,40)
+];
+const WEEKLY=[
+  task('w_meters','本周游满 5000 米','meters',5000,400,300),
+  task('w_lengths','本周完成 120 趟','lengths',120,350,250),
+  task('w_notes','本周触发 15 次水景','notes',15,350,250),
+  task('w_visits','本周入馆 12 次','visits',12,300,200),
+  task('w_tasks','本周完成 16 条每日任务','dailyTasks',16,400,300),
+  task('w_time','本周累计游泳 60 分钟','seconds',3600,400,300),
+  task('w_chain','本周连划达到 64 次','chain',64,300,250,{level:9}),
+  task('w_strokes','本周划水 3000 次','strokes',3000,350,250)
+];
+const POOLS={daily:DAILY,weekly:WEEKLY};
+const CHESTS=[
+  {at:20,reward:{coins:30}},
+  {at:40,reward:{coins:40,xp:30}},
+  {at:60,reward:{coins:60,tickets:1}},
+  {at:80,reward:{coins:80,xp:60}},
+  {at:100,reward:{coins:120,xp:100}}
+];
+// Full-activity chest openings that also carry a chest-only item.
+const CHEST_ITEMS={3:'lantern_cord',7:'reef_chrono'};
+const SUMMED=new Set(['meters','lengths','turns','breaths','notes','seconds','strokes','visits','buys','equips','dailyTasks']);
+function normalize(raw){
+  const o=obj(raw);
+  const slot=(s,pool)=>{
+    const t=obj(s),def=pool.find(d=>d.id===t.id);
+    if(!def||(def.venue&&!VENUE[t.venue]))return null;
+    return {id:t.id,venue:def.venue?t.venue:null,base:num(t.base),done:!!t.done,claimed:!!t.claimed};
+  };
+  const list=(a,pool)=>Array.isArray(a)?a.map(s=>slot(s,pool)).filter(Boolean):[];
+  const chests={};
+  for(const c of CHESTS)if(obj(o.chests)[c.at])chests[c.at]=1;
+  return {day:Number.isFinite(o.day)?o.day:null,week:Number.isFinite(o.week)?o.week:null,
+    daily:list(o.daily,DAILY),weekly:list(o.weekly,WEEKLY),swaps:int(o.swaps),
+    activity:int(o.activity),chests,full:int(o.full)};
+}
+// ctx: read(scopedKey), unlocked() -> venue ids, shopOpen() -> bool, level() -> club level.
+function createTasks(state,ctx){
+  const scope=kind=>kind==='daily'?'day':'week';
+  const key=(kind,def,venue)=>scope(kind)+'.'+def.stat+(venue?':'+venue:'');
+  const defOf=(kind,id)=>POOLS[kind].find(d=>d.id===id);
+  function progress(kind,t){
+    const def=defOf(kind,t.id),v=ctx.read(key(kind,def,t.venue))||0;
+    return SUMMED.has(def.stat)?Math.max(0,v-t.base):v;
+  }
+  function assign(kind,def,seed){
+    const unlocked=ctx.unlocked();
+    const venue=def.venue?unlocked[hash(seed,def.id,'venue')%unlocked.length]:null;
+    const t={id:def.id,venue,base:0,done:false,claimed:false};
+    if(SUMMED.has(def.stat))t.base=ctx.read(key(kind,def,venue))||0;
+    return t;
+  }
+  // Candidates in seeded order, skipping ineligible tasks and repeated stats.
+  function order(kind,seed){
+    return POOLS[kind].filter(d=>(!d.shop||ctx.shopOpen())&&(!d.level||ctx.level()>=d.level))
+      .map(d=>({d,h:hash(seed,d.id)})).sort((a,b)=>a.h-b.h||(a.d.id<b.d.id?-1:1)).map(x=>x.d);
+  }
+  function draw(kind,period,count){
+    const seed=kind+period,out=[],stats=new Set();
+    for(const d of order(kind,seed)){
+      if(out.length>=count)break;
+      if(stats.has(d.stat))continue;
+      stats.add(d.stat);out.push(assign(kind,d,seed));
+    }
+    return out;
+  }
+  function rollDay(day){
+    state.day=day;state.daily=draw('daily',day,DAILY_COUNT);
+    state.swaps=0;state.activity=0;state.chests={};
+  }
+  function rollWeek(week){state.week=week;state.weekly=draw('weekly',week,WEEKLY_COUNT);}
+  // Replace one unfinished daily task with a fresh one. Deterministic per day and swap count.
+  function swap(slot){
+    const old=state.daily[slot];
+    if(!old||old.done||state.day==null)return false;
+    const taken=new Set(state.daily.map(t=>defOf('daily',t.id).stat));
+    taken.delete(defOf('daily',old.id).stat);
+    const seed='swap'+state.day+'/'+state.swaps;
+    for(const d of order('daily',seed)){
+      if(d.id===old.id||taken.has(d.stat))continue;
+      const t=assign('daily',d,seed);
+      if(progress('daily',t)>=d.goal)continue;
+      state.daily[slot]=t;state.swaps++;return true;
+    }
+    return false;
+  }
+  // Mark finished tasks. Returns [{kind,slot,id}] newly done.
+  function refresh(){
+    const out=[];
+    for(const kind of ['daily','weekly'])state[kind].forEach((t,slot)=>{
+      if(!t.done&&progress(kind,t)+1e-7>=defOf(kind,t.id).goal){t.done=true;out.push({kind,slot,id:t.id});}
+    });
+    return out;
+  }
+  // Returns {reward,chests:[thresholds newly opened]} or null.
+  function claim(kind,slot){
+    const t=(state[kind]||[])[slot];
+    if(!t||!t.done||t.claimed)return null;
+    t.claimed=true;
+    const before=state.activity;
+    if(kind==='daily')state.activity=Math.min(100,state.activity+ACTIVITY);
+    return {reward:{...defOf(kind,t.id).reward},chests:CHESTS.filter(c=>before<c.at&&state.activity>=c.at).map(c=>c.at)};
+  }
+  function claimChest(at){
+    const c=CHESTS.find(c=>c.at===at);
+    if(!c||state.activity<at||state.chests[at])return null;
+    state.chests[at]=1;
+    const reward={...c.reward};
+    if(at===100){state.full++;if(CHEST_ITEMS[state.full])reward.item=CHEST_ITEMS[state.full];}
+    return reward;
+  }
+  function view(kind){
+    return state[kind].map((t,slot)=>{
+      const def=defOf(kind,t.id),v=VENUE[t.venue];
+      return {slot,kind,id:t.id,name:def.name.replace('{v}',v?v.name:''),venue:t.venue,stat:def.stat,
+        goal:def.goal,progress:Math.min(def.goal,progress(kind,t)),done:t.done,claimed:t.claimed,
+        reward:{...def.reward,...(kind==='daily'?{activity:ACTIVITY}:{})}};
+    });
+  }
+  const openChests=()=>CHESTS.filter(c=>state.activity>=c.at&&!state.chests[c.at]).length;
+  return {rollDay,rollWeek,swap,refresh,claim,claimChest,
+    list:()=>({daily:view('daily'),weekly:view('weekly'),activity:state.activity,swaps:state.swaps,
+      chests:CHESTS.map(c=>({at:c.at,open:state.activity>=c.at,claimed:!!state.chests[c.at],reward:{...c.reward}}))}),
+    claimable:()=>['daily','weekly'].reduce((n,k)=>n+state[k].filter(t=>t.done&&!t.claimed).length,0),
+    openChests};
+}
+module.exports={createTasks,normalize,DAILY,WEEKLY,CHESTS,CHEST_ITEMS,ACTIVITY};

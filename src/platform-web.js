@@ -4,13 +4,18 @@ const {makeWorld}=require('./world.js');
 const {makeRenderer}=require('./render.js');
 const {makeHud}=require('./hud.js');
 const {createGame}=require('./game-core.js');
-const {createClub,VENUES}=require('./club.js');
+const {VENUES}=require('./venues.js');
+const {createClub}=require('./meta/index.js');
 const {unpack,bytesOf}=require('./unpack.js');
 
+function adReady(){
+  const host=window.PoolsideAds;
+  return !!(host&&typeof host.showRewarded==='function')||typeof window.adBreak==='function';
+}
 function localClub(preview,showAd,playtest){
-  const key=playtest?'poolside.playtest':'poolside.club';
+  const key=playtest?'poolside.playtest.v1':'poolside.club.v1';
   return createClub({
-    showAd,mileageBonus:playtest||!!(window.PoolsideAds&&window.PoolsideAds.mileageBonus),
+    showAd,adReady,
     load(){
       try{return JSON.parse(window.localStorage.getItem(key))||{};}catch(_){return {};}
     },
@@ -147,7 +152,7 @@ async function mount(assets,preview=false,playtest=false){
   }
   function factory(w,h){const a=document.createElement('canvas');a.width=w;a.height=h;return a;}
   const sound=audioBank(assets),club=localClub(preview,showAd,playtest);
-  const initial=VENUES.find(v=>v.id===(club.ledger.active||preview))||VENUES[0];
+  const initial=VENUES.find(v=>v.id===(club.active||preview))||VENUES[0];
   const textures={},tasks={},worlds={},loaded=new Set();
   const common=['wave','finish','marble_01','teak_veneer','bay'];
   const required={sunset:['sunset','loggia'],rain:['rain','court','grove'],baths:['baths','vault'],aurora:['ridges','spruce','summits','gneiss'],canyon:['strata']};
@@ -203,9 +208,10 @@ async function mount(assets,preview=false,playtest=false){
   await opening;
   if(preview)await prepare([...skin,'mineral']);
   let advertising=false,endAd=null;
-  function showAd(placement){
-    const host=window.PoolsideAds;
-    const bridge=host&&typeof host.showRewarded==='function';
+  // Resolves true only on an explicit completion. Interstitials resolve true once shown and closed.
+  function showAd(placement,type='rewarded'){
+    const host=window.PoolsideAds,interstitial=type==='interstitial';
+    const bridge=host&&typeof host[interstitial?'showInterstitial':'showRewarded']==='function';
     if(off||advertising||(!bridge&&typeof window.adBreak!=='function'))return false;
     advertising=true;syncPause();
     return new Promise(resolve=>{
@@ -218,9 +224,16 @@ async function mount(assets,preview=false,playtest=false){
       endAd=()=>finish(false);
       let timeout=window.setTimeout(endAd,bridge?180000:10000);
       try{
-        if(bridge){
+        if(bridge&&interstitial){
+          const run=host.showInterstitial({placement,onClose:()=>finish(true),onError:endAd});
+          if(run&&typeof run.catch==='function')run.catch(endAd);
+        }else if(bridge){
           const run=host.showRewarded({placement,onRewarded:()=>finish(true),onClose:endAd,onError:endAd});
           if(run&&typeof run.catch==='function')run.catch(endAd);
+        }else if(interstitial){
+          window.adBreak({type:'next',name:placement,
+            beforeAd(){window.clearTimeout(timeout);timeout=window.setTimeout(endAd,180000);},
+            adBreakDone(info){finish(!!info&&info.breakStatus==='viewed');}});
         }else{
           // The offer was accepted on the ticket screen. No fill also calls adBreakDone.
           let viewed=false,started=false,dismissed=false;

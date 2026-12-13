@@ -2,7 +2,7 @@
 const assert=require('assert');
 const {createGame}=require('./src/game-core.js');
 const events=[];
-const g=createGame(null,null,{control:(x,y)=>y<.1?(x<.5?'music':'ambient'):''},{layers(){},stop(){},play(key){events.push(key);}},require('./src/club.js').createClub({},'sunset'));
+const g=createGame(null,null,{control:(x,y)=>y<.1?(x<.5?'music':'ambient'):''},{layers(){},stop(){},play(key){events.push(key);}},require('./src/meta/index.js').createClub({},'sunset'));
 const s=g.s;
 function step(n){
   for(let j=0;j<n;j++)g.tick(1/60);
@@ -130,7 +130,8 @@ for(const hz of [60,90,120]){
 
 // Check the shipped GLB against the loader, including the offset of lane one.
 const {makeWorld,canopy}=require('./src/world.js');
-const {createClub,BAY,GARDEN,BATHS}=require('./src/club.js');
+const {BAY,GARDEN,BATHS}=require('./src/venues.js');
+const {createClub,validKey}=require('./src/meta/index.js');
 const WALL=BAY.length/2,LANE=BAY.origin;
 const binary=require('fs').readFileSync(require('path').join(__dirname,'assets/sunset.glb'));
 const world=makeWorld(binary.buffer.slice(binary.byteOffset,binary.byteOffset+binary.byteLength));
@@ -189,7 +190,7 @@ assert.strictEqual(hall.kind.filter(id=>id===1).length,20);
 hall.kind.forEach((id,i)=>{
   if(id===1)assert(Math.abs(hall.xyz[i*3])===9&&Math.abs(hall.xyz[i*3+2])===17.5);
 });
-const {VENUES,GEAR,BADGES,PACK,VIP}=require('./src/club.js');
+const {VENUES}=require('./src/venues.js');
 // In both generated and authored rooms, a rim face exactly in the plane
 // of a tile wall produces noisy horizontal bands when seen through the water.
 function verifyApron(v,xyz,kind,index){
@@ -235,6 +236,24 @@ for(const v of VENUES.slice(3)){
   geo.dispose();
 }
 
+// Club meta layer. Dates use local constructors so the suite passes in any time zone.
+const M={
+  calendar:require('./src/meta/calendar.js'),profile:require('./src/meta/profile.js'),stats:require('./src/meta/stats.js'),
+  achievements:require('./src/meta/achievements.js'),tasks:require('./src/meta/tasks.js'),signin:require('./src/meta/signin.js'),
+  shop:require('./src/meta/shop.js'),level:require('./src/meta/level.js'),ads:require('./src/meta/ads.js')
+};
+function clock(...date){
+  let t=new Date(...(date.length?date:[2026,0,5,12])).getTime();
+  return {now:()=>t,set:(...a)=>{t=new Date(...a).getTime();},add:ms=>{t+=ms;}};
+}
+function store(c,extra={}){
+  const box={data:null,saves:0};
+  box.host={now:c.now,load:()=>box.data,save:v=>{box.data=v;box.saves++;},...extra};
+  return box;
+}
+// Every view an interface reads, for save round trips.
+const views=club=>JSON.stringify([club.wallet(),club.venues(),club.achievements(),club.tasks(),club.signin(),
+  club.shop(),club.level(),club.badges(),club.totals(),club.settings,club.active]);
 function visit(club){
   let key='';
   const audio={layers(){},stop(){},play(name){
@@ -253,116 +272,460 @@ function visit(club){
   }
   return {press,advance,s:game.s};
 }
-async function testClub(){
-  let data={},show;
-  const storage={load:()=>data,save:v=>{data=v;},showAd:()=>show()};
-  let club=createClub(storage);
-  assert.strictEqual(club.tickets,3);
+function testTables(){
+  const {ACHIEVEMENTS,TOTAL_TIERS}=M.achievements,{CATALOG,ITEMS,SLOTS}=M.shop;
+  const ids=new Set(ACHIEVEMENTS.map(a=>a.id));
+  assert.strictEqual(ids.size,ACHIEVEMENTS.length);
+  assert(TOTAL_TIERS>=150);
+  const groups=new Set(ACHIEVEMENTS.map(a=>a.group));
+  for(const g of ['distance','venue','lengths','speed','endurance','explore','collect','club','secret'])assert(groups.has(g),g);
+  for(const a of ACHIEVEMENTS){
+    assert(validKey(a.stat),a.id+' '+a.stat);
+    a.tiers.forEach((t,i)=>{
+      if(i)assert(a.order==='min'?t.goal<a.tiers[i-1].goal:t.goal>a.tiers[i-1].goal,a.id);
+      assert(t.reward.coins>0&&t.reward.xp>0);
+      if(t.reward.item)assert(ITEMS[t.reward.item],t.reward.item);
+    });
+  }
+  for(const v of VENUES)for(const k of ['meters_','fastest_','notes_'])assert(ids.has(k+v.id));
+  assert(ACHIEVEMENTS.filter(a=>a.hidden).length>=3&&ACHIEVEMENTS.some(a=>a.order==='min'));
+  // Speed goals stay below the swim clamp of 2.24 m/s; fastest lengths stay above 2 m/s averages.
+  assert(ACHIEVEMENTS.find(a=>a.id==='speed').tiers.every(t=>t.goal<2.24));
+  for(const v of VENUES)assert(ACHIEVEMENTS.find(a=>a.id==='fastest_'+v.id).tiers.every(t=>t.goal>v.length/2));
+  // A turn resets the chain (about 20 strokes per 25 m), so straight pools cap it per length.
+  for(const a of ACHIEVEMENTS){
+    const v=a.stat.split(':')[1];
+    if(a.stat.startsWith('all.chain:')&&v!=='aurora')assert(a.tiers.every(t=>t.goal<=VENUES.find(x=>x.id===v).length*.8),a.id);
+  }
+  for(const t of [...M.tasks.DAILY,...M.tasks.WEEKLY])if(t.stat==='chain')assert(t.goal<=20||t.level>=9,t.id);
+  assert(CATALOG.length>=20&&new Set(CATALOG.map(i=>i.id)).size===CATALOG.length);
+  for(const i of CATALOG){
+    assert(SLOTS.some(s=>s.id===i.slot)&&i.rarity>=1&&i.rarity<=5&&M.shop.SOURCES.includes(i.source));
+  }
+  const gears=CATALOG.filter(i=>i.ready).map(i=>i.look.gear).sort();
+  assert.deepStrictEqual(gears,[0,1,2,3,4,5]);
+  const prices=CATALOG.filter(i=>i.price!=null).map(i=>i.price);
+  assert(Math.min(...prices)<100&&Math.max(...prices)>=3000);
+  for(const pool of [M.tasks.DAILY,M.tasks.WEEKLY]){
+    assert(new Set(pool.map(t=>t.id)).size===pool.length);
+    for(const t of pool)assert(validKey((pool===M.tasks.DAILY?'day.':'week.')+t.stat),t.id);
+  }
+  assert(M.tasks.DAILY.length>=16&&M.tasks.WEEKLY.length>=3);
+  for(const r of [...M.signin.CYCLE,...M.tasks.CHESTS.map(c=>c.reward),...Object.values(M.tasks.CHEST_ITEMS).map(item=>({item}))])
+    if(r.item)assert(ITEMS[r.item]);
+  // Items that non-shop sources hand out today must be wearable.
+  assert(ITEMS[M.signin.CYCLE[6].item].ready&&ITEMS[M.signin.CYCLE[6].item].rarity===3);
+  for(const p of M.ads.PLACEMENTS)assert(p.daily>0&&['rewarded','interstitial'].includes(p.type));
+  assert.strictEqual(M.ads.PLACEMENTS.filter(p=>p.type==='interstitial').length,1);
+  console.log('Achievements',ACHIEVEMENTS.length,'with',TOTAL_TIERS,'tiers; catalog',CATALOG.length,'items; tasks',M.tasks.DAILY.length,'+',M.tasks.WEEKLY.length);
+}
+function testCalendar(){
+  const {dayOf,weekOf,nextDay}=M.calendar;
+  const a=dayOf(new Date(2026,2,28,23,59).getTime()),b=dayOf(new Date(2026,2,29,0,1).getTime());
+  assert.strictEqual(b-a,1);
+  assert.strictEqual(dayOf(new Date(2026,9,25,23).getTime())+1,dayOf(new Date(2026,9,26,1).getTime()));
+  const mon=dayOf(new Date(2026,0,5).getTime()),sun=dayOf(new Date(2026,0,11).getTime());
+  assert(weekOf(mon)===weekOf(sun)&&weekOf(mon)===weekOf(mon-1)+1);
+  assert.strictEqual(nextDay(new Date(2026,0,5,13).getTime()),new Date(2026,0,6).getTime());
+}
+function testProfile(){
+  const c=clock(),box=store(c);
+  let p=M.profile.createProfile(box.host,{normalize:o=>({n:o.n||0})});
+  p.data.n=1;p.touch();p.data.n=2;p.touch();
+  assert(box.saves===1&&box.data.n===1&&p.dirty);
+  c.add(2000);p.touch();assert(box.saves===2&&box.data.n===2&&box.data.v===1);
+  p.data.n=3;p.flush();assert(box.saves===3&&box.data.n===3);
+  assert.strictEqual(M.profile.createProfile(box.host,{normalize:o=>({n:o.n||0})}).data.n,3);
+  box.data={v:99,n:5};
+  assert.strictEqual(M.profile.createProfile(box.host,{normalize:o=>({n:o.n||0})}).data.n,0);
+  const preview=M.profile.createProfile({load:()=>{throw Error('no load');},save:()=>{throw Error('no save');}},{preview:true});
+  preview.touch();preview.flush();
+}
+function testStats(){
+  const state=M.stats.normalize({}),st=M.stats.createStats(state);
+  st.apply('enter',{},{venue:'sunset'});
+  for(let i=0;i<6;i++)st.apply('stroke',{alternating:true,interval:.8,chain:i+1},{venue:'sunset'});
+  assert(Math.abs(st.get('all','cadence')-75)<1e-9&&st.get('day','chain','sunset')===6);
+  st.apply('stroke',{alternating:false,interval:3,chain:1},{venue:'sunset'});
+  st.apply('stroke',{alternating:true,interval:.2,chain:2},{venue:'sunset'});
+  assert(Math.abs(st.get('all','cadence')-75)<1e-9);
+  st.apply('length',{seconds:22},{venue:'sunset'});st.apply('length',{seconds:25},{venue:'sunset'});
+  st.apply('length',{seconds:0},{venue:'sunset'});
+  assert(st.get('all','fastest','sunset')===22&&st.get('all','fastest','rain')===undefined);
+  assert(st.get('session','lengths')===3&&st.get('all','sessionLengths')===3);
+  st.apply('enter',{},{venue:'aurora'});st.apply('length',{seconds:70},{venue:'aurora'});
+  assert(st.get('all','laps','aurora')===1&&st.get('all','laps')===1&&st.get('session','lengths')===1&&st.get('all','sessionLengths')===3);
+  st.apply('distance',{meters:30},{venue:'aurora',night:true});
+  assert(st.get('all','nightMeters')===30&&st.get('week','meters','aurora')===30);
+  st.resetDay();assert(st.get('day','meters')===0&&st.get('week','meters')===30);
+  assert(st.take().includes('all.meters:aurora')&&!st.take().length);
+}
+function testLevel(){
+  const {levelOf,START,MAX,need}=M.level;
+  for(let l=1;l<MAX;l++){assert.strictEqual(levelOf(START[l-1]),l);assert.strictEqual(levelOf(START[l]-.5),l);assert(need(l+1)>need(l)||l+1===MAX);}
+  assert.strictEqual(levelOf(1e9),MAX);
+  // Swimming alone at 1.25 m/s: level 4 inside ten minutes, level 12 after about two hours.
+  assert(START[3]/1.25<600&&START[11]/1.25>1.8*3600);
+  const state=M.level.normalize({}),lv=M.level.createLevel(state);
+  assert(!lv.unlocked('rain'));
+  assert.deepStrictEqual(lv.add(START[3]),[2,3,4]);
+  assert(lv.unlocked('baths')&&!lv.unlocked('station'));
+  const got=lv.claim();
+  assert.deepStrictEqual(got.map(c=>c.level),[2,3,4]);
+  assert(got[1].reward.tickets===2&&!lv.claim().length&&lv.claimable()===0);
+}
+function testShop(){
+  const state=M.shop.normalize({owned:{corona:1,moon_well:1,nope:1},equipped:{band:'moon_well',watch:'corona'}});
+  const shop=M.shop.createShop(state);
+  assert(shop.owns('deep_weave')&&shop.owns('corona')&&!shop.owns('moon_well'));
+  assert.deepStrictEqual(state.equipped,{band:'deep_weave'});
+  assert(shop.priceOf('coral_cord')===60&&shop.priceOf('corona')===null&&shop.priceOf('moon_well')===null);
+  assert(!shop.equip('aurora_trail')&&shop.equip('corona')&&shop.worn('band').look.gear===4);
+  assert.strictEqual(shop.worn('band','aurora_trail').look.gear,5);
+  assert(!shop.grant('corona')&&!shop.grant('lighthouse')&&shop.grant('jade_ring'));
+  assert(shop.owned()===3&&shop.rare()===1&&shop.complete('band')===3);
+}
+function testAds(){
+  const state=M.ads.normalize({}),ads=M.ads.createAds(state),t=1e12;
+  assert.strictEqual(ads.check('nope',t),'unknown');
+  assert.strictEqual(ads.check('free_chest',t),null);
+  ads.record('free_chest',t);
+  assert(ads.check('free_chest',t+179000)==='cooldown'&&ads.wait('free_chest',t+100000)===80&&!ads.check('free_chest',t+180000));
+  for(let i=1;i<5;i++)ads.record('free_chest',t+i*200000);
+  assert.strictEqual(ads.check('free_chest',t+1e7),'cap');
+  ads.rollDay();assert(!ads.check('free_chest',t+1e7));
+  assert(!ads.record('leave_break',t)&&state.rewarded===5);
+  for(let i=5;i<M.ads.VIP_ADS-1;i++)ads.record('tickets',t);
+  assert(!ads.vip&&ads.record('tickets',t)&&ads.vip);
+}
+function testTaskDraw(){
+  const make=()=>{
+    const state=M.tasks.normalize({}),stats={};
+    return {state,stats,tasks:M.tasks.createTasks(state,{read:k=>stats[k]||0,unlocked:()=>['sunset','rain'],shopOpen:()=>true,level:()=>2})};
+  };
+  const a=make(),b=make(),days=new Set();
+  for(let day=20000;day<20010;day++){
+    a.tasks.rollDay(day);b.tasks.rollDay(day);
+    assert.deepStrictEqual(a.state.daily,b.state.daily);
+    assert.strictEqual(a.state.daily.length,4);
+    assert.strictEqual(new Set(a.state.daily.map(t=>M.tasks.DAILY.find(d=>d.id===t.id).stat)).size,4);
+    for(const t of a.state.daily)assert(!t.venue||['sunset','rain'].includes(t.venue));
+    days.add(a.state.daily.map(t=>t.id).join());
+  }
+  assert(days.size>=8);
+  a.tasks.rollWeek(2900);assert.strictEqual(a.state.weekly.length,3);
+  // Summed tasks count from assignment; finished tasks claim once and fill the chests.
+  assert(![...days].some(d=>d.includes('chain_40')));
+  const t=a.state.daily[0],def=M.tasks.DAILY.find(d=>d.id===t.id),key='day.'+def.stat+(t.venue?':'+t.venue:'');
+  a.stats[key]=def.goal;
+  assert.deepStrictEqual(a.tasks.refresh().map(x=>x.slot),[0]);
+  assert(!a.tasks.swap(0));
+  const c=a.tasks.claim('daily',0);
+  assert(c.reward.coins>0&&a.state.activity===25&&c.chests.join()==='20');
+  assert(!a.tasks.claim('daily',0)&&a.tasks.claimChest(20).coins===30&&!a.tasks.claimChest(20)&&!a.tasks.claimChest(40));
+  const before=a.state.daily[1].id;
+  assert(a.tasks.swap(1)&&a.state.daily[1].id!==before&&a.state.swaps===1);
+}
+function testSignin(){
+  const state=M.signin.normalize({}),g=M.signin.createSignin(state);
+  const days=[];
+  for(let d=100;d<108;d++){days.push(g.sign(d).day);assert(!g.sign(d));}
+  assert.deepStrictEqual(days,[1,2,3,4,5,6,7,1]);
+  assert.strictEqual(g.sign(110).day,1);
+  assert(state.total===9&&state.streak===1&&state.best===8);
+  assert(g.status(110).signed&&g.status(111).canSign&&g.status(111).day===2&&g.status(113).day===1);
+}
+async function testClubFlow(){
+  const c=clock(),box=store(c);
+  let show;box.host.showAd=(id,type)=>show(id,type);
+  let club=createClub(box.host);
+  assert.strictEqual(club.tickets,5);
   const a=visit(club);
-  for(const i of [1,2,4,0,3,5])a.press(i);
-  assert.strictEqual(club.tickets,3);
+  for(const i of [1,2,4,5,3,0])a.press(i);
+  assert(club.tickets===5&&a.s.venue===BAY);
   a.press('join');a.advance(261,true);a.press('pause');
   const distance=a.s.distance;
   a.advance(90,true);
-  assert(distance===a.s.distance&&club.tickets===2);
-  club=createClub(storage);
+  assert(distance===a.s.distance&&club.tickets===4&&club.active==='sunset');
+  club=createClub(box.host);
   const b=visit(club);
-  assert(b.s.menu==='resume'&&b.s.canyon);
-  b.press('continue');assert(club.tickets===2);
+  assert(b.s.menu==='resume'&&b.s.venue===BAY);
+  b.press('continue');assert(club.tickets===4);
   b.advance(349,true);assert(b.s.chain>=8);
   b.s.portrait=true;const value=b.s.distance;
   b.advance(90,true);assert(b.s.distance===value);b.s.portrait=false;
   b.press('pause');b.press('leave');
-  for(let i=0;i<2;i++){b.press(0);b.press('join');b.press('pause');b.press('leave');}
+  assert(!club.active&&club.read('all.meters')>5&&club.read('all.visits:sunset')===1);
+  // Locked venues neither take a ticket nor open without the trial ad.
+  b.press(1);assert.strictEqual(club.entry('rain'),'locked');
+  show=()=>false;b.press('join');await new Promise(r=>setImmediate(r));
+  assert(b.s.menu==='lobby'&&club.tickets===4&&!club.active&&!club.busy);
+  b.press(0);
+  for(let i=0;i<4;i++){b.press('join');b.press('pause');b.press('leave');}
   b.press('join');assert.strictEqual(b.s.menu,'tickets');
-  assert(!club.tickets&&!club.admit(BAY));
-  for(const failed of [()=>false,()=>undefined,()=>Promise.reject(Error('no fill'))]){
-    show=failed;assert(!await club.reward());assert.strictEqual(club.earned,3);
+  assert(!club.tickets&&!club.admit('sunset'));
+  for(const failed of [()=>false,()=>undefined,()=>Promise.reject(Error('no fill')),()=>'true']){
+    show=failed;const r=await club.watch('tickets');
+    assert(!r.ok&&club.tickets===0&&club.wallet().vipAds===0);
   }
   let resolve;
   show=()=>new Promise(done=>{resolve=done;});
-  const pending=club.reward();
-  assert(club.busy&&!await club.reward());
-  resolve(true);resolve(true);assert(await pending);
-  assert.strictEqual(club.tickets,PACK);assert(!await club.reward());
+  const pending=club.watch('tickets');
+  assert(club.busy&&(await club.watch('free_chest')).reason==='busy'&&!club.admit('sunset'));
+  resolve(true);resolve(true);assert((await pending).ok);
+  assert(club.tickets===3&&club.wallet().vipAds===1&&!club.busy);
+  // Fifteen completed rewarded ads of any placement grant VIP.
   show=()=>true;
   while(!club.vip){
-    for(let j=0;j<PACK;j++){
-      assert(club.admit(BATHS));assert(!club.admit(BATHS));club.leave();
-    }
-    assert(club.earned<VIP);
-    assert(await club.reward());
+    const id=['tickets','free_chest'].find(p=>!club.offer(p));
+    if(id)assert((await club.watch(id)).ok);
+    else c.add(club.offer('free_chest')==='cooldown'?181000:86400000);
   }
-  assert(club.earned===51&&club.ledger.packs===16&&!await club.reward());
-  club=createClub(storage);
-  assert(club.vip);
+  assert(club.wallet().vipAds===15&&club.notices.some(n=>n.type==='vip'));
+  club=createClub(box.host);
+  assert(club.vip&&club.offer('tickets')==='vip');
+  // VIP keeps every other voluntary rewarded placement.
+  c.add(86400000);
+  const coins=club.coins;
+  assert((await club.watch('free_chest')).ok&&club.coins>coins&&club.wallet().vipAds===15);
+  assert(club.admit('sunset')&&club.tickets>=5);
+  club.track('time',{dt:200,moving:true});assert(!club.leave().interstitial&&club.offer('leave_break')==='vip');
+  assert(!club.track('buy')&&!club.read('all.buys'));
+  // A seeded save unlocks every venue; VIP still enters each without tickets.
+  club.flush();box.data.level.xp=M.level.START[11];
+  club=createClub(box.host);
+  const tickets=club.tickets;
   for(const v of VENUES){
     const t=visit(club);
-    t.press(v.index);t.press('join');assert(t.s.venue===v);
+    t.press(v.index);t.press('join');assert(t.s.venue===v&&club.active===v.id);
     if(v===GARDEN){
       t.advance(210,true);t.advance(150);
-      assert(t.s.stillness>.64);
+      assert(t.s.stillness>.64&&club.read('all.float:rain')>0);
     }
     t.advance(v.loop?3420:Math.ceil(60*(v.length/1.8+7)),true);
     assert(t.s.distance>=v.length&&t.s.lengths>=1);
-    if(v.loop)assert(!t.s.turn&&t.s.heading===1&&club.ledger.laps===1);
-    assert(club.ledger.scenes&(1<<v.index),'Missing scene '+v.id);
-    assert.strictEqual(club.tickets,3);
+    if(v.loop)assert(!t.s.turn&&t.s.heading===1&&club.read('all.laps:aurora')===1);
+    assert(club.read('all.notes:'+v.id)>=1,'Missing scene '+v.id);
+    assert(club.read('all.fastest:'+v.id)>0);
+    assert.strictEqual(club.tickets,tickets);
     t.press('pause');t.press('leave');
   }
-  const total=club.ledger.total,coins=club.ledger.coins;
-  assert(club.progress(5)===6&&club.progress(6)===6);
-  assert(club.ledger.longest>30&&club.ledger.seconds>120&&club.ledger.turns>=5);
-  assert(!club.equip(900));assert(club.equip(1));
-  assert.strictEqual(club.ledger.coins,coins-GEAR[1][1]+6);
-  const left=club.ledger.coins;
-  assert(club.equip(0)&&club.equip(1)&&club.ledger.coins===left);
-  assert.strictEqual(createClub(storage).ledger.gear,1);
-  assert(!createClub().equip(1));
-  const rewards=club.ledger.medals.reduce((sum,n)=>sum+n*(5+n),0);
-  assert.strictEqual(left,Math.floor(total/5)+rewards-GEAR[1][1]);
-  const prev=JSON.stringify(data);
-  const demo=visit(createClub(storage,'aurora'));
-  demo.advance(250,true);assert(demo.s.distance>0&&JSON.stringify(data)===prev);
-  const stats=createClub();
-  stats.admit(BAY);
-  for(let i=0;i<6;i++){stats.record(BAY,5,10,true,8,false);stats.record(BAY,0,4,false,0,false);}
-  assert(stats.ledger.longest===10&&stats.ledger.seconds===60&&stats.continuous===0);
-  assert.strictEqual(stats.ledger.medals[2],0);
-  assert.strictEqual(stats.ledger.medals[1],1);
-  assert.strictEqual(stats.ledger.medals[0],1);
-  assert.strictEqual(stats.ledger.medals[3],1);
-  console.log('Six visits, six discoveries, VIP, all',BADGES.length,'badge groups, interruptions, save and gear verified');
+  assert(club.read('meta.venues')===6&&club.read('meta.notes')===6);
+  assert(club.read('all.streak')>30&&club.read('all.seconds')>120&&club.read('all.turns')>=5&&club.read('all.breaths')>10);
+  assert(club.read('all.cadence')>0&&club.read('all.speed')>1&&club.read('all.strokes')>50);
+  const list=club.achievements(),venues=list.find(x=>x.id==='venues');
+  assert(venues.tier===6&&venues.claimable===6);
+  // Claimed rewards plus mileage coins minus purchases is the whole balance change.
+  const before=club.coins,claimed=[];
+  // Claimed experience can level up and unlock the level achievement in turn.
+  while(club.badges().achievements)claimed.push(...club.claimAchievements());
+  const paid=claimed.reduce((n,x)=>n+x.reward.coins,0);
+  assert(claimed.length>5&&club.coins===before+paid);
+  assert(!club.buy('nope')&&!club.buy('corona')&&!club.buy('moon_well'));
+  const cash=club.coins;
+  assert(club.buy('coral_cord')&&club.coins===cash-60&&!club.buy('coral_cord'));
+  assert(club.equip('coral_cord')&&club.ledger.gear===1);
+  assert(club.equip('deep_weave')&&club.equip('coral_cord')&&club.coins===cash-60);
+  assert(!club.equip('jade_ring'));
+  assert.strictEqual(createClub(box.host).ledger.gear,1);
+  assert(!createClub({now:c.now}).buy('coral_cord'));
+  // Previews neither read nor write the save and may enter any venue.
+  const saved=JSON.stringify(box.data);
+  const demo=visit(createClub(box.host,'canyon'));
+  demo.advance(250,true);assert(demo.s.distance>0&&demo.s.canyon&&JSON.stringify(box.data)===saved);
+  // Continuous swimming breaks after more than three seconds at rest.
+  const st=createClub({now:c.now});
+  st.admit('sunset');
+  for(let i=0;i<6;i++){st.track('distance',{venue:'sunset',meters:5});st.track('time',{venue:'sunset',dt:10,moving:true});st.track('time',{venue:'sunset',dt:4,moving:false});}
+  st.track('distance',{venue:'rain',meters:500});
+  assert(st.read('all.streak')===10&&st.read('all.seconds')===60&&st.continuous===0&&st.read('all.meters')===30&&st.coins===6);
+  const ach=Object.fromEntries(st.achievements().map(x=>[x.id,x]));
+  assert(ach.distance.tier===1&&ach.seconds.tier===1&&ach.streak.tier===0);
+  console.log('Club flow: entry, resume, tickets, ad isolation, VIP, six venues, claims, shop, preview and interruptions verified');
 }
-async function testBonus(){
-  const calls=[];
+async function testSettlement(){
+  const calls=[],c=clock();
   let complete=false;
-  const host={mileageBonus:true,showAd:key=>{calls.push(key);return complete;}};
-  const walk=(c,meters)=>{
-    assert(c.admit(BAY));c.record(BAY,meters,15,true,8,false);c.leave();
+  const host={now:c.now,showAd:(id,type)=>{calls.push(id+':'+type);return complete;}};
+  const walk=(club,meters,seconds=15)=>{
+    assert(club.admit('sunset'));club.track('distance',{meters});club.track('time',{dt:seconds,moving:true});return club.leave();
   };
   const club=createClub(host);
-  walk(club,24.99);assert(!club.bonus&&!await club.reward(true));
-  walk(club,25);
-  const before=club.ledger.coins;
-  assert.strictEqual(club.bonus,5);
-  assert(!await club.reward(true)&&club.ledger.coins===before);
+  assert(!walk(club,24.99).double&&(await club.watch('settle_double')).reason==='none');
+  assert.strictEqual(walk(club,25).double,5);
+  const before=club.coins;
+  assert(!(await club.watch('settle_double')).ok&&club.coins===before);
   complete=true;
-  const request=club.reward(true);
-  assert(!club.admit(BAY)&&!await club.reward(true));
-  assert(await request&&club.ledger.coins===before+5&&!await club.reward(true));
-  assert.deepStrictEqual(calls,['swim_mileage','swim_mileage']);
-  assert.strictEqual(club.tickets,1);
-  walk(club,250);assert.strictEqual(club.bonus,30);
-  club.dismiss();assert(!await club.reward(true));
-  assert(await club.reward());assert.strictEqual(calls[2],'swim_pass');
+  const request=club.watch('settle_double');
+  assert(!club.admit('sunset')&&(await club.watch('settle_double')).reason==='busy');
+  assert((await request).ok&&club.coins===before+5&&(await club.watch('settle_double')).reason==='none');
+  assert.deepStrictEqual(calls,['settle_double:rewarded','settle_double:rewarded']);
   assert.strictEqual(club.tickets,3);
-  const vip=createClub({...host,load:()=>({packs:16})});
-  const standard=createClub({showAd:host.showAd});
-  walk(vip,60);walk(standard,60);
-  assert(!vip.bonus&&!standard.bonus);
+  assert.strictEqual(walk(club,600).double,100);
+  club.dismiss();assert((await club.watch('settle_double')).reason==='none');
+  // Interstitials follow visits of three minutes or more, respect the gap, and pay nothing.
+  assert(!walk(club,10,179).interstitial);
+  c.add(86400000);
+  const long=walk(club,10,200),coins=club.coins;
+  assert(long.interstitial&&(await club.watch('leave_break')).ok&&club.coins===coins&&club.wallet().vipAds===1);
+  assert(!walk(club,10,200).interstitial);
+  c.add(301000);assert(walk(club,10,200).interstitial);
+  // Previews and hosts without an ad bridge never offer ads.
+  const preview=createClub(host,'sunset');
+  assert(preview.admit('aurora')&&!preview.leave().interstitial&&preview.offer('free_chest')==='preview');
+  assert.strictEqual(createClub({now:c.now,showAd:host.showAd,adReady:()=>false}).offer('free_chest'),'unavailable');
 }
-
+async function testCalendarRules(){
+  const c=clock(2026,0,5,23,50),box=store(c,{showAd:()=>true});
+  let club=createClub(box.host);
+  assert(club.tickets===5&&club.signin().canSign);
+  const day1=club.tasks().daily.map(t=>t.id);
+  assert(club.admit('sunset')&&club.tickets===4);club.leave();
+  assert(club.signIn().day===1&&!club.signIn()&&!club.signin().canSign&&!club.badges().signin);
+  // Same day after a reload: identical tasks and no second sign-in.
+  club=createClub(box.host);
+  assert.deepStrictEqual(club.tasks().daily.map(t=>t.id),day1);
+  assert(!club.signin().canSign&&club.tickets===4);
+  // Midnight refills tickets, redraws tasks and reopens sign-in.
+  c.set(2026,0,6,0,5);
+  assert(club.tickets===5&&club.signin().canSign&&club.signin().day===2&&club.today===M.calendar.dayOf(c.now()));
+  const day2=club.tasks().daily.map(t=>t.id);
+  assert.notDeepStrictEqual(day2,day1);
+  const coins=club.coins,double=await club.watch('signin_double');
+  assert(double.ok&&double.reward.day===2&&club.coins===coins+120&&club.tickets===7);
+  assert((await club.watch('signin_double')).reason==='cap');
+  // More than five tickets are kept across midnight.
+  c.set(2026,0,7,9);
+  assert(club.tickets===7);
+  assert.notDeepStrictEqual(club.tasks().daily.map(t=>t.id),day2);
+  // A task swap is persisted and offered once a day.
+  const before=club.tasks().daily[1].id;
+  assert((await club.swapTask(1)).ok&&club.tasks().daily[1].id!==before);
+  const swapped=club.tasks().daily.map(t=>t.id);
+  assert((await club.swapTask(2)).reason==='cap');
+  assert.deepStrictEqual(createClub(box.host).tasks().daily.map(t=>t.id),swapped);
+  // A missed day restarts the loop and keeps the total; day seven gives the rare band, then coins.
+  c.set(2026,0,9,9);
+  assert.strictEqual(club.signin().day,1);
+  for(let d=9;d<16;d++){c.set(2026,0,d,9);assert(club.signIn());}
+  assert(club.shop().items.find(i=>i.id==='corona').owned&&club.signin().total===9);
+  // Views show an owned or unmodelled item reward as the coins actually paid.
+  const day7=club.signin().days[6].reward;
+  assert(day7.refund==='corona'&&!day7.item&&day7.coins===100+M.shop.refund(M.shop.ITEMS.corona));
+  for(let d=16;d<22;d++){c.set(2026,0,d,9);assert(club.signIn());}
+  c.set(2026,0,22,9);
+  const cash=club.coins,seventh=club.signIn();
+  assert(seventh.day===7&&seventh.reward.refunds[0]==='corona'&&club.coins===cash+100+M.shop.refund(M.shop.ITEMS.corona));
+  c.set(2026,0,23,9);
+  assert(club.signIn().day===1&&club.read('signin.total')===17&&club.read('signin.best')===15);
+  // Weekly tasks and week stats reset on Monday; lifetime stats carry over.
+  c.set(2026,0,26,9);
+  assert(club.tasks().weekly.length===3&&club.read('week.meters')===0);
+  club.admit('sunset');club.track('distance',{meters:50});club.leave();
+  c.set(2026,0,27,9);
+  assert(club.read('day.meters')===0&&club.read('week.meters')===50&&club.read('all.meters')===50);
+}
+async function testAchievementRules(){
+  const c=clock(),box=store(c,{showAd:()=>true});
+  const club=createClub(box.host);
+  club.admit('sunset');
+  club.track('distance',{meters:600});
+  const n=club.notices.find(x=>x.type==='achievement'&&x.achievement==='distance');
+  assert(n&&n.from===0&&n.to===4&&typeof n.id==='number');
+  assert(club.notices.some(x=>x.type==='level'&&x.level===4)&&club.notices.some(x=>x.type==='unlock'&&x.venue==='baths'));
+  assert(club.describe(n).includes('逐浪千里'));
+  const a=club.achievements().find(x=>x.id==='distance');
+  assert(a.tier===4&&a.claimable===4&&a.goal===1000&&a.value===600);
+  // Fastest length: smaller is better, unset counts as nothing.
+  const fast=()=>club.achievements().find(x=>x.id==='fastest_sunset');
+  assert(fast().tier===0&&fast().value===null);
+  club.track('length',{seconds:30});assert(fast().tier===0);
+  club.track('length',{seconds:21});assert(fast().tier===2);
+  club.track('length',{seconds:25});assert(fast().tier===2&&fast().value===21);
+  club.track('length',{seconds:14});assert(fast().tier===5&&fast().done);
+  // Secrets stay hidden until reached.
+  const secret=()=>club.achievements().find(x=>x.id==='kilometre');
+  assert(secret().secret&&secret().name==='？？？');
+  club.track('distance',{meters:400});
+  assert(!secret().secret&&secret().name==='千米一游'&&secret().claimable===1);
+  club.leave();
+  // Claim all four distance tiers plus the fifth at once; doubled through an ad.
+  const coins=club.coins,xp=club.level().xp,claim=await club.watch('achievement_double',{id:'distance'});
+  const pay=M.achievements.BY_ID.distance.tiers.slice(0,5).reduce((s,t)=>s+t.reward.coins,0);
+  assert(claim.ok&&claim.reward.from===0&&claim.reward.to===5&&club.coins===coins+2*pay&&club.level().xp===xp+2*pay);
+  assert((await club.watch('achievement_double',{id:'distance'})).reason==='invalid');
+  assert(!club.claimAchievement('distance')&&club.claimAchievement('kilometre').reward.coins>0);
+  // Night swims count between midnight and five.
+  c.set(2026,0,6,3);club.admit('sunset');club.track('distance',{meters:60});club.leave();
+  assert(club.achievements().find(x=>x.id==='night').tier===1);
+  // Level rewards and venue unlocks.
+  const lv=club.level();
+  assert(lv.level>=4&&lv.claimable===lv.level-1&&club.badges().level===lv.claimable);
+  const got=club.claimLevel();
+  assert(got.length===lv.level-1&&!club.claimLevel().length&&club.venues().find(v=>v.id==='baths').unlocked);
+  // Save round trip keeps every view.
+  const view=views(club);
+  club.flush();
+  assert(box.data.v===1&&box.data.shop.owned.deep_weave===1&&!Array.isArray(box.data.achievements));
+  assert.strictEqual(views(createClub(box.host)),view);
+}
+async function testTrials(){
+  const c=clock(),club=createClub({now:c.now,showAd:()=>true});
+  assert(club.entry('station')==='locked'&&!club.admit('station'));
+  assert((await club.watch('venue_trial',{venue:'sunset'})).reason==='invalid');
+  assert((await club.watch('venue_trial',{venue:'station'})).ok&&club.venues().find(v=>v.id==='station').pass);
+  const tickets=club.tickets;
+  assert(club.admit('station')&&club.tickets===tickets);club.leave();
+  assert(club.entry('station')==='locked');
+  // Try-on lasts one visit and changes only the rendered band.
+  assert((await club.watch('try_on',{item:'deep_weave'})).reason==='invalid');
+  assert((await club.watch('try_on',{item:'aurora_trail'})).ok);
+  assert(club.admit('sunset')&&club.ledger.gear===5&&!club.shop().items.find(i=>i.id==='aurora_trail').owned);
+  club.leave();assert(club.ledger.gear===0);
+  // Free chest: random coins within the table range, with a cooldown.
+  const before=club.coins,r=await club.watch('free_chest');
+  assert(r.ok&&club.coins-before>=20&&club.coins-before<=60&&(await club.watch('free_chest')).reason==='cooldown');
+  assert(club.ads().find(p=>p.id==='free_chest').wait===180);
+}
+function testBundle(){
+  // build.cjs resolves require() by literal string. Evaluate its real module list the same way.
+  const fs=require('fs'),build=fs.readFileSync(__dirname+'/build.cjs','utf8');
+  const line=build.split('\n').find(l=>l.startsWith("${['venues'"));
+  const run=code=>new Function('PoolThree','inflate','window','document',`
+    const modules=Object.create(null);
+    function define(name,fn){const m={exports:{}};fn(m);modules[name]=m.exports;}
+    function require(name){
+      if(name==='libs/three.js')return PoolThree;
+      if(!(name in modules))throw Error('bundle cannot resolve '+name);
+      return modules[name];
+    }
+    modules['../libs/tiny-inflate.js']=inflate;
+    ${code}
+    return modules;`)(T,require('./libs/tiny-inflate.js'),{},{});
+  const cwd=process.cwd();process.chdir(__dirname);
+  let modules;
+  try{modules=run((0,eval)('(fs=>'+line.slice(2,-1)+')')(fs));}finally{process.chdir(cwd);}
+  const club=modules['./meta/index.js'].createClub({});
+  assert(modules['../venues.js']===modules['./venues.js']);
+  assert(club.admit('sunset')&&modules['./game-core.js'].createGame(null,null,{control:()=>''},{layers(){},stop(){},play(){}},club).s.venue.id==='sunset');
+}
+function testHud(){
+  const {makeHud}=require('./src/hud.js');
+  const ctx=new Proxy({},{get:(o,k)=>k in o?o[k]:k==='createLinearGradient'?()=>({addColorStop(){}}):()=>{},set:(o,k,v)=>{o[k]=v;return true;}});
+  const hud=makeHud(T,()=>({width:0,height:0,getContext:()=>ctx}));
+  hud.resize(1280,720,2);
+  const c=clock(),club=createClub({now:c.now,showAd:()=>true});
+  const game=createGame(null,null,hud,{layers(){},stop(){},play(){}},club),s=game.s;
+  const zones={};
+  for(const menu of ['lobby','tickets','settings','shop','medals','lobby']){
+    s.menu=menu;s.page=0;s.selected='coral_cord';hud.paint(s);
+    for(let x=.02;x<1;x+=.04)for(let y=.02;y<1;y+=.04){const k=hud.control(x,y,s);if(k!=='')zones[menu+':'+k]=1;}
+  }
+  game.input('down',.5,.5,7);game.input('up',.5,.5,7);
+  club.admit('sunset');s.menu='';hud.paint(s);s.menu='pause';hud.paint(s);s.menu='resume';hud.paint(s);
+  s.portrait=true;hud.paint(s);s.portrait=false;
+  for(const k of ['lobby:join','lobby:medals','lobby:shop','lobby:tickets','shop:buy','shop:item:jade_ring','medals:more','settings:calm'])assert(zones[k],k);
+}
 async function testStreams(){
   const fs=require('fs'),path=require('path');
   const pack=require('./tools/pack.cjs'),{unpack}=require('./src/unpack.js');
@@ -400,16 +763,18 @@ async function testStreams(){
 async function testLoading(){
   let resolve,ready=false,action='join';
   const loading=new Promise(done=>{resolve=done;});
-  const club=createClub();
+  const club=createClub({now:clock().now});
   const test=createGame(null,{prepare:()=>ready?null:loading},{control:()=>action},{layers(){},stop(){},play(){}},club);
   const press=()=>test.input('down',.5,.5,1);
-  press();press();assert(club.tickets===3&&test.s.loading);
+  press();press();assert(club.tickets===5&&test.s.loading);
   test.cancel();ready=true;resolve();await loading;
-  assert(!test.s.loading&&!club.ledger.active&&club.tickets===3);
-  press();assert(club.tickets===2&&club.ledger.active==='sunset');
+  assert(!test.s.loading&&!club.active&&club.tickets===5);
+  press();assert(club.tickets===4&&club.active==='sunset');
 }
 async function run(){
-  await testClub();await testBonus();await testLoading();await testStreams();
-  console.log('Verified ad placement isolation, deferred entry, lossless meshes and GPU rig');
+  testTables();testCalendar();testProfile();testStats();testLevel();testShop();testAds();testTaskDraw();testSignin();
+  await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testTrials();
+  testBundle();testHud();await testLoading();await testStreams();
+  console.log('Verified meta layer, ad placement isolation, bundle resolution, deferred entry, lossless meshes and GPU rig');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

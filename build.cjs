@@ -2,7 +2,7 @@
 'use strict';
 const fs=require('fs');
 const path=require('path');
-const {VENUES}=require('./src/club.js');
+const {VENUES}=require('./src/venues.js');
 const target=process.argv.slice(2).find(arg=>!arg.startsWith('--'));
 const previewOnly=VENUES.find(v=>process.argv.includes('--'+v.id+'-preview'));
 const dest=target&&path.resolve(target);
@@ -79,7 +79,7 @@ function require(name){return name==='libs/three.js'?PoolThree:modules[name];}
 define('../libs/tiny-inflate.js',function(module){
 ${fs.readFileSync('libs/tiny-inflate.js','utf8')}
 });
-${['club','unpack','world','turn','digits','stroke','ripples','materials','rain','baths','expeditions','atmosphere','shaders','kick','swimmer','render','hud','game-core','platform-web'].map(f=>"define('./"+f+".js',function(module){\n"+fs.readFileSync('src/'+f+'.js','utf8')+"\n});").join('\n')}
+${['venues','meta/profile','meta/calendar','meta/stats','meta/level','meta/shop','meta/signin','meta/ads','meta/achievements','meta/tasks','meta/index','unpack','world','turn','digits','stroke','ripples','materials','rain','baths','expeditions','atmosphere','shaders','kick','swimmer','render','hud','game-core','platform-web'].map(f=>"define('"+(f==='meta/index'?'./meta/index.js':'./'+f.replace('meta/','')+'.js')+"',function(module){\n"+fs.readFileSync('src/'+f+'.js','utf8')+"\n});"+(f==='venues'?"modules['../venues.js']=modules['./venues.js'];":'')).join('\n')}
 // Inline scripts are consumed as they arrive, including over file://.
 const assets=Object.create(null),waiting=Object.create(null);
 assets.get=key=>assets[key]!==undefined?Promise.resolve(assets[key]):

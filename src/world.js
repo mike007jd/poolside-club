@@ -1,6 +1,6 @@
 'use strict';
 // In the swim frame +Y is up, the sea is at -Z, and the left lane is x=0.
-const {BAY}=require('./club.js');
+const {BAY}=require('./venues.js');
 const R = Math.PI/180;
 const SUN=[Math.sin(17*R),Math.tan(4.3*R),-Math.cos(17*R)];
 
