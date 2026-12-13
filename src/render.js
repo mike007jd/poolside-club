@@ -50,7 +50,7 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     let m=new T.RawShaderMaterial({glslVersion:'300 es',vertexShader:'#define attribute in\n#define varying out\n'+v,fragmentShader:'#define varying in\n#define texture2D texture\n#define gl_FragColor outputPixel\nout highp vec4 outputPixel;\n'+f,uniforms:unis,side:T.DoubleSide,depthTest:depth,depthWrite:depth,blending:T.NoBlending});
     mats.push(m);return m;
   }
-  const shadow=mat(S.shadowVert,S.shadowFrag),tiles=mat(S.roomVert,S.roomFrag),occluder=mat(S.contactVert,S.shadowFrag);
+  const shadow=mat(S.shadowVert,S.shadowFrag),tiles=mat(S.roomVert(false),S.roomFrag(false)),occluder=mat(S.contactVert,S.shadowFrag);
   const [sky,water,blur,post]=[S.skyFrag,S.waterFrag,S.softFrag,S.postFrag].map(f=>mat(S.triVert,f,false));
   const copy=mat(S.triVert,S.copyFrag,false);
   const fsGeom=new T.BufferGeometry();
@@ -91,10 +91,13 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
   // in the scene and only the chosen pair is drawn. The skin tone and the lacquer are uniforms,
   // so they switch at run time.
   const swimmers={};
-  let skin,handId='male';
+  let handId='male';
   function prepareSwimmer(source,id='male'){
     if(swimmers[id])return;
-    skin=skin||mat('#define HAND\n'+S.roomVert,S.roomFrag);
+    // Compile the extra digit chart only for the female mesh. Keep the
+    // male shader and the scene (including legs) on the original inputs.
+    const female=id==='female';
+    const skin=mat('#define HAND\n'+S.roomVert(female),S.roomFrag(female));
     const meshes=[];
     const rig=require('./swimmer.js').makeSwimmer(T,(g,palette)=>{
       const arm=new T.Mesh(g,skin);

@@ -1,12 +1,12 @@
 'use strict';
 // Sliding cross-sections in metres. Right hand neutral pose, palm faces down.
 // The hand, fingers and distal forearm share a continuous wrist frame.
-// Every dimension comes from a hand description in art/handtypes.cjs.
+// Hand proportions and rig landmarks come from art/handtypes.cjs.
 const PI=Math.PI;
 const {curve}=require('../src/stroke.js');
 const TYPES=require('./handtypes.cjs');
 // Smooth union of anatomical sections sampled once, polygonized with surface nets.
-// All measurements in the volume are millimetres. The two hands share the topology.
+// All measurements in the volume are millimetres. Left and right share the topology.
 const templates=new Map();
 function shape(spec,tracks){
   if(templates.has(spec))return templates.get(spec);
@@ -71,103 +71,10 @@ function shape(spec,tracks){
     }
     for(let i=0;i<pts.length;i++)pts[i]=pts[i]*.67+.33*accum[i]/Math.max(1,weight[Math.floor(i/3)]);
   }
-  // The sampled field is kept so that bakes and checks can query the same volume.
-  const template={pts,faces,field,depth};
+  // Keep the palm field for queries. Baking uses the finished surface, including the tips.
+  const surface=spec.nail.root?require('./digits.cjs').sculpt(spec,tracks,pts,faces):{pts,faces};
+  const template={...surface,field,depth};
   templates.set(spec,template);return template;
-}
-
-// Height of the back of the finished skin over the canonical chart of the digits.
-function relief({pts,faces}){
-  const cell=.25,left=-76,near=86,W=560,H=520,top=new Float32Array(W*H).fill(-1e9);
-  for(let f=0;f<faces.length;f+=3){
-    const a=faces[f]*3,b=faces[f+1]*3,c=faces[f+2]*3;
-    if(Math.max(pts[a+2],pts[b+2],pts[c+2])<near)continue;
-    const ax=(pts[a]-left)/cell,az=(pts[a+2]-near)/cell,bx=(pts[b]-left)/cell,bz=(pts[b+2]-near)/cell,cx=(pts[c]-left)/cell,cz=(pts[c+2]-near)/cell;
-    const area=(bx-ax)*(cz-az)-(bz-az)*(cx-ax);
-    if(Math.abs(area)<1e-9)continue;
-    for(let j=Math.max(0,Math.ceil(Math.min(az,bz,cz)));j<=Math.min(H-1,Math.max(az,bz,cz));j++)
-      for(let i=Math.max(0,Math.ceil(Math.min(ax,bx,cx)));i<=Math.min(W-1,Math.max(ax,bx,cx));i++){
-        const u=((bx-i)*(cz-j)-(bz-j)*(cx-i))/area,v=((cx-i)*(az-j)-(cz-j)*(ax-i))/area,w=1-u-v;
-        if(u<-1e-6||v<-1e-6||w<-1e-6)continue;
-        const y=u*pts[a+1]+v*pts[b+1]+w*pts[c+1],k=i+j*W;
-        if(y>top[k])top[k]=y;
-      }
-  }
-  return (x,z)=>{
-    const u=(x-left)/cell,v=(z-near)/cell,i=Math.floor(u),j=Math.floor(v);
-    if(i<0||j<0||i>=W-1||j>=H-1)return -1e9;
-    const a=top[i+j*W],b=top[i+1+j*W],c=top[i+(j+1)*W],d=top[i+1+(j+1)*W];
-    if(Math.min(a,b,c,d)<-1e8)return -1e9;
-    return a+(b-a)*(u-i)+(c-a+(a-b-c+d)*(u-i))*(v-j);
-  };
-}
-// Rest a nail plate on the skin. Lanes along the nail follow the back of the
-// finger over the nail bed, each smoothed by a cubic, so the plate wraps the
-// fingertip like a real nail but stays glossy on a coarse skin mesh. It floats
-// a hair above the skin, rim included, so the authored outline is what shows;
-// past the bed the free edge leaves along the tangent.
-function cubic(points){
-  const mid=(points[0][0]+points[points.length-1][0])/2,m=Array.from({length:4},()=>[0,0,0,0,0]);
-  for(const [z,h] of points){
-    const d=z-mid;
-    for(let i=0;i<4;i++){
-      for(let j=0;j<4;j++)m[i][j]+=d**(i+j);
-      m[i][4]+=h*d**i;
-    }
-  }
-  for(let i=0;i<4;i++){
-    let best=i;
-    for(let k=i+1;k<4;k++)if(Math.abs(m[k][i])>Math.abs(m[best][i]))best=k;
-    [m[i],m[best]]=[m[best],m[i]];
-    for(let k=0;k<4;k++){
-      if(k===i)continue;
-      const f=m[k][i]/m[i][i];
-      for(let j=i;j<5;j++)m[k][j]-=f*m[i][j];
-    }
-  }
-  const c=m.map((row,i)=>row[4]/row[i]);
-  return z=>{const d=z-mid;return c[0]+d*(c[1]+d*(c[2]+d*c[3]));};
-}
-function seat({first,rows,stations,segs},skin,nail,pos){
-  const lo=rows[0][0],hi=rows[rows.length-1][0],last=lo+(hi-lo)*nail.bed,LANES=16;
-  let widest=0;for(const row of rows)widest=Math.max(widest,row[3]);
-  const lanes=[];
-  for(let lane=0;lane<=LANES;lane++){
-    const points=[];
-    for(let i=0;i<=60;i++){
-      const z=lo+(last-lo)*i/60,h=skin(curve(rows,z)[0]+(2*lane/LANES-1)*widest,z);
-      if(h>-1e8)points.push([z,h]);
-    }
-    if(points.length<30)throw Error('指甲下面没有找到足够的皮肤');
-    lanes.push(cubic(points));
-  }
-  // Height of the smoothed skin under the plate, u across in half widths.
-  const bed=(u,z)=>{
-    const at=Math.min(LANES-1e-6,Math.max(0,(u+1)*LANES/2)),k=Math.floor(at);
-    return lanes[k](z)+(lanes[k+1](z)-lanes[k](z))*(at-k);
-  };
-  const slope=(bed(0,last)-bed(0,last-.5))/.5;
-  // The plate thins towards both ends, and the free edge is filed thin.
-  const section=z=>{
-    const [cx,,w,thick]=curve(rows,z),held=Math.min(z,last),free=z-held;
-    const body=Math.min(1,w/(.42*widest)),filed=1-(1-nail.edge)*Math.min(1,free/1.5);
-    const deep=free>0?2*thick*Math.max(Math.pow(body,.7),.4)*filed:Math.max(2*thick*Math.pow(body,.7),nail.clear+.3);
-    return {cx,w,held,deep,top:nail.clear*(.5+.5*body)+slope*free-nail.hook*free*free};
-  };
-  for(let i=0;i<stations.length;i++){
-    const {w,held,deep,top}=section(stations[i]);
-    for(let j=0;j<segs;j++){
-      const th=j*2*PI/segs,sin=Math.sin(th);
-      // The upper half of the loop is the lacquered face, rim to rim; the lower half closes it underneath.
-      pos[3*(first+i*segs+j)+1]=(bed(Math.cos(th)*w/widest,held)+top-(sin<-1e-9?deep*Math.pow(-sin,nail.square):0))*.001;
-    }
-  }
-  // Height of the lacquered face over a point, and how far inside the outline the point lies.
-  return (x,z)=>{
-    if(z<lo-1||z>hi)return null;
-    const {cx,w,held,top}=section(Math.max(lo,z)),inside=Math.min(w-Math.abs(x-cx),z-lo);
-    return inside<-1?null:[bed(Math.max(-1,Math.min(1,(x-cx)/widest)),held)+top,inside];
-  };
 }
 
 function makeHand(T,side,spec=TYPES.male){
@@ -183,14 +90,12 @@ function makeHand(T,side,spec=TYPES.male){
   };
   const tracks=[];
   // Profiles are distance, lateral centre, height, width radius, depth radius in millimetres.
-  // pinch gathers the slices towards both ends, where an outline turns fastest.
-  function loft(rows,slices,segs,kindId,form,pinch){
+  function loft(rows,slices,segs,kindId,form){
     if(kindId===15){tracks.push({rows,form:form||'thumb'});return;}
-    const start=pos.length/3,stations=[];
+    const start=pos.length/3;
     for(let i=0;i<=slices;i++){
-      const at=pinch?i/slices-pinch*Math.sin(2*PI*i/slices)/(2*PI):i/slices;
+      const at=i/slices;
       const z=rows[0][0]+(rows[rows.length-1][0]-rows[0][0])*at;
-      stations.push(z);
       const [cx,cy,w,h]=curve(rows,z);
       for(let j=0;j<segs;j++){
         const th=j*2*PI/segs,cos=Math.cos(th),sin=Math.sin(th);
@@ -200,23 +105,17 @@ function makeHand(T,side,spec=TYPES.male){
         if(i>0)idx.push(k-segs,k,l-segs,k,l,l-segs);
       }
     }
-    return {first:start,rows,stations,segs};
   }
   loft(spec.arm,60,32,15,'palm');
-  const {fingers,finger,nail,thumb}=spec,seats=[];
+  const {fingers,finger,nail,thumb}=spec;
   for(const [a,start,b,end,r,h] of fingers){
     const len=end-start;
-    // A fourth profile column raises the centre line, in radii: it keeps the
-    // back of a fingertip straight under a long nail while the pulp rounds up.
-    const rows=finger.profile.map(([t,w,d,up])=>[
-      start+t*len,a+(b-a)*t,h+finger.bow*Math.sin(t*PI)-finger.droop*t*t+finger.ripple*Math.cos(finger.wave*t)*Math.sin(t*PI)+(up?r*up:0),r*w,r*d
-    ]);
+    const rows=finger.profile.map(([t,w,d,rise=0])=>{
+      const mid=h+finger.bow*Math.sin(t*PI)-finger.droop*t*t+finger.ripple*Math.cos(finger.wave*t)*Math.sin(t*PI);
+      return [start+t*len,a+(b-a)*t,mid+r*rise/2,r*w,r*(d+rise/2)];
+    });
     loft(rows,23,14,15,'finger');
-    if(nail.clear){
-      // Only the outline of a seated nail is authored; its height comes from the finished skin.
-      seats.push(loft(nail.rows.map(([t,w])=>[start+t*len,a+(b-a)*t,0,w*r*nail.width,nail.thick]),nail.slices,nail.segs,16,'',nail.pinch));
-      continue;
-    }
+    if(nail.root)continue;
     const plate=nail.rows.map(([t,w])=>{
       const z=start+t*len,[x,y,rx,ry]=curve(rows,z);
       return [z,x,y+ry*nail.lift-nail.dip*Math.pow((t-nail.centre)*nail.rate,2),w*r*nail.width,ry*nail.thick+nail.pad];
@@ -224,26 +123,12 @@ function makeHand(T,side,spec=TYPES.male){
     loft(plate,nail.slices,nail.segs,16);
   }
   loft(thumb.rows,25,18,15);
-  const plate=loft(thumb.nail,thumb.nailSlices,thumb.nailSegs,16,'',nail.pinch);
-  if(nail.clear)seats.push(plate);
+  if(thumb.nail)loft(thumb.nail,thumb.nailSlices,thumb.nailSegs,16);
   const shapeData=shape(spec,tracks),offset=kind.length;
-  // Skin under a seated nail is pressed down clear of the plate, easing out
-  // over the fold around it, and pinned so that reducing the mesh cannot lift it through.
-  const covers=[],pinned=[];
-  if(seats.length){
-    const skin=relief(shapeData);
-    for(const plate of seats)covers.push(seat(plate,skin,nail,pos));
-  }
-  for(let j=0;j<shapeData.pts.length;j+=3){
-    const x=shapeData.pts[j],z=shapeData.pts[j+2];
-    let y=shapeData.pts[j+1];
-    for(const cover of covers){
-      const under=cover(x,z);
-      if(!under||y<under[0]-2)continue;
-      pinned[offset+j/3]=1;
-      y=Math.min(y,under[0]-nail.tuck*Math.min(1,.3*Math.max(0,1+under[1])+Math.max(0,under[1])));
-    }
-    vertex(x*.001,y*.001,z*.001,15,Math.max(0,Math.min(1,(rig.hinge-z)/rig.span)));
+  const {pts,plates,folds,pinned,owners}=shapeData;
+  for(let j=0;j<pts.length;j+=3){
+    const z=pts[j+2];
+    vertex(pts[j]*.001,pts[j+1]*.001,z*.001,plates&&plates[j/3]?16:15,Math.max(0,Math.min(1,(rig.hinge-z)/rig.span)));
   }
   for(const n of shapeData.faces)idx.push(n+offset);
   const plainIndexCount=idx.length,plainVertexCount=kind.length;
@@ -257,22 +142,25 @@ function makeHand(T,side,spec=TYPES.male){
   if(side<0)for(let i=0;i<idx.length;i+=3){const a=idx[i];idx[i]=idx[i+1];idx[i+1]=a;}
   // At rest the backs of the two hands share a mesh. Resolve each vertex once
   // into a digit, two adjacent phalanges and a smooth influence at the knuckle.
-  const joints=[],digit=[],blend=[];
+  const joints=[],digit=[],blend=[],webBlend=[];
   const chart=fingers.map(([base,start,tip,end,r,y],f)=>{
     const range=end-start;
     return rig.knuckles.map(t=>[(base+(tip-base)*t)*.001,y*.001,(start+t*range)*.001]);
   });
   chart.push(rig.thumb);
   const sat=x=>Math.min(1,Math.max(0,x)),smooth=x=>sat(x)**2*(3-2*sat(x));
-  const {split,thumbUnder:under,thumbSide:edge,thumbFade:fade}=rig;
+  const {split,thumbUnder:under,thumbSide:edge,thumbFade:fade,web}=rig;
   const visibility=spec.visibility;
   // A stale bake would silently speckle the skin. Only the baker passes none.
   if(visibility&&visibility.length!==plainVertexCount)throw Error(spec.id+' 手的遮蔽烘焙与网格不符，请重跑 node art/contact.cjs '+spec.id);
-  const detail=[];
+  const detail=[],anatomy=[];
   for(let j=0;j<weight.length;j++){
     const x=uv[2*j]*1000,z=uv[2*j+1]*1000,y=pos[3*j+1]*1000;
     let f=0;
-    if(x< under.x-(z-under.at)*under.slope&&z>under.from&&z<under.to&&y<under.below)f=4;
+    const gap=web?web.split-x-web.slope*Math.min(0,y):0;
+    if(owners&&owners[j]!=null)f=owners[j];
+    else if(web&&z>web.start&&z<under.to&&gap>0)f=4;
+    else if(x< under.x-(z-under.at)*under.slope&&z>under.from&&z<under.to&&y<under.below)f=4;
     else if(x< edge.x&&z<edge.to)f=4;
     else if(x< split[0][0]-split[0][1]*(z-split[0][2]))f=0;
     else if(x<split[1][0]-split[1][1]*(z-split[1][2]))f=1;
@@ -286,14 +174,36 @@ function makeHand(T,side,spec=TYPES.male){
       if(q>0){bone=n;w=q;}
     }
     if(f===4&&bone===0)w*=smooth((-x-fade.x-(z-fade.at)*fade.slope)/fade.width);
+    if(web&&f===4&&bone===1&&z<web.end&&gap<6){
+      // At the web the near side is still palm. Blend from the palm to the
+      // thumb's proximal phalanx instead of dragging it with the saddle joint.
+      const release=smooth((z-web.start)/(web.end-web.start));
+      const across=smooth(gap/6);
+      webBlend[j]=across+(1-across)*release;
+    }
     digit.push(f);joints.push(bone);blend.push(w);
     // Nail chart: 0 at the cuticle, 1 at the free edge.
     let tip,plate,inset=nail.inset;
-    if(f===4){tip=thumb.tip;plate=thumb.plate;if(thumb.inset!==undefined)inset=thumb.inset;}
-    else if(nail.clear){
-      const [,start,,end]=fingers[f],rows=nail.rows;
-      tip=start+rows[rows.length-1][0]*(end-start);plate=(rows[rows.length-1][0]-rows[0][0])*(end-start);
-    }else{tip=fingers[f][3];plate=(tip-fingers[f][1])*nail.plate;}
+    if(plates){
+      // On skin: lateral offset in radii, station (0 MCP, 1 PIP, 2 DIP),
+      // and relief (+groove, -free edge). On the plate: across, length, 0.
+      // Keep the longitudinal nail coordinate in bakeUV.x. The extra chart
+      // tracks each fold in rest space, including when a knuckle flexes.
+      const nailPoint=plates[j],isThumb=f===4,[a,start,b,end,r]=fingers[isThumb?0:f];
+      tip=isThumb?thumb.tip:start+nail.tip*(end-start);
+      plate=isThumb?thumb.tip-thumb.root:(nail.tip-nail.root)*(end-start);
+      inset=0;
+      if(nailPoint)anatomy.push(...nailPoint);
+      else if(z<35)anatomy.push(0,-1,0);
+      else{
+        const axis=isThumb?curve(thumb.rows,z)[0]:a+(b-a)*(z-start)/(end-start);
+        const segment=z<pieces[1][2]*1000?0:1;
+        const low=pieces[segment][2]*1000,high=pieces[segment+1][2]*1000;
+        const station=z>high?2+(z-high)/24:segment+(z-low)/(high-low);
+        anatomy.push((x-axis)/(isThumb?10:r),station,folds[j]||0);
+      }
+    }else if(f===4){tip=thumb.tip;plate=thumb.plate;}
+    else{tip=fingers[f][3];plate=(tip-fingers[f][1])*nail.plate;}
     const occlusion=visibility&&j<visibility.length?(visibility.charCodeAt(j)-48)/64:0;
     detail.push(kind[j]===16?side*(.1+sat(1-(tip-z-inset)/plate)):0,occlusion,y*.001);
   }
@@ -304,14 +214,7 @@ function makeHand(T,side,spec=TYPES.male){
   geom.setAttribute('kind',new T.Float32BufferAttribute(kind,1));geom.setIndex(idx);
   geom.computeVertexNormals();
   const original=geom.getAttribute('normal').array;
-  // The rim of a seated nail takes the slope of its face, not of the wall underneath.
-  for(const {first,stations,segs} of seats)for(let i=0;i<stations.length;i++){
-    const row=first+Math.min(stations.length-2,Math.max(1,i))*segs,to=first+i*segs,half=segs/2;
-    for(let j=0;j<=half;j++){
-      const from=row+Math.min(half-1,Math.max(1,j));
-      for(let c=0;c<3;c++)original[3*(to+j)+c]=original[3*from+c];
-    }
-  }
+  if(plates)geom.setAttribute('anatomy',new T.Float32BufferAttribute(anatomy,3));
   // Dorsal and volar maps blend along the soft edge of each digit in rest space.
   // A signed chart index keeps the wet film different on the two arms.
   for(let i=0;i<kind.length;i++){
@@ -325,8 +228,12 @@ function makeHand(T,side,spec=TYPES.male){
     skin[3*j]=weight[j]?Math.round(32*weight[j]):base;
     skin[3*j+1]=base+1;
     skin[3*j+2]=blend[j];
+    if(webBlend[j]!=null){
+      skin[3*j]=33+4*digit[j];
+      skin[3*j+2]=webBlend[j];
+    }
   }
   geom.setAttribute('rig',new T.Float32BufferAttribute(skin,3));
-  return {geom,limits,plainIndexCount,plainVertexCount,digit,field:shapeData,pinned:covers.length?pinned:null};
+  return {geom,limits,plainIndexCount,plainVertexCount,digit,field:shapeData,pinned};
 }
-module.exports={makeHand,relief,TYPES};
+module.exports={makeHand,TYPES};

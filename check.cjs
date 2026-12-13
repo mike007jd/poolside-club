@@ -1250,7 +1250,23 @@ async function testStreams(){
     }
     // 每种手型都要过同一套还原与蒙皮校验（循环体保持原缩进，便于合并）。
     for(const type of ['male','female']){
-    const hands=await unpack(await pack.hands(fs.readFileSync(path.join('libs','three.js'),'utf8'),type));
+    const packed=await pack.hands(fs.readFileSync(path.join('libs','three.js'),'utf8'),type);
+    if(type==='male'){
+      // 包含左右手静止网格的全部属性、索引、关节和腕带分界，另锁定实际下发的压缩字节。
+      const sha=()=>require('crypto').createHash('sha256');
+      for(const side of [-1,1]){
+        const {geom,limits,plainIndexCount,plainVertexCount}=require('./art/hand.cjs').makeHand(T,side);
+        const hash=sha();
+        for(const attr of [...Object.values(geom.attributes),geom.index])hash.update(attr.array);
+        hash.update(JSON.stringify([limits,plainIndexCount,plainVertexCount]));
+        assert.strictEqual(hash.digest('hex'),side<0?
+          '3ca45ecaef298d6ae0010eec5d970b39f51133c10aa690b509575c1f1927fab6':
+          '5e1abc96faf417361af4db886e731b4be10adcc919ce1dc3be1298792c06082c','男手原始网格');
+      }
+      assert.strictEqual(sha().update(packed.bytes).digest('hex'),
+        'b6658a16e315c93a2ab23a13a0c3258a9ad8cf6b2c2b5ed6273de3af0e272820','男手打包文件');
+    }
+    const hands=await unpack(packed);
     const rigs=[];
     const swimmer=require('./src/swimmer.js').makeSwimmer(T,(geometry,palette)=>{
       rigs.push({geometry,palette});return new T.Mesh(geometry);
@@ -1269,7 +1285,27 @@ async function testStreams(){
     const left=rigs[0].geometry.attributes.position,right=rigs[1].geometry.attributes.position;
     assert(left.count>right.count);
     for(let i=0;i<right.count;i++)assert(left.getX(i)===-right.getX(i)&&left.getY(i)===right.getY(i));
-    if(type==='female')assert(hands.style&&hands.style.curl.length===3,'女手的动画修饰要随网格下发');
+    if(type==='female'){
+      assert(hands.style&&hands.style.curl.length===3,'女手的动画修饰要随网格下发');
+      const {attributes,index}=rigs[1].geometry;
+      const {uv,anatomy,kind,rig,position}=attributes;
+      assert(anatomy.count===position.count&&anatomy.array.every(Number.isFinite));
+      // 甲板与甲襞拆了法线，接缝两边仍须同位、同权重，否则一弯指就裂开。
+      const finger=i=>Math.floor((rig.getY(i)-34)/4);
+      const key=i=>[position.getX(i),position.getY(i),position.getZ(i),rig.getX(i),rig.getY(i),rig.getZ(i)].join(',');
+      const skin=new Set(),nails=new Set();
+      for(let i=0;i<position.count;i++)if(kind.getX(i)===15&&uv.getY(i)>.1)skin.add(key(i));
+      for(let i=0;i<position.count;i++)if(kind.getX(i)===16){
+        nails.add(finger(i));
+        if(Math.abs(anatomy.getX(i))===1||[0,1].includes(anatomy.getY(i)))assert(skin.has(key(i)),'甲板边界没有贴合皮肤');
+      }
+      assert.strictEqual(nails.size,5);
+      for(let i=0;i<index.count;i+=3){
+        const a=index.array[i],b=index.array[i+1],c=index.array[i+2];
+        if(Math.min(uv.getY(a),uv.getY(b),uv.getY(c))>.112)
+          assert(finger(a)===finger(b)&&finger(a)===finger(c),'已分开的指段不能跨指绑骨');
+      }
+    }
     }
   }finally{globalThis.DecompressionStream=ds;process.chdir(cwd);}
 }

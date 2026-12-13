@@ -31,8 +31,12 @@ function makeHand(T,side,source){
   const palette=forearm.concat(...frames);
   // A hand type may trim the shared finger animation to its own proportions:
   // at rest the hand opens and offers its nails, and the last joints curl less.
-  function move(x,y,z,flare,down,tilt,elX,elY,elZ,bones,rest){
-    if(style)down-=style.present*rest;
+  function move(x,y,z,flare,down,tilt,elX,elY,elZ,bones,rest,streamline){
+    if(style){
+      down-=style.present*rest;
+      // Separate the wrists slightly during the crossing, then settle.
+      y+=side*style.stack*4*streamline*(1-streamline);
+    }
     body.set(x*side,y,-z);
     elbow.set(elX*side,elY,-elZ);
     axis.copy(elbow).sub(body).normalize();
@@ -50,6 +54,12 @@ function makeHand(T,side,source){
         if(style&&f<4){
           flex=flex*style.curl[j]*(1-rest*style.open[j])-(j?0:rest*style.lift[f]);
           spread*=1-rest*style.gather;
+        }
+        // The upper hand lays its thumb alongside the index while stacking.
+        if(style&&f===4&&side>0){
+          const reach=streamline*(2-streamline);
+          flex*=1-style.thumbReach*reach;
+          if(!j)spread+=style.thumbOpen*reach;
         }
         const twist=j===0?bones[5*f+4]:0;
         Q.setFromEuler(euler.set(-flex,spread,twist,'YXZ'));
@@ -71,7 +81,7 @@ function makeSwimmer(T,add,source){
       const {hand,mesh}=limbs[i];
       const a=s.arms[i],p=a.pose;
       const rest=Math.max(0,1-6.2*Math.min(a.phase,1-a.phase))*(1-s.streamline);
-      hand.move(p[0],p[1]-s.y,p[2],p[3],p[4],p[5],p[6],p[7]-s.y,p[8],a.bones,rest);
+      hand.move(p[0],p[1]-s.y,p[2],p[3],p[4],p[5],p[6],p[7]-s.y,p[8],a.bones,rest,s.streamline);
       mesh.position.set(s.x,s.y,s.z);
       mesh.rotation.set(-PI*s.somersault,-s.body,s.twist,'YXZ');
     }

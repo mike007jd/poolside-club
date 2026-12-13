@@ -155,13 +155,15 @@ void main(){
   gl_FragColor=vec4(hdr(c),mirror>.5?.0:1.);
 }
 `;
-const roomVert=`
+const roomVert=female=>`
 precision highp float;
 uniform mat4 projectionMatrix,viewMatrix,modelMatrix;
 uniform float now;
 attribute vec3 position,normal;
 attribute vec2 uv;
-attribute vec3 bakeUV;
+attribute vec3 bakeUV;${female?`
+attribute vec3 anatomy;
+varying vec3 digit;`:''}
 attribute float kind;
 varying vec3 P,N;
 varying vec2 T,L;
@@ -184,11 +186,12 @@ void main(){
   if(kind==19.)localNormal.z/=max(.001,dot(modelMatrix[2].xyz,modelMatrix[2].xyz));
   N=mat3(modelMatrix)*localNormal;
 #endif
-  T=uv; L=bakeUV.xy; restY=bakeUV.z; K=kind;
+  T=uv; L=bakeUV.xy; restY=bakeUV.z; K=kind;${female?`
+  digit=anatomy;`:''}
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }
 `;
-const roomFrag=root+lightFrame+`
+const roomFrag=female=>root+lightFrame+`
 uniform sampler2D bounce,mineral,rockMap,summits,firMap;
 uniform float mirror;
 
@@ -226,7 +229,7 @@ vec3 metal(vec3 p,vec3 n,vec3 v,vec3 R,float s,float nl){
   env+=4.6*pow(max(0.,dot(R,sun)),92.)*s;
   return max(vec3(.01),env)*vec3(.57,.532,.5)*(.56+.23*s+nl*.069);
 }
-`+materials+mosaic+sculpture+band+`
+`+materials(female)+mosaic+sculpture+band+`
 void main(){
   vec3 p=P,n=normalize(N);
   if(mirror>.5){
