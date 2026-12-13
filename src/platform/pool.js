@@ -45,7 +45,8 @@ function createPool({screen,club,preview,assets,world,install}){
   }
   const gearKeys=w=>[w.band,w.watch].filter(Boolean).map(id=>'gear_'+id);
   const skin=fit=>[presets.HANDS[hand()].asset,'dermis','pores',...gearKeys(wear(fit))];
-  const textures={},worlds={},tasks=new Map(),loaded=new Set(),enhanced=new Set();
+  const textures={},worlds={},tasks=new Map(),loaded=new Set(),drafts=new Set(),pending=new Map();
+  let fullSize=!!preview;
   let render,engine,size,closed=false,picked,nail,band,watch,painted=false,room;
 
   function start(){
@@ -64,22 +65,30 @@ function createPool({screen,club,preview,assets,world,install}){
     }).catch(e=>{engine=null;throw e;});
     return engine;
   }
-  // Fetch while Three.js is still in flight. The ready set only includes resources decoded into the renderer.
-  async function load(key,upgrade=false){
+  // If the engine script fails first, reuse the in-flight bytes on retry. Release them as soon as decoding starts.
+  function source(key,id){
+    if(!pending.has(id)){
+      const data=MAPS.has(key)?assets.blob(id):key==='ridges'?assets.bytes(id):assets.mesh(id);
+      pending.set(id,data.catch(e=>{pending.delete(id);throw e;}));
+    }
+    return pending.get(id);
+  }
+  async function load(key){
     if(key==='reef'){
       await start();
       if(!closed){await render.prepareReef();loaded.add(key);}
       return;
     }
-    const id=!preview&&!upgrade&&LOW.includes(key)?'low_'+key:key;
-    const source=MAPS.has(key)?assets.blob(id):key==='ridges'?assets.bytes(id):assets.mesh(id);
-    const [data,{unpack,makeWorld}]=await Promise.all([source,start()]);
+    const id=!fullSize&&LOW.includes(key)?'low_'+key:key;
+    const [data,{unpack,makeWorld}]=await Promise.all([source(key,id),start()]);
+    pending.delete(id);
     if(closed)return;
     if(MAPS.has(key)){
       const texture=textures[key],image=await decode(data,texture);
       if(closed){image.close?.();return;}
       if(texture.image){texture.dispose();texture.image.close?.();}
       texture.image=image;texture.needsUpdate=true;
+      if(id===key)drafts.delete(key);else drafts.add(key);
     }else if(key==='ridges')worlds.aurora=data;
     else{
       const unpacked=await unpack(data);
@@ -124,17 +133,17 @@ function createPool({screen,club,preview,assets,world,install}){
     if(swim)dress();
     return prepareKeys(swim?skin():scenery(v));
   }
-  function refine(keys){
-    return Promise.all(keys.filter(k=>loaded.has(k)&&!enhanced.has(k)).map(k=>{
-      enhanced.add(k);
-      return load(k,true).catch(e=>{enhanced.delete(k);warn(e);});
-    }));
+  async function refine(key){
+    // A newly selected venue may still be loading its small texture.
+    await tasks.get(key);
+    if(!closed&&drafts.has(key))await request(key);
   }
   async function warm(){
     await prepareKeys(skin());
     if(closed)return;
-    performance.mark('pool:swimmer');
-    await Promise.all([refine(LOW),prepareKeys(['mineral'])]);
+    if(!fullSize)performance.mark('pool:swimmer');
+    fullSize=true;
+    await Promise.all([...LOW.map(k=>refine(k).catch(warn)),prepareKeys(['mineral'])]);
     if(!closed)performance.mark('pool:detail');
   }
   function draw(s){
@@ -148,7 +157,7 @@ function createPool({screen,club,preview,assets,world,install}){
     return true;
   }
   function resize(...dims){size=dims;render?.resize(...dims);}
-  function destroy(){closed=true;render?.destroy();}
+  function destroy(){closed=true;pending.clear();render?.destroy();}
   return {prepare,resize,preselect,draw,warm,destroy,invalidate:()=>render?.invalidate(),capture:(s,mark)=>render.capture(s,mark),
     get renderer(){return render;},
     async poster(report){return (await start()).poster(window,report);},

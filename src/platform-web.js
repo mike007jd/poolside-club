@@ -83,20 +83,29 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     const cs=window.getComputedStyle(probe);
     ui.setCapsule(readCapsule(window,{top:parseFloat(cs.paddingTop)||0,right:parseFloat(cs.paddingRight)||0}));
   }
-  let revealed=false,entered=false,checkDayAt=0;
+  let revealed=false,entered=false,warming=false,checkDayAt=0;
   function milestone(stage){
     performance.mark('pool:'+stage);
     analytics.event('load',{stage,ms:Math.round(performance.now())});
+  }
+  // A retry can produce the first frame long after the initial open() failed.
+  // A failed hand preload can likewise recover on actual entry.
+  function warm(){
+    if(preview||warming)return;
+    warming=true;
+    render.warm().then(()=>{
+      if(!off){sound.warm(EFFECTS);library();}
+    },e=>{warming=false;if(!off)console.warn(e);});
   }
   function paint(){
     if(lost||revealed&&app.coversPool)return;
     if(!render.draw(game.s))return;
     if(!revealed){
       revealed=true;screen.style.opacity='';welcome.remove();
-      milestone('world');
+      milestone('world');warm();
     }
     if(!entered&&game.s.stage==='swim'){
-      entered=true;milestone('swim');
+      entered=true;milestone('swim');warm();
     }
   }
   function resize(){
@@ -255,7 +264,6 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
       await render.open(initial);
       if(off)return;
       paint();
-      render.warm().then(()=>{if(!off){sound.warm(EFFECTS);library();}}).catch(e=>{if(!off)console.warn(e);});
     }catch(e){
       if(off)return;
       console.warn(e);
