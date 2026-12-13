@@ -10,7 +10,7 @@ const INCOME=[35,60,100,160];
 const FACILITIES=[
   {id:'desk',name:'接待台',icon:'user',costs:[110,480],benefit:n=>'每天接待 '+(n+1)+' 位泳友'},
   {id:'cafe',name:'海风咖啡吧',icon:'coffee',costs:[90,330,940],benefit:n=>'次日营收 '+INCOME[n]+' 起 · 小费 '+(20+n*5)+' 起'},
-  {id:'tank',name:'水族廊',icon:'drop',costs:[120,560,1680],benefit:n=>n?'泳伴 · '+FISH[n]:'自由泳时有小鱼陪伴'}
+  {id:'tank',name:'水族廊',icon:'drop',costs:[120,560,1680],benefit:n=>n?'泳伴 · '+FISH[n]:'休闲游时有小鱼陪伴'}
 ];
 const GUESTS=[
   ['beam','小满','刚学会漂，今天想试试游远些。','meters',50,'游满 50 米',35,'从池边回头看，原来我也能游这么远。'],

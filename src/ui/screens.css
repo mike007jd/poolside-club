@@ -42,9 +42,9 @@
 .vcard-name{position:absolute;left:.5rem;bottom:.45rem;font:700 1.1rem/1 var(--font);color:#fff;white-space:nowrap}
 .vcard-st{position:absolute;right:.45rem;top:.4rem;display:inline-flex;align-items:center;gap:.2rem;font:700 1.1rem/1 var(--font);font-style:normal;color:#fff;text-shadow:0 .05rem .2rem rgba(0,0,0,.8)}
 .vcard-st .ic{font-size:1.3rem}
-.vcard.trial .vcard-st{right:0;top:0;padding:.35rem .47rem;background:var(--plate2);border-bottom-left-radius:.4rem}
-.vcard.locked{filter:grayscale(.9) brightness(.9)}
-.vcard.locked::before{height:100%;background:rgba(5,10,14,.6)}
+.vcard.trial .vcard-st{right:0;top:0;padding:.32rem .4rem;background:var(--plate);border-bottom-left-radius:.4rem}
+.vcard.locked{filter:saturate(.82) brightness(.83)}
+.vcard.locked .vcard-st{filter:drop-shadow(0 .05rem .16rem rgba(0,0,0,.85))}
 .vcard:active,.vcard.is-press{transform:scale(.96)}
 .vcard.on{filter:none;box-shadow:0 0 0 .15rem #fff}
 

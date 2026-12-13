@@ -6,6 +6,8 @@ import {dayOf} from '../meta/calendar.js';
 import * as M from '../app/model.js';
 import * as Cup from '../app/competition.js';
 import * as House from '../app/clubhouse.js';
+import {letterPanel} from '../app/letters.js';
+import {LETTERS} from '../meta/letters.js';
 
 const now=Date.UTC(2026,10,20,5),day=dayOf(now);
 const thumb=id=>'venues/thumbs/'+id+'.webp';
@@ -251,7 +253,11 @@ const finish={venue:'sunset',meters:50,strokes:46,speed:3.02,chain:23,coins:43,x
     first:true,prize:38,stamps:2,kicks:1,form:{kick:2,strong:37,winded:0,rushed:3}}};
 export const podium={...Cup.podium(mock,finish,thumb),sponsor:85};
 export const report={...Cup.report(mock,'sprint',thumb,player,finish),canSave:true};
-export const club={...House.clubhouse(mock,{},thumb,photo),album:true};
+const mailbox=createClub({now:()=>now,load:()=>({v:VERSION,day,hand:'male',tickets:5,coins:12540,
+  letters:Object.fromEntries(LETTERS.map(({face},i)=>[face,{day:i===1?day+1:day-1,done:i>=3?day:null,claimed:i>=4}]))})});
+const mail=letterPanel({club:mailbox,image:photo});
+export const letters=['beam','bob','goggles','lifeguard'].map(face=>mail.screen({face})[1]);
+export const club={...House.clubhouse(mock,{},thumb,photo),album:true,letters:letters.length,mail:'beam'};
 export const postcards=House.postcards(mock,{card:'reef_0'},photo);
 mock.serve('beam');
 export const drink={order:mock.order('beam')};

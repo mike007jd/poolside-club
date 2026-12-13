@@ -10,6 +10,7 @@ const BITMAP=['coin','ticket','xp','bolt','chest','gift','band','watch','hand'];
 
 const F='fill="currentColor" stroke="none"';
 const G={
+  letter:'<rect x="5" y="10" width="38" height="28" rx="4"/><path d="M7 13l17 14 17-14"/>',
   plus:'<path d="M24 9v30M9 24h30"/>',
   swap:'<path d="M6 16h34L31 7M42 32H8l9 9"/>',
   play:`<path d="M16 9.500v29a2 2 0 0 0 3.100 1.700l23-14.500a2 2 0 0 0 0-3.400l-23-14.500a2 2 0 0 0-3.100 1.700z" ${F}/>`,

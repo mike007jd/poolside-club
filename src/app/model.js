@@ -81,6 +81,7 @@ function boost(club){
 }
 function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
   const w=club.wallet(),l=club.level(),b=club.badges(),ads=adsOn(club);
+  const mail=club.mailbox().alert;
   const venues=club.venues().map(v=>venue(club,v,thumb)),on=venues.find(v=>v.id===selected)||venues[0];
   const cap=l.level>=l.max;
   return {
@@ -92,7 +93,8 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     // 成就红点数的是可领的条目（一次领取会把同一条里攒下的各档一起领走），和成就面板页签上的数字一致。
     badges:{checkin:!!b.signin,tasks:b.tasks+b.chests,achievements:club.achievements().filter(a=>a.claimable).length,rank:0,shop:0,locker:0,club:club.houseReady(),settings:0},
     chest:chest(club,now),boost:boost(club),
-    banner:{text:club.standings().daily?'今日追光 · '+club.standings().daily+' 分':'今日追光 · 60 秒'},
+    banner:mail?{text:mail.name+(mail.due?'的回礼':'来信了'),mail:mail.face}:
+      {text:club.standings().daily?'今日追光 · '+club.standings().daily+' 分':'今日追光 · 60 秒'},
     // 「+」只在真有获取途径时才有意义：金币是免费宝箱，泳券是看广告补券。
     topup:{coin:ads,ticket:ads&&!w.vip},
     entries:{rank:true,club:true}
@@ -111,6 +113,8 @@ const GEARS=['滑行','巡航','加速','冲刺'];
 const SCULL=['滑行','划水','伸手','蹬腿'];
 // 泳中任务条：今天第一条还没做完的任务。
 function hudTask(club,seek=''){
+  const invite=club.invitation();
+  if(invite)return {name:invite.name+' · '+invite.task,value:invite.progress,goal:invite.goal,letter:true};
   const card=seek&&club.album().find(x=>x.id===seek&&x.venue===club.active);
   if(card)return {name:card.name+' · '+card.hint,value:card.value,goal:card.goal};
   const t=club.tasks().daily.find(x=>!x.done&&(!club.active||!x.venue||x.venue===club.active)&&!['buys','equips','visits'].includes(x.stat));
@@ -145,7 +149,7 @@ function pause(s,club){
   return {venue:{id:v.id,name:v.name,loop:v.loop},distance:Math.floor(visit.meters+1e-7),laps:visit.lengths,coins:visit.coins,
     seconds:visit.seconds,task:club.preview||s.race?null:hudTask(club,s.seek),zen:club.ledger.zen,
     // 试游：这个馆还没解锁，是凭一次试游资格进来的。
-    trial:visit.paid==='pass',race:s.race?.name||'',breast:!!s.scull,canSwitch:!s.race&&!club.preview&&s.mode!=='turn',preview:!!club.preview};
+    trial:visit.paid==='pass',race:s.race?.name||'',invite:club.invitation()?.name,breast:!!s.scull,canSwitch:!s.race&&!club.preview&&s.mode!=='turn',preview:!!club.preview};
 }
 // 离馆后调用。before 是入水时的快照 {level:club.level(), speed, meters}（刷新页面后是接着游那一刻的）：
 // 经验条从快照画到现在，新纪录和快照里的最好成绩比；快照里还没有成绩（新号第一次入馆）就没有可比的，不标新纪录。
@@ -160,7 +164,8 @@ function result(club,{before=null,thumb=()=>''}={}){
   const from=before?before.level:l;
   return {
     venue:{id:v.id,name:v.name,loop:v.loop,thumb:thumb(v.id)},
-    distance:Math.floor(r.meters+1e-7),laps:r.lengths,topSpeed:top,seconds:r.seconds,glides:club.ledger.breast||r.glides?r.glides:null,
+    distance:Math.floor(r.meters+1e-7),laps:r.lengths,topSpeed:top,seconds:r.seconds,glides:r.breast||r.glides?r.glides:null,
+    letter:r.letter,delivered:r.delivered,
     records:{distance:!!before&&before.meters>0&&r.meters>before.meters+.5,topSpeed:!!before&&before.speed>0&&top>before.speed+.005},
     coins:r.coins,xp,
     level:{level:from.level,maxed:cap(from),xp:cap(from)?1:from.into,xpNext:cap(from)?1:from.need,gained:before&&!cap(from)?Math.max(0,l.xp-from.xp):0},

@@ -2529,6 +2529,7 @@ async function run(){
   await require('./tests/social.cjs')(visit);
   await require('./tests/archive.cjs')(visit);
   await require('./tests/clubhouse.cjs')();
+  await require('./tests/letters.cjs')(visit);
   await require('./tests/cafe.cjs')(visit);
   await require('./tests/fitting.cjs')(visit);
   require('./tests/reef.cjs')(T,visit);

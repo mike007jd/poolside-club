@@ -10,6 +10,7 @@ const {createProfile,obj,int,num}=require('./profile.js');
 const S=require('./stats.js'),A=require('./achievements.js'),T=require('./tasks.js');
 const G=require('./signin.js'),P=require('./shop.js'),L=require('./level.js'),D=require('./ads.js');
 const C=require('./competition.js'),H=require('./clubhouse.js');
+const Mail=require('./letters.js');
 const {course}=require('../race.js');
 const {FAUNA}=require('../reef-route.js');
 const {validQuality}=require('../platform/quality.js');
@@ -21,7 +22,7 @@ const BOOST=D.PLACEMENT.swim_boost.reward;
 // Keep the opening clean. A real swim of 50 m or two shorter swims introduces optional rewards.
 const EARLY_VISITS=2;
 const PLAY=new Set(['sample','pause','kick','glide','distance','time','speed','stroke','breath','turn','length','note','sighting','float']);
-const TARGETED=new Set(['group_order','task_swap','venue_trial','try_on','achievement_double','task_double']);
+const TARGETED=new Set(['letter_double','group_order','task_swap','venue_trial','try_on','achievement_double','task_double']);
 // Lacquer put on the first time a hand type is picked: an item every profile owns.
 const FIRST_NAIL={female:'nail_nude'};
 const META_KEYS=['level','meta.venues','meta.notes','shop.owned','shop.rare','shop.band','signin.total','signin.best'];
@@ -31,11 +32,13 @@ function normalize(raw){
   const trial=obj(o.trial).item,item=P.ITEMS[trial],v=obj(o.visit);
   const seen=FAUNA.filter(f=>Array.isArray(v.seen)&&v.seen.includes(f.id)).map(f=>f.id);
   const visit={seen,discovered:!!v.discovered,started:!!v.started,paid:v.paid==='ticket'||v.paid==='pass'?v.paid:'',day:int(v.day),
-    coins:int(v.coins),boostCoins:Math.min(int(v.coins),int(v.boostCoins)),xp:int(v.xp),event:typeof v.event==='string'?v.event:''};
+    coins:int(v.coins),boostCoins:Math.min(int(v.coins),int(v.boostCoins)),xp:int(v.xp),event:typeof v.event==='string'?v.event:'',
+    letter:Mail.LETTERS.some(x=>x.face===v.letter&&x.venue===o.active)?v.letter:'',
+    breast:typeof v.breast==='boolean'?v.breast:!!set.breast};
   return {
     day:Number.isFinite(o.day)?o.day:null,week:Number.isFinite(o.week)?o.week:null,
     coins:int(o.coins),tickets:int(o.tickets),
-    active:findVenue(o.active)?o.active:'',passes,visit,competition:C.normalize(o.competition),house:H.normalize(o.house),
+    active:findVenue(o.active)?o.active:'',passes,visit,competition:C.normalize(o.competition),house:H.normalize(o.house),letters:Mail.normalize(o.letters),
     // Lifetime distance where the bonus ends. Stops, venue changes and midnight keep the unused metres.
     boostTo:Math.min(num(o.boostTo),num(obj(obj(o.stats).all).meters)+BOOST.meters),
     // The day an ad's shop discount is good for, until it is spent.
@@ -66,6 +69,7 @@ function createClub(host={},preview=false){
   const d=profile.data;
   const stats=S.createStats(d.stats),level=L.createLevel(d.level),shop=P.createShop(d.shop);
   const competition=C.createCompetition(d.competition),house=H.createHouse(d.house,read);
+  const mail=Mail.mailbox(d.letters,H.GUESTS,read);
   const signin=G.createSignin(d.signin),ads=D.createAds(d.ads);
   function read(key){
     switch(key){
@@ -158,26 +162,30 @@ function createClub(host={},preview=false){
   }
 
   // Entry and exit.
-  function entry(id,event=''){
+  function entry(id,event='',letter=''){
     roll();
     const v=findVenue(id);
     if(!v)return 'unknown';
     if(pending)return 'busy';
     if(d.active)return d.active===id?'active':'elsewhere';
-    if(preview)return event?'unknown':'ok';
+    if(preview)return event||letter?'unknown':'ok';
+    if(letter)return !event&&mail.accepts(letter,id,d.day)?'ok':'unknown';
     if(event)return course(event,d.day)?.venue===id?'ok':'unknown';
     if(d.passes[id])return 'ok';
     if(!unlocked(id))return 'locked';
     return ads.vip||d.tickets>0?'ok':'tickets';
   }
-  function admit(id,event=''){
-    if(entry(id,event)!=='ok')return false;
+  function admit(id,event='',letter=''){
+    if(entry(id,event,letter)!=='ok')return false;
     race=event?competition.start(event,d.day):null;
-    const paid=preview||race?'':d.passes[id]?'pass':ads.vip?'':'ticket';
+    const paid=preview||race||letter?'':d.passes[id]?'pass':ads.vip?'':'ticket';
     if(paid==='pass')delete d.passes[id];
     if(paid==='ticket')d.tickets--;
     d.active=id;settlement=null;
-    d.visit={paid,event,day:d.day,seen:[],discovered:false,started:false,coins:0,boostCoins:0,xp:0};
+    // The invitation lends a suitable stroke for this visit only.
+    const skill=letter&&mail.letter(letter,d.day).stat;
+    const breast=skill==='glides'||(skill!=='chain'&&skill!=='swift0'&&d.settings.breast);
+    d.visit={paid,event,letter,breast,day:d.day,seen:[],discovered:false,started:false,coins:0,boostCoins:0,xp:0};
     d.stats.session={};save();return true;
   }
   const boostLeft=()=>Math.max(0,Math.ceil(d.boostTo-stats.get('all','meters')-1e-7));
@@ -192,6 +200,7 @@ function createClub(host={},preview=false){
     if(!d.active)return null;
     roll();
     const s=session(),event=competition.finish(race,s,d.day);
+    const delivered=!!s.letter&&s.started&&mail.finish(s.letter,s.venue,d.day);
     stats.apply('leave');
     race=null;d.active='';
     if(!s.started){
@@ -204,7 +213,7 @@ function createClub(host={},preview=false){
     }
     const prize=event?event.prize+event.milestone:0;
     d.coins+=prize;
-    settlement={...s,mode:s.event,event,coins:s.coins+prize,mileage:s.coins,sponsor:0,interstitial:false};
+    settlement={...s,delivered,mode:s.event,event,coins:s.coins+prize,mileage:s.coins,sponsor:0,interstitial:false};
     if(event?.valid){
       settlement.sponsor=40+event.tier*15+(event.record?15:0);
       if(offer('race_sponsor'))settlement.sponsor=0;
@@ -299,7 +308,18 @@ function createClub(host={},preview=false){
     if(!atDesk())return null;
     const guest=house.serve(d.day,face);
     if(!guest)return null;
+    guest.writing=mail.send(face,d.day);
     d.coins+=guest.coins;save();return guest;
+  }
+  function openLetter(face){
+    if(!atDesk()||!mail.open(face,d.day))return false;
+    save();return true;
+  }
+  function claimLetter(face){
+    if(!atDesk())return null;
+    const coins=mail.claim(face,d.day);
+    if(!coins)return null;
+    d.coins+=coins;save();return {coins};
   }
   function order(face){
     if(!atDesk())return null;
@@ -409,6 +429,7 @@ function createClub(host={},preview=false){
       case 'tickets':return ads.vip?'vip':d.tickets>=TICKET_CAP?'full':null;
       case 'house_double':return d.house.cash?null:'none';
       case 'group_order':return arg.day===d.day&&house.extra(arg.face,D.PLACEMENT.group_order.reward.cups)?null:'invalid';
+      case 'letter_double':return mail.letter(arg.face,d.day)?.due?null:'invalid';
       case 'race_sponsor':return settlement?.event&&settlement.sponsor?null:'none';
       case 'swim_sponsor':return settlement?.sponsor&&!settlement.event?null:'none';
       case 'signin_double':return signin.can(d.day)?null:'signed';
@@ -437,6 +458,7 @@ function createClub(host={},preview=false){
     switch(id){
       case 'tickets':return grant({tickets:3});
       case 'house_double':return grant({coins:house.withdraw()},2);
+      case 'letter_double':return grant({coins:mail.claim(arg.face,d.day)},2);
       case 'group_order':return grant({coins:house.extra(arg.face,D.PLACEMENT.group_order.reward.cups,true)});
       case 'swim_sponsor':
       case 'race_sponsor':{const coins=settlement.sponsor;settlement.sponsor=0;return grant({coins});}
@@ -514,7 +536,7 @@ function createClub(host={},preview=false){
     get hand(){return d.hand||'male';},
     get nail(){return look('nail').nail||'none';},
     get calm(){return d.settings.calm;},
-    get breast(){return d.settings.breast;},
+    get breast(){return d.active?d.visit.breast:d.settings.breast;},
     get quality(){return d.settings.quality;},
     get zen(){return d.settings.zen;},
     get fish(){return !preview&&!race?d.house.fish:0;},
@@ -526,7 +548,9 @@ function createClub(host={},preview=false){
     serve,order,pour,upgrade,albumStamp,decorate,withdraw,
     clubhouse:()=>{roll();return house.info(d.day);},
     album:()=>house.album(),
-    houseReady:()=>{roll();return house.ready(d.day);},
+    houseReady:()=>{roll();return house.ready(d.day)||!!mail.list(d.day).alert;},
+    mailbox:()=>{roll();return mail.list(d.day);},openLetter,claimLetter,
+    invitation:()=>d.active&&d.visit.letter?mail.letter(d.visit.letter,d.day):null,
     buy,equip,unequip,setHand,setAvatar,watch,offer,describe,flush:save,
     swapTask:slot=>watch('task_swap',{slot}),
     dismiss(){if(settlement&&!pending)settlement.sponsor=0;},
@@ -544,6 +568,8 @@ function createClub(host={},preview=false){
       if(key==='quality'){if(!validQuality(value))return;}
       else if(typeof d.settings[key]==='boolean')value=!!value;
       else return;
+      if(key==='breast'&&d.active&&d.visit.letter){d.visit.breast=value;save();return;}
+      if(key==='breast'&&d.active)d.visit.breast=value;
       if(d.settings[key]!==value){d.settings[key]=value;save();}
     },
     // Views.

@@ -195,6 +195,7 @@ const SCREENS={
   }},
   report:{name:'战报',states:[''],view(){return {panel:UI.renderReport(F.report)};}},
   club:{name:'泳社',states:['','build','album'],view(st){return {panel:UI.renderClubhouse({...F.club,tab:st||'guests'})};}},
+  letters:{name:'泳友来信',states:['','tomorrow','gift','read'],view(st){return {panel:UI.renderLetters(F.letters[this.states.indexOf(st)])};}},
   postcards:{name:'水景册',states:[''],view(){return {panel:UI.renderPostcards(F.postcards)};}},
   drink:{name:'咖啡吧',states:['','served'],view(st){return {panel:UI.renderBar(st==='served'?F.served:F.drink)};}},
   camera:{name:'取景',states:[''],view(){return {panel:UI.renderCamera({zoom:1,hands:true})};}},

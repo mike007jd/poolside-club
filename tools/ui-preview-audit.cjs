@@ -35,7 +35,7 @@ const CASES={
   busy:[''],
   rank:['','sprint','local'],
   events:['','sprint','lake'],podium:['','noads'],report:[''],
-  club:['','build','album'],postcards:[''],drink:['','served'],camera:[''],fitting:['','bought'],
+  club:['','build','album'],letters:['','tomorrow','gift','read'],postcards:[''],drink:['','served'],camera:[''],fitting:['','bought'],
   portrait:[''],
   loading:['','progress','fail','fail-only'],
   toasts:['','panel','pop','reward']

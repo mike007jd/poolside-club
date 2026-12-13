@@ -120,7 +120,10 @@ function createHud({club,ui,screens,host={},sound={}}){
     if(!club.preview&&(s.clock-taskAt>.5||s.clock<taskAt)){
       taskAt=s.clock;
       const next=M.hudTask(club,s.seek);
-      if(s.seek&&next&&next.value>=next.goal&&task&&task.value<task.goal)praise('寻景成功，离馆后可收录');
+      if(next&&next.value>=next.goal&&task&&task.value<task.goal){
+        if(next.letter)praise('邀约达成，离馆后读回信');
+        else if(s.seek)praise('寻景成功，离馆后可收录');
+      }
       if(!task||!next||next.name===task.name||s.clock>=busyUntil)task=next;
       else task={...task,value:task.goal};
     }

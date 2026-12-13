@@ -21,6 +21,7 @@ const {cameraPanels}=require('./camera.js');
 const {BOARDS,course,activeTarget}=require('../race.js');
 const {createFitting}=require('./fitting.js');
 const {archivePanel}=require('./archive.js');
+const {letterPanel}=require('./letters.js');
 const {createHud}=require('./hud.js');
 const {VENUES,venue:findVenue}=require('../venues.js');
 // 每一步能主动取消，超时后另给重试入口。
@@ -80,12 +81,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const top=()=>panels[panels.length-1];
   const close=()=>{panels.pop();};
   const camera=cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh});
+  const letters=letterPanel({club,top,open,close,join,record,image,claimOrDouble});
   const archive=archivePanel({cloud:host.archive,club,top,open,close,pop,refresh,say});
   const fitting=createFitting({s,club,view,top,open,close,ready,record});
   const bar=createBar({s,club,open,close,top,ad,buzz,say,sound,refresh,record,
     paint:(...args)=>screens.updatePour?.(nodes.panel,...args)});
   const PANELS={
     archive:archive.screen,
+    letters:letters.screen,
     fitting:fitting.screen,
     bar:bar.screen,
     ...camera.controls,
@@ -246,8 +249,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const event=course(id,club.today);
     if(event)join(event.venue,id,'',target);
   }
-  function join(id,event='',seek='',target){
-    const v=findVenue(id)||findVenue(selected),state=club.entry(v.id,event);
+  function join(id,event='',seek='',target,letter=''){
+    const v=findVenue(id)||findVenue(selected),state=club.entry(v.id,event,letter);
     if(s.stage!=='gallery'||state==='elsewhere'||state==='busy'||state==='unknown')return;
     selected=v.id;
     if(state==='locked'){
@@ -260,12 +263,13 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(s.stage!=='gallery')return;
       if(s.venue!==v)game.show(v);
       // 扣券在这里：资源备好之后、入水之前。
-      if(!club.admit(v.id,event)){say(event?'赛道已更新，请重新入水':'现在进不了这个馆','warn');return;}
+      if(!club.admit(v.id,event,letter)){say(event?'赛道已更新，请重新入水':'现在进不了这个馆','warn');return;}
       lastFinish=null;snapshot();
       panels=[];base='hud';shown.base='';hud.reset();
       game.dive();s.seek=seek;buzz('medium');
       if(s.race)s.race.target=activeTarget(target,s.race.id,s.race.day);
       waitingStroke=true;
+      if(letter)record('letter',{guest:letter,action:'accept'});
       record('enter',{venue:v.id,mode:event||'free',style:s.scull?'breast':'crawl',seek:!!seek,goal:s.race?.target?(s.race.target.rank?'rank':'invite'):'none',level:club.level().level});
     });
   }
@@ -300,12 +304,13 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     waitingStroke=false;
     if(r)record('leave',{venue:v.id,mode:r.mode||'free',metres:Math.floor(r.meters),seconds:Math.floor(r.seconds),
       strokes:r.strokes,finished:!!r.event?.valid,medal:r.event?.tier||0,personal_best:!!r.event?.record});
+    if(r?.letter)record('letter',{guest:r.letter,action:r.delivered?'finish':'leave'});
     game.show(v);
     selected=v.id;base='lobby';panels=[];hud.reset();shown.base='';
     // 没游出去就不弹结算。
     if(r?.event){
       open('podium',{result:r});if(r.event.valid&&s.ambient)sound.play?.('touch',.86);buzz('heavy');
-    }else if(r&&r.meters>=1)open('result',{data:M.result(club,{before,thumb:scenic})});
+    }else if(r&&(r.meters>=1||r.delivered))open('result',{data:M.result(club,{before,thumb:scenic})});
     if(r?.meters>=1&&network)network.submit(club.standings(),club.today);
     before=null;
     // 游满三分钟的离馆插屏：先把大厅和结算画出来再播，播完再刷新，结算上的「翻倍」这时才可用。
@@ -414,7 +419,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     lobby:{
       ...common,
       profile:()=>openPanel('avatar'),
-      banner:()=>openPanel('events'),
+      banner(face){if(face)letters.enter(face);else openPanel('events');},
       venue:choose,
       style(){
         club.setSetting('breast',!club.ledger.breast);
@@ -463,10 +468,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   const PANEL={
     archive:archive.actions,
+    letters:letters.actions,
     bar:bar.actions,
     ...camera.actions,
     club:{
-      photos:camera.photos,drink:bar.serve,
+      photos:camera.photos,drink:bar.serve,mail:letters.enter,
       checkin(){open('checkin');},
       close,
       tab(value){if(['guests','build','album'].includes(value))top().tab=value;},
@@ -474,7 +480,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         const guest=club.serve(face);
         if(!guest){say('接待状态已更新');return;}
         record('club',{action:'serve'});
-        chime();buzz('light');say(guest.name+'  +'+guest.coins+' 金币','good','coin');
+        chime();buzz('light');say(guest.name+'  +'+guest.coins+' 金币'+(guest.writing?' · 明日来信':''),'good','coin');
       },
       upgrade(id){
         const f=club.clubhouse().facilities.find(x=>x.id===id);
@@ -585,7 +591,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       leave(){
         if(preview){leave();return;}
         const visit=club.session(),w=club.wallet(),trial=M.pause(s,club).trial;
-        const note=visit.event?'中途离开保留里程，不计比赛成绩。':!visit.started?'还没划水，本次不消耗泳券或试游资格。':
+        const mail=club.invitation();
+        const note=mail?(mail.progress>=mail.goal?'邀约达成，离馆后可读回信。':'邀约未完成，下次可免券重试。'):visit.event?'中途离开保留里程，不计比赛成绩。':!visit.started?'还没划水，本次不消耗泳券或试游资格。':
           trial?'试游只有这一次。':w.vip?'':'再入馆要用 1 张泳券。';
         pop('renderConfirm',{title:visit.event?'结束本场挑战？':'现在离馆？',text:'已游 '+Math.floor(visit.meters)+' m。'+note,
           ok:visit.event?'退出挑战':'离馆结算',cancel:'继续游',tone:'normal',act:'leave-now'},{'leave-now':leave,cancel:resume});
@@ -607,6 +614,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       }
     },
     result:{
+      mail:letters.enter,
       club(){open('club');},
       'claim-result'(){club.dismiss();close();},
       'swim-sponsor'(){ad('swim_sponsor',{},r=>{say('赞助金  +'+r.coins,'good','coin');close();});}

@@ -34,8 +34,8 @@ function boostEntry(b){
 
 // 场馆照片瓦片：名字压在左下角；状态只用一个小角标
 function venueCard(v,on){
-  const mark=v.state==='locked'?`<i class="vcard-st">${icon('lock')}</i>`:v.state==='trial'?'<i class="vcard-st"><i class="adtag"></i>试游</i>':'';
-  return `<button class="${cx('tap vcard',v.state,on&&'on')}" data-act="venue" data-arg="${v.id}" style="background-image:url('${esc(v.thumb)}')"><span class="vcard-name">${esc(v.name)}</span>${mark}</button>`;
+  const mark=v.state==='locked'?`<i class="vcard-st">${icon('lock')}</i>`:v.state==='trial'?'<i class="vcard-st"><i class="adtag"></i></i>':'';
+  return `<button class="${cx('tap vcard',v.state,on&&'on')}" data-act="venue" data-arg="${v.id}" aria-label="${esc(v.name)}${v.state==='trial'?'，可看视频试游':v.state==='locked'?'，未解锁':''}" style="background-image:url('${esc(v.thumb)}')"><span class="vcard-name">${esc(v.name)}</span>${mark}</button>`;
 }
 
 // 入水。四种状态都只有一行主字；只有试游多一行小字交代这个馆什么时候才算解锁
@@ -59,7 +59,7 @@ export function renderLobby(d){
       <span class="pcard-row"><b class="pcard-lv n">Lv.${p.level}</b>${bar(p.xp,p.xpNext,{kind:'xp'})}</span></span>
   </button>
   ${pill('coin',d.wallet.coins,{act:t.coin?'topup':''})}${d.vip?pill('ticket',0,{text:'畅游'}):pill('ticket',d.wallet.tickets,{act:t.ticket?'topup':''})}
-  ${d.banner?`<button class="tap lob-banner" data-act="banner">${icon('medal')}<span>${esc(d.banner.text)}</span>${icon('next')}</button>`:''}
+  ${d.banner?`<button class="tap lob-banner" data-act="banner" data-arg="${esc(d.banner.mail||'')}">${icon(d.banner.mail?'letter':'medal')}<span>${esc(d.banner.text)}</span>${icon('next')}</button>`:''}
 </div>
 <div class="lob-bottom">
   <div class="vsel">

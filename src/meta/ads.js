@@ -9,6 +9,7 @@ const {obj,int,num}=require('./profile.js');
 const VIP_ADS=15;
 const PLACEMENTS=[
   // id, type, daily cap, cooldown seconds (minimum gap for interstitials), reward description
+  ['letter_double','rewarded',1,0,{double:'letter'},'完成泳友邀约后，回信礼金双倍'],
   ['group_order','rewarded',3,0,{cups:3},'完成调饮后接团购，额外收三杯小费'],
   ['house_double','rewarded',1,0,{double:'coffee'},'咖啡吧营收双倍'],
   ['race_sponsor','rewarded',5,0,{cap:100},'泳赛赞助金，随奖牌和个人纪录增加'],

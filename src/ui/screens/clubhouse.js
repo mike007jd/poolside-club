@@ -10,7 +10,8 @@ const line=(text,iconName)=>`<span class="house-line">${icon(iconName)}${esc(tex
 function counter(d){
   const detail=d.today?'明日营收 '+d.today+' 金币':'今天游满 25 米，明日领 '+d.base+' 金币';
   return `<div class="house-counter" style="${scene(d.photo)}">
-    <div class="house-cash">${icon('coin')}<b class="n">${num(d.wallet.coins)}</b></div>
+    <div class="house-cash">${icon('coin')}<b class="n">${num(d.wallet.coins)}</b>
+      ${d.letters?`<button class="tap mail-link" data-act="mail" data-arg="${esc(d.mail||'')}">${icon('letter')}${d.tomorrow&&!d.mail?'明日来信':'来信'}${badge(!!d.mail)}</button>`:''}</div>
     <div class="house-brand"><span>晴湾泳社</span><small>${esc(d.coverName)}</small></div>
     <div class="house-ret">${esc(detail)}</div>
     ${d.cash?btn('领取营收',{act:'collect',sub:gain('coin',d.cash,'+')}):d.checkin?btn('去签到',{act:'checkin',ic:'checkin',kind:'plain'}):''}
@@ -34,7 +35,7 @@ function guests(d){
           ${!g.served?`<div class="guest-goal">${esc(g.task)} · ${g.value}/${g.goal} ${!g.ready?gain('coin',g.reward,'+'):''}</div>`:''}
         </div>${action}</div>`;
     }).join('')}</div>
-    <span class="house-note">${d.showVip?(d.wallet.vip?'会员畅游 · 自由泳永久免券':'完整观看视频 '+d.wallet.vipAds+' / '+d.wallet.vipNeed+' 次，达成后永久免券'):'每次接待或调饮，明日营收再加 10 金币'}</span>
+    <span class="house-note">${d.showVip?(d.wallet.vip?'会员畅游 · 入馆永久免券':'完整观看视频 '+d.wallet.vipAds+' / '+d.wallet.vipNeed+' 次，达成后永久免券'):'每次接待或调饮，明日营收再加 10 金币'}</span>
   </div>`;
 }
 function facilities(d){
@@ -49,7 +50,7 @@ function facilities(d){
       </div>
       ${f.cost?btn('升级',{act:'upgrade',arg:f.id,kind:'plain',sub:gain('coin',f.cost)}):line('已满级','check')}
     </div>`).join('')}</div>
-    ${d.choices.length>1?`<span class="fish-switch htabs">${choices}</span>`:'<span class="house-note">升级水族廊，解锁自由泳专属泳伴</span>'}
+    ${d.choices.length>1?`<span class="fish-switch htabs">${choices}</span>`:'<span class="house-note">升级水族廊，解锁休闲游专属泳伴</span>'}
   </div>`;
 }
 function album(d){
@@ -96,4 +97,28 @@ export function renderPhoto(d){
     <section><small>晴湾泳社　/　${esc(d.place)}　·　${date(d.date)}</small>
       <b>${esc(d.name)}</b><span>${esc(d.text)}</span></section>
   </div>`);
+}
+
+export function renderLetters({items,letter:l,total,completed}){
+  const stamp=(x)=>x.due?'可领回礼':x.complete?'已赴约':x.unread?'新来信':x.ready?'待赴约':'明日寄到';
+  const list=items.map(x=>`<button class="tap mail-from ${x.face===l.face?'on':''}" data-act="select" data-arg="${x.face}">
+    <span class="guest-av">${faceArt(x.face)}</span><span><b>${esc(x.name)}</b><small>${stamp(x)}</small></span>${badge(x.unread||x.due)}
+  </button>`).join('');
+  const action=!l.ready?'':l.due?btn('收回礼',{act:'gift',sub:gain('coin',l.coins,'+')}):
+    l.complete?line('回礼已收下','check'):btn('赴约',{act:'accept',ic:'stroke',sub:'免券'});
+  const note=!l.ready?'明天寄到，错过也会为你保留':l.complete?'一起游过 · '+date(l.done):l.task;
+  const text=l.ready?l.complete?l.ending:l.body:'谢谢你今天的招待。明天，换我在'+l.place+'等你。';
+  const node=el(board({cls:'letters',title:'泳友来信',body:`
+    <div class="mail-wrap"><aside><div>已赴约 <b class="n">${completed} / ${total}</b></div>
+      <div class="mail-list scroll" data-key="mail">${list}</div></aside>
+      <section class="mail-sheet" style="${scene(l.photo,.94)}">
+        <div class="postmark">${icon('letter')} ${esc(l.place)}<span>${l.ready?date(l.day):'在路上'}</span></div>
+        <h2>${l.ready?esc(l.title):'来自'+esc(l.name)+'的邀约'}</h2>
+        <p>${esc(text)}</p>
+        <div class="mail-action"><b>${esc(note)}</b>${action}</div>
+      </section>
+    </div>`}));
+  // The first read and collecting a gift both move a letter in the list.
+  queueMicrotask(()=>{if(node.isConnected)node.querySelector('.mail-from.on')?.scrollIntoView({block:'nearest'});});
+  return node;
 }
