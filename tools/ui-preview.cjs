@@ -1,11 +1,17 @@
-// 把界面层和预览页拷到 out/ui-preview/，由已经开着的本地服务（http://localhost:4173/ui-preview/）直接提供。
-//   node tools/ui-preview.cjs          拷一次
-//   node tools/ui-preview.cjs --watch  监听 src/ui 与预览页，改了就重拷
+// 把界面层和预览页拷到一个由本地服务（http://localhost:4173/）托管的目录。
+//   node tools/ui-preview.cjs                 拷一次到 out/ui-preview/（需要 out 软链在）
+//   node tools/ui-preview.cjs --out <目录>     拷到指定目录（也可用环境变量 UI_PREVIEW_OUT）
+//   node tools/ui-preview.cjs --watch         监听 src/ui 与预览页，改了就重拷
+// 只会清掉目标目录里的 ui/，同目录下别的东西（截图、对照基线）不动。
 'use strict';
 const fs=require('fs'),path=require('path');
 const {execFileSync}=require('child_process');
-const root=path.join(__dirname,'..'),dest=path.join(root,'out','ui-preview');
+const root=path.join(__dirname,'..');
 const at=(...p)=>path.join(root,...p);
+const oi=process.argv.indexOf('--out');
+const outArg=oi>=0?process.argv[oi+1]:process.env.UI_PREVIEW_OUT;
+if(!outArg&&!fs.existsSync(at('out'))){console.error('没有 out 目录：用 --out <目录> 指定输出位置');process.exit(1);}
+const dest=outArg?path.resolve(outArg):at('out','ui-preview');
 
 function copyDir(from,to,filter=()=>true){
   fs.mkdirSync(to,{recursive:true});
@@ -21,6 +27,8 @@ function sync(){
   copyDir(at('src','ui'),path.join(dest,'ui'));
   fs.copyFileSync(at('tools','ui-preview.html'),path.join(dest,'index.html'));
   fs.copyFileSync(at('tools','ui-preview.js'),path.join(dest,'preview.js'));
+  const audit=at('tools','ui-preview-audit.js');
+  if(fs.existsSync(audit))fs.copyFileSync(audit,path.join(dest,'audit.js'));
 }
 function images(){
   const venues=path.join(dest,'venues');
@@ -41,10 +49,11 @@ function images(){
 
 fs.mkdirSync(dest,{recursive:true});
 images();sync();
-console.log('界面预览已更新 → http://localhost:4173/ui-preview/');
+const served=path.relative('/Volumes/T5/out/poolside-club',fs.realpathSync(dest));
+console.log('界面预览已更新 → '+(served.startsWith('..')?dest:'http://localhost:4173/'+served+'/'));
 if(process.argv.includes('--watch')){
   let timer;
   const again=()=>{clearTimeout(timer);timer=setTimeout(()=>{try{sync();console.log(new Date().toLocaleTimeString(),'已同步');}catch(e){console.error(e.message);}},80);};
   fs.watch(at('src','ui'),{recursive:true},again);
-  fs.watch(at('tools'),(_,f)=>{if(/^ui-preview\.(html|js)$/.test(f||''))again();});
+  fs.watch(at('tools'),(_,f)=>{if(/^ui-preview(-audit)?\.(html|js)$/.test(f||''))again();});
 }

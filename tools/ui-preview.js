@@ -1,7 +1,7 @@
 // 界面预览页：不启动 3D，用场馆图垫底逐个看界面。
 // 地址参数：?screen=shop&state=legend&venue=rain&bg=live|concept&inset=44&capsule=1&hands=1&chrome=0
 //   screen 界面；state 该界面的变体；venue 垫底的馆；bg 用 3D 实景截图还是概念图；
-//   inset 模拟左右刘海安全区（px）；capsule=1 画出宿主右上角的菜单胶囊（88×34，离安全区 16）；capsule=0 按没有胶囊排版；
+//   inset 模拟左右刘海安全区（px）；bottom 模拟底部横条安全区（px）；capsule=1 画出宿主右上角的菜单胶囊（88×34，离安全区 16）；capsule=0 按没有胶囊排版；
 //   hands=1 叠一层泳中双手和拇指落点的示意（只为检查 HUD 让位）；chrome=0 隐藏顶部切换器；
 //   still=1 关掉动画（截图用）；t=毫秒 把所有动画暂停在这一刻（逐帧看动效）；press=选择器 给匹配的元素加按下态。
 // 点击任何按钮都会飘出它上报的动作名，部分动作在这里做了最小的串联，方便走查。
@@ -9,7 +9,7 @@ import * as UI from './ui/index.js';
 import * as FX from './ui/fixtures.js';
 
 const q=new URLSearchParams(location.search);
-const S={screen:q.get('screen')||'lobby',state:q.get('state')||'',venue:q.get('venue')||'sunset',bg:q.get('bg')||'live',inset:+q.get('inset')||0,chrome:q.get('chrome')!=='0',still:q.get('still')==='1',
+const S={screen:q.get('screen')||'lobby',state:q.get('state')||'',venue:q.get('venue')||'sunset',bg:q.get('bg')||'live',inset:+q.get('inset')||0,bottom:+q.get('bottom')||0,chrome:q.get('chrome')!=='0',still:q.get('still')==='1',
   capsule:q.get('capsule')||'',hands:q.get('hands')==='1',t:q.has('t')?+q.get('t'):null,press:q.get('press')||''};
 let F;
 const reset=()=>{F=JSON.parse(JSON.stringify({...FX}));};
@@ -24,19 +24,22 @@ const hudData=()=>{const d=F.hud,v=venueOf(S.venue);d.venue={id:v.id,name:v.name
 // 每个界面：name 显示名；states 变体；view() 返回各层节点 {base, panel, pop}
 const SCREENS={
   lobby:{name:'主界面',states:['','asis','trial','locked','noticket','vip','wait'],view(st){
-    const d=lobbyData(),v=venueOf(S.venue);
+    const d=lobbyData(),v=d.venues.find(x=>x.id===S.venue)||d.venues[0];   // 改的是大厅自己那份场馆数据
     if(st!=='asis'){v.state=st==='trial'?'trial':st==='locked'?'locked':'open';if(v.state!=='open'&&!v.unlock)v.unlock='泳社 14 级解锁';if(v.state==='open'&&!v.best&&st==='')v.best=860;}
     if(st==='noticket')d.wallet.tickets=0;
     if(st==='vip')d.vip=true;
     if(st==='wait')d.chest={state:'wait',coins:60,seconds:5025,left:2};
     return {base:UI.renderLobby(d)};
   }},
-  hud:{name:'泳中 HUD',states:['','feedback','hint','sprint'],view(st){
+  // 默认态只看常驻的东西；intro 是刚入水（任务条亮几秒）；feedback 把五种偶发反馈一次全摆出来；sprint 带上可选的冲刺余量
+  hud:{name:'泳中 HUD',states:['','feedback','intro','hint','sprint'],view(st){
     const d=hudData();
     if(st==='hint'){d.hint='左右交替轻点，或向下划水';d.combo=0;d.speed={...d.speed,value:0,spm:0,zone:'glide'};}
-    if(st==='sprint'){d.combo=38;d.speed={...d.speed,value:2.7,spm:68,zone:'sprint',best:2.7};}
+    if(st==='sprint'){d.combo=38;d.speed={...d.speed,value:2.7,spm:68,zone:'sprint',best:2.7,reserve:.62};}
     const base=UI.renderHud(d);
-    if(st==='feedback')d.feedback.forEach(f=>UI.hudFeedback(base,f,{sticky:true}));
+    base.querySelectorAll('.fx').forEach(n=>n.remove());
+    if(st==='intro')UI.hudFeedback(base,{kind:'task',...d.task},{sticky:true});
+    if(st==='feedback')d.feedback.concat({kind:'task',...d.task}).forEach(f=>UI.hudFeedback(base,f,{sticky:true}));
     return {base};
   }},
   result:{name:'离馆结算',states:['','plain','levelup'],view(st){
@@ -117,6 +120,7 @@ function render(){
   const live='venues/live/'+S.venue+'.jpg';
   bgEl.style.backgroundImage=`url(${S.bg==='concept'&&S.venue!=='canyon'?'venues/'+S.venue+'.webp':live})`;
   document.getElementById('ui').style.setProperty('--inset',S.inset+'px');
+  S.bottom?document.getElementById('ui').style.setProperty('--sb',S.bottom+'px'):document.getElementById('ui').style.removeProperty('--sb');
   document.body.classList.toggle('pv-still',S.still);
   stage.querySelectorAll('.pv-notch,.pv-edge,.pv-capsule,.pv-hands').forEach(n=>n.remove());
   // 宿主胶囊：默认按界面层自己的估计值排版；capsule=1 再把它画出来，capsule=0 告诉界面没有胶囊
@@ -128,7 +132,7 @@ function render(){
   }
   const p=new URLSearchParams();
   p.set('screen',S.screen);if(S.state)p.set('state',S.state);p.set('venue',S.venue);
-  if(S.bg!=='live')p.set('bg',S.bg);if(S.inset)p.set('inset',S.inset);if(S.capsule)p.set('capsule',S.capsule);if(S.hands)p.set('hands','1');
+  if(S.bg!=='live')p.set('bg',S.bg);if(S.inset)p.set('inset',S.inset);if(S.bottom)p.set('bottom',S.bottom);if(S.capsule)p.set('capsule',S.capsule);if(S.hands)p.set('hands','1');
   if(!S.chrome)p.set('chrome','0');if(S.still)p.set('still','1');if(S.t!=null)p.set('t',S.t);if(S.press)p.set('press',S.press);
   history.replaceState(null,'','?'+p);
   drawer();

@@ -12,243 +12,197 @@
 .glint.g1{left:16%;top:26%}.glint.g2{right:14%;top:38%;animation-delay:.9s;width:2.2rem;height:2.2rem}.glint.g3{right:34%;bottom:20%;animation-delay:1.6s;width:1.8rem;height:1.8rem}
 
 /* ============ 1. 主界面 ============ */
-/* 上下各压一层很淡的暗角，亮场景（落日湾、赤岩温泉）里字也立得住 */
-.lobby::before,.hud::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,12,20,.5),rgba(0,12,20,0)) top/100% 11rem no-repeat}
-.lobby::before{background:linear-gradient(180deg,rgba(0,12,20,.5),rgba(0,12,20,0)) top/100% 11rem no-repeat,linear-gradient(0deg,rgba(0,12,20,.62),rgba(0,12,20,0)) bottom/100% 17rem no-repeat}
-/* 顶栏到胶囊左边为止；右上角什么都不放 */
-.lob-top{position:absolute;top:.8rem;left:calc(var(--sl) + 1rem);right:calc(var(--capx) + 1rem);display:flex;align-items:center;gap:1.2rem;height:4.6rem}
-@supports (width:max(1px,2px)){.lob-top{right:calc(max(var(--capx),var(--sr)) + 1rem)}}
-.pcard{position:relative;display:flex;align-items:center;flex:none;height:4.4rem;min-width:15.2rem;margin-left:.4rem;padding:0 1.1rem 0 5.5rem;border-radius:2.2rem 1.1rem 1.1rem 2.2rem;
-  background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(0,0,0,.3)),url(img/tex-leather.webp) center/16rem auto;box-shadow:inset 0 .1rem 0 rgba(255,255,255,.3),inset 0 0 0 .1rem rgba(0,0,0,.5),0 .4rem .9rem rgba(0,8,16,.5)}
-/* 会员卡套：藏青皮面上压一圈缝线 */
-.pcard::after{content:"";position:absolute;left:.35rem;top:.35rem;right:.35rem;bottom:.35rem;border:.1rem dashed rgba(200,220,235,.45);border-radius:1.9rem .8rem .8rem 1.9rem;pointer-events:none}
-.pcard-av{position:absolute;left:-.4rem;top:-.4rem;width:5.2rem;height:5.2rem;border-radius:50%;overflow:hidden;border:.28rem solid transparent;
-  background:radial-gradient(circle at 50% 25%,#4fb6d2,#0a3446 80%) padding-box,var(--steel) border-box;box-shadow:0 .1rem 0 rgba(0,0,0,.6),0 .3rem .6rem rgba(0,8,16,.5)}
-.pcard-av .art{position:absolute;left:0;top:.35rem;height:8.4rem;background-position:center top}
-.pcard-lv{position:absolute;left:3rem;top:2.6rem;min-width:2.3rem;height:2.3rem;padding:0 .35rem;display:flex;align-items:center;justify-content:center;border-radius:1.2rem;background:var(--gold);box-shadow:inset 0 .08rem 0 rgba(255,255,255,.7),0 0 0 .12rem rgba(0,0,0,.65),0 .2rem .3rem rgba(0,0,0,.5);font-size:1.3rem;color:#3a2000;text-shadow:0 .06rem 0 rgba(255,244,200,.6);z-index:1}
-.pcard-info{display:flex;flex-direction:column;gap:.4rem;min-width:0}
-.pcard-name{font:700 1.45rem/1 var(--font);white-space:nowrap;max-width:10rem;overflow:hidden;text-overflow:ellipsis;padding:.2rem .15rem .25rem;margin:-.2rem -.15rem -.25rem}
-.pcard-row{display:flex;align-items:center;gap:.45rem}
-.pcard-row .bar{width:6.2rem;height:.9rem}
-.pcard-xp{font-size:1.1rem;color:var(--tx2);text-shadow:none}
-.lob-wallet{display:flex;align-items:center;gap:1.2rem;flex:none;padding-left:.5rem}
-.lob-banner{position:relative;display:flex;align-items:center;gap:.4rem;flex:0 1 auto;min-width:0;height:3rem;padding:0 1rem 0 .5rem;border-radius:.6rem 1.5rem 1.5rem .6rem;
-  background:linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0) 48%),linear-gradient(180deg,#ef6a50,#b42d19);box-shadow:inset 0 .08rem 0 rgba(255,255,255,.6),inset 0 0 0 .1rem rgba(0,0,0,.3),0 .35rem .7rem rgba(0,8,16,.45);font:700 1.25rem/1 var(--font);color:#fff;text-shadow:0 .08rem .12rem rgba(90,10,0,.8);white-space:nowrap;overflow:hidden}
-.lob-banner::after{content:"";position:absolute;left:0;right:0;top:-.7rem;bottom:-.7rem}
-.lob-banner .ic{font-size:2rem}
-.lob-banner>span{overflow:hidden;text-overflow:ellipsis}
-.lob-banner b{padding:.2rem .5rem;border-radius:.6rem;background:rgba(0,0,0,.32);font-size:1.15rem;text-shadow:none}
+/* 上下各一层很淡的暗角，只为白字在亮场景（落日湾、赤岩温泉）里立得住；中间整片不碰 */
+.lobby::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(0,10,16,.4),rgba(0,10,16,0)) top/100% 5.6rem no-repeat,linear-gradient(0deg,rgba(0,10,16,.52),rgba(0,10,16,0)) bottom/100% 13rem no-repeat}
+/* 顶行到胶囊左边为止；右上角什么都不放 */
+.lob-top{position:absolute;top:.6rem;left:calc(var(--sl) + 1.6rem);right:calc(var(--capx) + 1.6rem);display:flex;align-items:center;gap:1.5rem;height:4.4rem}
+.pcard{display:flex;align-items:center;gap:.8rem;flex:none;height:4.4rem;text-shadow:var(--ts)}
+.pcard-av{position:relative;flex:none;width:3.6rem;height:3.6rem;border-radius:50%;overflow:hidden;background:var(--plate)}
+.pcard-av .art{position:absolute;left:0;top:.3rem;height:6.2rem;background-position:center top}
+.pcard-info{display:flex;flex-direction:column;gap:.45rem;min-width:0}
+.pcard-name{font:700 1.4rem/1 var(--font);white-space:nowrap;max-width:9rem;overflow:hidden;text-overflow:ellipsis;padding:.2rem 0 .25rem;margin:-.2rem 0 -.25rem}
+.pcard-row{display:flex;align-items:center;gap:.5rem;font-size:1.15rem;line-height:1}
+.pcard-row .bar{width:4.6rem;height:.3rem;background:rgba(255,255,255,.3)}
+.pcard-xp{color:var(--txs)}
+.lob-top .pill+.pill{margin-left:-.7rem}
+.lob-banner{position:relative;display:flex;align-items:center;gap:.6rem;flex:0 1 auto;min-width:0;height:4.4rem;font:700 1.25rem/1.5 var(--font);color:#fff;text-shadow:var(--ts);white-space:nowrap}
+.lob-banner-k{flex:none;padding:.25rem .45rem .28rem;border-radius:.3rem;box-shadow:inset 0 0 0 .1rem rgba(255,255,255,.65);font:700 1.1rem/1 var(--font);font-style:normal}
+.lob-banner>span{overflow:hidden;text-overflow:ellipsis;padding:.8rem .6rem;margin:-.8rem -.6rem}
+.lob-banner b{flex:none;color:var(--txs)}
 
-.lob-rail{position:absolute;top:6.7rem;display:flex;flex-direction:column;align-items:center;gap:.7rem}
-.lob-left{left:calc(var(--sl) + .9rem)}
-/* 右侧入口栏从胶囊下方开始 */
-.lob-right{right:calc(var(--sr) + .9rem)}
-@supports (width:max(1px,2px)){.lob-right{top:max(6.7rem,calc(var(--capy) + .9rem))}}
-.entry{position:relative;display:flex;flex-direction:column;align-items:center;width:5.4rem}
-.entry-ic{position:relative;display:flex;align-items:center;justify-content:center;width:4.6rem;height:4.6rem;border-radius:1.2rem;border:.22rem solid transparent;
-  background:radial-gradient(circle at 50% 0,rgba(130,210,235,.5),rgba(12,36,49,.88) 72%) padding-box,var(--steel) border-box;
-  box-shadow:inset 0 .12rem 0 rgba(255,255,255,.4),0 .12rem 0 rgba(0,0,0,.65),0 .5rem .9rem rgba(0,8,16,.5);font-size:3.8rem;transition:transform .07s,filter .07s}
-.entry-ic .ic,.entry-ic .art{filter:drop-shadow(0 .25rem .3rem rgba(0,0,0,.6))}
-.entry:active .entry-ic,.entry.is-press .entry-ic{transform:translateY(.22rem);filter:brightness(.82)}
-.entry-lb{display:inline-flex;align-items:center;gap:.15rem;margin-top:.45rem;font:700 1.2rem/1 var(--font);white-space:nowrap}
-.entry-lb .ic{font-size:1.5rem}
-.entry .dot{top:-.5rem;right:-.1rem}
-.entry .flag{top:-.6rem;right:auto;left:-2.4rem;display:inline-flex;align-items:center;gap:.2rem}
-.entry .flag .adtag{font-size:1.05rem}
-.entry-chest .entry-ic{background:radial-gradient(circle at 50% 10%,rgba(255,220,130,.7),rgba(64,38,6,.88) 76%) padding-box,var(--gold) border-box;box-shadow:inset 0 .12rem 0 rgba(255,255,255,.5),0 .12rem 0 rgba(0,0,0,.65),0 0 1.2rem rgba(255,196,80,.45),0 .5rem .9rem rgba(0,8,16,.5)}
-.entry-chest .rays{opacity:.7}
-.entry-chest .entry-ic{overflow:hidden}
-.entry-chest .art{position:relative;width:3.9rem;height:3.9rem}
-.entry-chest.ready .art,.entry-chest.ad .art{animation:pc-wiggle 2.6s ease-in-out infinite}
-.entry-chest.wait .entry-ic{background:radial-gradient(circle at 50% 0,rgba(150,170,180,.35),rgba(12,30,40,.88) 72%) padding-box,var(--steel) border-box;box-shadow:inset 0 .12rem 0 rgba(255,255,255,.3),0 .12rem 0 rgba(0,0,0,.65),0 .5rem .9rem rgba(0,8,16,.5)}
-.entry-chest.wait .art{filter:grayscale(.7) brightness(.75)}
-
-.lob-bottom{position:absolute;left:calc(var(--sl) + 1rem);right:calc(var(--sr) + 1rem);bottom:calc(var(--sb) + 1rem);display:flex;align-items:flex-end;gap:1.2rem}
-.dock{display:flex;gap:.7rem;flex:none}
-.dockbtn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;width:5.8rem;height:6.3rem;padding:0 0 .65rem;border-radius:1.3rem;border:.22rem solid transparent;
-  background:linear-gradient(180deg,rgba(255,255,255,.26),rgba(255,255,255,0) 42%) padding-box,linear-gradient(180deg,rgba(26,66,84,.92),rgba(6,20,29,.94)) padding-box,var(--steel) border-box;
-  box-shadow:0 .12rem 0 rgba(0,0,0,.65),0 .6rem 1rem rgba(0,8,16,.5);font:700 1.25rem/1 var(--font);color:#fff;text-shadow:0 .08rem .2rem rgba(0,0,0,.8);transition:transform .07s,filter .07s}
-.dockbtn:active,.dockbtn.is-press{transform:translateY(.25rem);filter:brightness(.82)}
-.dockbtn .ic{font-size:4.5rem;margin:-1.3rem 0 .1rem;filter:drop-shadow(0 .3rem .35rem rgba(0,0,0,.6))}
-
-.vsel{flex:1 1 0;min-width:0}
-.vsel-title{display:flex;align-items:center;gap:.7rem;height:3.1rem}
-.vsel-no{padding:.25rem .55rem .28rem;border-radius:.5rem;background:linear-gradient(180deg,#fbfcfd,#b9c3ca 60%,#7e8a93);box-shadow:inset 0 .08rem 0 #fff,0 0 0 .1rem rgba(0,0,0,.55),0 .2rem .4rem rgba(0,0,0,.45);font-size:1.4rem;color:#10212b}
-.vsel-name{font:800 2.6rem/1 var(--font);letter-spacing:.1rem;white-space:nowrap}
-.chip{display:inline-flex;align-items:center;gap:.25rem;height:2.1rem;padding:0 .8rem;border-radius:1.1rem;background:rgba(4,16,24,.72);box-shadow:inset 0 0 0 .1rem rgba(255,255,255,.2);color:#fff;font-size:1.25rem;white-space:nowrap}
-.chip .ic{font-size:1.6rem}
-.chip-rec{box-shadow:inset 0 0 0 .1rem rgba(244,192,74,.8);color:#ffe7a6}
-.vsel-hint{margin:.4rem 0 .75rem .2rem;font:600 1.25rem/1.2 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:.25rem}
-.vsel-strip{display:flex;gap:.6rem;align-items:flex-end;overflow-x:auto;overflow-y:hidden;padding:1.2rem .5rem 1rem;margin:-1.2rem -.5rem -1rem;pointer-events:auto;touch-action:pan-x;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+/* 底部：两列两行。左列上 = 场馆，左列下 = 入口栏；右列上 = 宝箱，右列下 = 入水 */
+.lob-bottom{position:absolute;left:calc(var(--sl) + 1.6rem);right:calc(var(--sr) + 1.6rem);bottom:calc(var(--sb) + 1.2rem);display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:2rem;row-gap:1.5rem;align-items:end}
+.vsel{grid-column:1;grid-row:1;min-width:0;display:flex;flex-direction:column;gap:1.4rem}
+.lob-side{grid-column:2;grid-row:1;display:flex;justify-content:flex-end}
+.lob-nav{grid-column:1;grid-row:2;justify-self:start;display:flex;margin-left:-1.5rem}
+.join{grid-column:2;grid-row:2;display:flex;justify-content:flex-end}
+/* 场馆标题：一行字。馆名最大，序号、池长、最佳用窄体数字排在后面，再后面是一句引子 */
+.vsel-head{display:flex;align-items:baseline;gap:1.2rem;min-width:0;text-shadow:var(--ts);white-space:nowrap}
+.vsel-name{flex:none;font:800 2.9rem/1 var(--font);letter-spacing:.16rem}
+.vsel-meta{flex:none;font-size:1.35rem;line-height:1;color:var(--txs)}
+.vsel-meta b{color:#fff}
+.vsel-meta+.vsel-meta::before{content:"";display:inline-block;width:.1rem;height:1.1rem;margin-right:1.2rem;background:rgba(255,255,255,.35);vertical-align:-.1rem}
+.vsel-hint{flex:0 1 auto;min-width:0;margin-left:.6rem;overflow:hidden;text-overflow:ellipsis;font:500 1.2rem/1.5 var(--font);color:var(--txs)}
+.vsel-strip{display:flex;gap:.8rem;overflow-x:auto;overflow-y:hidden;padding:.3rem;margin:-.3rem;pointer-events:auto;touch-action:pan-x;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .vsel-strip::-webkit-scrollbar{display:none}
-/* 场馆卡：压在亚克力里的照片，选中的那张被金框托起来 */
-.vcard{position:relative;display:flex;flex-direction:column;flex:1 0 5.9rem;min-width:0;max-width:8.6rem;padding:.22rem .22rem .45rem;border-radius:.9rem;
-  background:linear-gradient(180deg,rgba(24,56,70,.94),rgba(6,19,27,.95));box-shadow:inset 0 .08rem 0 rgba(255,255,255,.3),inset 0 0 0 .1rem rgba(255,255,255,.14),0 .4rem .7rem rgba(0,8,16,.5);color:#fff;transition:transform .12s}
-.vcard-img{position:relative;display:block;height:3.5rem;border-radius:.7rem .7rem .3rem .3rem;background:#27495a center/cover no-repeat;overflow:hidden}
-.vcard-gloss{position:absolute;left:0;top:0;right:0;bottom:0;border-radius:inherit;background:linear-gradient(158deg,rgba(255,255,255,.38),rgba(255,255,255,0) 36%);box-shadow:inset 0 0 0 .08rem rgba(255,255,255,.22)}
-.vcard-name{display:block;margin-top:.4rem;font:700 1.15rem/1 var(--font);text-align:center;white-space:nowrap;overflow:hidden}
-.vcard-meta{display:flex;align-items:center;justify-content:center;gap:.15rem;margin-top:.28rem;font-size:1.1rem;line-height:1;color:var(--tx2);white-space:nowrap}
-.vcard-meta .ic{font-size:1.3rem}
-.vcard-meta .adtag{font-size:.95rem;margin-right:.1rem}
-.vcard.trial .vcard-meta{color:#cbbcff;font-family:var(--font)}
-.vcard.locked .vcard-meta{font-family:var(--font);color:var(--tx3)}
-.vcard.locked .vcard-img{filter:grayscale(.8) brightness(.55)}
-.vcard.locked .vcard-name{color:var(--tx2)}
-.vcard-lock{position:absolute;left:50%;top:50%;margin:-1.3rem 0 0 -1.3rem;font-size:2.6rem;line-height:0}
-.vcard.locked .vcard-lock{filter:grayscale(0) brightness(1.9)}
-.vcard:active,.vcard.is-press{transform:translateY(.15rem)}
-.vcard.on{transform:translateY(-.7rem);background:linear-gradient(180deg,#fff3c4,#eab640 55%,#b47712);color:#2d1900;
-  box-shadow:inset 0 .1rem 0 rgba(255,255,255,.85),0 0 0 .1rem rgba(0,0,0,.55),0 0 1.3rem rgba(255,200,80,.6),0 .9rem 1rem rgba(0,8,16,.5)}
-.vcard.on .vcard-meta{color:#5a3600}
-.vcard.on.trial .vcard-meta{color:#3b1f8f}
+.vcard{position:relative;flex:1 1 0;min-width:6rem;max-width:7.4rem;height:4.2rem;border-radius:.4rem;background:#27495a center/cover no-repeat;overflow:hidden;filter:brightness(.8);transition:filter .15s,transform .1s}
+.vcard::before{content:"";position:absolute;left:0;right:0;bottom:0;height:62%;background:linear-gradient(0deg,rgba(0,8,14,.8),rgba(0,8,14,0))}
+.vcard-name{position:absolute;left:.5rem;bottom:.45rem;font:700 1.1rem/1 var(--font);color:#fff;white-space:nowrap}
+.vcard-st{position:absolute;right:.45rem;top:.4rem;display:inline-flex;align-items:center;gap:.2rem;font:700 1.1rem/1 var(--font);font-style:normal;color:#fff;text-shadow:0 .05rem .2rem rgba(0,0,0,.8)}
+.vcard-st .ic{font-size:1.3rem}
+.vcard.locked{filter:grayscale(.9) brightness(.9)}
+.vcard.locked::before{height:100%;background:rgba(5,10,14,.6)}
+.vcard:active,.vcard.is-press{transform:scale(.96)}
+.vcard.on{filter:none;box-shadow:0 0 0 .15rem #fff}
 
-/* 入水：全场最重的一颗按钮，外面再包一圈钢座 */
-.join{flex:none;padding:.3rem;border-radius:1.9rem;background:var(--steel);box-shadow:0 0 0 .1rem rgba(0,0,0,.6),0 .7rem 1.2rem rgba(0,8,16,.55)}
-.join-btn{height:6.6rem;min-width:14.6rem;padding:0 1.6rem .7rem;border-radius:1.6rem;font-size:2rem;overflow:hidden}
-.join-btn>.ic{font-size:2.8rem}
-/* 未解锁：钢座里嵌一块哑光深色面板，字要读得清 */
-.join-btn.btn-off{background:linear-gradient(180deg,#34444e,#18232b);box-shadow:inset 0 .15rem .4rem rgba(0,0,0,.6),inset 0 0 0 .1rem rgba(255,255,255,.1);color:#c9d6dd;padding-bottom:.2rem}
-.join-btn>.join-ic{position:relative;font-size:4.6rem;margin:-.4rem -.2rem 0 -.6rem;filter:drop-shadow(0 .25rem .3rem rgba(60,30,0,.55))}
-.join-col{position:relative;display:flex;flex-direction:column;align-items:center;gap:.4rem}
-.join-col>span{display:inline-flex;align-items:center;gap:.4rem}
-.join-main{font-size:3.1rem;letter-spacing:.3rem;margin-right:-.3rem}
-.join-col small{display:inline-flex;align-items:center;gap:.25rem;padding:.22rem .8rem .25rem;border-radius:.9rem;background:rgba(0,0,0,.36);box-shadow:inset 0 .1rem .2rem rgba(0,0,0,.45);font:700 1.2rem/1 var(--font);color:#fff;text-shadow:none;white-space:nowrap}
-.join-col small .ic{font-size:1.6rem}
-.join-go{animation:pc-breathe 2.2s ease-in-out infinite}
-.join-sheen{position:absolute;left:0;top:0;bottom:0;width:22%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.75),rgba(255,255,255,0));animation:pc-sheen 3.4s ease-in-out infinite;pointer-events:none}
+/* 入口栏：七个同一套字形的入口排成一行，没有底板 */
+.nav{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;width:5.4rem;height:4.4rem;color:#fff;text-shadow:var(--ts)}
+.nav-ic{position:relative;display:flex;font-size:2.2rem}
+.nav-ic .ic{filter:drop-shadow(0 .06rem .18rem rgba(0,8,14,.6))}
+.nav-lb{font:700 1.15rem/1 var(--font)}
+.nav:active .nav-ic,.nav.is-press .nav-ic{transform:scale(.9)}
+.nav .dot{top:-.25rem;right:-.45rem}
+.nav .dot-n{top:-.55rem;right:-1.15rem}
+.nav .flag{top:-.55rem;right:auto;left:1.35rem}
+
+/* 免费宝箱：实物图 + 两行字 + 一枚强调色的「领取」 */
+.chest{display:flex;align-items:center;gap:.7rem;height:4.4rem;text-shadow:var(--ts)}
+.chest-art{flex:none;width:3.5rem;height:3.5rem}
+.chest-info{display:flex;flex-direction:column;gap:.45rem}
+.chest-k{font:600 1.1rem/1 var(--font);color:var(--txs)}
+.chest-v{display:inline-flex;align-items:center;gap:.25rem;font-size:1.5rem;line-height:1}
+.chest-v .ic{font-size:1.5rem}
+.chest-go{display:inline-flex;align-items:center;gap:.3rem;height:2.8rem;margin-left:.5rem;padding:0 .9rem;border-radius:.4rem;background:var(--acc);font:800 1.25rem/1 var(--font);color:var(--acc-ink);text-shadow:none}
+.chest-time{margin-left:.5rem;font-size:1.45rem;line-height:1;color:var(--txs)}
+.chest.wait .chest-art{filter:grayscale(.75) brightness(.8)}
+.chest.ready .art,.chest.ad .art{animation:pc-wiggle 2.6s ease-in-out infinite}
+
+/* 入水：全屏唯一一整块强调色。平的，没有厚度和高光；醒目靠颜色、字重和一圈向外散的光 */
+.join-btn{position:relative;display:flex;align-items:center;justify-content:center;gap:.9rem;width:15.6rem;height:5rem;padding:0 1.4rem;border-radius:.5rem;white-space:nowrap;transition:transform .08s,filter .08s}
+.join-btn:active,.join-btn.is-press{transform:scale(.97)}
+.join-go{background:var(--acc);color:var(--acc-ink);animation:pc-ping 2.4s ease-out infinite}
+.join-main{font:800 2rem/1 var(--font)}
+.join-word{font-size:2.6rem;letter-spacing:.5rem;margin-right:-.5rem}
+.join-cost{position:relative;display:inline-flex;align-items:center;gap:.2rem;margin-left:.5rem;padding-left:1.3rem;font-size:1.6rem;line-height:1}
+.join-cost::before{content:"";position:absolute;left:0;top:-.4rem;bottom:-.4rem;width:.15rem;background:rgba(18,26,4,.28);transform:skewX(-14deg)}
+.join-cost .ic{font-size:1.9rem}
+.join-col{display:flex;flex-direction:column;align-items:flex-start;gap:.45rem}
+.join-col small{font:600 1.1rem/1 var(--font);opacity:.78}
+.join-btn>.adtag,.join-btn>.ic{font-size:2.2rem}
+.join-off{background:var(--plate2);color:#fff;box-shadow:inset 0 0 0 .1rem var(--line)}
+.join-off>.ic{color:var(--txs)}
 
 /* ============ 4. 商店 / 更衣室 ============ */
-.wardrobe .board-left{gap:.6rem}
-.ggrid{flex:1 1 0;min-width:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(8.4rem,1fr));grid-auto-rows:min-content;align-content:start;gap:1rem .9rem;padding:.7rem .6rem 1rem .5rem;margin:-.5rem 0 -.6rem}
-/* 商品卡：亚克力板，边框是这一档稀有度的金属，物品背后打一团同色的光 */
-.gcard{position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;padding:.5rem .3rem .55rem;border-radius:1.1rem;border:.2rem solid transparent;
-  background:radial-gradient(circle at 50% 36%,var(--rg),rgba(255,255,255,0) 60%) padding-box,linear-gradient(180deg,rgba(28,60,76,.94),rgba(7,22,31,.95)) padding-box,var(--rm) border-box;
-  box-shadow:inset 0 .1rem 0 rgba(255,255,255,.24),0 .35rem .7rem rgba(0,8,16,.45);color:#fff;transition:transform .1s}
-.gcard-gem{position:absolute;left:.2rem;top:.2rem;font-size:1.3rem}
-.gcard-art{position:relative;width:6.6rem;height:5.6rem;margin-top:.5rem;border-radius:.8rem;overflow:hidden}
-.gcard-art .art{filter:drop-shadow(0 .3rem .3rem rgba(0,0,0,.5))}
-.gcard-name{max-width:100%;margin-top:.1rem;font:700 1.2rem/1.15 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gcard-foot{display:inline-flex;align-items:center;gap:.2rem;height:2rem;margin-top:.4rem;padding:0 .75rem;border-radius:1rem;background:rgba(0,0,0,.45);box-shadow:inset 0 .1rem .2rem rgba(0,0,0,.5),0 .08rem 0 rgba(255,255,255,.12);color:#ffe9a8;font-size:1.3rem;line-height:1;white-space:nowrap}
-.gcard-foot .ic{font-size:1.6rem}
-.gcard-foot.short{color:#ffa797}
-.gcard-foot.own,.gcard-foot.src,.gcard-foot.soon{background:none;box-shadow:none;color:var(--tx2);font:600 1.15rem/1 var(--font)}
-.gcard-foot.worn{background:linear-gradient(180deg,var(--mint2),var(--mint3));box-shadow:inset 0 .08rem 0 rgba(255,255,255,.5);color:#fff;font:700 1.15rem/1 var(--font)}
+.wardrobe .board-left{gap:.8rem}
+.ggrid{flex:1 1 0;min-width:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(8rem,1fr));grid-auto-rows:min-content;align-content:start;gap:1rem;padding:.2rem .2rem 2.4rem;margin-bottom:-1.4rem;
+  -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 3.2rem),rgba(0,0,0,0));mask-image:linear-gradient(180deg,#000 calc(100% - 3.2rem),rgba(0,0,0,0))}
+/* 商品卡：一块很淡的平面，物品图直接放上去；稀有度是底边一条细线 */
+.gcard{position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;padding:.6rem .7rem 1rem;border-radius:.5rem;background:var(--face);box-shadow:inset 0 -.2rem 0 var(--rc);color:#fff;transition:transform .1s,background .1s}
+.gcard-art{position:relative;width:100%;height:5.6rem;background:radial-gradient(closest-side,var(--rg),rgba(255,255,255,0))}
+.gcard-name{max-width:100%;margin-top:.5rem;font:700 1.2rem/1.25 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gcard-foot{display:inline-flex;align-items:center;gap:.25rem;height:1.6rem;margin-top:.35rem;font-size:1.3rem;line-height:1;color:#fff;white-space:nowrap}
+.gcard-foot .ic{font-size:1.5rem}
+.gcard-foot.short{color:var(--tx2)}
+.gcard-foot.own,.gcard-foot.src,.gcard-foot.soon{color:var(--tx3);font:600 1.15rem/1 var(--font)}
+.gcard-foot.worn{font:700 1.15rem/1 var(--font)}
 .gcard-foot.worn .ic{font-size:1.2rem}
-.gcard .flag{top:-.6rem;right:-.5rem}
-.gcard-check{position:absolute;right:-.5rem;top:-.5rem;display:flex;align-items:center;justify-content:center;width:2.2rem;height:2.2rem;border-radius:50%;background:radial-gradient(circle at 40% 30%,var(--mint1),var(--mint2) 50%,var(--mint3));box-shadow:0 0 0 .14rem rgba(4,17,26,.9),0 .2rem .4rem rgba(0,0,0,.5);font-size:1.3rem;color:#fff}
-.gcard:active,.gcard.is-press{transform:translateY(.15rem)}
-.gcard.on{transform:translateY(-.25rem);box-shadow:inset 0 .1rem 0 rgba(255,255,255,.3),0 0 0 .18rem #fff,0 0 1.3rem .1rem var(--rc),0 .6rem .9rem rgba(0,8,16,.5)}
+.gcard .flag{top:.5rem;right:.5rem}
+.gcard:active,.gcard.is-press{transform:scale(.97)}
+.gcard.on{background:var(--face2);box-shadow:inset 0 -.2rem 0 var(--rc),0 0 0 .15rem #fff}
 .gcard.soon .gcard-name{color:var(--tx2)}
-.gcard.soon{box-shadow:0 .2rem .4rem rgba(0,8,16,.3)}
-.gcard.soon.on{box-shadow:0 0 0 .18rem rgba(255,255,255,.75),0 .5rem .8rem rgba(0,8,16,.45)}
-/* 传说：金框里有一道光沿着边走，物品上一道流光扫过（见 ui.css 的 .g-*::after） */
-.gcard.r5{background:radial-gradient(circle at 50% 36%,var(--rg),rgba(255,255,255,0) 62%) padding-box,linear-gradient(180deg,rgba(72,52,14,.95),rgba(20,16,8,.96)) padding-box,var(--rm) 0 0/200% 100% border-box;animation:pc-flow 3.6s linear infinite}
-.gcard.r5:not(.soon){box-shadow:inset 0 .1rem 0 rgba(255,244,200,.5),0 0 1.1rem rgba(244,192,74,.5),0 .35rem .7rem rgba(0,8,16,.45)}
-.gcard.r5 .sheen{opacity:.55}
-.gstage .sheen{opacity:.5;width:22%}
-.gcard-more{justify-content:center;gap:.6rem;min-height:11.6rem;border:.15rem dashed rgba(255,255,255,.3);background:rgba(255,255,255,.05);box-shadow:none;color:var(--tx2)}
-.gcard-more .ic{font-size:4rem}
+.gcard-more{justify-content:center;gap:.6rem;min-height:11rem;background:none;box-shadow:inset 0 0 0 .1rem var(--line);color:var(--tx2)}
+.gcard-more .ic{font-size:3rem}
 
-.gdetail{flex:none;width:24rem;display:flex;flex-direction:column;gap:.65rem;min-height:0}
-/* 展示台：湿玻璃背板 + 稀有度色的顶光，物品平放，底下一团接触阴影 */
-.gstage{position:relative;flex:1 1 0;min-height:7rem;border-radius:1.2rem;overflow:hidden;border:.22rem solid transparent;
-  background:radial-gradient(ellipse at 50% 40%,var(--rg),rgba(255,255,255,0) 62%) padding-box,linear-gradient(180deg,rgba(3,14,21,.35),rgba(3,14,21,.1) 45%,rgba(3,14,21,.8)) padding-box,url(img/tex-glass.webp) center/cover padding-box,var(--rm) border-box;
-  box-shadow:inset 0 .1rem 0 rgba(255,255,255,.3),inset 0 0 2rem rgba(0,0,0,.45)}
-.gstage .rays{opacity:.5}
-.gstage-art{position:absolute;left:9%;right:9%;top:8%;bottom:10%;filter:drop-shadow(0 .5rem .5rem rgba(0,0,0,.55))}
-.gstage::after{content:"";position:absolute;left:18%;right:18%;bottom:9%;height:12%;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.5),rgba(0,0,0,0));pointer-events:none}
-.gstage-art{z-index:1}
-.gstate{position:absolute;right:.6rem;top:.6rem;z-index:2;display:inline-flex;align-items:center;gap:.3rem;height:2.2rem;padding:0 .8rem 0 .6rem;border-radius:1.1rem;background:rgba(3,14,21,.78);font:700 1.2rem/1 var(--font);color:#fff;white-space:nowrap}
+/* 选中的那件：大图不加框，背后只有一团稀有度色的底光和一小片落影 */
+.gdetail{flex:none;width:27rem;display:flex;flex-direction:column;gap:1rem;min-height:0}
+.gstage{position:relative;flex:1 1 0;min-height:8rem;background:radial-gradient(closest-side,var(--rg),rgba(255,255,255,0))}
+.gstage-art{position:absolute;left:0;right:0;top:0;bottom:0;z-index:1}
+.gstage-band .art:not(.g-soon){background-size:auto 128%}
+.gstage::after{content:"";position:absolute;left:20%;right:20%;bottom:3%;height:9%;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.45),rgba(0,0,0,0));pointer-events:none}
+.gstate{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:.4rem;font:600 1.15rem/1 var(--font);color:var(--tx2);white-space:nowrap}
 .gstate .ic{font-size:1.4rem}
-.gstate.view{box-shadow:inset 0 0 0 .1rem #5cc8e6;color:#c9f0fb}
-.gstate.worn{box-shadow:inset 0 0 0 .1rem var(--mint2);color:var(--mint1)}
-.gstate.soon{box-shadow:inset 0 0 0 .1rem rgba(255,255,255,.3);color:var(--tx2);padding-left:.8rem}
-.gdetail.r5 .gstage{background:radial-gradient(ellipse at 50% 40%,var(--rg),rgba(255,255,255,0) 62%) padding-box,linear-gradient(180deg,rgba(30,20,3,.4),rgba(3,14,21,.1) 45%,rgba(3,14,21,.8)) padding-box,url(img/tex-glass.webp) center/cover padding-box,var(--rm) 0 0/200% 100% border-box;animation:pc-flow4 3.6s linear infinite}
-@keyframes pc-flow4{to{background-position:0 0,0 0,center,200% 0}}
-.gdetail.r5.soon .gstage{animation:none}
-.gd-head{display:flex;align-items:center;gap:.6rem;flex:none}
-.gd-name{font:800 1.8rem/1.1 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gd-desc{flex:none;margin:0;font:500 1.2rem/1.35 var(--font);color:var(--tx2)}
-.gd-foot{display:flex;flex-direction:column;gap:.55rem;flex:none}
-.gd-btns{display:flex;gap:.7rem;padding-bottom:.45rem}
-.gd-btns .btn{min-width:0;padding-left:.9rem;padding-right:.9rem}
-.gd-short{display:flex;align-items:center;gap:.5rem;font:700 1.3rem/1 var(--font);color:#ffa797;white-space:nowrap}
-.gd-short .ic{font-size:2rem}
-.gd-short b{font-size:1.6rem}
-.gd-short .bar{flex:1;height:1.15rem}
-.gd-note{display:flex;align-items:center;gap:.4rem;margin:0;font:600 1.2rem/1.2 var(--font);color:var(--tx2)}
-.gd-note .ic{font-size:1.9rem}
+.gstate.worn{color:#fff}
+.gd-head{display:flex;align-items:baseline;gap:1rem;flex:none;min-width:0}
+.gd-name{font:800 2.1rem/1.15 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gd-desc{flex:none;margin:0;font:500 1.2rem/1.45 var(--font);color:var(--tx2)}
+.gd-foot{display:flex;flex-direction:column;gap:1.4rem;flex:none}
+.gd-btns{display:flex;gap:1rem}
+.gd-btns .btn{min-width:0}
+.gd-btns .btn:not(.btn-wide){min-width:9rem}
+.gd-short{display:flex;align-items:center;gap:.6rem;font:600 1.25rem/1 var(--font);color:var(--tx2);white-space:nowrap}
+.gd-short .ic{font-size:1.7rem}
+.gd-short b{font-size:1.5rem;color:#fff}
+.gd-short .bar{flex:1;height:.4rem}
+.gd-note{display:flex;align-items:center;gap:.5rem;margin:0;font:600 1.2rem/1.2 var(--font);color:var(--tx2)}
+.gd-note .ic{font-size:1.7rem}
 .gd-empty{align-items:center;justify-content:center}
 @media (max-aspect-ratio:17/9){
-  .lob-top{gap:.9rem}
-  .lob-wallet{gap:1rem}
-  .lob-bottom{gap:.9rem}
-  .dockbtn{width:5.3rem}
-  .join-btn{min-width:12.4rem}
-  .join-btn>.join-ic{display:none}
-  .lob-banner b{display:none}
+  .vsel-hint,.lob-banner-k{display:none}
   .gdetail{width:22rem}
-  .ggrid{grid-template-columns:repeat(auto-fill,minmax(7.8rem,1fr))}
   .wardrobe .board-sub{display:none}
 }
 
 /* ============ 2. 泳中 HUD ============ */
-/* 只用顶部一条横带（约上三分之一）。底部正中是玩家的双手，两个下角是拇指，都不放东西。 */
+/* 只用顶上一条窄带。底部正中是玩家的双手，两个下角是拇指，都不放东西。除了暂停键和偶发提示条，没有任何底板。 */
 .hud{color:#fff}
-.hud-tl{position:absolute;left:calc(var(--sl) + 1rem);top:.8rem;display:flex;align-items:flex-start;gap:.8rem}
-.hud-pause{position:relative;display:flex;flex:none;width:4.4rem;height:4.4rem;font-size:4.4rem;line-height:0;filter:drop-shadow(0 .3rem .45rem rgba(0,8,16,.6));transition:transform .07s,filter .07s}
-.hud-pause:active,.hud-pause.is-press{transform:scale(.93);filter:brightness(.8)}
-.hud-dist{text-shadow:0 .08rem .2rem rgba(0,8,14,.95),0 0 .6rem rgba(0,8,14,.6)}
-.hud-m{display:flex;align-items:baseline;gap:.3rem;font:700 1.6rem/1 var(--font)}
-.hud-mv{font-size:3.7rem;line-height:1}
-.hud-lap{display:flex;align-items:center;gap:.5rem;margin-top:.5rem}
-.hud-lap .bar{width:10rem;height:1.05rem}
-.hud-lapt{font-size:1.15rem;white-space:nowrap}
-.hud-task{position:absolute;left:calc(var(--sl) + 1rem);top:7.2rem;display:flex;align-items:center;gap:.45rem;height:2.7rem;padding:0 .5rem 0 .35rem;border-radius:1.35rem;background:rgba(4,16,24,.66);box-shadow:inset 0 0 0 .1rem rgba(255,255,255,.16);font:600 1.15rem/1 var(--font);white-space:nowrap}
-.hud-task .ic{font-size:2rem}
-.hud-task .bar{width:7rem;height:1.6rem}
-/* 速度表：顶部正中 */
-.spd{position:absolute;left:50%;top:.6rem;width:15rem;margin-left:-7.5rem}
-.spd-dial{display:block;width:15rem;height:8.1rem;overflow:visible;filter:drop-shadow(0 .4rem .6rem rgba(0,8,16,.5))}
-.spd-read{position:absolute;left:0;right:0;top:3.5rem;display:flex;align-items:baseline;justify-content:center;gap:.25rem}
-.spd-v{font-size:3.7rem;line-height:1;text-shadow:0 .1rem .3rem rgba(0,0,0,.9)}
-.spd-u{font:600 1.15rem/1 var(--font);color:var(--tx2)}
-.spd-plate{display:flex;align-items:center;justify-content:space-between;height:2.3rem;margin:-.1rem .4rem 0;padding:0 .7rem;border-radius:0 0 1rem 1rem;background:linear-gradient(180deg,rgba(3,13,19,.9),rgba(10,30,40,.84));box-shadow:inset 0 0 0 .1rem rgba(255,255,255,.14),0 .3rem .6rem rgba(0,8,16,.4)}
-.spd-side{display:flex;align-items:baseline;gap:.2rem;font:600 1.1rem/1 var(--font);color:var(--tx2);white-space:nowrap}
-.spd-side b{font-size:1.5rem;color:#fff}
-.spd-side .ic{display:none}
-.spd-zone{font:700 1.2rem/1 var(--font);color:var(--zc);text-shadow:0 0 .5rem var(--zc)}
-.zone-sprint .spd-v{color:#ffd9a0}
-/* 连划：紧挨速度表右侧 */
-.hud-combo{position:absolute;left:calc(50% + 8.3rem);top:1.5rem;display:grid;grid-template-columns:auto auto;align-items:center;justify-items:center;column-gap:.25rem;row-gap:.15rem;opacity:0;transform:scale(.6);transform-origin:left center;transition:transform .15s,opacity .15s;font:700 1.25rem/1 var(--font);text-shadow:0 .08rem .2rem rgba(0,8,14,.95),0 0 .6rem rgba(0,8,14,.6);white-space:nowrap}
-.hud-combo.show{opacity:1;transform:scale(1)}
-.hud-combo b{grid-column:2;grid-row:1;font-size:3.1rem;line-height:1}
-.hud-combo span{grid-column:2;grid-row:2}
-.hud-combo .ic{display:none;grid-column:1;grid-row:1 / 3;font-size:2.4rem;color:#ffb347;filter:drop-shadow(0 0 .4rem rgba(255,140,40,.9))}
-.hud-combo.hot{transform:scale(1.08)}
-.hud-combo.hot b{color:#ffd27a}
-.hud-combo.wide b{font-size:2.5rem}
-.hud-combo.hot .ic{display:block;animation:pc-bob .5s ease-in-out infinite}
+.hud::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,10,16,.36),rgba(0,10,16,0)) top/100% 6.4rem no-repeat}
+.hud-tl{position:absolute;left:calc(var(--sl) + 1.4rem);top:.8rem;display:flex;align-items:flex-start;gap:1rem;text-shadow:var(--ts)}
+.hud-pause{position:relative;display:flex;align-items:center;justify-content:center;flex:none;width:4rem;height:4rem;border-radius:50%;background:var(--plate);font-size:1.6rem;color:#fff;transition:transform .08s,filter .08s}
+.hud-pause::after{content:"";position:absolute;left:-.4rem;right:-.4rem;top:-.4rem;bottom:-.4rem}
+.hud-pause:active,.hud-pause.is-press{transform:scale(.93)}
+.hud-m{display:flex;align-items:baseline;gap:.3rem;font:700 1.4rem/1 var(--font)}
+.hud-mv{font-size:3.4rem;line-height:1;font-style:italic;padding-right:.15rem}
+.hud-lap{display:flex;align-items:center;gap:.6rem;margin-top:.55rem}
+.hud-lap .bar{width:5.6rem;height:.3rem;background:rgba(255,255,255,.32)}
+.hud-lapt{font-size:1.15rem;line-height:1;color:var(--txs);white-space:nowrap}
+/* 速度：顶部正中 */
+.spd{position:absolute;left:50%;top:.8rem;width:14.4rem;margin-left:-7.2rem;text-shadow:var(--ts)}
+.spd-read{display:flex;align-items:baseline;gap:.3rem;height:3.4rem}
+.spd-v{font-size:3.4rem;line-height:1;font-style:italic;padding-right:.1rem}
+.spd-u{font:600 1.1rem/1 var(--font);color:var(--txs)}
+.spd-side{margin-left:auto;align-self:center;display:flex;flex-direction:column;align-items:flex-end;gap:.4rem}
+.spd-zone{font:800 1.3rem/1 var(--font);letter-spacing:.12rem;margin-right:-.12rem}
+.spd-spm{font-size:1.1rem;line-height:1;color:var(--txs)}
+.spd-spm b{color:#fff}
+.spd-ticks{display:flex;gap:.16rem;height:.9rem;margin-top:.5rem;transform:skewX(-18deg);filter:drop-shadow(0 .05rem .14rem rgba(0,8,14,.5))}
+.spd-ticks i{position:relative;flex:1;background:rgba(255,255,255,.34)}
+.spd-ticks i.hot{background:rgba(214,245,58,.42)}
+.spd-ticks i.on{background:#fff}
+.spd-ticks i.hot.on{background:var(--acc)}
+.spd-ticks i.best::before{content:"";position:absolute;left:0;right:0;bottom:-.42rem;height:.2rem;background:#fff}
+.spd-res{height:.2rem;margin-top:.8rem;background:rgba(255,255,255,.26)}
+.spd-res i{display:block;height:100%;background:var(--acc)}
+.zone-sprint .spd-v,.zone-sprint .spd-zone{color:var(--acc)}
+/* 连划：速度右侧 */
+.hud-combo{position:absolute;left:calc(50% + 9rem);top:1.2rem;display:flex;align-items:baseline;gap:.35rem;opacity:0;transform:scale(.7);transform-origin:left center;transition:transform .15s,opacity .15s;font:700 1.15rem/1 var(--font);text-shadow:var(--ts);white-space:nowrap}
+.hud-combo.show{opacity:1;transform:none}
+.hud-combo b{font-size:2.8rem;line-height:1;font-style:italic;padding-right:.12rem}
+.hud-combo span{color:var(--txs)}
 /* 右上先让出胶囊，本次金币在它下面 */
-.hud-tr{position:absolute;right:calc(var(--sr) + 1.2rem);top:calc(var(--capy) + .5rem)}
-.hud-hint{position:absolute;left:0;right:0;top:11.8rem;margin:0 auto;width:-webkit-fit-content;width:fit-content;padding:.7rem 1.6rem .75rem;border-radius:1.7rem;background:rgba(4,16,24,.74);box-shadow:inset 0 0 0 .1rem rgba(255,255,255,.2);font:600 1.45rem/1 var(--font);white-space:nowrap}
+.hud-tr{position:absolute;right:calc(var(--sr) + 1.6rem);top:calc(var(--capy) + 1rem);display:flex;align-items:center;gap:.35rem;text-shadow:var(--ts)}
+.hud-tr .ic{font-size:1.8rem}
+.hud-coins{font-size:1.6rem;line-height:1}
+/* 偶发反馈的三个落点：左列、正中、右列，各自是一摞，互不相撞 */
 .hud-fx{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none}
-.fx{position:absolute}
-/* 成就达成：一块黄铜铭牌从右侧滑进来，停在金币下面 */
-.fx-ach{right:calc(var(--sr) + 1.2rem);top:calc(var(--capy) + 4.6rem);display:flex;align-items:center;gap:.7rem;height:4.6rem;padding:0 1.1rem 0 .5rem;border-radius:1rem;
-  background:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,0) 46%),linear-gradient(180deg,#ffe9a3,#e9b13a 55%,#a9700f);box-shadow:inset 0 .1rem 0 rgba(255,255,255,.85),inset 0 0 0 .1rem rgba(60,30,0,.4),0 0 1.6rem rgba(255,200,80,.6),0 .5rem 1rem rgba(0,8,16,.5);color:#3a1e00;animation:fx-side 3s ease both}
-.fx-ach-ic{display:flex;align-items:center;justify-content:center;width:3.8rem;height:3.8rem;font-size:3.8rem;line-height:0;filter:drop-shadow(0 .2rem .25rem rgba(60,30,0,.6))}
-.fx-ach-t{display:flex;flex-direction:column;gap:.25rem}
-.fx-ach-t small{font:700 1.1rem/1 var(--font);color:#6b4200}
-.fx-ach-t b{font:800 1.55rem/1 var(--font);text-shadow:0 .06rem 0 rgba(255,244,200,.6);white-space:nowrap}
-.fx-ach .gain{padding:.35rem .8rem .35rem .5rem;border-radius:1.1rem;background:rgba(30,14,0,.82);color:#fff;font-size:1.45rem}
-.fx-coin{right:calc(var(--sr) + 9.8rem);top:calc(var(--capy) + 1.1rem);display:flex;align-items:center;gap:.2rem;font-size:2rem;color:#ffe08a;text-shadow:0 .08rem .2rem rgba(0,8,14,.95);animation:pc-rise 1.1s ease-out both}
-.fx-coin .ic{font-size:2.2rem}
-.fx-praise{left:0;right:0;top:11.9rem;margin:0 auto;width:-webkit-fit-content;width:fit-content;font:800 2.3rem/1 var(--font);letter-spacing:.3rem;color:#ffe9a8;text-shadow:0 .1rem .2rem rgba(0,8,14,.95),0 0 .5rem rgba(0,8,14,.9),0 0 1.2rem rgba(140,70,0,.8);animation:fx-praise 1.3s ease both}
-/* 新纪录：左侧任务条下面的一块钢牌 */
-.fx-rec{left:calc(var(--sl) + 1rem);top:10.6rem;display:flex;align-items:center;gap:.5rem;height:3.6rem;padding:0 1.3rem 0 .7rem;border-radius:.8rem;
-  background:linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0) 46%),linear-gradient(180deg,#ef6a50,#b42d19);box-shadow:inset 0 .1rem 0 rgba(255,255,255,.6),inset 0 0 0 .1rem rgba(0,0,0,.3),0 .5rem 1rem rgba(0,8,16,.5);font:800 1.6rem/1 var(--font);text-shadow:0 .08rem .12rem rgba(90,10,0,.8);white-space:nowrap;animation:fx-left 2.4s ease both}
-.fx-rec .ic{font-size:2.6rem;filter:drop-shadow(0 .15rem .2rem rgba(60,0,0,.6))}
+.fx-l,.fx-c,.fx-r{position:absolute;display:flex;flex-direction:column;gap:.8rem}
+.fx-l{left:calc(var(--sl) + 1.6rem);top:7.6rem;align-items:flex-start}
+.fx-c{left:0;right:0;top:7.6rem;align-items:center}
+.fx-r{right:calc(var(--sr) + 1.6rem);top:calc(var(--capy) + 4.6rem);align-items:flex-end}
+.fx{position:relative}
+/* 提示条：一条薄的深色横条，左边一道强调色 */
+.fx-note{display:flex;align-items:center;gap:.8rem;height:3rem;padding:0 1.2rem 0 1.3rem;border-radius:.4rem;background:var(--plate2);box-shadow:inset .25rem 0 0 var(--acc);font:700 1.3rem/1 var(--font);white-space:nowrap;animation:fx-left 2.4s ease both}
+.fx-note small{font:700 1.1rem/1 var(--font);color:var(--acc)}
+.fx-r .fx-note{animation:fx-side 3s ease both}
+.fx-rec b{color:var(--acc)}
+.fx-task{overflow:hidden;animation-duration:4s}
+.fx-task span{font-size:1.3rem;color:var(--txs)}
+.fx-line{position:absolute;left:.25rem;right:0;bottom:0;height:.2rem;background:rgba(255,255,255,.16)}
+.fx-line i{display:block;height:100%;background:var(--acc)}
+.fx-coin{display:flex;align-items:center;gap:.25rem;font-size:1.6rem;line-height:1;text-shadow:var(--ts);animation:pc-rise 1.1s ease-out both}
+.fx-coin .ic{font-size:1.7rem}
+.fx-praise{font:800 1.9rem/1 var(--font);letter-spacing:.4rem;margin-right:-.4rem;color:var(--acc);text-shadow:0 .08rem .2rem rgba(0,8,14,.8),0 0 .8rem rgba(0,8,14,.5);animation:fx-praise 1.3s ease both}
+.hud-hint{padding:.75rem 1.4rem .8rem;border-radius:.4rem;background:var(--plate2);font:600 1.35rem/1 var(--font);white-space:nowrap}
 @keyframes fx-side{0%{transform:translateX(120%);opacity:0}9%{transform:translateX(-3%);opacity:1}14%,86%{transform:none;opacity:1}100%{transform:translateX(30%);opacity:0}}
 @keyframes fx-left{0%{transform:translateX(-120%);opacity:0}10%{transform:translateX(3%);opacity:1}16%,84%{transform:none;opacity:1}100%{transform:translateX(-30%);opacity:0}}
 @keyframes fx-praise{0%{transform:scale(.4);opacity:0}18%{transform:scale(1.18);opacity:1}32%,78%{transform:scale(1);opacity:1}100%{transform:translateY(-1.2rem);opacity:0}}
