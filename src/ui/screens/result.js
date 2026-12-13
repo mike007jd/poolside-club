@@ -20,7 +20,7 @@ export function renderResult(d){
     <div class="res-xp">${icon('xp')}<b class="n">+${num(d.xp)}</b>
       <span class="res-lv"><b class="n">Lv.${L.level}</b><span class="bar"><i class="bar-fill" style="width:${pct(Math.min(after,L.xpNext),L.xpNext)};--from:${pct(L.xp,L.xpNext)}"></i></span>${up?'<i class="res-up">升级</i>':''}</span></div>
   </div>
-  <div class="res-acts">${btn('领取',{kind:d.canDouble?'plain':'main',act:'claim-result',size:'lg',wide:!d.canDouble,sub:icon('coin')+num(d.coins)})}${d.canDouble?btn(d.double>0?'看广告再领':'翻倍领取',{ad:true,act:'double-result',size:'lg',wide:true,sub:d.double>0?icon('coin')+'+'+num(d.double):''}):''}</div>
+  <div class="res-acts">${btn('领取',{kind:d.canDouble?'plain':'main',act:'claim-result',size:'lg',wide:!d.canDouble,sub:icon('coin')+num(d.coins)})}${d.canDouble?btn(d.double>0?'再领':'翻倍领取',{ad:true,act:'double-result',size:'lg',wide:true,sub:d.double>0?icon('coin')+'+'+num(d.double):''}):''}</div>
 </div>`
   })));
 }
