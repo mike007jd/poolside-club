@@ -2,24 +2,39 @@
 const sky=`
 vec3 openSky(vec3 r){
   float y=max(0.,r.y);
-  float a=atan(r.x,-r.z)-orbit;
   if(station>.5){
-    // Sunlight scattered in the ocean outside the glazed pressure hull.
-    vec2 q=(eye.xz+r.xz*(18.-eye.y)/max(.047,y))*.039;
-    float folds=texture2D(waveMap,q*.61+vec2(.006,-.004)*now).r;
-    float rip=texture2D(waveMap,q*1.22+folds*.26-now*.009).b;
-    float top=smoothstep(.054,.86,y);
-    vec3 c=mix(vec3(.003,.025,.062),vec3(.009,.202,.333),top);
-    c+=vec3(.117,.42,.51)*pow(sat(folds+.43*rip),3.)*top;
-    vec2 shafts=vec2(r.x/(.16+y),r.z/(.16+y))*.97;
-    float shaft=noise(shafts+now*.025)*noise(shafts*3.2-now*.012);
-    c+=vec3(.022,.29,.38)*shaft*(.28+.72*top);
-    float rays=noise(vec2((a+.095*r.y)*52.+now*.24,2.));
-    c+=vec3(.033,.174,.26)*pow(rays,3.)*top*.53;
-    float disc=pow(sat(dot(r,sun)),9.);
-    c+=vec3(.62,.97,1.06)*disc*(.073+.61*rip+.41*folds);
-    return c;
+    // Intersect the barrel once. The reflected light and dark ribs stay
+    // locked to the panes even as the swimmer passes underneath.
+    if(r.y<.012)return vec3(.002,.023,.044);
+    vec2 normal=normalize(r.xy);
+    float along=dot(r.xy,normal);
+    vec3 pane=eye+r*((8.43-dot(eye.xy,normal))/max(.03,along));
+    vec3 reflected=reflect(r,vec3(normal,0.));
+    float grazing=sq(1.-along);
+    vec2 q=eye.xz*.019+r.xz*.37/(.14+y);
+    vec2 swell=texture2D(waveMap,q+vec2(.006,-.003)*now).rg-.5;
+    // Apparent compression through curved glass, broad sun columns and
+    // a finer moving pattern on the underside of the distant sea surface.
+    vec2 refracted=r.xz/(.27+y)+.032*swell;
+    vec3 fleck=texture2D(waveMap,refracted*1.52+eye.xz*.048-now*.008).rgb;
+    vec2 shaft=vec2(dot(r.xz,vec2(.91,.42)),dot(r.xz,vec2(-.42,.91))-.7*y);
+    vec2 beamUV=shaft/max(.28,length(shaft))*.69+eye.xz*.004+now*.0019;
+    vec2 beams=texture2D(waveMap,beamUV+swell*.012).rg;
+    float light=sat(dot(r,sun));
+    float top=smoothstep(.32,.94,y);
+    float flux=sq(.22+.88*beams.x+.43*beams.y);
+    vec3 c=mix(vec3(.001,.022,.042),vec3(.012,.227,.297),smoothstep(.04,.92,y));
+    c+=vec3(.025,.25,.268)*flux*(.17+.83*light*light)*smoothstep(.03,.56,y);
+    c+=vec3(.31,.67,.67)*top*sq(fleck.g+.41*swell.y)*(.27+.93*light);
+    c+=vec3(1.51,1.94,1.73)*pow(light,19.)*(.09+fleck.b+.33*flux);
+    float frame=abs(mod(pane.z+2.7,5.4)-2.7);
+    float echo=abs(mod(pane.z+reflected.z*7.6+2.7,5.4)-2.7);
+    c*=.67+.33*smoothstep(.19,.83,frame);
+    vec3 room=vec3(.013,.044,.063)+vec3(.19,.25,.23)*(1.-smoothstep(.045,.18,echo));
+    c=mix(c,room,.043+.76*grazing);
+    return c+vec3(.073,.092,.097)*exp(-sq((frame-.46)*19.))*(.21+grazing);
   }
+  float a=atan(r.x,-r.z)-orbit;
   if(lake>.5){
     vec3 c=mix(vec3(.107,.152,.229),vec3(.001,.009,.032),smoothstep(.045,.6,y));
     vec2 px=vec2(a*201.,y*258.);
@@ -53,40 +68,51 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
   float nl=sat(dot(n,sun)),up=sat(n.y);
   float rim=pow(1.-sat(dot(n,v)),3.);
   vec2 tc=T;
-  float grain=texture2D(stoneMap,tc*.52).g;
   if(station>.5){
-    float slats=abs(fract((p.z+.5)*.5)-.5);
-    float height=length(p.xy-vec2(0.,.02));
-    float rails=exp(-3.*abs(abs(p.x)-6.39));
-    vec3 sky=vec3(.019,.144,.213)*(.45+.55*R.y);
-    float flow=exp(-sq((abs(p.z-eye.z)-max(.0,eventAge)*13.)*.32))*eventGlow;
-    float phase=.5+.5*cos(p.z*.72+now*.73);
-    vec3 metal=k==31.?vec3(.012,.026,.044):vec3(.068,.123,.175);
-    vec3 machining=texture2D(mineral,vec2(p.z+.48*p.x,p.y+.22*p.x)*vec2(.16,.73)).rgb;
-    float scratch=machining.r-.51;
-    c=metal*(.38+.52*up+.33*nl+.09*grain+.27*scratch)+sky*(.147+.24*rim+.12*phase+.116*scratch);
-    c+=vec3(.064,.117,.134)*pow(sat(R.y+.13*(machining.g-.5)),13.)*(.42+.35*scratch);
-    c+=vec3(.084,.54,.83)*(.32*rails+.067*exp(-2.*abs(height-8.14))+flow*.72);
-    c+=vec3(.016,.132,.174)*caustic(vec2(p.x+p.y,p.z)*.51)*(.24+.76*up);
-    if(p.y<.126)c*=.71+.29*smoothstep(.0,.018,slats);
-    if(k==32.)c=vec3(1.25,3.22,4.15)*(.86+flow)+flow*vec3(2.2);
-    if(k==33.)c=vec3(4.61,1.48,.091);
-    if(k==31.&&height>7.8){
-      float rib=abs(fract(atan(p.x,p.y)*12.)-.5);
-      c*=.78+.21*smoothstep(.0,.04,rib);
-      c+=vec3(.019,.11,.16)*pow(sat(R.y),5.);
+    if(k>=50.){
+      float elevation=sat(-v.y);
+      float range=k==51.?abs(p.x):abs(p.z);
+      float fog=smoothstep(10.,38.,dist);
+      float silver=.46+.78*abs(dot(n,sun))+.36*up;
+      vec3 backlight=vec3(.009,.176,.222)*(.16+elevation);
+      vec3 body=vec3(.002,.021,.035)*silver+backlight*(.081+.72*fog);
+      return mix(body,backlight,smoothstep(34.,41.,range));
     }
+    float radius=length(p.xy);
+    float rib=abs(mod(p.z+2.7,5.4)-2.7);
+    float flow=exp(-sq((abs(p.z-eye.z)-max(.0,eventAge)*13.)*.32))*eventGlow;
+    vec2 plane=abs(n.z)>.7?p.xy:vec2(p.z,p.y+.56*p.x);
+    vec3 patina=texture2D(mineral,plane*vec2(.27,.59)).rgb;
+    vec3 metal=k==31.?vec3(.035,.053,.061):vec3(.245,.276,.283);
+    float seam=min(abs(fract(plane.x*.74)-.5),abs(fract(plane.y*.88)-.5));
+    float ao=(.61+.39*smoothstep(.0,.4,p.y))*(.66+.34*smoothstep(.03,.56,rib));
+    float polish=sat(R.y+.18*(patina.g-.5));
+    c=metal*(.138+.62*up+.22*nl)*vec3(.49,.87,1.)*(.54+patina.r);
+    c+=vec3(.084,.143,.162)*(.38*rim+.13*polish+.39*pow(polish,18.));
+    c*=ao*(.61+.39*smoothstep(.0,.014,seam));
+    float strip=exp(-sq((abs(p.x)-6.4)*2.9));
+    c+=vec3(.15,.38,.51)*strip+flow*vec3(.0,.38,.84);
+    if(radius>7.8){
+      float joint=abs(fract(atan(p.x,p.y)*7.64+.5)-.5);
+      c*=.54+.46*smoothstep(.012,.044,joint);
+      float bolt=length(vec2(joint-.087,radius-8.27));
+      c+=vec3(.092,.127,.141)*(1.-smoothstep(.022,.041,bolt));
+      c+=vec3(.53,.409,.242)*exp(-2.48*abs(p.y-3.49)-rib*2.);
+    }
+    if(k==32.)c=vec3(3.7,3.32,2.49)*(.81+flow)+flow*vec3(.2,3.,6.);
+    if(k==33.)c=vec3(2.61,.64,.063);
     if(k==30.&&abs(p.z)>26.6&&abs(p.x)<3.3&&p.y<4.27){
       vec2 port=p.xy-vec2(0.,2.21);
       float d=length(port),a=atan(port.y,port.x);
-      c*=.67+.17*cos(19.*d);
-      if(d<1.36)c=mix(vec3(.002,.066,.127),vec3(.073,.411,.586),.51+.32*port.y);
-      c+=vec3(.09,1.66,2.33)*exp(-sq(24.*(d-1.37)));
-      if(abs(d-1.68)<.047&&cos(a*14.)>-.19)c=vec3(1.9,1.21,.54);
-      if(abs(d-1.57)<.063)c=vec3(.01,.024,.037);
+      c*=.74+.21*cos(19.*d);
+      if(d<1.36)c=mix(vec3(.002,.026,.046),vec3(.04,.235,.243),.51+.32*port.y);
+      if(abs(d-1.45)<.088)c=vec3(.04,.056,.062)*(.8+.65*sin(a));
+      if(abs(d-1.64)<.054&&cos(a*20.)>.85)c=vec3(.24,.202,.137);
+      c*=.38+.62*smoothstep(.01,.044,abs(p.x));
     }
-    return mix(c,vec3(.003,.064,.12),1.-exp(-dist*.013));
+    return mix(c,vec3(.011,.079,.107),1.-exp(-dist*.009));
   }
+  float grain=texture2D(stoneMap,tc*.52).g;
   if(lake>.5){
     vec3 frost=vec3(.41,.613,.82),air=vec3(.088,.153,.234);
     vec3 pulse=vec3(.028,.415,.304)*(.31+.21*lights+.43*eventGlow);

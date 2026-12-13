@@ -3,7 +3,7 @@
 // each arch, spruce and layer of rock costs only its parameters in the package.
 const {sin,cos,PI,abs,pow}=Math,TAU=2*PI,R=100/TAU;
 function landscape(T,v,ridges){
-  const geo=new T.BufferGeometry(),xyz=[],uv=[],kind=[],index=[];
+  const geo=new T.BufferGeometry(),xyz=[],uv=[],kind=[],index=[],paths=[];
   let seed=48547;
   const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
   function grid(k,m,n,fn,scaleX=1,scaleY=1){
@@ -22,7 +22,7 @@ function landscape(T,v,ridges){
     }
   }
   function arch(k,z,r,width,d,a=0,b=PI,rotate=0,offset=0){
-    const span=Math.ceil((b-a)*28);
+    const span=Math.ceil((b-a)*(v.id==='station'?16:28));
     function at(t,s,l){
       const q=a+(b-a)*t,x=(r+width*s)*cos(q)+offset;
       return [x*cos(rotate)+l*sin(rotate),.026+(r+width*s)*sin(q),z+l*cos(rotate)-x*sin(rotate)];
@@ -56,11 +56,15 @@ function landscape(T,v,ridges){
   }
   function station(){
     pool();
-    for(const z of [-26.6,-22.6,-17,-11,-5,.4,6.1,11.25,17.5,23.6,26.6]){
+    for(let i=-5;i<=5;i++){
+      const z=i*5.4;
       arch(31,z,8.12,.51,.62);
       arch(30,z+.219,8.09,.278,.26);
       arch(30,z-.219,8.09,.278,.26);
-      for(const a of [.155,.876,1.84,2.56])arch(32,z,8.053,.09,.15,a,a+.38);
+      for(const a of [.36,PI-.54]){
+        arch(31,z,8.01,.1,.32,a-.024,a+.204);
+        arch(32,z,7.995,.019,.104,a,a+.18);
+      }
       for(const s of [-1,1]){
         block(30,8.016*s,.82,z,.548,1.56,1.13);
         block(31,8.016*s,1.45,z,.568,.131,1.14);
@@ -68,10 +72,10 @@ function landscape(T,v,ridges){
       }
     }
     for(const s of [-1,1]){
-      for(const theta of [.16,.2,.61,1.22]){
+      for(const theta of [.19,.78,1.37]){
         const X=8.36*cos(theta)*s,Y=8.36*sin(theta);
         block(30,X,Y,0,.09,.11,54.36);
-        block(31,X+.04*s,Y+.22,0,.051,.051,54.36);
+        block(31,X-.065*s,Y-.04,0,.051,.051,54.36);
       }
       block(31,8.2*s,.403,0,.78,.66,52);
       block(30,8.2*s,.789,0,.83,.135,52);
@@ -84,14 +88,65 @@ function landscape(T,v,ridges){
       block(7,s*7.61,1.09,0,.044,.043,50);
       const z=27.32*s;
       arch(31,z,.005,8.63,.24);
-      for(let j=0;j<10;j++)arch(30,z-.186*s,4.6+.192*j,.053,.161);
-      arch(32,z-.255*s,6.91,.112,.1);
-      if(s===1)arch(33,z-.26*s,4.25,.035,.078);
+      for(const r of [4.6,6.86,7.87])arch(30,z-.186*s,r,.17,.161);
+      arch(31,z-.255*s,6.91,.112,.1);
+      block(32,0,4.55,z-.35*s,1.63,.07,.14);
       for(const k of [-1,1]){
         block(30,k*1.63,2.131,z-.35*s,3.21,4.29,.62);
-        block(32,k*3.34,2.14,z-.51*s,.054,4.14,.12);
+        block(31,k*3.34,2.14,z-.51*s,.054,4.14,.12);
       }
     }
+    shoals();
+  }
+  // In the room batch, bakeUV stores the path origin, uv stores height
+  // and signed speed. The small fish have a keel so they also read from below.
+  function shoals(){
+    function animal(k,x,y,z,speed,size,shape){
+      function point(u,h,w){
+        xyz.push(u*size,h*size,w*size);uv.push(y,speed);
+        paths.push([kind.length,x,z]);kind.push(k);
+        return kind.length-1;
+      }
+      shape(point);
+    }
+    function fish(pt){
+      const snout=pt(.51,0,0),top=pt(.17,.139,0),belly=pt(.16,-.114,0),tail=pt(-.34,0,0);
+      for(const side of [-1,1]){
+        const flank=pt(.113,0,.069*side);
+        index.push(snout,top,flank,top,tail,flank,tail,belly,flank,belly,snout,flank);
+      }
+      index.push(tail,pt(-.53,.136,0),pt(-.427,0,0),tail,pt(-.427,0,0),pt(-.54,-.124,0),
+        top,pt(-.091,.186,0),pt(-.05,.065,0));
+    }
+    for(const side of [-1,1])for(let j=0;j<6;j++){
+      const sign=j%2?1:-1,far=j%3===2;
+      const height=[5.3,8.7,6.8,6.1,10.2,8.1][j],speed=sign*(.72+.52*rand());
+      for(let i=0;i<(far?48:27);i++){
+        const f=rand()-.5,breadth=1-2.8*f*f;
+        const z=(j-2)*15.5+f*12+side*1.4;
+        const x=side*((far?19:11.6)+3.2*breadth*(rand()-.5)+1.3*f);
+        const y=height+3.7*breadth*(rand()-.5)+1.6*sin(.41*z+j);
+        animal(50,x,y,z,speed,.41+rand()*.56,fish);
+      }
+    }
+    // Broad, swept pectoral fins, two cephalic lobes and a tapering whip.
+    function ray(pt){
+      for(const side of [-1,1]){
+        let last;
+        for(let j=0;j<=12;j++){
+          const t=j/12,w=t*side;
+          const front=.39-.54*t-.19*t*t+.063*sin(t*PI);
+          const back=front-(.91-.48*t)*pow(1-t,.69);
+          const row=[pt(front,0,w),pt(front*.62+back*.38,-.113*(1-t),w),pt(back,.023,w)];
+          if(last)for(let i=0;i<2;i++)index.push(last[i],row[i],row[i+1],last[i],row[i+1],last[i+1]);
+          last=row;
+        }
+        index.push(pt(.28,0,.07*side),pt(.57,-.02,.112*side),pt(.22,0,.169*side));
+      }
+      index.push(pt(-.42,0,.019),pt(-.42,0,-.019),pt(-1.31,-.07,0));
+    }
+    for(const [x,z,s] of [[-12,-8,1.21],[-7,11,1.06],[26,-22,-1.14]])
+      animal(51,x,11.6+rand()*2,z,s,2.34+rand()*.51,ray);
   }
   // Smooth value noise in metres. Keep angular rings periodic at the seam.
   function field(x,y){
@@ -315,7 +370,9 @@ function landscape(T,v,ridges){
   if(v.id==='canyon')canyon();
   geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  geo.setAttribute('bakeUV',new T.Float32BufferAttribute(new Float32Array(kind.length*2),2));
+  const bake=new Float32Array(kind.length*2);
+  for(const [i,x,z] of paths){bake[2*i]=x;bake[2*i+1]=z;}
+  geo.setAttribute('bakeUV',new T.Float32BufferAttribute(bake,2));
   geo.setAttribute('kind',new T.Float32BufferAttribute(kind,1));
   geo.setIndex(index);geo.computeVertexNormals();
   return geo;

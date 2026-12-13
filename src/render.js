@@ -54,7 +54,11 @@ function makeRenderer(T,renderer,textures,loadWorld){
     mats.push(m);return m;
   }
   const shadow=mat(S.shadowVert,S.shadowFrag),tiles=mat(S.roomVert(false),S.roomFrag(false)),occluder=mat(S.contactVert,S.shadowFrag);
-  const [sky,water,blur,post]=[S.skyFrag,S.waterFrag,S.softFrag,S.postFrag].map(f=>mat(S.triVert,f,false));
+  // Draw at far depth after opaque surfaces. Only gaps in the hull, roof
+  // and landscape need the ocean, cloud and aurora fragment programs.
+  const sky=mat(S.skyVert,S.skyFrag);
+  sky.depthWrite=false;
+  const [water,blur,post]=[S.waterFrag,S.softFrag,S.postFrag].map(f=>mat(S.triVert,f,false));
   const copy=mat(S.triVert,S.copyFrag,false);
   const fsGeom=new T.BufferGeometry();
   fsGeom.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
@@ -232,7 +236,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     data.rightV.setFromMatrixColumn(camera.matrixWorld,0);
     data.upV.setFromMatrixColumn(camera.matrixWorld,1);
     renderer.setRenderTarget(refl?mirrorMap:baseMap);renderer.clear();
-    tri.material=sky;renderer.render(screen,flat);renderer.render(scene,camera);renderer.render(arms,camera);
+    renderer.render(scene,camera);renderer.render(arms,camera);tri.material=sky;renderer.render(screen,flat);
   }
   let lastFrame=null,backdrop=-1,revision=-1;
   function invalidate(){backdrop=-1;lastFrame=null;}

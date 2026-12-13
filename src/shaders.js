@@ -3,12 +3,13 @@ const {sky,sculpture,band}=require('./atmosphere.js');
 const {windows,mosaic}=require('./baths.js');
 const {rings,rainVert,rainFrag}=require('./rain.js');
 const {skinning,lightFrame,contactVert,materials}=require('./materials.js');
-const triVert=`
+const screenVert=z=>`
 precision highp float;
 attribute vec3 position;
 varying vec2 st;
-void main(){st=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}
+void main(){st=position.xy*.5+.5;gl_Position=vec4(position.xy,${z}.,1.);}
 `;
+const triVert=screenVert(0),skyVert=screenVert(1);
 const root=`
 precision highp float;
 uniform vec3 eye, sun, look, rightV, upV;
@@ -182,6 +183,20 @@ void main(){
     P.x+=.018*sin(P.z*2.3+now*.86)+.009*sin(3.1*P.x+now*1.81);
     P.y+=.012*sin(P.y*2.42+P.x*1.74-now*1.29);
   }
+  if(kind==50.){
+    float beat=now*8.4+bakeUV.x*4.7+uv.x*1.3;
+    float z=mod(bakeUV.y+now*uv.y+48.,96.)-48.;
+    float bend=sin(.36*z+uv.x*.28);
+    P=vec3(bakeUV.x+position.z+.82*bend+.31*min(position.x,0.)*sin(beat),
+           uv.x+position.y+.31*sin(.42*z+now*.29)+.05*sin(beat*.38),
+           z+sign(uv.y)*position.x+.21*sin(beat*.17));
+  }else if(kind==51.){
+    float x=mod(bakeUV.x+now*uv.y+42.,84.)-42.;
+    float wing=abs(position.z);
+    P=vec3(x+sign(uv.y)*position.x,
+           uv.x+position.y+.52*sin(.33*now+bakeUV.y)+.22*wing*wing*sin(1.87*now-.62*wing+bakeUV.y),
+           bakeUV.y+position.z+1.6*sin(.16*x));
+  }
   vec3 localNormal=normal;
   if(kind==19.)localNormal.z/=max(.001,dot(modelMatrix[2].xyz,modelMatrix[2].xyz));
   N=mat3(modelMatrix)*localNormal;
@@ -249,7 +264,14 @@ void main(){
     float rip=texture2D(waveMap,p.xz*.048+.005*now).b;
     c=vec3(.014,.049,.083)+vec3(.031,.134,.164)*rip;
   }else if(k>=30.)c=finishRoom(p,n,V,R,k,dist);
-  else if(k==1.){
+  else if(k==1.&&station>.5&&abs(n.y)>.9&&abs(p.x)<1.36&&abs(p.z)<23.4){
+    // The observation strip has no tile joints or ceramic glaze.
+    float frame=abs(fract(p.z*.25)-.5);
+    float web=caustic(p.xz*1.29+vec2(-1.3,.09));
+    c=mix(vec3(.002,.028,.049)+vec3(.005,.102,.16)*web,vec3(.012,.052,.087),smoothstep(.431,.48,frame));
+    c+=vec3(.016,.34,.68)*exp(-sq((frame-.422)*158.));
+    c+=vec3(.034,.51,.83)*(1.-smoothstep(.025,.06,1.36-abs(p.x)));
+  }else if(k==1.){
     vec3 gi=vec3(.53,.65,.689);
     float wet=1.-smoothstep(.08,.204,p.y);
     vec3 base;
@@ -355,12 +377,6 @@ void main(){
       if(station>.5){
         vec2 q=abs(p.xz);
         float rim=1.-smoothstep(.025,.06,abs(q.x-1.36));
-        if(q.x<1.36&&abs(oldNormal.y)>.9&&q.y<23.4){
-          float frame=abs(fract(p.z*.25)-.5);
-          float beam=smoothstep(.431,.48,frame);
-          c=mix(vec3(.002,.028,.049)+vec3(.005,.102,.16)*web,vec3(.012,.052,.087),beam);
-          c+=vec3(.016,.34,.68)*exp(-sq((frame-.422)*158.));
-        }
         c+=vec3(.034,.51,.83)*rim;
       }
       if(lake>.5)c*=vec3(.36,.59,.74);
@@ -918,4 +934,4 @@ void main(){
   gl_FragColor=vec4(hdr(c),1.);
 }
 `;
-module.exports={rainVert,rainFrag,copyFrag,contactVert,sprayVert,sprayFrag,triVert,roomVert,roomFrag,shadowVert,shadowFrag,skyFrag,waterFrag,softFrag,postFrag};
+module.exports={rainVert,rainFrag,copyFrag,contactVert,sprayVert,sprayFrag,triVert,skyVert,roomVert,roomFrag,shadowVert,shadowFrag,skyFrag,waterFrag,softFrag,postFrag};
