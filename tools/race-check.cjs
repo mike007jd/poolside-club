@@ -38,6 +38,32 @@ function run(w,id,kind='casual',{hz=60,seed=8,wall=0,collect=false,target=null}=
   game.show(s.venue);
   return result;
 }
+// Accept a swimmer's invitation with real touch input, including the dive and timed turns.
+function visitFriend(w,l){
+  const {game:g,club:c}=w,s=g.s;
+  g.show(venue(l.venue));
+  assert(c.admit(l.venue,'',l.face)&&g.dive());
+  assert.equal(!!s.scull,l.stat==='glides');
+  // Run the input, physics and sensor loop. Water ripples do not contribute to the goals.
+  s.water.tick=()=>{};
+  const tap=(x,id)=>{g.input('down',x,.25,id);g.input('up',x,.61,id);};
+  if(l.stat==='sightings')g.input('down',.76,.46,4);
+  let side=.76;
+  for(let f=0;f<82*60;f++){
+    if(l.stat==='sightings'&&f===246)g.input('up',.76,.46,4);
+    if(s.mode==='turn'){
+      if(s.turn>=1.51&&!s.entry.tap)tap(.74,1);
+    }else if(s.scull){
+      if(f%100===0)g.input('down',.34,.42,1);
+      if(f%100===37)g.input('up',.34,.42,1);
+    }else if(f%34===0&&(l.stat!=='float'||s.advance<5.2))tap(side=1-side,1);
+    g.tick(1/60);w.wait(1/60);
+    if(f%20===0&&c.invitation().progress>=l.goal)break;
+  }
+  const result=c.leave();
+  g.show(s.venue);
+  return result;
+}
 function compare(){
   const rows=[];
   for(const kind of ['slow','mash','mashpull','uneven','casual','skilled','expert','steady']){
@@ -54,5 +80,5 @@ function compare(){
   }
   console.table(rows);
 }
-module.exports={run};
+module.exports={run,visitFriend};
 if(require.main===module)compare();

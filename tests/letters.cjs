@@ -7,34 +7,15 @@ const {dayOf}=require('../src/meta/calendar.js');
 const {LETTERS}=require('../src/meta/letters.js');
 const {CARDS,GUESTS}=require('../src/meta/clubhouse.js');
 const {createGame}=require('../src/game-core.js');
-const {venue}=require('../src/venues.js');
+const {visitFriend}=require('../tools/race-check.cjs');
 const {lobby}=require('../src/app/model.js');
 
 function swim(l){
   const day=dayOf(Date.now()),breast=l.stat==='chain'||l.stat==='swift0';
   const c=createClub({load:()=>({v:VERSION,hand:'male',letters:{[l.face]:{day}},day,tickets:0,settings:{breast}})});
-  const g=createGame({play(){},layers(){},stop(){}},c),s=g.s;
-  g.show(venue(l.venue));
+  const game=createGame({play(){},layers(){},stop(){}},c);
   assert(c.entry(l.venue)==='tickets'||c.entry(l.venue)==='locked');
-  assert(c.admit(l.venue,'',l.face)&&g.dive());
-  assert.equal(!!s.scull,l.stat==='glides');
-  // Run the input, physics and sensor loop. Water ripples do not contribute to the goals.
-  s.water.tick=()=>{};
-  const tap=(x,id)=>{g.input('down',x,.25,id);g.input('up',x,.61,id);};
-  if(l.stat==='sightings')g.input('down',.76,.46,4);
-  let side=.76;
-  for(let f=0;f<82*60;f++){
-    if(l.stat==='sightings'&&f===246)g.input('up',.76,.46,4);
-    if(s.mode==='turn'){
-      if(s.turn>=1.51&&!s.entry.tap)tap(.74,1);
-    }else if(s.scull){
-      if(f%100===0)g.input('down',.34,.42,1);
-      if(f%100===37)g.input('up',.34,.42,1);
-    }else if(f%34===0&&(l.stat!=='float'||s.advance<5.2))tap(side=1-side,1);
-    g.tick(1/60);
-    if(f%20===0&&c.invitation().progress>=l.goal)break;
-  }
-  const result=c.leave();
+  const result=visitFriend({club:c,game,wait(){}},l);
   assert.equal(result.delivered,true,l.face+' '+l.task);
   assert.equal(c.ledger.breast,breast);
   assert.equal(c.tickets,0);

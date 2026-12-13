@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// node tools/retention.cjs [分钟] [连续回访天数] [每组随机种子数]
+// node tools/retention.cjs [分钟] [连续回访天数] [每组随机种子数] [各天活跃占比，逗号分隔]
 // 用真实划水输入与存档模拟固定时长的玩法路线，包含界面和视频耗时。
 // 自选率、填充率、完播率、回访天数都是情景输入，不能当作线上留存或收入。
 'use strict';
 const assert=require('node:assert/strict');
 const {fresh,swim,PLAYERS,rng,due}=require('./economy.cjs');
-const {run}=require('./race-check.cjs');
+const {run,visitFriend}=require('./race-check.cjs');
 const {PLACEMENT}=require('../src/meta/ads.js');
 
 async function simulate({minutes=15,days=2,kind='casual',seed=1,accept=.35,fill=.9,complete=.85,seconds=25}={}){
+  assert([accept,fill,complete].every(n=>n>=0&&n<=1)&&seconds>=6);
   const w=fresh({ads:true}),c=w.club,start=w.now;
   const choice=rng(seed*137),cafe=rng(seed*317),supply=rng(seed*41),plan=PLAYERS[kind](rng(seed));
   const rows=[];
@@ -18,7 +19,7 @@ async function simulate({minutes=15,days=2,kind='casual',seed=1,accept=.35,fill=
     const remaining=()=>minutes*60-(w.now-start-day*86400000)/1000;
     const idle=s=>w.wait(Math.max(0,Math.min(s,remaining())));
     const previous=c.coins,meters=c.totals().meters;
-    const log={day:day+1,offers:0,requests:0,shown:0,completed:0,video:0,swum:0,races:0,sessions:0,cups:0,spend:0,by:{}};
+    const log={day:day+1,offers:0,requests:0,shown:0,completed:0,video:0,swum:0,races:0,sessions:0,cups:0,letters:0,goals:0,spend:0,by:{}};
     w.host.showAd=(id,type)=>{
       assert.equal(type,'rewarded');log.requests++;
       if(supply()>=fill){idle(1);return false;}
@@ -40,6 +41,17 @@ async function simulate({minutes=15,days=2,kind='casual',seed=1,accept=.35,fill=
       c.dismiss();
       if(remaining()<10)return;
       if(c.signin().canSign){idle(4);if(!await offer('signin_double'))c.signIn();}
+      if(r.delivered&&remaining()>=6){
+        idle(6);
+        if(!await offer('letter_double',{face:r.letter}))assert(c.claimLetter(r.letter));
+        log.letters++;
+      }
+      const {due:ready,day,goal}=c.logbook().today;
+      if(ready&&remaining()>=4){
+        idle(4);
+        if(!await offer('distance_double',{day,goal}))assert(c.claimGoal(day,goal));
+        log.goals++;
+      }
       if(c.clubhouse().cash){idle(4);if(!await offer('house_double'))c.withdraw();}
       for(const guest of c.clubhouse().guests){
         if(remaining()<4||!guest.ready||!c.serve(guest.face))continue;
@@ -72,6 +84,14 @@ async function simulate({minutes=15,days=2,kind='casual',seed=1,accept=.35,fill=
       idle(6);
     }
     idle(day?3:7);
+    const mail=c.mailbox().items.find(x=>x.ready&&!x.complete);
+    if(mail&&remaining()>=100){
+      c.openLetter(mail.face);idle(8);
+      const t=w.now,r=visitFriend(w,mail);
+      assert(r.delivered);
+      log.swum+=(w.now-t)/1000;
+      await afterVisit(r);
+    }
     for(const id of ['sprint','daily','lake']){
       if(remaining()<(id==='lake'?115:68))break;
       const t=w.now,r=run(w,id,kind,{seed:seed+day,hz:30,collect:true});
@@ -99,23 +119,41 @@ async function simulate({minutes=15,days=2,kind='casual',seed=1,accept=.35,fill=
   }
   return rows;
 }
-async function compare(minutes,days,count){
-  assert(minutes>=2&&minutes<=120&&days>=1&&days<=30&&count>=1&&count<=50);
+// Active shares are assumptions, relative to the original cohort (launch day = 1).
+// The conditional paths model consecutive sessions. No conversion from a callback to real paid revenue.
+function economics(rows,active){
+  assert.equal(active.length,rows.length);
+  assert(active[0]===1&&active.every(n=>n>=0&&n<=1));
+  const weighted=key=>rows.reduce((n,r,i)=>n+active[i]*r[key],0);
+  const activeDays=active.reduce((n,x)=>n+x,0);
+  const shown=weighted('shown'),completed=weighted('completed');
+  const needed=units=>units?1000/units:null;
+  return {activeDays,shown,completed,perActive:shown/activeDays,perActiveComplete:completed/activeDays,
+    ecpmDAU:needed(shown/activeDays),ecpmLaunch:needed(rows[0].shown),ecpmCohort:needed(shown),ecpmComplete:needed(completed)};
+}
+async function compare(minutes,days,count,curve){
+  assert(minutes>=2&&minutes<=120&&Number.isInteger(days)&&days>=1&&days<=30&&Number.isInteger(count)&&count>=1&&count<=50);
+  const active=curve?curve.split(',').map(Number):Array(days).fill(1);
+  const round=n=>n==null?'—':+n.toFixed(2);
+  const columns=['day','metres','swum','video','cups','letters','goals','offers','requests','shown','completed','income','spend','level','rooms','stamps','tomorrow'];
+  console.log('假设每次 '+minutes+' 分钟，填充 90%，完播 85%，每条 25 秒，早退 6 秒。每组 '+count+' 条路径。');
+  console.log('各天活跃人数 / 首日新用户，情景输入',active.join(' / '));
   for(const accept of [0,.35,.7,1]){
     const list=[];
     for(let seed=1;seed<=count;seed++)list.push(await simulate({minutes,days,seed,accept}));
-    console.log('每次 '+minutes+' 分钟，自选率假设 '+Math.round(accept*100)+'%，填充 90%，完播 85%，每条 25 秒，共 '+count+' 条路径');
-    const average=(rows,k)=>+(rows.reduce((n,row)=>n+row[k],0)/rows.length).toFixed(2);
-    const summary=Array.from({length:days},(_,i)=>{
-      const rows=list.map(a=>a[i]);
-      return Object.fromEntries(['day','metres','swum','video','cups','requests','shown','completed','income','spend','level','rooms','stamps','tomorrow']
-        .map(k=>[k,average(rows,k)]));
-    });
-    console.table(summary);
-    // eCPM is for paid impressions. This conservative sensitivity calculation uses completions as a proxy.
-    const n=average(list.flat(),'completed')*days;
-    console.log('在这些回访和播放假设下，只按完整观看计，每名玩家达到 1 元需有效 eCPM',n?(1000/n).toFixed(2):'无广告');
+    console.log('玩家主动选择比例假设 '+Math.round(accept*100)+'%');
+    const summary=Array.from({length:days},(_,i)=>Object.fromEntries(columns.map(k=>[k,list.reduce((sum,a)=>sum+a[i][k],0)/count])));
+    console.table(summary.map(row=>Object.fromEntries(columns.map(k=>[k,round(row[k])]))));
+    const econ=economics(summary,active);
+    console.log('累计人均展示',round(econ.shown),'完播',round(econ.completed),'每活跃日展示',round(econ.perActive));
+    console.log('假设每次展示均计费，达到 1 元所需净 eCPM，首日',round(econ.ecpmLaunch),'每活跃日',round(econ.ecpmDAU),
+      days+' 天累计',round(econ.ecpmCohort),'若仅完播计费，累计需',round(econ.ecpmComplete));
+    if(!econ.shown)continue;
+    console.table([20,40,80,120].map(ecpm=>({
+      '假设净 eCPM':ecpm,'首日':round(ecpm*summary[0].shown/1000),'ARPDAU':round(ecpm*econ.perActive/1000),
+      '每名新增累计':round(ecpm*econ.shown/1000),'仅计完播的累计':round(ecpm*econ.completed/1000)
+    })));
   }
 }
-module.exports={simulate};
-if(require.main===module)compare(+process.argv[2]||15,+process.argv[3]||2,+process.argv[4]||3).catch(e=>{console.error(e);process.exitCode=1;});
+module.exports={simulate,economics};
+if(require.main===module)compare(+process.argv[2]||15,+process.argv[3]||2,+process.argv[4]||3,process.argv[5]).catch(e=>{console.error(e);process.exitCode=1;});
