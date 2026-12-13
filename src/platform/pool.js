@@ -51,7 +51,12 @@ function createPool({screen,club,preview,assets,world,install}){
 
   function start(){
     if(engine)return engine;
-    engine=loadScript(world,'PoolWorld').then(runtime=>{
+    engine=loadScript(world,'PoolWorld').then(async runtime=>{
+      // Let an input queued during parsing run before creating the WebGL context.
+      if(!preview){
+        if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
+        else await new Promise(done=>setTimeout(done,0));
+      }
       if(closed)throw Error('泳池已关闭');
       install(runtime);
       const {T,makeRenderer}=runtime;
@@ -59,7 +64,8 @@ function createPool({screen,club,preview,assets,world,install}){
       let renderer;
       try{renderer=new T.WebGLRenderer({canvas:screen,antialias:false,alpha:false,powerPreference:'high-performance'});}
       catch(e){e.needsWebGL=true;throw e;}
-      render=makeRenderer(T,renderer,textures,v=>worlds[v.id]);
+      const bay=!preview&&!club.active?{night:club.ledger.night}:null;
+      render=makeRenderer(T,renderer,textures,v=>worlds[v.id],bay);
       if(size)render.resize(...size);
       return runtime;
     }).catch(e=>{engine=null;throw e;});

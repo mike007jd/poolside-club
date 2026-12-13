@@ -20,7 +20,7 @@ const GALLERY_CAMERA={
   reef:{x:2.53,y:2.07,pitch:.096,yaw:-.66,span:17.5}
 };
 
-function makeRenderer(T,renderer,textures,loadWorld){
+function makeRenderer(T,renderer,textures,loadWorld,bay){
   const vec=(...p)=>new T.Vector3(...p);
   const BAY_DAY=vec(...SUN).normalize(),BAY_NIGHT=vec(.328,.162,-.934).normalize();
   const pack=(width,height=width,depthBuffer=true)=>new T.WebGLRenderTarget(width,height,{depthBuffer,stencilBuffer:false});
@@ -272,6 +272,12 @@ function makeRenderer(T,renderer,textures,loadWorld){
   const glints=require('./gleam.js').makeGleam(T,mat);
   const lanterns=require('./night.js').lanterns(T,mat);
   const regatta=require('./regatta.js').regatta(T,mat,S.root);
+  // Start linking the opening bay while its images and mesh decode. The dummy
+  // mesh groups only the fullscreen and geometry programs. It is never drawn.
+  if(bay&&renderer.extensions.has('KHR_parallel_shader_compile')){
+    renderer.compile(new T.Mesh(fsGeom,[tiles,water,sky,post,blur,shadow]),camera,scene);
+    renderer.compile(bay.night?lanterns.layer:regatta.layer,camera);
+  }
   const swimmersBelow=require('./companions.js').companions(T,mat);
   let glinting=false,following=false;
   // One screen-aligned stroke per falling drop. The shader uses the same
