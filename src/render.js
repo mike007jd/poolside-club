@@ -43,7 +43,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     mineral:stoneMap,rockMap:stoneMap,summits:textures.summits,firMap:textures.spruce,
     mirror:0,solar:solar.texture,baseMap:baseMap.texture,mirrorMap:mirrorMap.texture,mainMap:mainMap.texture,
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,halation:halation.texture,px:new T.Vector2(),
-    breakers:Array.from({length:4},()=>new T.Vector4()),
+    reefShade:new T.Vector4(),breakers:Array.from({length:4},()=>new T.Vector4()),
     droplets:Array.from({length:16},()=>new T.Vector4()),motion:new T.Vector4(),
     waterMap,fieldInfo:vec(),fish:0,fishBeat:0,night:0,wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,reef:0,reefRadius:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,opened:0,
     bones:null,bandWidth:1,stepUV:new T.Vector2(),first:1,source:mainMap.texture,
@@ -71,20 +71,23 @@ function makeRenderer(T,renderer,textures,loadWorld){
   const add=geo=>{const obj=new T.Mesh(geo,tiles);scene.add(obj);return obj;};
   const surfaces=[tiles];
   let venue=null,architecture=[],trimRoom=null,reef;
+  async function prepareReef(){
+    if(!reef&&!disposed)reef=await createReef(T,mat,S,()=>disposed);
+  }
   function useVenue(s){
     if(venue===s.venue)return;
     for(const mesh of architecture){scene.remove(mesh);mesh.geometry.dispose();}
     venue=s.venue;trimRoom=null;
     for(const id of ['station','lake','canyon','reef'])unis[id].value=s[id]?1:0;
     unis.rockMap.value=s.canyon?textures.strata:s.lake?textures.gneiss:stoneMap;
-    if(s.reef){reef??=createReef(T,mat,S);reef.bake(renderer,solar,camera);architecture=[];}
+    if(s.reef){reef.bake(renderer,solar,camera);architecture=[];}
     else if(venue.index>=3)architecture=[add(landscape(T,venue,loadWorld(venue)))];
     else{
       const batch=roomBatch(T,loadWorld(venue));
       architecture=[add(batch.geometry)];
       trimRoom=batch.trim;
     }
-    const surface=surfaces[venue.index]??=mat(S.roomVert(false),S.roomFrag(false,venue));
+    const surface=s.reef?tiles:(surfaces[venue.index]??=mat(S.roomVert(false),S.roomFrag(false,venue)));
     // Use the same compiled program for everything in this layer, even
     // objects that only become visible during the first turn.
     for(const mesh of scene.children)mesh.material=surface;
@@ -332,7 +335,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     data.upV.setFromMatrixColumn(camera.matrixWorld,1);
     if(trimRoom)trimRoom(camera,refl);
     renderer.setRenderTarget(refl?mirrorMap:baseMap);renderer.clear();
-    if(state.reef){reef.place(state,refl);renderer.render(reef.layer,camera);}
+    if(state.reef){reef.place(state,refl,camera);renderer.render(reef.layer,camera);}
     else renderer.render(scene,camera);
     renderer.render(arms,camera);
     tri.material=state.reef?reef.sky:sky;
@@ -431,6 +434,6 @@ function makeRenderer(T,renderer,textures,loadWorld){
     reef?.dispose();glints.dispose();swimmersBelow.dispose();lanterns.dispose();renderer.dispose();
   }
   function capture(s){invalidate();draw(s);return renderer.domElement;}
-  return {resize,draw,capture,lens:data.lens,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,destroy};
+  return {resize,draw,capture,lens:data.lens,prepareReef,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,destroy};
 }
 module.exports={makeRenderer};

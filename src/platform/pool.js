@@ -5,7 +5,7 @@ const {VENUES}=require('../venues.js');
 
 const COMMON=['wave','finish','marble_01','teak_veneer','bay'];
 const REQUIRED={sunset:['sunset','loggia'],rain:['rain','court','grove'],baths:['baths','vault'],
-  aurora:['ridges','spruce','summits','gneiss'],canyon:['strata']};
+  aurora:['ridges','spruce','summits','gneiss'],canyon:['strata'],reef:['reef']};
 const MAPS=new Set([...COMMON,'mineral','spruce','summits','strata','gneiss','loggia','court','grove','vault','dermis','pores']);
 const LOW=['bay','loggia','wave','finish','dermis','pores'];
 const HANDS=Object.fromEntries(Object.entries(presets.HANDS).map(([type,h])=>[h.asset,type]));
@@ -76,6 +76,11 @@ function createPool({screen,club,preview,assets,world}){
   }
   // Fetch while Three.js is still in flight. The ready set only includes resources decoded into the renderer.
   async function load(key,upgrade=false){
+    if(key==='reef'){
+      await start();
+      if(!closed){await render.prepareReef();loaded.add(key);}
+      return;
+    }
     const id=!preview&&!upgrade&&LOW.includes(key)?'low_'+key:key;
     const source=MAPS.has(key)?assets.blob(id):key==='ridges'?assets.bytes(id):assets.mesh(id);
     const [data,{unpack,makeWorld}]=await Promise.all([source,start()]);

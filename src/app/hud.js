@@ -8,7 +8,7 @@
 // 不碰 DOM：节点只在 screens 和 ui 之间传递。
 const M=require('./model.js');
 const {raceHud,marker,feedback}=require('./race-hud.js');
-const {hint:reefHint}=require('../reef-route.js');
+const {hint:reefHint,FAUNA}=require('../reef-route.js');
 const HINT='左右交替轻点，或向下划水';
 // 各类反馈的大致时长（秒）：同一类排队，一条播完再播下一条（界面层的反馈是往同一个位置叠的）；金币飘字不排队。
 // 也用来推迟重建：节点重建会把正在播的反馈一起带走。
@@ -71,7 +71,7 @@ function createHud({club,ui,screens,host={},sound={}}){
     if(s.sceneAt!==b.sceneAt){b.sceneAt=s.sceneAt;if(!s.reef&&s.time-s.sceneAt<1)praise('发现 · '+v.note);}
     if(s.sighting&&b.sighting!==s.sighting.at){
       b.sighting=s.sighting.at;
-      if(s.time-b.sighting<1){praise('遇见 '+s.sighting.name+' · '+s.seen.length+'/6');buzz('light');}
+      if(s.time-b.sighting<1){praise('遇见 '+s.sighting.name+' · '+s.seen.length+'/'+FAUNA.length);buzz('light');}
     }
     const gliding=s.mode==='turn'&&s.turn>2;
     if(gliding&&!b.gliding){praise('蹬壁滑行');buzz('medium');}

@@ -1,5 +1,6 @@
 'use strict';
 const {builder,tone,times,plus,ring,mix,sequence,TAU}=require('./geometry.js');
+const {boathouse,boats}=require('./harbour.js');
 const {REEF}=require('../venues.js');
 const {PI,sin,cos,abs,pow}=Math;
 const R=REEF.length/TAU;
@@ -15,7 +16,8 @@ function ground(r,a){
   return t*(.201+cut(-t*.17)*.19+deep*.28)+.215*sin(t*1.4)*sin(8*a)-Math.max(0,r-R-2.6)*.49;
 }
 
-function land(T){
+// Keep landmarks in separate batches so the renderer can skip the ones behind the swimmer.
+function* land(T){
   const b=builder(T),{rod,box,oval,surface}=b,random=sequence(31873);
   function crag(p,width,height,depth,tint,density=8,rock=1){
     const twist=random()*6.28;
@@ -37,6 +39,7 @@ function land(T){
     p.push(sand.map((c,k)=>mix(c,greener[k],t)));
     return p;
   });
+  yield b.finish();
   function stackRock(a,r,h,radius){
     const jag=sequence(Math.floor(r*318+215*a));
     const base=ring(r,a,-3),offset=jag()*TAU;
@@ -67,11 +70,12 @@ function land(T){
   for(let i=0;i<28;i++){
     const a=random()*TAU,h=3+17*random()**2,r=67+random()*44;
     const x=3.5+random()*8.7;
-    crag(ring(r,a,h*.12-1),x,h,x*1.14,0x607b79,11,2);
+    crag(ring(r,a,h*.12-1),x,h,x*1.14,0x76837a,14,2);
     if(i%2)crag(ring(r,a+.064,h*.59-1),x*.54,.68*h,x*.61,0x547b57,8,2);
   }
+  yield b.finish();
   for(const [a,r,h,width] of [[.1,55,6,4],[1.15,57,15,5.05],[1.38,53,10,4.4],[.86,60,6.35,3.4],[2.85,48,6,8],[4.47,44,11,4],[4.81,48,5,6],[5.38,47,16,6.4]]){
-    stackRock(a,r,h,width);
+    stackRock(a,r,h,width);yield b.finish();
   }
   // A broken crown of basalt, with dense scrub below.
   for(let i=0;i<26;i++){
@@ -79,15 +83,18 @@ function land(T){
     crag(ring(r,a,2.15),1.61+random()*2.2,h,1.75+random()*1.92,0x917f68,10);
     crag(ring(r,a,1.58+h),2.1,1.08,2.05,0x436d25,8,4);
   }
+  yield b.finish();
   for(let i=0;i<115;i++){
     const a=random()*TAU,r=shore(a)-1.7-random()*5.2,y=ground(r,a);
     crag(ring(r,a,y+.41),1.1+random()*.8,.82+random()*1.85,1.44,
       times(tone(i%3?0x417737:0x779633),.74+.59*random()),6,4);
   }
+  yield b.finish();
   for(let i=0;i<78;i++){
     const a=random()*TAU,r=shore(a)+random()*1.66+.3,sz=.09+1.21*random()**2;
     crag(ring(r,a,ground(r,a)),sz,sz*(.41+random()),sz*.94,0xa19274,7);
   }
+  yield b.finish();
   function shrubs(){
     const rand=sequence(45761);
     for(let i=0;i<212;i++){
@@ -104,7 +111,7 @@ function land(T){
       }
     }
   }
-  shrubs();
+  shrubs();yield b.finish();
   function palm(p,h,angle){
     const bend=(.14+random()*.29)*h;
     const along=u=>plus(p,cos(angle)*u*u*bend,h*u,sin(angle)*u*u*bend);
@@ -127,6 +134,7 @@ function land(T){
     const r=shore(a)-.32-random()*3.25;
     palm(ring(r,a,ground(r,a)-.38),3.15+random()*3.72,-a+(random()-.5)*1.75);
   }
+  yield b.finish();
   // The old light sits on a headland. Cylindrical masonry, lantern gallery and cap.
   const a=1.12,p=ring(14.2,a,0);
   crag(plus(p,0,-.05,0),3.62,1.4,3.7,0xb5a481,13);
@@ -150,6 +158,7 @@ function land(T){
     const angle=j*2.27,y=2.68+j*.716;
     box(6,trim,at(y,angle,1.355-.055*j),.16,.51,.31,-angle);
   }
+  yield b.finish();
   // Natural stone arch crossing the route, with a wide navigable opening.
   const bridge=1.61;
   surface(1,0xcbb28e,13,45,(u,v)=>{
@@ -166,43 +175,28 @@ function land(T){
     const x=random()*2-1;
     crag(ring(R+7.9*x,bridge,7*Math.sqrt(1-.7*x*x)-.67),.45+random(),.48+random()*.82,1.11,0x53792d,6,4);
   }
-  // The wooden pier and small island boathouse come into view on the home stretch.
-  const quay=5.65;
-  const deck=(r,d,h)=>plus(ring(r,quay,h),d*sin(quay),0,d*cos(quay));
-  box(5,0xab7850,deck(16.3,0,.58),8,.19,2.4,quay);
-  box(5,0xb78b59,deck(18.2,0,.57),3.8,.21,7.8,quay);
-  box(6,ivory,deck(15.95,0,1.64),3.85,2.1,4.45,quay);
-  for(const x of [-1,1])for(let j=-3;j<=3;j++){
-    const pt=deck(18.26+x*1.88,j*1.25,0);
-    rod(5,0x81512e,plus(pt,0,-3.5,0),plus(pt,0,1.08,0),.115,.086);
-  }
-  for(const j of [-1,1]){
-    box(6,0x3e6966,deck(17.93,j*1.31,1.83),.05,1.05,1.13,quay);
-    surface(6,0xb34425,1,1,(u,v)=>deck(13.45+5.23*u,2.63*(1-v)*j,2.64+v*1.32));
-    surface(5,0xe9cd96,1,1,(u,v)=>deck(15.95+j*1.9,(u-.5)*4.42*(1-v),2.64+v*1.32));
-  }
-  box(5,trim,deck(17.92,0,1.56),.08,1.94,.92,quay);
-  // A few pale sails on the outer horizon. Each sail is curved to catch the wind.
-  for(const [theta,r,scale] of [[.65,36,1],[1.5,45,.8],[3.47,41,1.42],[5.71,38,.91]]){
-    const center=ring(r,theta,.1),h=scale*4.35;
-    const sailColor=theta>.7?0xf5a347:0xee5f38;
-    surface(6,0x4c271b,24,5,(u,v)=>{
-      const t=u*TAU;
-      const x=cos(t),z=sin(t)*(.58+.1*x);
-      return plus(center,x*(1.52+.34*v)*scale,(-.41+v*.65+x*x*.13)*scale,z*(.81+.19*v)*scale);
-    });
-    oval(6,ivory,plus(center,0,.28*scale,0),1.74*scale,.096*scale,.69*scale,14,4);
-    box(6,ivory,plus(center,-.38*scale,.5*scale,0),.86*scale,.31*scale,.65*scale);
-    for(const side of [-1,1])box(6,0x1e374c,plus(center,-.36*scale,.525*scale,side*.33*scale),.56*scale,.16*scale,.021);
-    rod(6,trim,center,plus(center,0,h,0),.026,.02);
-    for(const side of [-1,1]){
-      rod(6,trim,plus(center,0,h,0),plus(center,side*1.8*scale,.42*scale,0),.009);
-      for(let j=0;j<4;j++)surface(6,side<0||j===2?ivory:sailColor,6,3,(u,t)=>{
-        const v=(j+t)/4;
-        return plus(center,side*(.09+u*(1-v)*scale*(side<0?1.33:1.66)),.67*scale+v*(h-.77*scale)*(side<0?1:.82),.63*sin(PI*u)*(1-v));
-      });
+  // Weathered overhangs and low shrubs catch the sun above the opening.
+  const stone=sequence(750);
+  for(let j=0;j<28;j++){
+    const u=.17+stone()*.66,a=u*PI;
+    const radius=7.6+1.23*stone();
+    const w=radius*cos(a),y=sin(a)*radius*.78-.82+stone()*.51,d=1.31+.47*stone();
+    const base=plus(ring(R+w,bridge,y),d*sin(bridge),0,d*cos(bridge));
+    crag(base,.39+stone()*.77,.37+stone()*.78,.56+.71*stone(),j%5?0xb1a087:0x548447,j%3?7:9,j%5?1:4);
+    if(j%3)continue;
+    for(let k=0;k<4;k++){
+      const lift=.32+stone()*1.24,local=plus(base,.79,-.16,stone()*.76-.38);
+      rod(10,0x376029,base,plus(local,0,.5,0),.019,.012,4);
+      surface(10,0x50852a,1,4,(u,v)=>plus(local,.29*v,.5-lift*v,.058*(u-.5)*(1.-v)));
+      for(let i=0;i<6;i++){
+        const t=i/6;
+        oval(10,i%2?0x3a742f:0x669339,plus(local,.29*t,.5-t*lift,i%2?-.052:.055),.077,.14,.081,4,3);
+      }
     }
   }
-  return b.finish();
+  yield b.finish();
+  // The pier comes into view on the home stretch.
+  boathouse(b);yield b.finish();
+  boats(b);yield b.finish();
 }
 module.exports={R,ground,shore,land};

@@ -28,10 +28,10 @@ function inspect(T){
     triangles+=g.index.count/3;
     g.dispose();
   }
-  check(land(T),true);
+  for(const patch of land(T))check(patch,true);
   for(let slot=0;slot<COUNT;slot++)check(garden(T,slot),true);
   check(forms.turtle(T));check(forms.cetacean(T,true));check(forms.cetacean(T,false));
-  check(forms.manta(T));check(forms.jellyfish(T));check(forms.yellowtail(T));
+  check(forms.manta(T));check(forms.jellyfish(T));check(forms.yellowtail(T));check(forms.gull(T));
   return triangles;
 }
 const advance=(game,n)=>{for(let i=0;i<n;i++)game.tick(1/60);};

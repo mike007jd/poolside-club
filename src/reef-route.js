@@ -26,7 +26,9 @@ function displacement(depth){
   return DEPTH*depth*depth*(3-2*depth);
 }
 function jump(s,i){
-  const t=s.time-s.dolphinAt-i*.69;
+  // Approach from below the surface so the first leap never resets a dolphin in mid-air.
+  const drift=s.dolphinLap!==s.lengths&&s.advance<15?-.45*Math.min(1,15-s.advance):null;
+  const t=(drift??s.time-s.dolphinAt)-i*.69;
   const q=((t+9.73)%4.4)-2.2,a=q*Math.PI/2.2;
   const parabola=1.64-4.905*q*q,recovery=Math.exp(Math.min(0,(parabola+.62)/1.52));
   const y=parabola>-.62?parabola:-.62-1.52*(1-recovery);
@@ -36,7 +38,7 @@ function jump(s,i){
 }
 function observe(s,oldLap,emit,track,discover){
   if(!s.reef||s.race||s.mode!=='swim')return;
-  if(s.lengths!==oldLap){s.seen=[];s.turtleAt=-1;}
+  if(s.lengths!==oldLap){s.seen=[];s.turtleAt=-1;s.sighting=null;}
   if(s.turtleAt<0&&s.depth>.05)s.turtleAt=s.time;
   if(s.depth>.65&&s.sceneLength!==s.lengths){
     s.dove=true;discover();

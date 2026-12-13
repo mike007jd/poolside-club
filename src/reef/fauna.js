@@ -13,6 +13,10 @@ function fauna(T,mat,shaders){
   const random=sequence(2854);
   const models={turtle:forms.turtle(T),dolphin:forms.cetacean(T,false),ray:forms.manta(T),
     jelly:forms.jellyfish(T),whale:forms.cetacean(T,true),school:forms.yellowtail(T)};
+  // Account for shader-driven fin and tentacle movement when testing against the camera.
+  for(const geo of Object.values(models)){
+    geo.computeBoundingSphere();geo.boundingSphere.radius*=1.4;
+  }
   const groups=FAUNA.map(f=>{
     const count=({dolphin:2,jelly:11,school:32})[f.id]||1;
     const meshes=Array.from({length:count},(_,i)=>{
@@ -22,23 +26,40 @@ function fauna(T,mat,shaders){
       m.scale.set(size,size,size);
       m.userData.phase=random()*6.28;
       m.userData.rise=random();
-      m.frustumCulled=false;
       layer.add(m);geos.add(m.geometry);return m;
     });
     return {f,meshes};
   });
 
+  const gull=forms.gull(T);
+  geos.add(gull);
+  const birds=Array.from({length:9},(_,i)=>{
+    const m=new T.Mesh(gull,solid);
+    const a=[1.19,3.16,5.86][Math.floor(i/3)],r=[23.1,33.2,21.6][Math.floor(i/3)];
+    m.userData={cx:r*cos(a),cz:-r*sin(a),height:3.26+random()*2.38,
+      phase:random()*6.28,radius:4.2+random()*5.22,rate:.56+random()*.27};
+    layer.add(m);
+    return m;
+  });
   function update(s,uniforms){
-    const t=s.time;
+    const t=s.time,theta=s.advance/R;
+    for(const bird of birds){
+      const {cx,cz,height,phase,radius,rate}=bird.userData;
+      const a=phase+t*rate,x=cx+radius*cos(a),z=cz-radius*sin(a);
+      bird.position.set(x*cos(theta)-z*sin(theta)-R,height+.51*sin(a*.86),s.z+x*sin(theta)+z*cos(theta));
+      bird.rotation.set(.17+.16*cos(a),a+PI/2-theta,.057*cos(a*.86),'YZX');
+    }
     const d=FAUNA.find(f=>f.id==='dolphin').at-s.advance;
     const wakes=uniforms.breakers.value;
     for(let j=0;j<4;j++){
       const side=j%2?1:-1,i=j>>1;
       const a=(d+.998-1.59*i)/R,r=R+2.42*side;
       const dt=t-s.dolphinAt-1.27-i*.69-.578*side;
-      const age=dt<0||Math.abs(d)>18?8:dt%4.4;
+      const age=s.dolphinLap!==s.lengths||dt<0||Math.abs(d)>18?8:dt%4.4;
       wakes[j].set(r*cos(a)-R,s.z-r*sin(a),age,side===1?1:.68);
     }
+    const shade=uniforms.reefShade.value;
+    shade.w=0;
     for(const {f,meshes} of groups){
       let gap=f.at-s.advance;
       if(gap<-75)gap+=150;
@@ -66,7 +87,8 @@ function fauna(T,mat,shaders){
           y=-1.42+.33*cos(.72*t)-1.52*Math.exp(-.44*((gap+along)**2));
           bank=.24*cos(a);pitch=.068*sin(t);
         }else if(f.id==='whale'){
-          const u=t-s.whaleAt,a=.129*(u-6.7),clearance=Math.exp(-.074*gap*gap);
+          const u=s.whaleLap===s.lengths?t-s.whaleAt:Math.min(0,(24-gap)*.5);
+          const a=.129*(u-6.7),clearance=Math.exp(-.074*gap*gap);
           dr=5.91-2.71*sin(a)+2.07*clearance;
           along=2.23-1.37*cos(a);
           yaw=atan2(1.37*sin(a),-2.71*cos(a));
@@ -88,6 +110,9 @@ function fauna(T,mat,shaders){
         const a=(gap+along)/R;
         m.position.set((R+dr)*cos(a)-R,y,s.z-(R+dr)*sin(a));
         m.rotation.set(bank,a+yaw,pitch,'YZX');
+        if(Math.abs(gap)<12&&meshes.length===1){
+          shade.set(m.position.x,y,m.position.z,f.id==='whale'?3.7:f.id==='ray'?1.4:.74);
+        }
       }
     }
   }

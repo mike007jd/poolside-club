@@ -15,6 +15,11 @@ void main(){
   float a=now*.93+position.x*.61+position.z*.31;
   if(part==3.)p+=vec3(.108*sin(a*1.4),.062*cos(a),.134*sin(a))*uv.y;
   if(part==10.)p.xz+=vec2(sin(a*1.46),cos(a*.76))*.096*uv.y*uv.y;
+  if(part==18.){
+    float lift=sin(4.82*now-5.*uv.x+position.z);
+    p.x+=.143*uv.x*lift;p.z+=.08*uv.x*lift;p.y+=.081*uv.x*cos(a*5.);
+  }
+  if(part==19.)p.y+=.061*sin(now*1.48+dot(p.xz,vec2(.37,.09)));
   P=(modelMatrix*vec4(p,1.)).xyz;N=mat3(modelMatrix)*normal;
   Q=p;C=color;Tex=uv;K=part;
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
@@ -32,6 +37,7 @@ void main(){
 const fragment=`
 uniform float mirror;
 uniform sampler2D mineral;
+uniform vec4 reefShade;
 varying vec3 P,N,C,Q;
 varying float K;
 varying vec2 Tex;
@@ -57,17 +63,28 @@ void main(){
     float crown=noise(Q.xz*.83+vec2(1.4,.13));
     ao=mix(.39+.34*crown,1.,smoothstep(-.72,.5,1.03-Q.y));
   }else if(kind==1.||kind==2.){
-    vec2 cliff=coord+Q.y*vec2(.83,.23);
-    vec3 rock=texture2D(mineral,cliff*.62+tex.r*.17).rgb;
-    float strata=noise(vec2(cliff.x*.49+tex.r*.28,Q.y*2.32+tex.g*.44));
-    float cracks=noise(Q.xz*.69+Q.y*.092);
-    float ridge=pow(abs(cracks-.48)*2.,.46);
-    surface*=.088+tex.r*.42+rock.g*.24+.47*strata+.31*ridge;
-    float drip=.68+.32*smoothstep(.39,.56,cracks+.47*strata);
-    surface*=drip;
-    float moss=smoothstep(.38,.76,n.y*.76+tex.r*.27+rock.r*.22+.37*cracks-.12);
-    if(P.y>.5)surface=mix(surface,vec3(.082,.198,.025)*(.7+rock.g),moss*.83);
-    ao=.62+.38*smoothstep(-.3,1.3,P.y);
+    // The quarry texture contains value and two normal channels. Blend projections in
+    // island space, so veins stay in place while the whole island turns past the camera.
+    vec2 upright=vec2(Q.y*.104+Q.x*.012,Q.y*.097-Q.z*.017);
+    vec3 ca=texture2D(mineral,vec2(.121*Q.x+.02*Q.z,upright.x)).rgb;
+    vec3 cb=texture2D(mineral,vec2(.124*Q.z-.02*Q.x,upright.y)).rgb;
+    vec3 localN=vec3(n.x*cos(orbit)+n.z*sin(orbit),n.y,n.z*cos(orbit)-n.x*sin(orbit));
+    vec3 weights=localN*localN;
+    vec3 rock=ca*weights.z+cb*weights.x+tex*weights.y;
+    vec2 tilt=rock.gb-.5;
+    vec3 bevel=normalize(n+vec3(tilt.x,tilt.y,-tilt.x)*vec3(.73,.72,.42));
+    facing=.28*facing+.72*sat(dot(bevel,sun));
+    float mask=noise(vec2(Q.x*.51-Q.z*.38,Q.y*1.84+rock.r*.27));
+    float fissure=smoothstep(.089,.49,rock.r);
+    float foliage=noise(Q.xz*.92+Q.y*.126);
+    float roughness=smoothstep(.25,.63,rock.r+.19*mask);
+    surface*=.12+fissure*(.09+.45*mask+.72*rock.r)+.39*roughness;
+    float ledge=smoothstep(.18,.85,bevel.y*.82+.59*foliage+.22*mask-.145);
+    float trees=smoothstep(.18,.65,(Q.y-.12)*.235+foliage*.31)*ledge;
+    vec3 scrub=mix(vec3(.021,.079,.03),vec3(.145,.256,.039),sat(.12+.34*mask+.71*rock.r));
+    surface=mix(surface,scrub*(.49+.81*foliage+.5*rock.r),.92*trees);
+    surface*=.47+.53*smoothstep(.03,.36,abs(P.y)+.04*mask);
+    ao=(.64+.36*smoothstep(-.3,1.1,P.y))*(.63+.47*fissure);
   }else if(kind==3.||kind==10.){
     float edge=abs(Tex.x-.5)*2.;
     float frond=fract(Tex.y*21.-edge*2.81+.22*sin(31.*Tex.y));
@@ -79,9 +96,9 @@ void main(){
     surface*=.46+tex.b*.86;
     ao=.68+.38*n.y;
     vec3 detail=texture2D(waveMap,coord*.7).rgb;
-    float leaf=noise(Q.xz*10.41+Q.y*.34);
+    float leaf=noise(Q.xz*8.41+Q.y*6.28);
     if(leaf>.66&&rim>.31)discard;
-    surface*=.22+1.26*leaf+.81*smoothstep(.52,.57,detail.r);
+    surface*=.36+1.17*leaf+.57*smoothstep(.42,.67,detail.r);
   }else if(kind==11.){
     float w=abs(Tex.x-.5)*2.;
     if(w>pow(sin(Tex.y*3.14159),.53))discard;
@@ -93,6 +110,24 @@ void main(){
     surface*=.77+.26*tex.g+.125*noise(Q.xz*3.22+Q.y*.64);
   }else if(kind==7.){
     surface+=vec3(4.1,2.8,.84)*(.75+.25*sin(now*3.46));
+  }else if(kind==15.){
+    float slat=fract(Q.y*6.1);
+    surface*=(.71+.43*tex.r)*(.79+.21*smoothstep(.04,.15,slat));
+    ao=.54+.46*smoothstep(.0,.61,2.72-P.y);
+  }else if(kind==16.){
+    vec3 ray=reflect(-V,n);
+    vec3 glass=mix(vec3(.038,.115,.127),vec3(.46,.784,.93),sat(.25+ray.y*.72));
+    surface=glass*(.74+.29*noise(vec2(ray.x+ray.z,ray.y)*8.13));
+    facing=.41+.31*rim;ao=1.;
+  }else if(kind==17.){
+    vec2 tile=fract(Tex*vec2(33.,11.));
+    float depth=.5+.5*cos(tile.x*6.283);
+    surface*=(.76+.32*tex.r+.41*depth)*(.76+.24*smoothstep(.86,.99,1.-tile.y));
+    ao=.55+.45*smoothstep(-.2,.7,n.y);
+  }else if(kind==18.||kind==19.){
+    surface*=.92+.16*tex.r;
+    facing=.38+.68*abs(dot(n,sun));
+    ao=kind==18.?1.23:1.;
   }else if(kind==12.){
     surface*=.74+.17*sin(314.*Tex.x)+.25*sin(146.*Tex.y)+.28*tex.r;
     surface=mix(surface,vec3(1.08,.95,.76),.92*smoothstep(.904,.997,Tex.y));
@@ -119,6 +154,13 @@ void main(){
   vec3 c=surface*ao*((.56-.18*shade)*amb+vec3(1.08,.99,.84)*facing*(1.-.94*shade));
   if(P.y<0.){
     vec2 ca=coord*.34;
+    float below=reefShade.y-P.y;
+    if(reefShade.w>.0&&below>0.){
+      vec2 offset=P.xz-reefShade.xz+below*sun.xz/sun.y;
+      float spread=reefShade.w+.14*below;
+      float shadow=1.-smoothstep(.18*spread,1.27*spread,length(offset));
+      c*=1.-.68*shadow;
+    }
     vec3 wave=texture2D(waveMap,ca+vec2(.037,-.017)*now).rgb;
     float flick=texture2D(waveMap,ca.yx*.68+.039*wave.rg+vec2(.025,.036)*now).b;
     float pool=pow(sat(wave.b*.72+flick*.63),3.);

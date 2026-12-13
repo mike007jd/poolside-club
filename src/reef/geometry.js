@@ -51,6 +51,7 @@ function builder(T){
       geo.setAttribute(name,new T.Float32BufferAttribute(data,n));
     }
     geo.setIndex(index);geo.computeVertexNormals();
+    xyz.length=tints.length=uv.length=ids.length=index.length=0;
     return geo;
   }
   return {surface,oval,rod,box,finish};

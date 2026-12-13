@@ -41,7 +41,12 @@ void main(){
     if(k>40.)p.xz+=uv.y*vec2(sin(time*1.47-uv.y*4.),cos(time*1.75-uv.y*6.))*.093;
     else p.y*=1.-.19*beat;
   }
-  if(k>=50.)p.z+=.79*pow(max(.0,.039-p.x),2.)*sin(time*11.2+p.x*22.);
+  if(k==61.){
+    float flap=sin(8.7*time-1.65*uv.y)*smoothstep(-.29,.87,sin(time*1.37+modelMatrix[3].x*.1));
+    float angle=.69*flap-.13;
+    p.y+=abs(p.z)*sin(angle);p.z*=cos(angle);
+  }
+  if(k>=50.&&k<60.)p.z+=.79*pow(max(.0,.039-p.x),2.)*sin(time*11.2+p.x*22.);
   P=(modelMatrix*vec4(p,1.)).xyz;Q=position;N=mat3(modelMatrix)*n;K=k;C=color;Tex=uv;
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`;
@@ -119,6 +124,7 @@ void main(){
   if(P.y<0.)c*=.84+.98*wave*wave;
   c+=vec3(.71,.89,1.)*(.57*gloss+.184*f);
   if(k>=50.&&k<52.)c+=base*.46;
+  if(k>=60.)c=base*(.56+.68*facing+.28*abs(n.y));
   if(k==20.)c+=vec3(.066,.086,.102)*(.86+pattern);
   gl_FragColor=vec4(hdr(c),encodeDepth(P.y,d));
 }`;
