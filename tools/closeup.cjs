@@ -13,6 +13,7 @@
 //   --hand <id>         手型，默认 female。male / female。
 //   --nail <id>         甲色，默认 none（不涂）。id 见 src/hands.js 的 NAILS（nude red tea green pearl …）。
 //   --moment <名>       默认五个全拍：entry,catch,recover,float,turn。
+//                       pNN 定格在划臂相位 0.NN（如 p05,p20,p35），连拍几张看一整个周期；
 //                       另有查蒙皮的定格手型 fist 握拳、curl 半卷、splay 张开、rest 骨架静止姿态，须点名才拍；
 //                       配 --view back|palm|side|edge 把手背、手心、拇指侧、小指侧翻向镜头（默认 back）。
 //   --gear <0..5>       腕带款式（src/meta/shop.js 的 look.gear），默认用存档里戴着的那款（预览里是 0）。
@@ -124,6 +125,9 @@ async function capture(opt){
     }
   }
   for(const name in shapes)moments[name]={zoom:4.6,ahead:.09,go:()=>shape(name)};
+  // pNN：划水相位 0.NN 处定格，用来连着看一整个划臂周期（如 --moment p05,p20,p35,p50,p65,p80）。
+  const at=/^p(\d\d)$/.exec(opt.moment);
+  if(at)moments[opt.moment]={zoom:2.5,ahead:.1,go:()=>swim(3,at[1]/100)};
   const m=moments[opt.moment];
   if(!m)throw Error('没有这个时刻：'+opt.moment);
   const type=opt.format==='jpg'?'image/jpeg':'image/png';
@@ -162,7 +166,7 @@ function options(argv){
   const [width,height]=o.size.split('x').map(Number);
   if(!(width>height&&height>0))throw Error('--size 要写成 宽x高 且为横屏，如 1280x640');
   const moments=list(o.moment),arms=list(o.arm).map(a=>a.toUpperCase());
-  for(const m of moments)if(!MOMENTS.includes(m)&&!POSES.includes(m))throw Error('没有这个时刻：'+m+'（可用 '+MOMENTS.concat(POSES).join(' ')+'）');
+  for(const m of moments)if(!MOMENTS.includes(m)&&!POSES.includes(m)&&!/^p\d\d$/.test(m))throw Error('没有这个时刻：'+m+'（可用 '+MOMENTS.concat(POSES).join(' ')+'）');
   for(const a of arms)if(a!=='L'&&a!=='R')throw Error('--arm 只能是 L 或 R');
   if(o.format!=='png'&&o.format!=='jpg')throw Error('--format 只能是 png 或 jpg');
   return {...o,width,height,scale:Number(o.scale)||2,venues:list(o.venue),hands:list(o.hand),nails:list(o.nail),moments,arms,
@@ -276,7 +280,7 @@ async function main(){
       if(state==='plain')throw Error('页面里没有 game.debug：这份产物不是 node build.cjs --dev 出的开发构建');
       if(state!=='ready')throw Error('60 秒内页面没有载入完成：'+url.href);
       const r=await evaluate(source+'('+JSON.stringify({moment,arm,format:o.format,zoom:o.zoom,ahead:o.ahead,view:o.view,gear:o.gear===undefined?null:Number(o.gear)})+')');
-      const name=[venue,hand,nail,POSES.includes(moment)?moment+'-'+(o.view||'back'):(MOMENTS.indexOf(moment)+1)+moment,arm].join('_');
+      const name=[venue,hand,nail,POSES.includes(moment)?moment+'-'+(o.view||'back'):MOMENTS.includes(moment)?(MOMENTS.indexOf(moment)+1)+moment:moment,arm].join('_');
       for(const view of ['full','close'])fs.writeFileSync(path.join(o.out,name+'_'+view+'.'+o.format),Buffer.from(r[view],'base64'));
       count+=2;
       console.log(name+'  '+r.width+'x'+r.height+'  '+JSON.stringify(r.state));
