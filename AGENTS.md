@@ -4,7 +4,7 @@
 
 - **TapTap**：厂商 537249，应用 1157284（H5 包、休闲类、非关卡）。H5 包是 zip，根下一层游戏目录内放 `index.html`，上传时横屏传 `--screen-orientation 0`。广告位 ID 只取 `taptap-cli game-service ad-config get` 返回的 `selected_space_id`，不手填。
 - **右上角胶囊**：TapTap 横屏时宿主在右上角盖一个菜单胶囊（约 88×34 CSS 像素，距边至少 16；有 `tap.getMenuButtonBoundingClientRect()` 时以它为准）。任何界面的右上角都不放可点元素：关闭/返回在左上，标题居中。
-- **界面定调**：手游式布局，写实质感（不要卡通矢量，也不要细金线的酒店 App 风）。
+- **界面定调**：手游式布局；写实但要现代、克制、不压游戏画面。已被否过三种：卡通矢量、细金线的酒店 App 风、厚重拟物（「像 2017 年的写实钓鱼游戏」）。
 - **命令**：`npm test`（`check.cjs`，纯 Node）、`npm run build`（需 `cwebp`，产物 `out/dist/poolside-club/` 与同名 zip，本地看 http://localhost:4173/dist/poolside-club/ ，`?venue=<id>` 单馆预览）、`node build.cjs --playtest`（模拟广告）。`out` 软链到 `/Volumes/T5/out/poolside-club`，T5 未挂载时构建失败。广告位 ID 放 `.env.taptap`（`TAPTAP_AD_REWARDED=`），不入库。
 - **手与动画是程序化的**：`art/hand.cjs` 生成网格，`src/stroke.js`、`src/digits.js` 直接驱动自定义的 53 矩阵骨架（`src/swimmer.js`）。外部模型的自动绑骨接不进来；外部网格只适合手表、手镯这类刚性件。
 - **`design/*.md` 是立项期概念稿**，与现行规则冲突处以代码和 README 为准。
