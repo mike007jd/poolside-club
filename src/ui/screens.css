@@ -24,10 +24,8 @@
 .pcard-name{font:700 1.4rem/1 var(--font);white-space:nowrap;max-width:9rem;overflow:hidden;text-overflow:ellipsis;padding:.2rem 0 .25rem;margin:-.2rem 0 -.25rem}
 .pcard-row{display:flex;align-items:center;gap:.5rem;font-size:1.15rem;line-height:1}
 .pcard-row .bar{width:4.6rem;height:.3rem;background:rgba(255,255,255,.3)}
-.pcard-xp{color:var(--txs)}
 .lob-top .pill+.pill{margin-left:-.7rem}
 .lob-banner{position:relative;display:flex;align-items:center;gap:.6rem;flex:0 1 auto;min-width:0;height:4.4rem;font:700 1.25rem/1.5 var(--font);color:#fff;text-shadow:var(--ts);white-space:nowrap}
-.lob-banner-k{flex:none;padding:.25rem .45rem .28rem;border-radius:.3rem;box-shadow:inset 0 0 0 .1rem rgba(255,255,255,.65);font:700 1.1rem/1 var(--font);font-style:normal}
 .lob-banner>span{overflow:hidden;text-overflow:ellipsis;padding:.8rem .6rem;margin:-.8rem -.6rem}
 .lob-banner b{flex:none;color:var(--txs)}
 
@@ -37,13 +35,11 @@
 .lob-side{grid-column:2;grid-row:1;display:flex;justify-content:flex-end}
 .lob-nav{grid-column:1;grid-row:2;justify-self:start;display:flex;margin-left:-1.5rem}
 .join{grid-column:2;grid-row:2;display:flex;justify-content:flex-end}
-/* 场馆标题：一行字。馆名最大，序号、池长、最佳用窄体数字排在后面，再后面是一句引子 */
+/* 场馆标题：一行字。馆名最大，后面只跟池长和个人最佳两个数 */
 .vsel-head{display:flex;align-items:baseline;gap:1.2rem;min-width:0;text-shadow:var(--ts);white-space:nowrap}
 .vsel-name{flex:none;font:800 2.9rem/1 var(--font);letter-spacing:.16rem}
 .vsel-meta{flex:none;font-size:1.35rem;line-height:1;color:var(--txs)}
-.vsel-meta b{color:#fff}
 .vsel-meta+.vsel-meta::before{content:"";display:inline-block;width:.1rem;height:1.1rem;margin-right:1.2rem;background:rgba(255,255,255,.35);vertical-align:-.1rem}
-.vsel-hint{flex:0 1 auto;min-width:0;margin-left:.6rem;overflow:hidden;text-overflow:ellipsis;font:500 1.2rem/1.5 var(--font);color:var(--txs)}
 .vsel-strip{display:flex;gap:.8rem;overflow-x:auto;overflow-y:hidden;padding:.3rem;margin:-.3rem;pointer-events:auto;touch-action:pan-x;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .vsel-strip::-webkit-scrollbar{display:none}
 .vcard{position:relative;flex:1 1 0;min-width:6rem;max-width:7.4rem;height:4.2rem;border-radius:.4rem;background:#27495a center/cover no-repeat;overflow:hidden;filter:brightness(.8);transition:filter .15s,transform .1s}
@@ -55,6 +51,19 @@
 .vcard.locked::before{height:100%;background:rgba(5,10,14,.6)}
 .vcard:active,.vcard.is-press{transform:scale(.96)}
 .vcard.on{filter:none;box-shadow:0 0 0 .15rem #fff}
+/* 场馆圆徽章（备选外观）：选中的大一圈、金圈；其余一圈细的灰青线；未解锁压暗，右下角一把锁；可试游右下角一个播放标 */
+.vsel-pins{align-items:center;gap:1.1rem;height:6.6rem;padding:.5rem;margin:-.5rem}
+.vpin{position:relative;flex:none;width:4.5rem;height:4.5rem;border-radius:50%;transition:width .15s,height .15s,transform .1s}
+.vpin-art{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 .12rem .2rem rgba(2,16,26,.55))}
+.vpin-ring{fill:none;stroke:#87b5b9;stroke-width:2}
+.vpin.on{width:5.6rem;height:5.6rem}
+.vpin.on .vpin-ring{stroke:var(--trim);stroke-width:3.6}
+.vpin-dim{display:none;fill:rgba(6,22,31,.64)}
+.vpin.locked .vpin-dim{display:inline}
+.vpin.locked:not(.on) .vpin-ring{stroke:#5d7f86}
+.vpin-st{position:absolute;right:-.35rem;bottom:-.25rem;display:flex;align-items:center;justify-content:center;width:1.9rem;height:1.9rem;border-radius:50%;background:var(--ink);font-size:1.15rem;font-style:normal;color:var(--milk)}
+.vpin-st .adtag{font-size:1.05rem}
+.vpin:active,.vpin.is-press{transform:scale(.94)}
 
 /* 入口栏：七个同一套字形的入口排成一行，没有底板 */
 .nav{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;width:5.4rem;height:4.4rem;color:#fff;text-shadow:var(--ts)}
@@ -66,11 +75,9 @@
 .nav .dot-n{top:-.55rem;right:-1.15rem}
 .nav .flag{top:-.55rem;right:auto;left:1.35rem}
 
-/* 免费宝箱：实物图 + 两行字 + 一枚强调色的「领取」 */
+/* 免费宝箱：实物图 + 奖励数 + 一枚强调色的「领取」 */
 .chest{display:flex;align-items:center;gap:.7rem;height:4.4rem;text-shadow:var(--ts)}
 .chest-art{flex:none;width:3.5rem;height:3.5rem}
-.chest-info{display:flex;flex-direction:column;gap:.45rem}
-.chest-k{font:600 1.1rem/1 var(--font);color:var(--txs)}
 .chest-v{display:inline-flex;align-items:center;gap:.25rem;font-size:1.5rem;line-height:1}
 .chest-v .ic{font-size:1.5rem}
 .chest-go{display:inline-flex;align-items:center;gap:.3rem;height:2.8rem;margin-left:.5rem;padding:0 .9rem;border-radius:.4rem;background:var(--acc);font:800 1.25rem/1 var(--font);color:var(--acc-ink);text-shadow:none}
@@ -89,11 +96,15 @@
 .join-cost .ic{font-size:1.9rem}
 .join-col{display:flex;flex-direction:column;align-items:flex-start;gap:.45rem}
 .join-col small{font:600 1.1rem/1 var(--font);opacity:.78}
-.join-btn>.adtag,.join-btn>.ic{font-size:2.2rem}
-.join-off{background:var(--plate2);color:#fff;box-shadow:inset 0 0 0 .1rem var(--line)}
+.join-btn>.adtag{font-size:2.2rem}
+.join-btn>.ic{font-size:1.9rem}
+.join-off{width:auto;min-width:15.6rem;background:var(--plate2);color:#fff;box-shadow:inset 0 0 0 .1rem var(--line)}
+.join-cond{font:700 1.4rem/1 var(--font)}
 .join-off>.ic{color:var(--txs)}
 
 /* ============ 4. 商店 / 更衣室 ============ */
+/* 标题下面不再挂一行小字说明 */
+.wardrobe .board-sub{display:none}
 .wardrobe .board-left{gap:.8rem}
 .ggrid{flex:1 1 0;min-width:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(8rem,1fr));grid-auto-rows:min-content;align-content:start;gap:1rem;padding:.2rem .2rem 2.4rem;margin-bottom:-1.4rem;
   -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 3.2rem),rgba(0,0,0,0));mask-image:linear-gradient(180deg,#000 calc(100% - 3.2rem),rgba(0,0,0,0))}
@@ -138,9 +149,7 @@
 .gd-note .ic{font-size:1.7rem}
 .gd-empty{align-items:center;justify-content:center}
 @media (max-aspect-ratio:17/9){
-  .vsel-hint,.lob-banner-k{display:none}
   .gdetail{width:22rem}
-  .wardrobe .board-sub{display:none}
 }
 
 /* ============ 2. 泳中 HUD ============ */
@@ -561,3 +570,27 @@
 .krow-v small{margin-left:.2rem;font:600 1.1rem/1 var(--font);color:var(--tx2)}
 .krow.me{margin-bottom:.4rem;background:linear-gradient(90deg,rgba(244,192,74,.34),rgba(244,192,74,.12));box-shadow:inset 0 .1rem 0 rgba(255,236,170,.6),inset 0 0 0 .12rem rgba(244,192,74,.85),0 0 1rem rgba(244,192,74,.25)}
 .krow.me .krow-n{color:#ffe7a6}
+
+/* ============ 备选外观 look-v2 ============ */
+/* 界面根节点带 .look-v2 时换成这一套：深青蓝的底、白字、一个暖金（都取自最早那版 canvas 界面，src/hud.js 顶上的常量和主按钮的渐变）。
+   强调色仍然只以实心色块出现，只给主操作和「可领取」；--trim 是沉一档的沙金，只做图标里的点睛和选中圈。
+   图标和场馆选择的换法在 screens/lobby.js 的 lobbyLook。目前只把主界面做到了可看的程度。 */
+.pc.look-v2{--ink:#041a26;--acc:#ffd572;--acc-ink:#492813;--red:#f4553a;--plate:rgba(4,26,38,.5);--plate2:rgba(4,26,38,.7);
+  --ts:0 .06rem .18rem rgba(2,16,26,.7),0 0 .7rem rgba(2,16,26,.45);
+  --sun1:#fff3b0;--sun2:#ffd572;--sun3:#c68738;--sun4:#492813;--mint1:#fff3b0;--mint2:#ffd572;--mint3:#c68738;--mint4:#492813}
+.look-v2 .r5{--rc:#ff9a3c;--rl:#ffe0bd;--rg:rgba(255,154,60,.24)}
+.look-v2 .board{background:rgba(4,24,35,.96)}
+@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){.look-v2 .board,.look-v2 .dialog{background:rgba(4,24,35,.82)}}
+.look-v2 .lobby::before{background:linear-gradient(180deg,rgba(3,21,36,.4),rgba(3,21,36,0)) top/100% 5.6rem no-repeat,linear-gradient(0deg,rgba(3,21,36,.52),rgba(3,21,36,0)) bottom/100% 13rem no-repeat}
+.look-v2 .join-go{animation-name:pc-ping-v2}
+.look-v2 .join-cost::before{background:rgba(73,40,19,.3)}
+@keyframes pc-ping-v2{0%{box-shadow:0 0 0 0 rgba(255,213,114,.55)}70%,100%{box-shadow:0 0 0 1.1rem rgba(255,213,114,0)}}
+/* 入口：徽章体图标比线形的大一号，裸放（圆的留给场馆，一眼分得出哪排是去处、哪排是系统） */
+.look-v2 .nav{gap:.4rem;width:5.6rem;height:4.6rem}
+.look-v2 .nav-ic{font-size:2.6rem}
+.look-v2 .nav .flag{left:1.5rem;top:-.35rem}
+/* HUD：金字压在亮的天上看不清，冲刺档的读数留白字，档位变成一小块强调色；夸奖用白字 */
+.look-v2 .spd-ticks i.hot{background:rgba(255,213,114,.45)}
+.look-v2 .zone-sprint .spd-v{color:#fff}
+.look-v2 .zone-sprint .spd-zone{padding:.22rem .3rem .24rem .42rem;margin:-.22rem -.3rem -.24rem -.42rem;border-radius:.25rem;background:var(--acc);color:var(--acc-ink);text-shadow:none}
+.look-v2 .fx-praise{color:#fff}

@@ -13,7 +13,7 @@
 html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw)}
 
 .pc{
-  --ink:#070d12;--acc:#d6f53a;--acc-ink:#121a04;--red:#ff4b3a;
+  --ink:#070d12;--acc:#d6f53a;--acc-ink:#121a04;--red:#ff4b3a;--milk:#fff9e6;--trim:#e2bc77;--deep:#082d3d;
   --tx:#fff;--tx2:rgba(255,255,255,.68);--tx3:rgba(255,255,255,.42);--txs:rgba(255,255,255,.84);   /* --txs：压在 3D 画面上的次要文字，比面板里的 --tx2 实一些 */
   --plate:rgba(7,13,18,.46);--plate2:rgba(7,13,18,.66);--face:rgba(255,255,255,.07);--face2:rgba(255,255,255,.13);--line:rgba(255,255,255,.16);
   --ts:0 .06rem .18rem rgba(0,8,14,.66),0 0 .7rem rgba(0,8,14,.42);
@@ -59,6 +59,10 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw)}
 /* —— 图标 —— */
 .ic{width:1em;height:1em;flex:none;display:inline-block;vertical-align:-.15em}
 .ic-g{overflow:visible}
+/* 徽章体（备选外观）：米白主体 / 沙金点睛 / 深青暗纹；sa 是米白的环（手镯、齿轮、锁梁） */
+.ic-e{overflow:visible}
+.ic-e .a{fill:var(--milk)}.ic-e .b{fill:var(--trim)}.ic-e .c{fill:var(--deep)}
+.ic-e .sa{fill:none;stroke:var(--milk);stroke-width:6.5}
 .ic-b{background:center/contain no-repeat}
 .ic-coin{background-image:url(img/coin.webp)}
 .ic-ticket{background-image:url(img/ticket.webp)}
