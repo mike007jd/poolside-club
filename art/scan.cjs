@@ -324,7 +324,7 @@ function repose(pos,skin,L,w,near,marks){
       target=unit([Math.sin(a)*flat,g.dir[1],Math.cos(a)*flat]);
       moves.push({pivot,rot:turn(g.dir,target)});
     }else{
-      target=unit(process.env.THUMB?process.env.THUMB.split(',').map(Number):marks.rest||REST.thumb);
+      target=unit(marks.rest||REST.thumb);
       moves.push({pivot,rot:turn(unit(sub(g.tip,pivot)),target)});
     }
   });
@@ -457,7 +457,6 @@ function nails(pos,skin,L,marks,normal,frame){
       out[2*i+1]=(along+root)/(root-end)-away;
     }
     g.nail={half:half*opt('width'),length:root-end};
-    if(process.env.NAILS)console.log('nail',f,'last',last.toFixed(1),'lo',lo.toFixed(1),'hi',hi.toFixed(1),'half',half.toFixed(1));
   });
   return out;
 }
