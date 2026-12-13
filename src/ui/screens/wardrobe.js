@@ -4,7 +4,7 @@
 // 槽位：手环 / 手表 / 美甲。商店里没有可上架商品的槽位不出页签。
 // 商品字段跟视图模型（src/app/model.js 的 wardrobe）一致：
 //   price 为 0 表示不卖，这时 source 是一句来源、go 是「去看看」打开的界面；trial 现在能看广告试戴；trying 已经试戴上了；
-//   color 美甲的甲色；desc 一句说明；isNew 新品角标。
+//   color 美甲的甲色，finish 质感（'pearl' 珠光）；desc 一句说明；isNew 新品角标。
 // 美甲槽里没有甲色的那一件（模型里叫「本色」）就是卸下：画成没涂的本甲，排在第一格，佩戴它等于卸掉；
 // 已经涂着别的颜色时，详情里的「卸掉」发的也是佩戴它。
 // 金币不够时的「领金币」读 d.topup.coin，为假不画。
@@ -49,7 +49,7 @@ function actions(g,none,d){
 const slotIcon=(s,items)=>{
   if(s.id!=='nail')return icon(s.id==='watch'?'watch':'band');
   const worn=items.find(g=>g.slot==='nail'&&g.equipped);
-  return `<span class="vtab-nail">${nailArt(worn?worn.color:'',worn?worn.id:'')}</span>`;
+  return `<span class="vtab-nail">${nailArt(worn?worn.color:'',worn?worn.finish:'')}</span>`;
 };
 
 export function renderWardrobe(d){

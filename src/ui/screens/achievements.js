@@ -16,7 +16,7 @@ function row(a){
 <span class="ainfo"><b class="aname">？？？</b><span class="adesc">隐藏成就，达成后揭晓</span></span>
 <span class="aside">${gain(a.reward.kind,a.reward.amount,'+')}</span></li>`;
   const min=a.order==='min',doing=a.state==='doing',got=a.rewards&&a.rewards.length?a.rewards:[a.reward];
-  // 用时类没达成时，模型给的 value 恒为 0，成绩在 best
+  // 用时类没达成时，模型给的 value 恒为 0，成绩在 best；desc 是原话，不带成绩
   const val=min?(doing?(a.best?`最好 ${fmt(a.best)} / `:'')+'≤ ':'')+fmt(a.goal):fmt(Math.min(a.value,a.goal))+'/'+fmt(a.goal);
   const prog=min&&doing?(a.best?bar(a.goal,a.best):bar(0,1)):bar(a.value,a.goal,{kind:doing?'':'acc'});
   const name=`<b class="aname">${esc(a.name)}${a.tierName?` <i>${a.tierName}</i>`:''}</b>`;
@@ -25,7 +25,7 @@ function row(a){
     :gain(a.reward.kind,a.reward.amount,'+');
   return `<li class="${cx('arow',a.state)}"><span class="arow-ic">${glyph(a.icon)}</span>
 <span class="ainfo">${a.state==='claim'?name:`<span class="ahead">${name}<span class="aval n">${val} ${esc(a.unit)}</span></span>`}
-  <span class="adesc">${esc(min?String(a.desc).replace(/（最好[^）]*）/,'').replace(/不超过$/,''):a.desc)}</span>
+  <span class="adesc">${esc(a.desc)}</span>
   ${prog}</span>
 <span class="aside">${side}</span></li>`;
 }

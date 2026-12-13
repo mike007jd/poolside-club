@@ -27,12 +27,12 @@ export const venues=[
 // 腕饰与美甲，字段跟模型的 wardrobe().items 一致：
 //   slot 'band' 手环 | 'watch' 手表 | 'nail' 美甲；rarity 1–5；ready 有没有模型（没有的只给剪影和「即将上架」）
 //   price 金币价，0 表示不卖：这时 source 是一句来源，go 是「去看看」打开的界面
-//   owned / equipped；trial 现在能看广告试戴；trying 已经试戴上了；color 美甲的甲色；desc 一句说明；isNew 新品角标
+//   owned / equipped；trial 现在能看广告试戴；trying 已经试戴上了；color 美甲的甲色，finish 为 'pearl' 的是珠光；desc 一句说明；isNew 新品角标
 // 美甲里的「本色」（nail_none，没有 color）就是卸下。
 // 手环的图按 id 对应 src/ui/img/band-<id>.webp。月井玉镯在运营层里还没有模型，这里标成 ready 只为了演示传说级的质感。
 const FROM={signin:['七日签到第七天赠送','checkin'],achievement:['成就奖励','achievements'],chest:['活跃宝箱掉落','tasks'],level:['泳社等级奖励','']};
 const G=(id,slot,name,rarity,source,price,o={})=>{
-  const g={id,slot,name,rarity,price:source==='shop'?price:0,ready:true,owned:false,equipped:false,isNew:false,trial:true,trying:false,source:'',go:'',desc:'',color:'',...o};
+  const g={id,slot,name,rarity,price:source==='shop'?price:0,ready:true,owned:false,equipped:false,isNew:false,trial:true,trying:false,source:'',go:'',desc:'',color:'',finish:'',...o};
   if(g.owned||!g.ready)g.trial=false;
   if(!g.owned&&FROM[source])[g.source,g.go]=FROM[source];
   return g;
@@ -68,8 +68,8 @@ export const gear=[
   N('haze',   '雾霾蓝',2,'shop',360,  'haze',   '#8fa3b8'),
   N('green',  '墨绿',  3,'shop',660,  'green',  '#1f5143'),
   N('cherry', '车厘子',3,'shop',780,  'cherry', '#7d1a2e'),
-  N('pearl',  '珠光白',4,'shop',1400, 'pearl',  '#f1ece6',{isNew:true}),
-  N('mermaid','人鱼姬',4,'shop',1800, 'mermaid','#4fc4b4',{isNew:true})
+  N('pearl',  '珠光白',4,'shop',1400, 'pearl',  '#f1ece6',{isNew:true,finish:'pearl'}),
+  N('mermaid','人鱼姬',4,'shop',1800, 'mermaid','#4fc4b4',{isNew:true,finish:'pearl'})
 ];
 const gearById=id=>gear.find(g=>g.id===id);
 
@@ -157,9 +157,9 @@ const ACH=[
   ['chain','skill','左右开弓','最佳交替连划','stroke',[8,16,32,64,128,256],'划',32],
   ['turns','skill','破浪折返','蹬壁转身','laps',[1,5,12,30,60,150],'次',52],
   ['speed','skill','追风','最高速度','speed',[1,1.5,2,2.4,2.8,3.2],'m/s',2.4],
-  ['fastest_sunset','skill','追日','落日湾最快单趟用时不超过','speed',[26,22,19,17,15,13.5,12],'s',19.4,'min'],
-  ['fastest_rain','skill','疾雨穿庭','听雨庭最快单趟用时不超过','speed',[16,13.5,12,11,10,9.2,8.6],'s',null,'min'],
-  ['fastest_baths','skill','流星过穹','蓝穹浴场最快单趟用时不超过','speed',[36,31,27,24,22,20.5,19],'s',38.2,'min'],
+  ['fastest_sunset','skill','追日','落日湾最快单趟用时','speed',[26,22,19,17,15,13.5,12],'s',19.4,'min'],
+  ['fastest_rain','skill','疾雨穿庭','听雨庭最快单趟用时','speed',[16,13.5,12,11,10,9.2,8.6],'s',null,'min'],
+  ['fastest_baths','skill','流星过穹','蓝穹浴场最快单趟用时','speed',[36,31,27,24,22,20.5,19],'s',38.2,'min'],
   ['glide','skill','借力滑行','单次蹬壁滑行距离','drop',[3,5,7,9,11,13],'m',7.5],
   ['perfect','skill','节拍大师','完美节奏划水','bolt',[10,50,200,500,1500,5000],'次',214],
   ['breath','skill','从容换气','一趟内标准换气','buoy',[3,5,8,12,16,20],'次',8],
@@ -183,7 +183,7 @@ const ACH=[
 const ROMAN=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ'];
 // 已达到但还没领的档数；其余成就默认「达到几档就领了几档」
 const PENDING={seconds:1,chain:1,single:1,coins:1,secret1:1,fastest_sunset:1};
-// order 'min' 是用时类（越小越好）：没达成时 value 恒为 0，成绩在 best（还没有成绩是 null），说明以「不超过」结尾，后面由界面接目标值。
+// order 'min' 是用时类（越小越好）：没达成时 value 恒为 0，成绩在 best（还没有成绩是 null），说明是原话，「最好 … / ≤ 目标」由界面写。
 // rewards 是可领取时这一次到手的全部（金币和经验）。
 const achRows=ACH.map(([id,cat,name,desc,icon,goals,unit,value,order='max'])=>{
   const min=order==='min',hit=g=>value!=null&&(min?value<=g:value>=g);

@@ -26,9 +26,12 @@ const AD_REASON={unavailable:'广告暂不可用',preview:'预览模式没有广
   signed:'今天已经签到',none:'没有可翻倍的奖励',invalid:'现在领不了',short:''};
 const adReason=why=>AD_REASON[why]||'广告暂不可用';
 
+// 美甲的色卡：甲色和质感（finish 为 'pearl' 的两款多一层珠光），都来自商店表的 look。
+const swatch=i=>({color:i.look&&i.look.color||'',finish:i.look&&i.look.finish||''});
+
 // ——— 奖励 ———
 function gear(i){
-  return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,ready:i.ready,color:i.look&&i.look.color||''};
+  return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,ready:i.ready,...swatch(i)};
 }
 // 运营层奖励 {coins,xp,tickets,item|items} → 界面奖励格 [{kind,amount,gear?}]，金币在前。
 function rewards(club,r){
@@ -166,13 +169,13 @@ function item(club,i){
   return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,price:i.price||0,ready:i.ready,owned:i.owned,equipped:i.equipped,isNew:false,
     // trial：现在能不能看广告试戴；trying：已经试戴上了，下次入馆生效。
     trial:i.ready&&!i.owned&&!i.trial&&!club.offer('try_on',{item:i.id}),trying:i.trial,
-    source:src[0],go:src[1],desc:i.trial?'试戴中，下次入馆时戴上，离馆后归还':'',color:i.look&&i.look.color||''};
+    source:src[0],go:src[1],desc:i.trial?'试戴中，下次入馆时戴上，离馆后归还':'',...swatch(i)};
 }
 function wardrobe(club,{mode='shop',slot='',selected=''}={}){
   const shop=club.shop(),w=club.wallet(),items=shop.items.map(i=>item(club,i));
   const nail=shop.slots.find(x=>x.id==='nail');
   if(nail)items.splice(items.findIndex(i=>i.slot==='nail'),0,{id:BARE,slot:'nail',name:'本色',rarity:1,price:0,ready:true,owned:true,
-    equipped:!nail.equipped,isNew:false,trial:false,trying:false,source:'',go:'',desc:'不涂甲油',color:''});
+    equipped:!nail.equipped,isNew:false,trial:false,trying:false,source:'',go:'',desc:'不涂甲油',color:'',finish:''});
   // 没有可上架商品的槽位（目前是手表）不出页签。
   const slots=shop.slots.filter(x=>items.some(i=>i.slot===x.id&&i.ready)).map(x=>({id:x.id,name:x.name,icon:SLOT_ICON[x.id]||'band',badge:0}));
   const ids=slots.map(x=>x.id),ads=adsOn(club);
@@ -195,8 +198,8 @@ function achievementRow(a){
   const best=a.value==null?null:shown(a.value,a.unit);
   return {
     id:a.id,cat:ACH_CAT[a.group]||'swim',name:a.name,icon:ACH_ICON[a.group]||'trophy',hidden:a.secret,
-    // 用时类成就越小越好，界面的进度条只会从小往大画：没达成时进度留空，把最好成绩写进说明。
-    desc:min&&state==='doing'?a.descs[i]+(best?'（最好 '+best+' '+a.unit+'）':'')+'不超过':a.descs[i],
+    // 说明是成就表里的原话。用时类成就越小越好：没达成时 value 留 0，最好成绩单独在 best（还没有成绩是 null），怎么写由界面定。
+    desc:a.descs[i],
     tier:i+1,tiers:a.tiers,tierName:a.tiers>1?ROMAN[i]:'',
     value:state!=='doing'?goal:min?0:Math.min(goal,best||0),goal,unit:a.unit,
     reward:{kind:'coin',amount:state==='claim'?a.due.coins:a.reward?a.reward.coins:0},
@@ -259,8 +262,8 @@ const HAND_DESC={male:'手掌宽厚，指节分明',female:'手指修长，可�
 function swimmer(club,{first=false,selected='',nail=''}={}){
   const shop=club.shop(),worn=shop.slots.find(x=>x.id==='nail'),hand=selected||club.hand||'female';
   const current=worn&&worn.equipped||(first&&FIRST_NAIL[hand])||BARE;
-  const nails=[{id:BARE,color:'',name:'本色',locked:false}].concat(
-    shop.items.filter(i=>i.slot==='nail'&&i.owned).map(i=>({id:i.id,color:i.look.color,name:i.name,locked:false})));
+  const nails=[{id:BARE,color:'',finish:'',name:'本色',locked:false}].concat(
+    shop.items.filter(i=>i.slot==='nail'&&i.owned).map(i=>({id:i.id,...swatch(i),name:i.name,locked:false})));
   return {first,selected:hand,
     options:club.hands().map(h=>({id:h.id,name:h.name,desc:HAND_DESC[h.id]||''})),
     // 没有肤色可选。
@@ -308,5 +311,5 @@ function topup(club,kind){
   return {kind:kind==='ticket'?'ticket':'coin',offers};
 }
 
-module.exports={lobby,chest,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,
+module.exports={lobby,chest,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,
   rewardPop,gearPop,levelPop,topup,rewards,adsOn,adReason,clock,BARE,GEARS,ROMAN};

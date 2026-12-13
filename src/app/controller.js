@@ -118,8 +118,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     chime(.85);buzz('medium');
     pop('renderReward',M.levelPop(club,list),{ok(){}});
   }
+  // 还没选过手型：进了大厅、面前没有别的面板和弹窗时才请玩家选。结算和升级奖励排在它前面，一样一样来。
   function firstRun(){
-    if(!preview&&base==='lobby'&&!club.hand&&!panels.some(p=>p.id==='swimmer'))open('swimmer',{first:true,selected:'female',nail:''});
+    if(!preview&&base==='lobby'&&!club.hand&&!panels.length&&!pops.length&&!loading)open('swimmer',{first:true,selected:'female',nail:''});
   }
   function settle(){levelUp();firstRun();drain();refresh();}
 
@@ -362,7 +363,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         if(!i||!i.onSale||i.owned)return;
         if(i.price>club.coins){say('金币不够，还差 '+(i.price-club.coins),'warn','coin');return;}
         pop('renderConfirm',{title:'买下'+i.name+'？',text:'',ok:'购买',cancel:'再看看',tone:'normal',act:'buy-now',
-          cost:{kind:'coin',amount:i.price},gear:{id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,ready:i.ready,color:i.look&&i.look.color||''}},{
+          cost:{kind:'coin',amount:i.price},gear:M.gear(i)},{
           cancel(){},
           'buy-now'(){
             if(!club.buy(i.id)){say('没有买成','warn');return;}

@@ -14,7 +14,7 @@ export function renderSwimmer(d){
 ${o.id===d.selected?`<i class="scard-ok">${icon('check')}</i>`:''}</button>`).join('');
   const pick=(x,on,act,art)=>`<button class="${cx('tap sopt-b',on&&'on',x.locked&&'locked')}" data-act="${x.locked?'locked':act}" data-arg="${x.id}" aria-label="${esc(x.name||x.id)}">${art}${x.locked?icon('lock'):''}</button>`;
   const group=(label,list,cur,act,art)=>list&&list.length?`<span class="sopt"><b class="sopt-h">${label}</b>${list.map(x=>pick(x,x.id===cur,act,art(x))).join('')}</span>`:'';
-  const opts=group('甲色',d.nails,d.nail,'nail',x=>nailArt(x.color,x.id))+group('肤色',d.skins,d.skin,'skin',x=>`<i class="sopt-skin" style="background:${esc(x.color||'#fff')}"></i>`);
+  const opts=group('甲色',d.nails,d.nail,'nail',x=>nailArt(x.color,x.finish))+group('肤色',d.skins,d.skin,'skin',x=>`<i class="sopt-skin" style="background:${esc(x.color||'#fff')}"></i>`);
   return el(board({
     cls:'swimmer',title:d.first?'选一只手下水':'更换选手',close:d.first?'':'close',
     body:`<div class="scards">${cards}</div>

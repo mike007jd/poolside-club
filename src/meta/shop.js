@@ -31,15 +31,16 @@ const CATALOG=[
   ['aurora_compass','watch','极光罗盘表',4,'achievement',1500,null],
   ['tide_tourbillon','watch','潮汐陀飞轮',5,'shop',4800,null],
   ['dawn_regatta','watch','晨赛冠军表',5,'level',3000,null],
-  // Nail lacquers: `nail` is the preset the renderer paints, `color` a swatch for interfaces.
+  // Nail lacquers: `nail` is the preset the renderer paints, `color` a swatch for interfaces and
+  // `finish` how that swatch is drawn ('pearl' adds an iridescent sheen; plain gloss otherwise).
   ['nail_nude','nail','裸粉',1,'starter',0,{nail:'nude',color:'#e9a3a6'}],
   ['nail_tea','nail','奶茶',2,'shop',180,{nail:'tea',color:'#b08b7e'}],
   ['nail_red','nail','正红',2,'shop',280,{nail:'red',color:'#cc2a31'}],
   ['nail_haze','nail','雾霾蓝',2,'shop',360,{nail:'haze',color:'#8fa3b8'}],
   ['nail_green','nail','墨绿',3,'shop',660,{nail:'green',color:'#1f5143'}],
   ['nail_cherry','nail','车厘子',3,'shop',780,{nail:'cherry',color:'#7d1a2e'}],
-  ['nail_pearl','nail','珠光白',4,'shop',1400,{nail:'pearl',color:'#f1ece6'}],
-  ['nail_mermaid','nail','人鱼姬',4,'shop',1800,{nail:'mermaid',color:'#4fc4b4'}]
+  ['nail_pearl','nail','珠光白',4,'shop',1400,{nail:'pearl',color:'#f1ece6',finish:'pearl'}],
+  ['nail_mermaid','nail','人鱼姬',4,'shop',1800,{nail:'mermaid',color:'#4fc4b4',finish:'pearl'}]
 ].map(([id,slot,name,rarity,source,value,look])=>({
   id,slot,name,rarity,source,value,price:source==='shop'?value:null,look,ready:!!look
 }));

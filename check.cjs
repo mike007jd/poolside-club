@@ -440,6 +440,7 @@ for(const v of VENUES.slice(3)){
 }
 
 // Club meta layer. Dates use local constructors so the suite passes in any time zone.
+const SAVE=require('./src/meta/profile.js').VERSION;
 const M={
   calendar:require('./src/meta/calendar.js'),profile:require('./src/meta/profile.js'),stats:require('./src/meta/stats.js'),
   achievements:require('./src/meta/achievements.js'),tasks:require('./src/meta/tasks.js'),signin:require('./src/meta/signin.js'),
@@ -532,6 +533,8 @@ function testTables(){
     const v=a.stat.split(':')[1];
     if(a.stat.startsWith('all.chain:')&&v!=='aurora')assert(a.tiers.every(t=>t.goal<=VENUES.find(x=>x.id===v).length*.8),a.id);
   }
+  // A lacquer's swatch is pearly exactly when the renderer's preset is.
+  for(const i of CATALOG.filter(i=>i.slot==='nail'))assert.strictEqual(i.look.finish==='pearl',require('./src/hands.js').NAILS[i.look.nail].pearl>=.5,i.id);
   for(const t of [...M.tasks.DAILY,...M.tasks.WEEKLY])if(t.stat==='chain')assert(t.goal<=20||t.level>=9,t.id);
   assert(CATALOG.length>=20&&new Set(CATALOG.map(i=>i.id)).size===CATALOG.length);
   for(const i of CATALOG){
@@ -575,11 +578,14 @@ function testProfile(){
   let p=M.profile.createProfile(box.host,{normalize:o=>({n:o.n||0})});
   p.data.n=1;p.touch();p.data.n=2;p.touch();
   assert(box.saves===1&&box.data.n===1&&p.dirty);
-  c.add(2000);p.touch();assert(box.saves===2&&box.data.n===2&&box.data.v===1);
+  c.add(2000);p.touch();assert(box.saves===2&&box.data.n===2&&box.data.v===SAVE);
   p.data.n=3;p.flush();assert(box.saves===3&&box.data.n===3);
   assert.strictEqual(M.profile.createProfile(box.host,{normalize:o=>({n:o.n||0})}).data.n,3);
   box.data={v:99,n:5};
   assert.strictEqual(M.profile.createProfile(box.host,{normalize:o=>({n:o.n||0})}).data.n,0);
+  // So does a save from before the hand type was stored and the achievements were re-laid.
+  assert(SAVE===2&&createClub({now:c.now,load:()=>({v:1,coins:500,active:'sunset',achievements:{speed:{reached:12,claimed:12}}})}).coins===0);
+  assert(createClub({now:c.now,load:()=>({v:SAVE,coins:500})}).coins===500);
   const preview=M.profile.createProfile({load:()=>{throw Error('no load');},save:()=>{throw Error('no save');}},{preview:true});
   preview.touch();preview.flush();
 }
@@ -730,7 +736,7 @@ async function testSwimmer(){
   assert(club.setHand('male')&&club.setHand('female')&&club.ledger.nail==='none');
   assert(createClub(store(c).host).setHand('male')&&(()=>{const m=createClub(store(c).host);m.setHand('male');return m.ledger.nail;})()==='none');
   // Lacquers are bought, worn and tried on like any item, on either hand, and stay out of the wrist collection.
-  box.data={v:1,coins:3000,hand:'male',shop:{owned:{nail_red:1,nail_pearl:1},equipped:{nail:'nail_red'}}};
+  box.data={v:SAVE,coins:3000,hand:'male',shop:{owned:{nail_red:1,nail_pearl:1},equipped:{nail:'nail_red'}}};
   club=createClub(box.host);
   assert(club.hand==='male'&&club.ledger.hand==='male'&&club.ledger.nail==='red'&&club.read('shop.owned')===1&&club.read('shop.rare')===0);
   assert(!club.buy('nail_red')&&!club.buy('nail_nude')&&club.buy('nail_green')&&club.coins===2340&&club.equip('nail_green')&&club.ledger.nail==='green');
@@ -1103,7 +1109,7 @@ async function testAchievementRules(){
   // Save round trip keeps every view.
   const view=views(club);
   club.flush();
-  assert(box.data.v===1&&box.data.shop.owned.deep_weave===1&&!Array.isArray(box.data.achievements));
+  assert(box.data.v===SAVE&&box.data.shop.owned.deep_weave===1&&!Array.isArray(box.data.achievements));
   assert.strictEqual(views(createClub(box.host)),view);
 }
 async function testTrials(){
@@ -1431,9 +1437,9 @@ function testModel(){
     const clubOf=seed=>createClub({now:c.now,showAd:()=>true,load:()=>seed});
     const day=M.calendar.dayOf(c.now()),states=(club,kind)=>model.topup(club,kind).offers.map(o=>[o.state,o.disabled,o.seconds]);
     assert.deepStrictEqual(states(ads,'ticket'),[['full',true,0]]);
-    assert.deepStrictEqual(states(clubOf({v:1,day,tickets:2}),'ticket'),[['ready',false,0]]);
-    assert.deepStrictEqual(states(clubOf({v:1,day,ads:{used:{free_chest:1},last:{free_chest:c.now()-60000}}}),'coin'),[['wait',true,120]]);
-    assert.deepStrictEqual(states(clubOf({v:1,day,ads:{used:{free_chest:5,tickets:6}}}),'coin'),[['out',true,0]]);
+    assert.deepStrictEqual(states(clubOf({v:SAVE,day,tickets:2}),'ticket'),[['ready',false,0]]);
+    assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:1},last:{free_chest:c.now()-60000}}}),'coin'),[['wait',true,120]]);
+    assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:5,tickets:6}}}),'coin'),[['out',true,0]]);
   }
   // Monday noon: the daily list resets at midnight, the weekly one next Monday.
   assert.strictEqual(model.tasks(ads,{now:c.now()}).resetSeconds,43200);
@@ -1468,7 +1474,8 @@ function testModel(){
   let a=model.achievements(ads);
   assert(a.rows.length===ads.achievements().length&&a.done===0&&a.total>a.rows.length&&a.claimTotal.amount===0&&a.tab==='all');
   assert(a.rows.every(r=>a.tabs.some(t=>t.id===r.cat)&&r.state==='doing'&&r.goal>0&&r.tier===1));
-  assert(a.rows.filter(r=>r.order==='min').every(r=>r.value===0&&r.desc.endsWith('不超过')));
+  // The description is the table's own wording; the best time so far travels in its own field.
+  assert(a.rows.filter(r=>r.order==='min').every(r=>r.value===0&&r.best===null&&/最快单[趟圈]用时$/.test(r.desc)));
   assert(a.tabs.slice(1).every(t=>a.rows.some(r=>r.cat===t.id))&&model.achievements(ads,{tab:'nope'}).tab==='all');
   // In the pool the numbers are the club's: a reloaded page keeps the visit although game.s starts over.
   const game=createGame({layers(){},stop(){},play(){}},ads),s=game.s;
@@ -1477,6 +1484,11 @@ function testModel(){
   ads.track('time',{venue:'sunset',dt:42,moving:true});
   const h=model.hud(s,ads,{task:model.hudTask(ads),hint:'x'});
   assert(h.distance===61&&h.coins===12&&h.lap.index===ads.session().lengths+1&&h.lap.length===25&&h.speed.best>=1.84&&h.hint==='x');
+  {
+    const rain=createClub({now:c.now});rain.admit('sunset');rain.track('length',{venue:'sunset',seconds:31.26});
+    const row=model.achievements(rain).rows.find(r=>r.id==='fastest_sunset');
+    assert(row.state==='doing'&&row.best===31.3&&row.value===0&&row.desc==='落日湾最快单趟用时'&&row.unit==='s');
+  }
   assert(h.pace.gear===0&&h.pace.gearName==='滑行'&&h.pace.stamina===1&&h.speed.zone==='glide'&&h.speed.max===s.pace.max);
   assert(h.task&&h.task.name.startsWith('每日 · ')&&h.task.goal>0);
   const p=model.pause(s,ads);
@@ -1527,7 +1539,7 @@ async function testApp(){
   t.press('pick','female');t.press('nail',model.BARE);t.press('confirm-swimmer','female');
   assert(club.hand==='female'&&club.ledger.nail==='none'&&t.view.panel===''&&box.data.hand==='female');
   // (This player signed in twice long ago: the third time is an achievement.)
-  ({club,t}=fresh({},{v:1,signin:{last:M.calendar.dayOf(c.now())-10,step:1,total:2,streak:2,best:2}}));
+  ({club,t}=fresh({},{v:SAVE,signin:{last:M.calendar.dayOf(c.now())-10,step:1,total:2,streak:2,best:2}}));
   t.press('confirm-swimmer','female');assert(club.hand==='female'&&club.ledger.nail==='nude');
   // Later the same screen is reached from the avatar and can be closed.
   t.press('profile');assert(t.view.panel==='swimmer'&&!t.layer('panel').d.first);
@@ -1551,6 +1563,20 @@ async function testApp(){
   adOk=true;t.press('checkin-double');await settle();
   assert(club.coins===100&&!club.signin().canSign&&t.view.pop==='renderReward'&&t.layer('pop').d.rewards[0].amount===100);
   t.ok();t.press('close');
+  // A save that is in the pool without a hand picked (none can be made any more: the pick comes before the first
+  // entry): leaving shows the settlement, then the level reward, and only then asks for the hand.
+  {
+    const first=fresh({},{v:SAVE,active:'sunset'}),v=first.t;
+    assert(first.club.hand===''&&v.view.base==='hud'&&v.view.panel==='pause');
+    first.club.track('distance',{venue:'sunset',meters:260});
+    v.press('leave');v.press('leave-now');await settle();
+    assert.deepStrictEqual(v.view.panels,['result']);assert(!v.view.pop);
+    v.press('claim-result');
+    assert(v.view.pop==='renderReward'&&v.layer('pop').d.kind==='levelup'&&v.view.panel==='');
+    v.press('ok');
+    assert(!v.view.pop&&v.view.panel==='swimmer'&&v.layer('panel').d.first);
+    v.press('close');v.press('confirm-swimmer','male');assert(first.club.hand==='male'&&v.view.panel==='');
+  }
   // Without an ad host the double entry is refused with a line of text and pays nothing.
   ({club,t}=fresh({showAd:undefined}));t.press('confirm-swimmer','male');
   t.press('open','checkin');assert(!t.layer('panel').d.canDouble);
@@ -1559,7 +1585,7 @@ async function testApp(){
   assert(club.coins===0&&club.tickets===5&&!t.view.pop&&t.layer('base').d.chest===null);
 
   // Tasks and achievements are claimed from their panels; what was granted is shown once.
-  ({club,t}=fresh({},{v:1,coins:1000,hand:'male'}));
+  ({club,t}=fresh({},{v:SAVE,coins:1000,hand:'male'}));
   assert(t.view.panel===''&&club.coins===1000);
   club.admit('sunset');club.track('distance',{venue:'sunset',meters:400});club.track('time',{venue:'sunset',dt:300,moving:true});club.leave();club.dismiss();
   club.notices.length=0;t.app.refresh();
@@ -1681,7 +1707,7 @@ async function testApp(){
 
   // Three minutes in the pool: the interstitial follows the leave and the settlement can then be doubled.
   const shown=[];
-  ({club,t}=fresh({showAd:(id,type)=>{shown.push(id+':'+type);return true;}},{v:1,hand:'male'}));
+  ({club,t}=fresh({showAd:(id,type)=>{shown.push(id+':'+type);return true;}},{v:SAVE,hand:'male'}));
   t.press('join','sunset');
   assert(t.view.base==='hud'&&club.tickets===4);
   club.track('distance',{venue:'sunset',meters:230});club.track('time',{venue:'sunset',dt:200,moving:true});
@@ -1701,7 +1727,7 @@ async function testApp(){
   assert(t.layer('pop').d.unlocks.join()==='新场馆开放 · 听雨庭');
   t.ok();assert(!club.level().claimable);
   // A venue behind a level opens once for an ad; that visit takes no ticket.
-  ({club,t}=fresh({},{v:1,hand:'male'}));
+  ({club,t}=fresh({},{v:SAVE,hand:'male'}));
   // Too dear: said in a line, no confirmation.
   t.press('open','shop');t.press('buy','coral_cord');
   assert(!t.view.pop&&t.ui.toasts.pop().tone==='warn'&&!club.shop().items.find(i=>i.id==='coral_cord').owned);
@@ -1713,7 +1739,7 @@ async function testApp(){
   t.exit();assert(club.entry('baths')==='locked');
 
   // In the pool the club's notices become HUD feedback; the lobby never sees them twice.
-  ({club,t}=fresh({},{v:1,hand:'male'}));
+  ({club,t}=fresh({},{v:SAVE,hand:'male'}));
   t.press('join','sunset');t.advance(30,true);
   club.track('distance',{venue:'sunset',meters:100});t.advance(2);
   const fx=t.calls.fx.filter(f=>f.kind==='achievement');
@@ -1733,7 +1759,7 @@ async function testApp(){
 function testHudDriver(){
   const c=clock(),buzz=[];
   const run=extra=>{
-    const club=createClub({now:c.now,load:()=>({v:1,hand:'male'})});
+    const club=createClub({now:c.now,load:()=>({v:SAVE,hand:'male'})});
     const t=visit(club,{screens:extra,host:{vibrate:type=>buzz.push(type)}});
     t.press('join','sunset');t.advance(1500,true);
     return t;
@@ -1810,7 +1836,7 @@ async function testScreens(){
   }
   for(const ads of [true,false]){
     const box=store(c,ads?{showAd:()=>true}:{});
-    box.data={v:1,coins:2000};
+    box.data={v:SAVE,coins:2000};
     const club=createClub(box.host),t=visit(club,{screens,host:{now:c.now,canVibrate:true,thumb:id=>'t/'+id+'.webp',version:'1.0'}});
     const tag=ads?'ads':'no ads';
     let m=check(t,tag+' first swimmer');
@@ -1832,6 +1858,12 @@ async function testScreens(){
         t.press('buy','coral_cord');assert(check(t,tag+' confirm').includes('60'));
         t.press('buy-now','coral_cord');check(t,tag+' new gear');t.press('equip','coral_cord');
         t.press('slot','nail');m=check(t,tag+' nails');assert(m.includes('本色')&&m.includes('人鱼姬'));
+        // Two lacquers are pearly, and it is the shop that says which: the swatch gets its extra sheen for those two
+        // only, and again on the big picture when one of them is looked at.
+        assert.deepStrictEqual(t.layer('panel').d.items.filter(i=>i.finish==='pearl').map(i=>i.id),['nail_pearl','nail_mermaid']);
+        assert.strictEqual((m.match(/#ffd9f4/g)||[]).length,2);
+        t.press('preview','nail_mermaid');assert.strictEqual((check(t,tag+' pearly nails').match(/#ffd9f4/g)||[]).length,7);
+        t.press('preview','nail_red');assert.strictEqual((check(t,tag+' red nails').match(/#ffd9f4/g)||[]).length,2);
       }
       if(panel==='settings')assert(m.includes('data-act="volume"')&&m.includes('data-act="toggle"'));
       t.press('close');
@@ -1851,6 +1883,8 @@ async function testScreens(){
     t.press('claim-result');
     assert(t.view.pop==='renderReward'&&t.layer('pop').d.kind==='levelup');check(t,tag+' level up');t.ok();
     t.press('open','achievements');m=check(t,tag+' achievements to claim');
+    // Timed rows: the plain description, and the best time next to the goal.
+    assert(!m.includes('不超过')&&!m.includes('（最好')&&/≤ [\d.]+ s/.test(m)&&m.includes('听雨庭最快单趟用时</span>'));
     const id=t.layer('panel').d.rows.find(r=>r.state==='claim').id;
     t.press('claim-ach',id);check(t,tag+' achievement reward');assert.strictEqual(t.layer('pop').d.canDouble,ads);
     t.ok();t.press('claim-all');check(t,tag+' all achievements');t.ok();t.press('close');t.ok();
@@ -1868,7 +1902,7 @@ async function testScreens(){
   // Waiting for a venue and failing to get it are the interface's own full-screen states.
   {
     let fail;
-    const club=createClub({now:c.now,load:()=>({v:1,hand:'male'})});
+    const club=createClub({now:c.now,load:()=>({v:SAVE,hand:'male'})});
     const t=visit(club,{screens,view:{prepare:(v,swim)=>v.id==='rain'?new Promise((_,no)=>{fail=no;}):swim?new Promise(()=>{}):null},host:{now:c.now,thumb:id=>'t/'+id+'.webp'}});
     t.press('venue','rain');
     check(t,'loading');let m=t.layer('pop').markup;
@@ -2011,7 +2045,7 @@ async function testLoading(){
       jobs.push({key,done,fail});
       return p;
     }};
-    const club=createClub({now:c.now,load:()=>({v:1,hand:'male'})});
+    const club=createClub({now:c.now,load:()=>({v:SAVE,hand:'male'})});
     const t=visit(club,{view,screens,host:{suspended:()=>state.suspended}});
     return {t,club,jobs,state};
   }
@@ -2081,7 +2115,7 @@ async function testLoading(){
   }
   // Going on with a visit after a reload waits for the pool the same way and takes no ticket.
   const box=store(c);
-  box.data={v:1,hand:'male'};
+  box.data={v:SAVE,hand:'male'};
   const first=createClub(box.host);
   assert(first.admit('sunset'));first.track('distance',{venue:'sunset',meters:30});first.flush();
   const pending=[];
