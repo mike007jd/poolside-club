@@ -33,6 +33,11 @@
 //   - 每张图都重新打开页面（?venue=&hand=&nail=&hold），从模拟第 0 步起逐帧走到该时刻再拍，与拍摄顺序和机器快慢无关，
 //     同一份构建重复运行得到同一姿态、同一眼位。画面取自游戏自己的画布，不是窗口截图。
 //   - 页面用 ?venue= 预览打开，不读写存档。
+//   - 复现的噪声底：同一份构建连拍两遍，落日湾各帧逐字节相同，蓝穹浴场个别帧有 4～21 个像素不同（约十万分之一）。
+//     改前改后对比请用带阈值的图像比较（如 magick compare -metric AE -fuzz 2%），不要用 cmp。
+//   - 只在 macOS 的 Google Chrome（ANGLE Metal，Apple M2 Max）上跑过；SwiftShader 和 Linux 没有实测。
+//   - 来历：这套取景逻辑最初是注入到 Claude 桌面端浏览器面板里的一段页面脚本（out/arm-spike/harness.js，已删），
+//     画布 toBlob 后 POST 给本机一个接收脚本落盘。现在的工具不再依赖面板。
 'use strict';
 const fs=require('fs'),path=require('path'),os=require('os'),http=require('http'),{spawn}=require('child_process');
 const MOMENTS=['entry','catch','recover','float','turn'];
