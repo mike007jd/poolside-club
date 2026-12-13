@@ -639,6 +639,7 @@ function createClub(host={},preview=false){
     logbook:()=>{roll();return journal.view(d.day);},setGoal,claimGoal,
     signin:()=>{
       roll();const g=signin.status(d.day);
+      g.previewIsland=!unlocked('reef');
       // Keep first-cycle gifts visible on their claimed days. Duplicates pay coins on subsequent cycles.
       for(const x of g.days)if(!x.claimed||g.total>7)x.reward=payable(x.reward);
       return g;

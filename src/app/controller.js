@@ -123,7 +123,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     checkin:()=>['renderCheckin',{...M.checkin(club),island:scenic('reef'),desktop:shortcuts?.desktop,progress:club.logbook().due}],
     pause:()=>['renderPause',{...M.pause(s,club),camera:!!host.photos&&!s.race}],
     // 离馆成绩定格。心愿差额、泳历和赞助资格随领取进度更新。
-    result:p=>['renderResult',{...p.data,wish:club.wish(),goal:club.logbook().today,sponsor:club.offer('swim_sponsor')?0:p.data.sponsor}]
+    result:p=>['renderResult',{...p.data,...M.returnGoal(club),goal:club.logbook().today,sponsor:club.offer('swim_sponsor')?0:p.data.sponsor}]
   };
   function refresh(){
     // 广告播放中各个点位都答「正忙」，这时重画会把试游、双倍这些入口闪成不可用：等它结束（结束时必有一次刷新）。
@@ -485,9 +485,18 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     pop('renderReward',data,{ok(){},equip(){
       wear('sea_glass');
       // Take the player to the scenic preview. Only an explicit swim spends a ticket.
-      panels=[];choose('reef');
+      panels=[];club.dismiss();choose('reef');
     }});
   }
+  const returnLinks={
+    'see-wish'(){if(club.wish())open('shop');},
+    'see-island'(){
+      const {island}=M.returnGoal(club);
+      if(!island)return;
+      record('island',{from:top().id,stage:island});
+      open('checkin');
+    }
+  };
   function goFromClub(id){
     if(club.entry(id)==='tickets'){open('events',{event:'daily'});return;}
     join(id,'',top()?.card||'');
@@ -589,7 +598,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       report(){report(top().tab);}
     },
     podium:{
-      'see-wish'(){if(club.wish())open('shop');},
+      ...returnLinks,
       club(){open('club');},
       close(){club.dismiss();close();},
       race:startRace,
@@ -658,7 +667,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       }
     },
     result:{
-      'see-wish'(){if(club.wish())open('shop');},
+      ...returnLinks,
       nature:nature.enter,logbook:logbook.enter,
       mail:letters.enter,
       club(){open('club');},

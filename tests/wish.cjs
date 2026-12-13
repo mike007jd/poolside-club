@@ -52,6 +52,7 @@ module.exports=async function wish(visit){
   assert.equal(again.ledger.watch,watch);
   assert.equal(again.wish(),null);assert(!again.setWish(watch));
   tap('close');assert.equal(v.view.panel,'result');assert.equal(panel().wish,null);
+  assert.equal(panel().island,'first');tap('see-island');assert.equal(v.view.panel,'checkin');
   assert.equal(again.coins,cash+sponsor-80);
   assert.equal(createClub(host).wish(),null);
 

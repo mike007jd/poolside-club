@@ -36,10 +36,15 @@ export function bar(value,max,{kind='',cls=''}={}){
 }
 
 // Comes after the automatic payout. A sponsored amount is optional and not yet in the wallet.
-export function wishLink(w,sponsor=0){
+export function returnLink({wish:w,island,sponsor}){
+  if(island){
+    const title=island==='first'?'签到领金币':'鲸歌岛';
+    const note=island==='first'?'明天再签去鲸歌岛':island==='today'?'签到解锁自由游':'明天再签就开放';
+    return `<button class="tap return-link${island==='today'?' ready':''}" data-act="see-island"><span>${icon('checkin')}${title}${icon('next')}</span><small>${note}</small></button>`;
+  }
   if(!w)return '';
   const label=!w.need?'已攒够 · 去看看':sponsor>=w.need?'差 '+num(w.need)+' · 赞助可补齐':'还差 '+num(w.need)+' 枚';
-  return `<button class="tap wish-link${w.need?'':' ready'}" data-act="see-wish"><span>${icon('heart')}${esc(w.name)}${icon('next')}</span><small>${label}</small></button>`;
+  return `<button class="tap return-link${w.need?'':' ready'}" data-act="see-wish"><span>${icon('heart')}${esc(w.name)}${icon('next')}</span><small>${label}</small></button>`;
 }
 
 const REWARD_ICON={coin:'coin',ticket:'ticket',xp:'xp',bolt:'bolt'};

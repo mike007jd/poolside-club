@@ -1,5 +1,6 @@
 'use strict';
 const {dateText}=require('../meta/calendar.js');
+const {returnGoal}=require('./model.js');
 const {venue}=require('../venues.js');
 const {BOARDS,MEDALS,scoreText,course,targetFor,activeTarget,better}=require('../race.js');
 
@@ -72,7 +73,7 @@ function podium(club,r,thumb){
       [[r.strokes+' 划','总划数'],[r.speed.toFixed(2)+' m/s','峰值'],[r.chain+' 划','最长连划'],
         e.id==='sprint'?[e.form?.kick===2?'完美':e.kicks?'成功':e.form?.kick===0?'偏早':'自动','蹬壁']:[(e.splits[9]/1000).toFixed(2)+' 秒','前 50 米']],
     coins:r.coins,xp:r.xp,ticket:r.ticket,prize:e.prize,milestone:e.milestone,first:e.first,stamps:e.stamps,stamped:e.stamped,
-    wish:club.wish(),invitation,sponsor:club.offer('race_sponsor')?0:r.sponsor};
+    ...(e.valid?returnGoal(club):{}),invitation,sponsor:club.offer('race_sponsor')?0:r.sponsor};
 }
 function report(club,id,thumb,player,result){
   const b=boardOf(id),event=club.competition().events.find(e=>e.id===id);

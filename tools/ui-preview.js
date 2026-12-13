@@ -85,9 +85,10 @@ const SCREENS={
     if(SAY[st])UI.hudFeedback(base,{kind:'combo',text:SAY[st]},{sticky:true});
     return {base};
   }},
-  result:{name:'离馆结算',states:['','plain','levelup','noads','wish','wish-ready'],view(st){
+  result:{name:'离馆结算',states:['','plain','levelup','noads','wish','wish-ready','first','today'],view(st){
     if(st==='noads')noAds();
     const d=F.result,v=venueOf(S.venue);d.venue={id:v.id,name:v.name,thumb:v.thumb};
+    if(['first','today'].includes(st))d.island=st;
     if(st.startsWith('wish'))d.wish={...F.wish,need:st==='wish'?F.wish.need:0};
     if(st==='plain'){d.records={distance:false,topSpeed:false};d.distance=310;d.laps=12;d.coins=62;d.xp=40;d.level.xp=380;}
     if(st==='levelup'){d.xp=260;d.level={from:4,level:5,start:0,xp:123,xpNext:1600};}
@@ -196,7 +197,8 @@ const SCREENS={
   events:{name:'泳赛',states:['','sprint','lake','pacer'],view(st){
     return {panel:UI.renderEvents(st==='pacer'?F.pacer:F.events[st==='lake'?2:st==='sprint'?1:0])};
   }},
-  podium:{name:'完赛',states:['','noads','wish','wish-ready','wish-guest'],view(st){
+  podium:{name:'完赛',states:['','noads','wish','wish-ready','wish-guest','first','tomorrow','today'],view(st){
+    F.podium.island=['first','today','tomorrow'].includes(st)?st:'';
     if(st==='noads')F.podium.sponsor=0;
     if(st.startsWith('wish'))F.podium.wish={...F.wish,need:st==='wish'?F.wish.need:0};
     if(st==='wish-guest')Object.assign(F.podium,{coins:252,xp:100,milestone:200,ticket:true,wish:{...F.wish,need:82},welcome:'小满的姐姐',invitation:'接待 +80 金币'});

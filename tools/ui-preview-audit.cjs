@@ -20,7 +20,7 @@ const VIEWS=[{w:1280,h:576},{w:640,h:320},{w:844,h:390,inset:47,bottom:21},{w:12
 const CASES={
   lobby:['','trial','free','locked','noticket','vip','wait','launch','noads','noads-noticket','launch-locked',['launch-locked','reef'],['trial','reef'],['noads','reef']],
   hud:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','bare','live'],
-  result:['','plain','levelup','noads','wish','wish-ready'],
+  result:['','plain','levelup','noads','wish','wish-ready','first','today'],
   shop:['','legend','afford','source','owned','stamp','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor','wish'],
   locker:['','nail','nail-bare'],
   achievements:['','secret','mid','skill','club','quiet'],
@@ -35,7 +35,7 @@ const CASES={
   topup:['','ticket','empty','refill'],
   busy:[''],
   rank:['','sprint','local'],
-  events:['','sprint','lake','pacer'],podium:['','noads','wish','wish-ready','wish-guest'],report:['','log','nature'],
+  events:['','sprint','lake','pacer'],podium:['','noads','wish','wish-ready','wish-guest','first','tomorrow','today'],report:['','log','nature'],
   nature:['','trial','part','full','active'],
   club:['','build','album'],letters:['','tomorrow','gift','read'],postcards:[''],drink:['','served'],camera:[''],fitting:['','bought','wish'],
   portrait:[''],

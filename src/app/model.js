@@ -269,9 +269,17 @@ function tasks(club,{tab='daily',now=Date.now()}={}){
 }
 
 // ——— 7. 七日签到 ———
+// 心愿优先。鲸歌岛还没开放时，利用同一位置提示第二次签到。
+function returnGoal(club){
+  const wish=club.wish();
+  if(wish)return {wish};
+  const g=club.signin();
+  const island=g.previewIsland?(g.signed?'tomorrow':g.total?'today':'first'):'';
+  return {wish,island};
+}
 function checkin(club){
   const g=club.signin(),today=g.days[g.day-1]?.reward||{};
-  const island=g.total<2&&!club.venues().find(v=>v.id==='reef').unlocked;
+  const island=g.previewIsland;
   const next=g.total===0?'第 2 天 · 海玻璃串'+(island?'和鲸歌岛':''):
     g.total===1?(g.signed?'明天':'今天')+'领海玻璃串'+(island?' · 解锁鲸歌岛':''):'';
   return {streak:g.streak,next,previewIsland:island,
@@ -353,5 +361,5 @@ function topup(club,kind){
   return {kind:kind==='ticket'?'ticket':'coin',offers};
 }
 
-module.exports={face,avatar,lobby,chest,boost,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,
+module.exports={returnGoal,face,avatar,lobby,chest,boost,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,
   rewardPop,gearPop,levelPop,topup,rewards,adsOn,adReason,clock,BARE,UNWORN,GEARS,ROMAN};

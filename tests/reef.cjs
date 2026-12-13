@@ -181,10 +181,20 @@ function verify(T,visit){
   const bad=createClub({load:()=>({v:VERSION,nature:{first:{fantasy:14,whale:1e90},tide:true}})});
   assert(!bad.nature().count&&!bad.setTide(true)&&!bad.ledger.tide);
   if(visit){
-    const w=fresh(),c=w.club;
-    c.setHand('female');c.signIn();w.wait(86400);
-    const app=visit(c);
-    app.press('open','checkin');app.press('checkin');
+    const w=fresh(),c=w.club,app=visit(c,{host:{now:w.host.now}});
+    app.press('first-swim');app.advance(2530,true);
+    assert.equal(app.view.panel,'podium');
+    assert.equal(app.layer('panel').d.island,'first');
+    const initial=c.coins;
+    app.press('see-island');assert.equal(app.view.panel,'checkin');
+    assert.equal(c.coins,initial);
+    app.press('checkin');app.ok();app.press('close');
+    assert.equal(app.layer('panel').d.island,'tomorrow');
+    assert.equal(c.signin().total,1);
+    app.advance(1);w.wait(86400*2);app.advance(1);
+    assert.equal(app.layer('panel').d.island,'today');
+    app.press('see-island');app.press('checkin');
+    assert.equal(c.signin().total,2);assert(!c.signin().previewIsland);
     const pop=app.layer('pop').d;
     assert(pop.island&&pop.gear.id==='sea_glass'&&pop.rewards.length===3&&app.view.pops===1);
     const n=c.tickets;

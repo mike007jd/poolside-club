@@ -3,7 +3,7 @@
 // 里程金币已到账。赞助金是完整观看后额外发放的一笔。
 import {el,esc,num,clock,pct,cx,runCounts} from '../dom.js';
 import {icon} from '../icons.js';
-import {btn,count,board,wishLink} from '../parts.js';
+import {btn,count,board,returnLink} from '../parts.js';
 
 const stat=(value,unit,label,isNew)=>`<div class="${cx('res-stat',isNew&&'new')}"><b class="n">${value}<small>${unit}</small></b><span>${label}${isNew?'<i class="res-new">新纪录</i>':''}</span></div>`;
 
@@ -12,7 +12,7 @@ export function renderResult(d){
   return runCounts(el(board({
     cls:'result',title:d.glides!=null?'蛙泳 · 完美蹬腿 '+num(d.glides)+' 次':'离馆结算',close:'',
     body:`<div class="res-photo" style="background-image:url('${esc(d.venue.thumb)}')"><button class="tap res-log" data-act="logbook"><b>${esc(d.venue.name)}</b>
-        <span>${icon('checkin')} ${d.goal?.due?'里程达标 · 可领取':'我的泳历'} ${icon('next')}</span></button>${d.letter?`<button class="tap photo-goto" data-act="mail" data-arg="${esc(d.letter)}">${d.delivered?'读回信':'查看邀约'} ›</button>`:d.venue.id==='reef'?'<button class="tap photo-goto" data-act="nature">观海手记 ›</button>':d.ready?'<button class="tap photo-goto" data-act="club">去泳社领取 ›</button>':''}${wishLink(d.wish,d.sponsor)}</div>
+        <span>${icon('checkin')} ${d.goal?.due?'里程达标 · 可领取':'我的泳历'} ${icon('next')}</span></button>${d.letter?`<button class="tap photo-goto" data-act="mail" data-arg="${esc(d.letter)}">${d.delivered?'读回信':'查看邀约'} ›</button>`:d.venue.id==='reef'?'<button class="tap photo-goto" data-act="nature">观海手记 ›</button>':d.ready?'<button class="tap photo-goto" data-act="club">去泳社领取 ›</button>':''}${returnLink(d)}</div>
 <div class="res-main">
   <div class="res-hero">${count(d.distance,{cls:'res-dist',dur:900})}<span class="res-unit">m</span>${rec.distance?'<i class="res-new">新纪录</i>':''}</div>
   <div class="res-stats">${stat(num(d.laps),'',d.venue.loop?'圈数':'趟数')}${stat(d.topSpeed.toFixed(1),'m/s','最高速度',rec.topSpeed)}${stat(clock(d.seconds),'','时长')}</div>

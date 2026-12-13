@@ -1,6 +1,6 @@
 import {el,esc} from '../dom.js';
 import {icon} from '../icons.js';
-import {board,btn,gain,wishLink} from '../parts.js';
+import {board,btn,gain,returnLink} from '../parts.js';
 
 const photo=url=>`background-image:linear-gradient(0deg,rgba(3,12,19,.93),rgba(3,12,19,.19) 95%),url('${esc(url)}')`;
 
@@ -36,7 +36,8 @@ export function renderPodium(d){
   actions.push(btn('再游一次',{act:'race',arg:d.id,ic:'refresh',wide:true}));
   const earnings=`${gain('coin',d.coins,'+')} ${gain('xp',d.xp,'+')} ${d.ticket?gain('ticket',1,'+'):''}`;
   const extras=[d.first?'含首场 +30':'',d.milestone?'周奖 +'+d.milestone:''].filter(Boolean).join('<br>');
-  const clubLink=d.wish?`<span>${icon('buoy')}${esc(d.welcome)}${icon('next')}</span>${d.invitation?`<small>${esc(d.invitation)}</small>`:''}`:
+  const next=returnLink(d);
+  const clubLink=next?`<span>${icon('buoy')}${esc(d.welcome)}${icon('next')}</span>${d.invitation?`<small>${esc(d.invitation)}</small>`:''}`:
     `<span>${icon('buoy')}${esc([d.welcome,d.invitation].filter(Boolean).join(' · '))}${icon('next')}</span>`;
   return el(board({cls:'podium',title:d.title,body:`
   <div class="finish-sheet">
@@ -50,7 +51,7 @@ export function renderPodium(d){
       <div class="finish-metrics">${d.metrics.map(([value,label])=>`<div><b class="n">${esc(value)}</b><small>${label}</small></div>`).join('')}</div>
       <div class="finish-gain${d.ticket?' refill':''}">${earnings}${extras?`<span class="finish-extra">${extras}</span>`:''}</div>
       <div class="finish-links">
-        ${wishLink(d.wish,d.sponsor)}
+        ${next}
         <button class="tap finish-week" data-act="club">${clubLink}</button>
       </div>
     </div>
