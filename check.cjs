@@ -322,6 +322,21 @@ assert(waterline.length===20&&waterline.every(([x,z])=>Math.abs(Math.abs(x)-5)<1
 const tree=canopy(T,world.shoots);
 assert(tree.getAttribute('position').count>0);
 assert(tree.getIndex().array.every(i=>i<tree.getAttribute('position').count));
+{
+  const batch=require('./src/world.js').bayBatch(T,world,tree);
+  const g=batch.geometry,camera=new T.PerspectiveCamera(67,2,.035,174);
+  assert.strictEqual(g.index.count,world.idx.length+tree.index.count);
+  assert(g.index.array.every(i=>i<g.attributes.position.count));
+  for(const mirror of [true,false]){
+    camera.position.set(0,mirror?-.14:.14,0);camera.updateMatrixWorld();
+    batch.trim(camera,mirror);
+    const {start,count}=g.drawRange;
+    assert(start>=0&&count>0&&start+count<=g.index.count&&count%3===0);
+    assert(count<.8*g.index.count,'湾中段应剔除视野外的树冠');
+    assert(g.index.array.subarray(start,start+count).some(i=>g.attributes.kind.getX(i)===1));
+  }
+  g.dispose();
+}
 tree.dispose();
 
 // Only a surface crossing on a seaward length can trigger the sun path.

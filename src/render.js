@@ -3,7 +3,7 @@ const S=require('./shaders.js');
 const {COUNT}=require('./ripples.js');
 const {R,landscape}=require('./expeditions.js');
 const {cameraPitch}=require('./turn.js');
-const {SUN,canopy,attribute}=require('./world.js');
+const {SUN,canopy,bayBatch,attribute}=require('./world.js');
 const presets=require('./hands.js');
 
 function makeRenderer(T,renderer,textures,loadWorld){
@@ -64,15 +64,19 @@ function makeRenderer(T,renderer,textures,loadWorld){
   fsGeom.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
   const tri=new T.Mesh(fsGeom,sky);tri.frustumCulled=false;screen.add(tri);
   const add=geo=>{const obj=new T.Mesh(geo,tiles);scene.add(obj);return obj;};
-  let venue=null,architecture=[];
+  let venue=null,architecture=[],trimBay=null;
   function useVenue(s){
     if(venue===s.venue)return;
     for(const mesh of architecture){scene.remove(mesh);mesh.geometry.dispose();}
-    venue=s.venue;
+    venue=s.venue;trimBay=null;
     for(const id of ['station','lake','canyon'])unis[id].value=s[id]?1:0;
     unis.rockMap.value=s.canyon?textures.strata:s.lake?textures.gneiss:stoneMap;
     if(venue.index>=3)architecture=[add(landscape(T,venue,loadWorld(venue)))];
-    else{
+    else if(venue.id==='sunset'){
+      const world=loadWorld(venue),batch=bayBatch(T,world,canopy(T,world.shoots,venue));
+      architecture=[add(batch.geometry)];
+      trimBay=batch.trim;
+    }else{
       const world=loadWorld(venue),g=new T.BufferGeometry();
       for(const [name,a,n] of [['position',world.xyz,3],['normal',world.norm,3],['uv',world.uv,2],['kind',world.kind,1],['bakeUV',world.lm,2]])
         g.setAttribute(name,attribute(T,a,n));
@@ -235,6 +239,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     data.look.setFromMatrixColumn(camera.matrixWorld,2).negate();
     data.rightV.setFromMatrixColumn(camera.matrixWorld,0);
     data.upV.setFromMatrixColumn(camera.matrixWorld,1);
+    if(trimBay)trimBay(camera,refl);
     renderer.setRenderTarget(refl?mirrorMap:baseMap);renderer.clear();
     renderer.render(scene,camera);renderer.render(arms,camera);tri.material=sky;renderer.render(screen,flat);
   }

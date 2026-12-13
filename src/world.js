@@ -115,4 +115,71 @@ function canopy(T,shoots,venue=BAY){
   tree.setIndex(attribute(T,index,1));
   return tree;
 }
-module.exports={makeWorld,canopy,SUN,attribute};
+
+// The two trees and terrace use the same material. Order short runs from
+// the return gate to the sea, then the left and right crowns. From the
+// lane the invisible runs tend to be at either end of the index buffer.
+// Both cameras can trim them without uploading indices or splitting draws.
+function bayBatch(T,world,tree){
+  const g=new T.BufferGeometry();
+  for(const [name,a,n] of [['position',world.xyz,3],['normal',world.norm,3],['uv',world.uv,2],['kind',world.kind,1],['bakeUV',world.lm,2]]){
+    const b=tree.attributes[name].array,values=new Float32Array(a.length+b.length);
+    values.set(a);values.set(b,a.length);
+    g.setAttribute(name,attribute(T,values,n));
+  }
+  const p=g.attributes.position.array,idx=world.idx,leaves=tree.index.array;
+  const order=new Uint32Array(idx.length+leaves.length),runs=[];
+  let cursor=0;
+  function run(indices,offset,length,base){
+    const start=cursor;
+    let x=Infinity,y=Infinity,z=Infinity,X=-Infinity,Y=-Infinity,Z=-Infinity;
+    for(let i=offset;i<offset+length;i++){
+      const v=indices[i]+base,j=3*v;
+      order[cursor++]=v;
+      x=Math.min(x,p[j]);X=Math.max(X,p[j]);
+      y=Math.min(y,p[j+1]);Y=Math.max(Y,p[j+1]);
+      z=Math.min(z,p[j+2]);Z=Math.max(Z,p[j+2]);
+    }
+    // Include wind displacement, sub-pixel edges and camera roundoff.
+    runs.push({start,end:cursor,x:x-.04,y:y-.03,z:z-.02,X:X+.04,Y:Y+.03,Z:Z+.02});
+  }
+  const bins=new Map();
+  for(let i=0;i<idx.length;i+=3){
+    const a=idx[i],b=idx[i+1],c=idx[i+2];
+    const key=Math.floor((p[3*a+2]+p[3*b+2]+p[3*c+2])/3);
+    if(!bins.has(key))bins.set(key,[]);
+    bins.get(key).push(a,b,c);
+  }
+  for(const key of [...bins.keys()].sort((a,b)=>b-a)){
+    const bin=bins.get(key);
+    run(bin,0,bin.length,0);
+  }
+  // Each shoot occupies a contiguous sequence of leaves.
+  const step=leaves.length/(world.shoots.length/4);
+  const tips=[];
+  for(let i=0;i<leaves.length;i+=step)tips.push(i);
+  tips.sort((a,b)=>p[3*(leaves[a]+world.kind.length)]-p[3*(leaves[b]+world.kind.length)]);
+  for(const offset of tips)run(leaves,offset,step,world.kind.length);
+  g.setIndex(attribute(T,order,1));
+
+  const clip=new T.Matrix4();
+  const m=clip.elements;
+  function outside(box,axis,sign){
+    const a=m[3]+sign*m[axis],b=m[7]+sign*m[axis+4],c=m[11]+sign*m[axis+8];
+    return a*(a>0?box.X:box.x)+b*(b>0?box.Y:box.y)+c*(c>0?box.Z:box.z)+m[15]+sign*m[axis+12]<0;
+  }
+  function hidden(box,mirror,y){
+    if(mirror&&(y<0?box.Y<-.016:box.y>.014))return true;
+    return outside(box,0,1)||outside(box,0,-1)||outside(box,1,1)||outside(box,1,-1)||outside(box,2,1);
+  }
+  function trim(camera,mirror){
+    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    let lo=0,hi=runs.length-1;
+    while(lo<=hi&&hidden(runs[lo],mirror,camera.position.y))lo++;
+    while(hi>=lo&&hidden(runs[hi],mirror,camera.position.y))hi--;
+    if(hi<lo)g.setDrawRange(0,0);
+    else g.setDrawRange(runs[lo].start,runs[hi].end-runs[lo].start);
+  }
+  return {geometry:g,trim};
+}
+module.exports={makeWorld,canopy,bayBatch,SUN,attribute};
