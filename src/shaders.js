@@ -259,11 +259,7 @@ void main(){
   float sunVis=station+lake>.5?.44:baths>.5?eastWindow(p):k>=15.||k==13.?1.:shadow(p+n*.026);
   vec3 key=station>.5?vec3(.21,.75,.91):lake>.5?vec3(.31,.56,.65):canyon>.5?vec3(2.63,1.68,.89):baths>.5?vec3(1.73,1.36,.91):garden>.5?vec3(.68,.878,.85):vec3(5.26,2.64,.961);
   vec3 c;
-  if(k==37.){
-    // The outer lake is an annulus. The lane stays open all the way to the floor.
-    float rip=texture2D(waveMap,p.xz*.048+.005*now).b;
-    c=vec3(.014,.049,.083)+vec3(.031,.134,.164)*rip;
-  }else if(k>=30.)c=finishRoom(p,n,V,R,k,dist);
+  if(k>=30.)c=finishRoom(p,n,V,R,k,dist);
   else if(k==1.&&station>.5&&abs(n.y)>.9&&abs(p.x)<1.36&&abs(p.z)<23.4){
     // The observation strip has no tile joints or ceramic glaze.
     float frame=abs(fract(p.z*.25)-.5);
@@ -323,7 +319,6 @@ void main(){
         base*=vec3(.48,.758,.716);
         if(abs(oldNormal.z)>.95)base*=vec3(.68,.803,.761);
       }
-      if(lake>.5)marking=0.;
       base=mix(base,vec3(.003,.014,.029)*(.93+.63*fade*(q-.42)+.49*cloud),marking);
       crack=mix(.064,gap,fade);
       base=mix(base,vec3(.22,.333,.32)*(.87+(glaze.r-.4)*.67),crack*.63);
@@ -334,8 +329,6 @@ void main(){
       }else if(canyon>.5){
         marking=.47*(1.-smoothstep(.023,.051,abs(abs(p.x)-4.55)));
         base*=vec3(.86,.79,.596);
-      }else if(lake>.5){
-        marking=0.;base*=vec3(.14,.35,.43);gi*=.29;
       }else if(baths>.5){
         marking=0.;
         gi=vec3(.38,.53,.575);
@@ -369,7 +362,7 @@ void main(){
       c*=1.-marking*.81;
       c*=1.-(1.-abs(oldNormal.y))*.38*smoothstep(.04,.26,eye.y);
       c+=vec3(.017,.115,.153)*max(0.,web-.513)*(.18+.69*marking)*(1.-crack*.68);
-      float edge=station>.5?min(25.-abs(p.z),6.-abs(p.x)):lake>.5?3.9:canyon>.5?min(20.-abs(p.z),5.-abs(p.x)):baths>.5?min(17.5-abs(p.z),9.-abs(p.x)):garden>.5?min(7.5-abs(p.z),3.-abs(p.x)):min(12.5-abs(p.z),5.-abs(p.x-2.8169));
+      float edge=station>.5?min(25.-abs(p.z),6.-abs(p.x)):canyon>.5?min(20.-abs(p.z),5.-abs(p.x)):baths>.5?min(17.5-abs(p.z),9.-abs(p.x)):garden>.5?min(7.5-abs(p.z),3.-abs(p.x)):min(12.5-abs(p.z),5.-abs(p.x-2.8169));
       if(baths>.5){
         c*=vec3(1.61,.92,.88);
         c+=max(vec3(0.),base-vec3(1.,.58,.91))*vec3(.96,.48,.024)*(.63+ca);
@@ -379,7 +372,6 @@ void main(){
         float rim=1.-smoothstep(.025,.06,abs(q.x-1.36));
         c+=vec3(.034,.51,.83)*rim;
       }
-      if(lake>.5)c*=vec3(.36,.59,.74);
       float contact=smoothstep(.0,.26,max(.0,-p.y));
       c*=mix(.74,1.,mix(contact,1.,abs(oldNormal.y)));
       float corner=mix(max(0.,p.y+1.5),edge,abs(oldNormal.y));
@@ -532,6 +524,7 @@ vec3 water(vec3 dir,vec4 raw){
   grad+=A*.017*small*sin(now*3.14+depth*14.);
 
   if(baths>.5)grad*=.658;
+  if(lake>.5)grad*=vec2(.36,.26);
   vec4 sweep=waveAt(q);
   // Approximate the displaced ray intersection, then break long wave fronts
   // into finer capillary ripples without disturbing the open pool.
@@ -597,7 +590,7 @@ vec3 water(vec3 dir,vec4 raw){
     transmitted+=vec3(.082,.107,.076)*visible*(.32+nearCa);
   }
   if(station>.5){transmitted=transmitted*vec3(.43,.92,1.1)+vec3(.001,.017,.032);F=min(.99,F*1.23+.117);}
-  if(lake>.5){transmitted*=vec3(.11,.25,.39);F=min(.991,F*1.19+.257);}
+  if(lake>.5){transmitted*=vec3(.13,.29,.37);F=min(.989,F*1.08+.36);}
   if(canyon>.5){transmitted*=vec3(.71,1.12,.854);F=min(.98,F*1.1+.073);}
   vec3 c=mix(transmitted,sky*.89,F);
   c+=vec3(.74,.94,1.06)*foam;
@@ -657,6 +650,7 @@ vec3 belowWater(vec3 dir,vec4 raw){
     c+=vec3(.146,.34,.402)*(.16+glow)*(.36+2.13*abs(slope.y));
     c+=vec3(.62,.91,.98)*sheet.w*(.39+smoothstep(.04,.36,fine.x));
     c+=vec3(1.,1.62,1.45)*pow(sat(dot(dir,normal)*1.33),14.)*(.24+glow);
+    if(lake>.5)c=mix(reflected*.48,expand(raw.rgb)+vec3(.008,.052,.081),crit);
   }
   d=min(d,25.);
   vec3 transmission=exp(-vec3(.559,.149,.104)*d);
@@ -667,6 +661,7 @@ vec3 belowWater(vec3 dir,vec4 raw){
   if(station+lake>.5)scatter*=vec3(.44,.61,.86);
   scatter+=vec3(.13,.32,.293)*gold;
   c=c*transmission+scatter*(1.-transmission);
+  if(lake>.5)return c*vec3(.51,.54,.67);
   // Integrate shafts of sunlight along the water path using projected caustics.
   float beams=0.;
   float lengthInWater=min(d,7.2);

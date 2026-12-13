@@ -21,11 +21,11 @@ function landscape(T,v,ridges){
       grid(k,1,1,(u,t)=>[x+(u-.5)*w,y+side*h/2,z+(t-.5)*d],w,d);
     }
   }
-  function arch(k,z,r,width,d,a=0,b=PI,rotate=0,offset=0){
+  function arch(k,z,r,width,d,a=0,b=PI){
     const span=Math.ceil((b-a)*(v.id==='station'?16:28));
     function at(t,s,l){
-      const q=a+(b-a)*t,x=(r+width*s)*cos(q)+offset;
-      return [x*cos(rotate)+l*sin(rotate),.026+(r+width*s)*sin(q),z+l*cos(rotate)-x*sin(rotate)];
+      const q=a+(b-a)*t,x=(r+width*s)*cos(q);
+      return [x,.026+(r+width*s)*sin(q),z+l];
     }
     for(let j=0;j<2;j++){
       grid(k,span,1,(u,t)=>at(u,t,d*(j-.5)));
@@ -161,9 +161,10 @@ function landscape(T,v,ridges){
   }
   function spruce(x,y,z,h,distant=false){
     const yaw=TAU*rand(),type=rand()<.51?34:35;
+    const width=h*(.32+.21*(.5+.5*sin(x*13+z)));
     for(let j=0;j<(distant?2:3);j++){
       const a=yaw+j*PI/(distant?2:3);
-      grid(type,1,1,(u,t)=>[x+h*.51*(u-.5)*cos(a),y+h*(1-t),z+h*.51*(u-.5)*sin(a)]);
+      grid(type,1,1,(u,t)=>[x+width*(u-.5)*cos(a)+.034*h*(1-t)*cos(yaw),y+h*(1-t),z+width*(u-.5)*sin(a)]);
     }
   }
   function crag(x,y,z,r,h,stone=36,spans=16){
@@ -178,20 +179,6 @@ function landscape(T,v,ridges){
     });
   }
   function waterfall(x,y,z,w,kind){
-    if(kind===39){
-      // Radial flow clears the rock face, breaks into streams then dissipates.
-      const a=Math.atan2(-x,-z),sa=sin(a),ca=cos(a);
-      for(let i=0;i<14;i++){
-        const drift=rand()*.34+.42,offset=(rand()-.5)*.65;
-        const width=w*(.071+.13*rand());
-        grid(kind,2,12,(u,t)=>{
-          const j=offset*(1.+.44*t*t)+width*(u-.5)+.024*sin(7*t+i);
-          const r=w*(.74+t*drift-1.04*Math.max(0,1-6*t))+.05*sin(i)+.017*sin(PI*u);
-          return [x+sa*r+ca*j,y*(1-t*t)-.04-.12*Math.max(0,1-12*t),z+ca*r-sa*j];
-        });
-      }
-      return;
-    }
     for(let j=0;j<18;j++){
       const offset=x+w*(rand()-.5),depth=z-.067*rand(),arc=.38+.36*rand();
       const radius=(.024+.094*rand())*w;
@@ -200,42 +187,23 @@ function landscape(T,v,ridges){
   }
   function aurora(){
     const orbit=(a,r,y)=>[r*cos(a),y,-r*sin(a)];
-    grid(1,256,1,(u,t)=>orbit(u*TAU,R+4-8*t,-1.5),100,8);
-    grid(37,320,1,(u,t)=>orbit(u*TAU,R+4.36+109*t,-.063),100,109);
-    grid(36,256,1,(u,t)=>orbit(u*TAU,(R-4.36)*t,.096));
-    for(const sign of [-1,1]){
-      const r=R+4*sign;
-      grid(1,256,1,(u,w)=>orbit(u*TAU,r,.064-1.564*w),100,1.564);
-      grid(30,256,1,(u,w)=>orbit(u*TAU,r+w*sign*.432,.064),100,.432);
-      grid(32,256,1,(u,w)=>orbit(u*TAU,r-sign*.014,.04+w*.035));
-      for(let j=0;j<50;j++)grid(j%5===0?32:10,1,1,(u,t)=>orbit(j*TAU/50+.002*u,r-sign*t,-1.478));
+    // One continuous lake bed. The swimmer still follows the 100 m orbit.
+    grid(37,160,1,(u,t)=>orbit(u*TAU,120*t,-1.65));
+    function bank(a,t){
+      const r=t*(10.74+.54*sin(5*a)+.39*cos(9*a)+.19*sin(21*a));
+      const x=r*cos(a),z=-r*sin(a);
+      return [x,.12+(1-t*t)*1.54+.34*field(x*.58,z*.58)-.58*pow(t,9),z];
     }
-    for(let i=0;i<4;i++){
-      const a=.866+PI*i/2;
-      arch(10,0,4,.235,.31,0,PI,a,R);
-      arch(32,0,3.972,.021,.36,0,PI,a,R);
-      arch(i?32:33,0,4.048,.027,.369,0,PI,a,R);
-      arch(30,0,4.103,.094,.383,0,PI,a,R);
+    grid(36,128,12,(u,t)=>bank(u*TAU,t*1.18));
+    for(let i=0;i<64;i++){
+      const a=TAU*(i+rand()*.62)/64;
+      const [x,,z]=bank(a,.89+rand()*.132);
+      crag(x,-.073,z,.38+rand()*.99,.47+rand()*1.66,36,10);
     }
-    for(let i=0;i<46;i++){
-      const a=TAU*i/46,p=orbit(a,9.2+rand()*.92,.12);
-      crag(p[0],p[1],p[2],.85+rand()*.98,.69+rand()*1.29);
-      if(i%3!==0)spruce(p[0]*.84,.19,p[2]*.84,1.5+rand()*4.3);
-      if(i%2===0)crag(p[0]*1.115,.14,p[2]*1.115,.38+rand()*.53,.48+rand()*.75);
-    }
-    for(let i=0;i<20;i++){
-      const p=orbit(TAU*i/20,4+rand()*2,.12);
-      spruce(p[0],p[1],p[2],3.2+rand()*4.23);
-    }
-    for(const [x,z,y,r] of [[14.6,-25,5.87,2.59],[-17,-21,5.02,2.28],[6,25,4.4,2.43],[-24,6,5.2,2.11]]){
-      crag(x,y,z,r,r*1.17,36,32);
-      for(let j=0;j<10;j++){
-        const a=TAU*j/10;
-        crag(x+.68*r*cos(a),y-.22*r*rand(),z+.56*r*sin(a),(.28+.26*rand())*r,(.37+.44*rand())*r);
-      }
-      for(let i=0;i<5;i++)spruce(x+(rand()-.5)*r,y+.18*r,z+(rand()-.5)*r,r*(.64+rand()*.85));
-      const dist=Math.hypot(x,z);
-      waterfall(x*(1-.68*r/dist),y+.276*r,z*(1-.68*r/dist),1.14,39);
+    for(let i=0;i<62;i++){
+      const a=rand()*TAU,t=.12+.71*rand();
+      const [x,y,z]=bank(a,t);
+      spruce(x,y-.49,z,(1.51+rand()*4.9)*(1.25-.63*t));
     }
     // An irregular treeline bridges the open water and the glacial cirque.
     function foothill(a,t){
@@ -244,7 +212,7 @@ function landscape(T,v,ridges){
       const ridge=field(x*.117,z*.117)+.38*field(x*.39,z*.39)+.16*field(x*1.03,z*1.03);
       return [x,-1.1+t*(7+3.9*sin(5*a)+2.2*sin(13*a))+ridge*(1+3.8*t),z];
     }
-    grid(48,480,20,(u,t)=>foothill(u*TAU,t));
+    grid(48,288,12,(u,t)=>foothill(u*TAU,t));
     for(let i=0;i<1150;i++){
       const a=TAU*rand(),t=.11+rand()*.62;
       if(sin(11*a)+sin(29*a)<-.69)continue;
@@ -253,7 +221,9 @@ function landscape(T,v,ridges){
       spruce(x,y-.68,z,1.12+rand()*2.98,true);
     }
     if(!ridges||ridges.length!==768*49)throw Error('环湖山脊数据不完整');
-    grid(38,768,48,(u,t,i,j)=>orbit(TAU*u,52+76*t,ridges[j*768+i%768]*.2-1));
+    // Retain the full angular silhouette and subsample along the line
+    // of sight. Fine snow, cavities and shadows remain in the baked atlas.
+    grid(38,768,24,(u,t,i,j)=>orbit(TAU*u,52+76*t,ridges[j*1536+i%768]*.2-1));
   }
   function palm(x,z,h){
     const tilt=(rand()-.5)*1.87;

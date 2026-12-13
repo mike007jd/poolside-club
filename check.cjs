@@ -404,7 +404,8 @@ for(const v of VENUES.slice(3)){
     let first=-1;
     for(let i=0;i<a.count;i++)if(k.getX(i)===38){first=i;break;}
     assert(first>=0);
-    for(let j=0;j<49;j++){
+    assert(!k.array.includes(39)&&!k.array.includes(32),'lake has no suspended falls or luminous gates');
+    for(let j=0;j<=24;j++){
       const i=first+j*769;
       assert(Math.abs(a.getY(i)-a.getY(i+768))<.0001);
     }
