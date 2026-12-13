@@ -30,10 +30,10 @@ function venuePinCard(v,on){
   const mark=v.state==='locked'?`<i class="vpin-st">${lockIcon()}</i>`:v.state==='trial'?'<i class="vpin-st"><i class="adtag"></i></i>':'';
   return `<button class="${cx('tap vpin',v.state,on&&'on')}" data-act="venue" data-arg="${v.id}" aria-label="${esc(v.name)}">${venuePin(v.id)}${mark}</button>`;
 }
-// 场馆，照片瓦片：名字压在左下角（选中的那张不写，上面大标题已经是它）；状态只用一个小角标
+// 场馆，照片瓦片：名字压在左下角；状态只用一个小角标
 function venueCard(v,on){
   const mark=v.state==='locked'?`<i class="vcard-st">${lockIcon()}</i>`:v.state==='trial'?'<i class="vcard-st"><i class="adtag"></i>试游</i>':'';
-  return `<button class="${cx('tap vcard',v.state,on&&'on')}" data-act="venue" data-arg="${v.id}" style="background-image:url('${esc(v.thumb)}')">${on?'':`<span class="vcard-name">${esc(v.name)}</span>`}${mark}</button>`;
+  return `<button class="${cx('tap vcard',v.state,on&&'on')}" data-act="venue" data-arg="${v.id}" style="background-image:url('${esc(v.thumb)}')"><span class="vcard-name">${esc(v.name)}</span>${mark}</button>`;
 }
 
 // 入水。四种状态都只有一行主字；只有试游多一行小字交代这个馆什么时候才算解锁
