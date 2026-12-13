@@ -11,6 +11,7 @@ const S=require('./stats.js'),A=require('./achievements.js'),T=require('./tasks.
 const G=require('./signin.js'),P=require('./shop.js'),L=require('./level.js'),D=require('./ads.js');
 const C=require('./competition.js'),H=require('./clubhouse.js');
 const {course}=require('../race.js');
+const {FAUNA}=require('../reef-route.js');
 const TICKET_CAP=5;
 // Mileage: a coin every COIN_METERS, a point of experience every metre.
 const COIN_METERS=10;
@@ -18,7 +19,7 @@ const mileage=m=>Math.floor(m/COIN_METERS+1e-7);
 const BOOST=D.PLACEMENT.swim_boost.reward;
 // Keep the opening clean. A real swim of 50 m or two shorter swims introduces optional rewards.
 const EARLY_VISITS=2;
-const PLAY=new Set(['sample','pause','kick','distance','time','speed','stroke','breath','turn','length','note','float']);
+const PLAY=new Set(['sample','pause','kick','distance','time','speed','stroke','breath','turn','length','note','sighting','float']);
 const TARGETED=new Set(['task_swap','venue_trial','try_on','achievement_double','task_double']);
 // Lacquer put on the first time a hand type is picked: an item every profile owns.
 const FIRST_NAIL={female:'nail_nude'};
@@ -27,7 +28,8 @@ function normalize(raw){
   const o=obj(raw),set=obj(o.settings),passes={};
   for(const id of Object.keys(obj(o.passes)))if(findVenue(id))passes[id]=1;
   const trial=obj(o.trial).item,item=P.ITEMS[trial],v=obj(o.visit);
-  const visit={started:!!v.started,paid:v.paid==='ticket'||v.paid==='pass'?v.paid:'',day:int(v.day),
+  const seen=FAUNA.filter(f=>Array.isArray(v.seen)&&v.seen.includes(f.id)).map(f=>f.id);
+  const visit={seen,discovered:!!v.discovered,started:!!v.started,paid:v.paid==='ticket'||v.paid==='pass'?v.paid:'',day:int(v.day),
     coins:int(v.coins),boostCoins:Math.min(int(v.coins),int(v.boostCoins)),xp:int(v.xp),event:typeof v.event==='string'?v.event:''};
   return {
     day:Number.isFinite(o.day)?o.day:null,week:Number.isFinite(o.week)?o.week:null,
@@ -77,10 +79,11 @@ function createClub(host={},preview=false){
     const [scope,rest]=key.split(/\.(.*)/s),[name,v]=rest.split(':');
     return stats.get(scope,name,v);
   }
-  const unlocked=id=>!!preview||level.unlocked(id);
+  const islandPass=()=>d.signin.total>=2;
+  const unlocked=id=>!!preview||level.unlocked(id)||id==='reef'&&islandPass();
   const achievements=A.createAchievements(d.achievements,{read});
   const tasks=T.createTasks(d.tasks,{read,
-    unlocked:()=>VENUES.filter(v=>level.unlocked(v.id)).map(v=>v.id),
+    unlocked:()=>VENUES.filter(v=>unlocked(v.id)).map(v=>v.id),
     shopOpen:()=>P.CATALOG.some(i=>shop.priceOf(i.id)!=null),level:()=>level.level()});
   const notices=[];
   let serial=0,pending=false,boundary=-Infinity,settlement=null,race=null;
@@ -119,7 +122,7 @@ function createClub(host={},preview=false){
     const ups=level.add(n);
     for(const l of ups){
       notify('level',{level:l});
-      for(const v of VENUES)if(v.unlockLevel===l)notify('unlock',{venue:v.id});
+      for(const v of VENUES)if(v.unlockLevel===l&&!(v.id==='reef'&&islandPass()))notify('unlock',{venue:v.id});
     }
     return ups.length;
   }
@@ -172,7 +175,7 @@ function createClub(host={},preview=false){
     if(paid==='pass')delete d.passes[id];
     if(paid==='ticket')d.tickets--;
     d.active=id;settlement=null;
-    d.visit={paid,event,day:d.day,started:false,coins:0,boostCoins:0,xp:0};
+    d.visit={paid,event,day:d.day,seen:[],discovered:false,started:false,coins:0,boostCoins:0,xp:0};
     d.stats.session={};save();return true;
   }
   const boostLeft=()=>Math.max(0,Math.ceil(d.boostTo-stats.get('all','meters')-1e-7));
@@ -223,6 +226,10 @@ function createClub(host={},preview=false){
     if(!d.visit.started){
       stats.apply('enter',{},ctx);d.visit.started=true;
     }
+    // A reload keeps this lap's discoveries. They reset at a real wall or lap boundary.
+    if(type==='length'){d.visit.seen=[];d.visit.discovered=false;}
+    if(type==='note')d.visit.discovered=true;
+    if(type==='sighting'&&d.active==='reef'&&Array.isArray(data.seen))d.visit.seen=data.seen.slice();
     let up=false;
     if(distance&&data.meters>0&&Number.isFinite(data.meters)){
       const before=stats.get('all','meters');
@@ -278,9 +285,10 @@ function createClub(host={},preview=false){
     roll();
     const c=signin.sign(d.day);
     if(!c)return null;
+    const island=d.signin.total===2&&!level.unlocked('reef');
     const reward=grant(c.reward,mult,1);
     settle(['signin.total','signin.best']);save();
-    return {day:c.day,reward};
+    return {day:c.day,reward,island};
   }
 
   // The clubhouse's orders, upgrades and album are available out of the water.
@@ -444,7 +452,7 @@ function createClub(host={},preview=false){
   // Plain-data views for interfaces.
   function venues(){
     return VENUES.map(v=>({id:v.id,name:v.name,en:v.en,length:v.length,loop:v.loop,hint:v.hint,note:v.note,
-      unlockLevel:v.unlockLevel,unlocked:unlocked(v.id),pass:!!d.passes[v.id],entry:entry(v.id),
+      unlockLevel:v.unlockLevel,signedOpen:v.id==='reef'&&islandPass(),unlocked:unlocked(v.id),pass:!!d.passes[v.id],entry:entry(v.id),
       visits:stats.get('all','visits',v.id),meters:stats.get('all','meters',v.id),
       notes:stats.get('all','notes',v.id),fastest:stats.get('all','fastest',v.id)??null}));
   }
@@ -521,7 +529,7 @@ function createClub(host={},preview=false){
     })}),
     hands:()=>Object.entries(presets.HANDS).map(([id,h])=>({id,name:h.name,selected:d.hand===id})),
     avatars:()=>faces.AVATARS.map(a=>({id:a.id,level:a.level,locked:a.level>level.level()})),
-    level:()=>{const l=level.info();if(l.next)l.next.reward=payable(l.next.reward);return l;},
+    level:()=>{const l=level.info();if(islandPass())l.unlocks.find(v=>v.venue==='reef').unlocked=true;if(l.next)l.next.reward=payable(l.next.reward);return l;},
     // `ready` ignores the per-target check of placements that take an argument.
     ads:()=>ads.list(now()).map(p=>{
       const reason=offer(p.id);

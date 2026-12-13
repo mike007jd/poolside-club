@@ -8,7 +8,7 @@ const SCOPES=['all','day','week','session'];
 const KEYS={
   meters:'sum',seconds:'sum',strokes:'sum',breaths:'sum',turns:'sum',laps:'sum',lengths:'sum',
   notes:'sum',kicks:'sum',visits:'sum',nightMeters:'sum',buys:'sum',equips:'sum',dailyTasks:'sum',
-  speed:'max',chain:'max',streak:'max',float:'max',sessionMeters:'max',sessionLengths:'max',
+  sightings:'max',speed:'max',chain:'max',streak:'max',float:'max',sessionMeters:'max',sessionLengths:'max',
   fastest:'min',quick0:'sum',quick1:'sum',quick2:'sum'
 };
 const REST=3;
@@ -28,12 +28,12 @@ const SWIFT=[1.8,2.15,2.4],BRISK=[100,112,124],SMOOTH=2,EVEN=.15,FOLLOW=.5;
 // `quick<i>` counts the lengths swum in QUICK[i]-th of these or less: the third, the fourth and the last.
 const LENGTH_TIMES={
   sunset:[26,18.5,15,13.4,12.2],rain:[16,12,9.8,8.85,8.3],baths:[36,25,20.4,18,16.65],
-  station:[52,35,28.4,25,23.4],aurora:[100,67,53.5,47,43.6],canyon:[42,28.5,23,20.4,18.9]
+  station:[52,35,28.4,25,23.4],aurora:[100,67,53.5,47,43.6],canyon:[42,28.5,23,20.4,18.9],reef:[150,100,80,70,65.7]
 };
 const QUICK=[2,3,4];
 SWIFT.forEach((_,i)=>{KEYS['swift'+i]='max';KEYS['fleet'+i]='sum';});
 BRISK.forEach((_,i)=>{KEYS['brisk'+i]='max';KEYS['pulse'+i]='sum';});
-const EVENTS=['enter','leave','distance','time','speed','stroke','breath','turn','length','kick','note','float','buy','equip','task'];
+const EVENTS=['enter','leave','distance','time','speed','stroke','breath','turn','length','kick','note','sighting','float','buy','equip','task'];
 function normalize(raw){
   const o=obj(raw),out={};
   for(const k of SCOPES)out[k]=counters(o[k]);
@@ -148,6 +148,7 @@ function createStats(state){
         }
         put('sessionLengths',state.session.lengths||0,v,lasting);
         break;
+      case 'sighting':if(v==='reef'&&Array.isArray(data.seen))put('sightings',data.seen.length,v);break;
       case 'note':put('notes',1,v);break;
       case 'float':put('float',+data.seconds||0,v);break;
       case 'buy':put('buys',1,null,lasting);break;

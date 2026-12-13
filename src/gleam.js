@@ -58,7 +58,7 @@ void main(){
   gl_FragColor=vec4(glow*light,0.);
 }
 `;
-function makeGleam(T,mat,radius){
+function makeGleam(T,mat){
   const pos=[],index=[];
   for(let i=0;i<113;i++){
     const at=i*4;
@@ -75,8 +75,8 @@ function makeGleam(T,mat,radius){
   const points=new T.Mesh(geometry,material);points.frustumCulled=false;layer.add(points);
   function place(out,s,side,distance,strength){
     const x=side*.56,forward=distance+.88;
-    if(s.lake){
-      const a=forward/radius;
+    if(s.venue.loop){
+      const radius=s.venue.length/(2*Math.PI),a=forward/radius;
       out.set((radius+x)*Math.cos(a)-radius,.012,s.z-(radius+x)*Math.sin(a),strength);
     }else out.set(s.heading*x,.012,s.z-forward*s.heading*(1-1.64/s.venue.length),strength);
   }

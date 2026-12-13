@@ -403,7 +403,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       venue:choose,
       join,
       trial:join,
-      locked(arg){const v=findVenue(arg);if(v)say('泳社 '+v.unlockLevel+' 级开放 · '+v.name);},
+      locked(arg){const v=findVenue(arg);if(v)say(v.id==='reef'?'签到 2 天或泳社 5 级开放 · 鲸歌岛':'泳社 '+v.unlockLevel+' 级开放 · '+v.name);},
       chest(){
         const d=M.chest(club,now());
         if(!d)return;
@@ -420,7 +420,17 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function signed(result,double){
     if(!result)return;
     record('checkin',{stamp:result.day,double});
-    granted('第 '+result.day+' 天签到'+(double?' ×2':''),result.reward);
+    const title='第 '+result.day+' 天签到'+(double?(result.reward.tickets?' · 金币和泳券双倍':' · 金币双倍'):'');
+    const reward=result.reward;
+    if(!result.island||!reward.items.includes('sea_glass')){granted(title,reward);return;}
+    chime();buzz('light');
+    const data={...M.gearPop(club,'sea_glass'),title:'鲸歌岛开放',island:true,
+      rewards:M.rewards(club,{...reward,items:[]})};
+    pop('renderReward',data,{ok(){},equip(){
+      wear('sea_glass');
+      // Take the player to the scenic preview. Only an explicit swim spends a ticket.
+      panels=[];choose('reef');
+    }});
   }
   function goFromClub(id){
     if(club.entry(id)==='tickets'){open('events',{event:'daily'});return;}

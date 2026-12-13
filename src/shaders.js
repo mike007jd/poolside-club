@@ -26,7 +26,7 @@ vec3 getRay(vec2 tex) {
 uniform sampler2D waterMap;
 uniform vec3 fieldInfo;
 uniform float wash,glint,garden,baths,stillness,veil,opened,night;
-uniform float station,lake,canyon,orbit,eventGlow,eventAge,lights,gear;
+uniform float station,lake,canyon,reef,orbit,eventGlow,eventAge,lights,gear;
 vec4 waveAt(vec2 xz){
   vec2 uv=(xz-vec2(0.,fieldInfo.x))*fieldInfo.y+.5+fieldInfo.z;
   vec4 h=texture2D(waterMap,uv);
@@ -553,6 +553,8 @@ void main(){
 }
 `;
 const waterFrag=root+rings+`
+uniform float reefRadius;
+uniform vec4 breakers[4];
 uniform sampler2D baseMap,mirrorMap,pores;
 
 varying vec2 st;
@@ -575,6 +577,7 @@ vec3 water(vec3 dir,vec4 raw){
 
   if(baths>.5)grad*=.658;
   if(lake>.5)grad*=vec2(.36,.26);
+  if(reef>.5)grad*=vec2(.72,.64);
   vec4 sweep=waveAt(q);
   // Approximate the displaced ray intersection, then break long wave fronts
   // into finer capillary ripples without disturbing the open pool.
@@ -599,6 +602,16 @@ vec3 water(vec3 dir,vec4 raw){
     grad*=.46+.54*force;
     grad+=rain*.124*(1.-force)*(.98-.77*stillness);
   }
+  if(reef>.5){
+    for(int i=0;i<4;i++){
+      vec4 b=breakers[i];if(b.z>2.4)continue;
+      vec2 delta=q-b.xy;float r=length(delta),front=r-.35-1.066*b.z;
+      float strength=b.w*(1.-smoothstep(.06,2.4,b.z));
+      float wave=exp(-4.17*abs(front))*strength;
+      foam+=wave*(.62+smoothstep(.15,.36,capillary.x));
+      grad+=delta/max(.04,r)*sin(18.*front)*wave*.36;
+    }
+  }
   vec3 n=normalize(vec3(grad.x,1.,grad.y));
   float F=.021+.979*pow(1.-sat(-dot(n,dir)),4.67);
   vec3 refl=reflect(dir,n),rr=refl*vec3(1.,-1.,1.);
@@ -608,16 +621,23 @@ vec3 water(vec3 dir,vec4 raw){
   vec3 sky=expand(texture2D(mirrorMap,clamp(refUV,.001,.999)).rgb);
   sky*=1.-.36*force;
   vec2 T=vec2(dot(n,rightV),dot(n,vec3(look.x,0.,look.z)));
-  float original=max(.0,-eye.y-dir.y*decodeDepth(raw.a));
+  // Deep reef silhouettes at the far limit of the depth encoding are still covered by water.
+  float original=reef>.5&&raw.a<=.016?.36:max(.0,-eye.y-dir.y*decodeDepth(raw.a));
   float bend=mix(.022,.168,smoothstep(.65,1.96,depth));
   vec2 rUV=st+bend*(T+vec2(.0,.14))/lens;
   rUV+=vec2(dot(vec3(push.x,0.,push.y),rightV),dot(push,look.xz))*.015/lens;
   vec4 below=texture2D(baseMap,clamp(rUV,.001,.999));
   if(below.a>.5)below=raw;
   float thick=max(.003,-eye.y-dir.y*decodeDepth(below.a));
+  if(reef>.5&&below.a<=.016)thick=6.;
   float dist=thick/max(.3,-dir.y);
   vec3 absorption=exp(-vec3(.806,.305,.256)*dist);
-  float visible=station+lake>.5?.48:baths>.5?eastWindow(p):1.-smoothstep(-p.z+.07,-p.z+.28,lightZ(lightUV(p)));
+  float visible=reef>.5?1.:station+lake>.5?.48:baths>.5?eastWindow(p):1.-smoothstep(-p.z+.07,-p.z+.28,lightZ(lightUV(p)));
+  if(reef>.5){
+    vec2 rel=vec2(p.x+reefRadius,p.z-eye.z);
+    vec2 coord=mat2(cos(orbit),-sin(orbit),sin(orbit),cos(orbit))*rel;
+    visible=1.-smoothstep(.497,.512,dot(texture2D(solar,clamp(.5+coord/76.,.001,.999)).rg,vec2(1.,1./255.)));
+  }
   float lit=mix(.54,1.,visible);
   vec3 scatter=vec3(.02,.093,.108)*lit*(.96+.32*A.x+.16*B.y);
   vec3 transmitted=expand(below.rgb)*absorption+scatter*(1.-absorption);
@@ -643,6 +663,13 @@ vec3 water(vec3 dir,vec4 raw){
   if(station>.5){transmitted=transmitted*vec3(.43,.92,1.1)+vec3(.001,.017,.032);F=min(.99,F*1.23+.117);}
   if(lake>.5){transmitted*=vec3(.13,.29,.37);F=min(.989,F*1.08+.36);}
   if(canyon>.5){transmitted*=vec3(.71,1.12,.854);F=min(.98,F*1.1+.073);}
+  if(reef>.5){
+    float depthHue=smoothstep(.6,4.9,thick);
+    vec3 dye=mix(vec3(.063,.682,.629),vec3(.014,.359,.512),depthHue);
+    vec3 glass=exp(-vec3(.56,.192,.161)*dist);
+    transmitted=expand(below.rgb)*glass+dye*(1.-glass)*lit;
+    F*=.84+.16*smoothstep(.0,.32,-dir.y);
+  }
   if(night>.5){transmitted*=vec3(.22,.51,.82);F=min(.98,F*1.04+.17);}
   vec3 c=mix(transmitted,sky*.89,F);
   c+=vec3(.74,.94,1.06)*foam;
@@ -712,6 +739,10 @@ vec3 belowWater(vec3 dir,vec4 raw){
   if(baths>.5)scatter=mix(vec3(.003,.086,.145),vec3(.008,.262,.312),smoothstep(-.52,.28,dir.y));
   if(station+lake>.5)scatter*=vec3(.44,.61,.86);
   scatter+=vec3(.13,.32,.293)*gold;
+  if(reef>.5){
+    transmission=exp(-vec3(.161,.091,.059)*d)*(1.-smoothstep(16.,25.,d));
+    scatter=mix(vec3(.001,.102,.183),vec3(.01,.461,.547),smoothstep(-.63,.64,dir.y));
+  }
   c=c*transmission+scatter*(1.-transmission);
   if(lake>.5)return c*vec3(.51,.54,.67);
   if(night>.5)return c*vec3(.65,.65,.84);
@@ -983,4 +1014,4 @@ void main(){
   gl_FragColor=vec4(hdr(c),1.);
 }
 `;
-module.exports={rainVert,rainFrag,copyFrag,contactVert,sprayVert,sprayFrag,triVert,skyVert,roomVert,roomFrag,shadowVert,shadowFrag,skyFrag,waterFrag,softFrag,postFrag};
+module.exports={root,rainVert,rainFrag,copyFrag,contactVert,sprayVert,sprayFrag,triVert,skyVert,roomVert,roomFrag,shadowVert,shadowFrag,skyFrag,waterFrag,softFrag,postFrag};

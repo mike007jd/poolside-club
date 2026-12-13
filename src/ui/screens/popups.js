@@ -19,7 +19,7 @@ export function renderReward(d){
   if(d.kind==='gear'&&d.gear){
     const g=d.gear;
     hero=`<div class="pr-col"><div class="pr-gear r${g.rarity}"><span class="pr-gear-art">${gearHero(g)}</span></div><div class="pr-name"><b>${esc(g.name)}</b>${rtag(g.rarity)}</div></div>`;
-    acts=btn('收下',{kind:'plain',act:'ok',size:'lg'})+btn(g.slot==='nail'?'马上涂上':'马上戴上',{act:'equip',arg:g.id,size:'lg'});
+    acts=btn('收下',{kind:'plain',act:'ok',size:'lg'})+btn(d.island?'戴上去鲸歌岛':g.slot==='nail'?'马上涂上':'马上戴上',{act:'equip',arg:g.id,size:'lg'});
   }else if(d.kind==='levelup'){
     hero=`<div class="pr-col"><div class="pr-level"><small>泳社等级</small>${count(d.level,{from:d.level-1,delay:350,dur:450,cls:'pr-lv'})}</div>${(d.unlocks||[]).map(u=>`<p class="pr-line">${esc(u)}</p>`).join('')}</div>`;
   }else if(d.kind==='unlock'&&d.venue){

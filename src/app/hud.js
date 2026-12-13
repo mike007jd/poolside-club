@@ -8,12 +8,13 @@
 // 不碰 DOM：节点只在 screens 和 ui 之间传递。
 const M=require('./model.js');
 const {raceHud,marker,feedback}=require('./race-hud.js');
+const {hint:reefHint}=require('../reef-route.js');
 const HINT='左右交替轻点，或向下划水';
 // 各类反馈的大致时长（秒）：同一类排队，一条播完再播下一条（界面层的反馈是往同一个位置叠的）；金币飘字不排队。
 // 也用来推迟重建：节点重建会把正在播的反馈一起带走。
 const LIFE={achievement:3.2,record:2.6,coin:1.3,combo:1.35};
 function createHud({club,ui,screens,host={},sound={}}){
-  let lastCue=-1;
+  let lastCue=-1,hint='';
   let node=null,shape='',coarse='',fine='',base=null,busyUntil=0,rebuildAt=0,task=null,taskAt=-1,rushedAt=0;
   const lanes={achievement:[],record:[],combo:[]},free={achievement:0,record:0,combo:0};
   const buzz=type=>{if(host.vibrate&&club.settings.vibrate)host.vibrate(type);};
@@ -22,7 +23,7 @@ function createHud({club,ui,screens,host={},sound={}}){
     for(const k in lanes){lanes[k].length=0;free[k]=0;}
   }
   function mount(s,d){
-    node=screens.renderHud(d);
+    node=screens.renderHud(d);hint=d.hint;
     ui.show('base',node);
     screens.updateHud(node,d);
     rebuildAt=s.clock+.5;
@@ -67,7 +68,11 @@ function createHud({club,ui,screens,host={},sound={}}){
     if(p.windedAt!==b.windedAt){b.windedAt=p.windedAt;praise('岔气了，放慢缓一缓');buzz('heavy');}
     // 乱点不提速：提醒一次，别刷屏。
     if(p.rushedAt!==b.rushedAt){b.rushedAt=p.rushedAt;if(s.clock>rushedAt){rushedAt=s.clock+4;praise('太快了，手臂跟不上');}}
-    if(s.sceneAt!==b.sceneAt){b.sceneAt=s.sceneAt;if(s.time-s.sceneAt<1)praise('发现 · '+v.note);}
+    if(s.sceneAt!==b.sceneAt){b.sceneAt=s.sceneAt;if(!s.reef&&s.time-s.sceneAt<1)praise('发现 · '+v.note);}
+    if(s.sighting&&b.sighting!==s.sighting.at){
+      b.sighting=s.sighting.at;
+      if(s.time-b.sighting<1){praise('遇见 '+s.sighting.name+' · '+s.seen.length+'/6');buzz('light');}
+    }
     const gliding=s.mode==='turn'&&s.turn>2;
     if(gliding&&!b.gliding){praise('蹬壁滑行');buzz('medium');}
     b.gliding=gliding;
@@ -78,7 +83,7 @@ function createHud({club,ui,screens,host={},sound={}}){
         // 头一次在这个馆计时没有可比的成绩，不算破纪录。
         if(!club.preview&&b.fastest!=null)fx(s,{kind:'record',text:'本馆最快单'+(v.loop?'圈':'趟')+' '+fastest.toFixed(1)+' 秒'});
         b.fastest=fastest;
-      }else if(v.loop)fx(s,{kind:'record',text:'环湖一圈 · '+session.lengths*v.length+' m'});
+      }else if(v.loop)fx(s,{kind:'record',text:'环岛一圈 · '+session.lengths*v.length+' m'});
     }
     if(session.coins>b.coins&&!club.preview)fx(s,{kind:'coin',amount:session.coins-b.coins});
     b.coins=session.coins;
@@ -116,8 +121,10 @@ function createHud({club,ui,screens,host={},sound={}}){
       if(!task||!next||next.name===task.name||s.clock>=busyUntil)task=next;
       else task={...task,value:task.goal};
     }
-    const d=M.hud(s,club,{session,task,hint:s.mode==='idle'?HINT:''});
-    const sig=[d.venue.id,d.task?d.task.name:'',d.hint].join('|');
+    const d=M.hud(s,club,{session,task,hint:s.reef?reefHint(s):s.mode==='idle'?HINT:''});
+    // A diving instruction must go away as soon as the finger moves, even during a long achievement cue.
+    if(node&&hint!==d.hint&&screens.updateHint)screens.updateHint(node,hint=d.hint);
+    const sig=[d.venue.id,d.task?d.task.name:'',s.mode==='idle'||!screens.updateHint?d.hint:''].join('|');
     const steps=[d.speed.zone,d.pace.gear,d.pace.winded,d.lap.index,Math.floor(d.lap.value),d.coins,d.task?d.task.value:''].join('|');
     if(!node||(sig!==shape&&(s.clock>=busyUntil||!shape))){
       mount(s,d);shape=sig;coarse=steps;fine='';

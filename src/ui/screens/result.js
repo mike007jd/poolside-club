@@ -14,7 +14,7 @@ export function renderResult(d){
     body:`<div class="res-photo" style="background-image:url('${esc(d.venue.thumb)}')"><b>${esc(d.venue.name)}</b>${d.ready?'<button class="tap photo-goto" data-act="club">去泳社领取 ›</button>':''}</div>
 <div class="res-main">
   <div class="res-hero">${count(d.distance,{cls:'res-dist',dur:900})}<span class="res-unit">m</span>${rec.distance?'<i class="res-new">新纪录</i>':''}</div>
-  <div class="res-stats">${stat(num(d.laps),'','趟数')}${stat(d.topSpeed.toFixed(1),'m/s','最高速度',rec.topSpeed)}${stat(clock(d.seconds),'','时长')}</div>
+  <div class="res-stats">${stat(num(d.laps),'',d.venue.loop?'圈数':'趟数')}${stat(d.topSpeed.toFixed(1),'m/s','最高速度',rec.topSpeed)}${stat(clock(d.seconds),'','时长')}</div>
   <div class="res-gain">
     <div class="res-coin">${icon('coin')}${count(d.coins,{prefix:'+',delay:350,dur:900})}${d.boostCoins?`<small>含加倍 +${num(d.boostCoins)}</small>`:''}</div>
     <div class="res-xp">${icon('xp')}<b class="n">+${num(d.xp)}</b>

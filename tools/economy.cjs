@@ -64,7 +64,7 @@ function pacer(fast,pull=true){
     return {gap,pull};
   };
 }
-// 单馆预览里（六个馆都能进，不读写存档）让一种划法游 seconds 秒，返回保持住的速度和划频：
+// 单馆预览里（所有馆都能进，不读写存档）让一种划法游 seconds 秒，返回保持住的速度和划频：
 // swift[i] 是保持 SWIFT[i] m/s 以上一口气游过的米数，brisk[i] 是 BRISK[i] 划/分以上均匀连划的划数。
 function able(a,read){
   let n=0;

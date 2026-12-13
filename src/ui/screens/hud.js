@@ -51,11 +51,15 @@ export function renderHud(d){
 ${gauge(d)}${guide}
 <div class="${cx('hud-combo',d.combo>=3&&'show',d.combo>=8&&'hot')}"><b class="n">${d.combo}</b><span>连划</span></div>
 <div class="hud-tr">${icon('coin')}<b class="hud-coins n">+${num(d.coins)}</b></div>
-<div class="hud-fx"><div class="fx-l"></div><div class="fx-c">${d.hint?`<div class="hud-hint">${esc(d.hint)}</div>`:''}</div><div class="fx-r"></div></div>
+<div class="hud-fx"><div class="fx-l"></div><div class="fx-c"><div class="hud-hint">${esc(d.hint||'')}</div></div><div class="fx-r"></div></div>
 </div>`);
   // 任务进度不常驻：入水划起来以后亮几秒就收起（池边还挂着操作提示时先不出，免得一开场两样一起亮）；亮着的时候由 patchHud 跟进度
   if(d.task&&!d.hint)hudFeedback(node,{kind:'task',...d.task});
   return node;
+}
+
+export function updateHint(node,hint){
+  node.querySelector('.hud-hint').textContent=hint;
 }
 
 /** 不常变的几样：挡位名和颜色、趟次文字、本次金币、亮着的任务进度。 */

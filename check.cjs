@@ -414,7 +414,7 @@ function verifyApron(v,xyz,kind,index){
 }
 for(const room of [world,court,hall])verifyApron(room.venue,room.xyz,room.kind,room.idx);
 const {landscape}=require('./src/expeditions.js');
-for(const v of VENUES.slice(3)){
+for(const v of VENUES.slice(3).filter(v=>v.id!=='reef')){
   const ridges=v.id==='aurora'?require('fs').readFileSync(__dirname+'/assets/ridges.bin'):null;
   const geo=landscape(T,v,ridges);
   const verts=geo.getAttribute('position').count;
@@ -643,7 +643,7 @@ function testPaceTiers(){
   }
   // Eased to last, the sprint goes as far as the pool lets it: the seventh speed goal takes the 40 and 50 m
   // pools, the last the lake alone.
-  assert.deepStrictEqual(VENUES.map(v=>ladder[v.id][5][0]),[6,0,6,7,8,7],JSON.stringify(ladder));
+  assert.deepStrictEqual(VENUES.map(v=>ladder[v.id][5][0]),[6,0,6,7,8,7,8],JSON.stringify(ladder));
   assert(ladder.sunset[5][1]>=6&&ladder.sunset[5][1]<8&&ladder.aurora[5][1]===8&&ladder.station[5][1]===8);
   // The last two goals are close to what a full tank gives at the best tempo found.
   const best={swift:0,brisk:0};
@@ -953,20 +953,24 @@ async function testClubFlow(){
       t.advance(210,true);t.advance(150);
       assert(t.s.stillness>.64&&club.read('all.float:rain')>0);
     }
-    t.advance(v.loop?3420:Math.ceil(60*(v.length/1.8+7)),true);
+    if(v.id==='reef'){
+      t.app.pointer('down',.3,.38,4);t.advance(124);t.app.pointer('up',.3,.38,4);
+      assert(t.s.y<-.9&&t.s.seen.includes('turtle'));
+    }
+    t.advance(Math.ceil(60*(v.length/1.8+7)),true);
     assert(t.s.distance>=v.length&&t.s.lengths>=1);
-    if(v.loop)assert(!t.s.turn&&t.s.heading===1&&club.read('all.laps:aurora')===1);
+    if(v.loop)assert(!t.s.turn&&t.s.heading===1&&club.read('all.laps:'+v.id)===1);
     assert(club.read('all.notes:'+v.id)>=1,'Missing scene '+v.id);
     assert(club.read('all.fastest:'+v.id)>0);
     assert.strictEqual(club.tickets,tickets);
     t.exit();assert(!club.active);
   }
-  assert(club.read('meta.venues')===6&&club.read('meta.notes')===6);
+  assert(club.read('meta.venues')===VENUES.length&&club.read('meta.notes')===VENUES.length);
   assert(club.read('all.streak')>30&&club.read('all.seconds')>120&&club.read('all.turns')>=5&&club.read('all.breaths')>10);
   assert(club.read('all.swift0')>10&&club.read('all.brisk0')===0&&club.read('all.speed')>1&&club.read('all.strokes')>50);
   const list=club.achievements(),venues=list.find(x=>x.id==='venues');
   // The first venue is where everybody starts: the goals count from the second.
-  assert(venues.tier===5&&venues.claimable===5&&venues.done);
+  assert(venues.tier===VENUES.length-1&&venues.claimable===venues.tier&&venues.done);
   // Claimed rewards plus mileage coins minus purchases is the whole balance change.
   const before=club.coins,claimed=[];
   // Claimed experience can level up and unlock the level achievement in turn.
@@ -994,7 +998,7 @@ async function testClubFlow(){
   const ach=Object.fromEntries(st.achievements().map(x=>[x.id,x]));
   // Thirty metres and a minute in the water are not achievements yet.
   assert(ach.distance.tier===0&&ach.seconds.tier===0&&ach.streak.tier===0&&ach.distance.goal===100&&ach.distance.value===30);
-  console.log('Club flow: entry, resume, tickets, ad isolation, VIP, six venues, claims, shop, preview and interruptions verified');
+  console.log('Club flow: entry, resume, tickets, ad isolation, VIP, seven venues, claims, shop, preview and interruptions verified');
 }
 // New accounts played by simulated swimmers (tools/economy.cjs): achievements are long goals, not a welcome gift.
 async function testEconomy(){
@@ -1019,13 +1023,13 @@ async function testEconomy(){
     assert(f.list.filter(x=>/^(speed|cadence) /.test(x)).every(x=>/ 0→1$/.test(x)),JSON.stringify(f.list));
   }
   // The first half hour, five visits of five minutes with everything claimed in between. Without ads nobody
-  // opens more than two new venues (level 6 is the third) or can pay for an epic item (2400 and up).
+  // opens more than three new venues (level 6 is the fourth) or can pay for an epic item (2400 and up).
   const epic=Math.min(...M.shop.CATALOG.filter(i=>i.rarity===4&&i.price!=null).map(i=>i.price));
   const rows=[];
   for(const kind of ['slow','casual','skilled','expert']){
     const r=await E.session(kind);
     rows.push(r);
-    assert(r.visits===5&&r.level>=3&&r.level<=5&&r.venues<=3&&r.coins>=350&&r.coins<=800&&r.coins<epic,JSON.stringify(r));
+    assert(r.visits===5&&r.level>=3&&r.level<=5&&r.venues<=4&&r.coins>=350&&r.coins<=800&&r.coins<epic,JSON.stringify(r));
     // The swimming itself and the day's tasks pay most of it.
     assert(r.from.achievements<=r.coins*.45,JSON.stringify(r.from));
   }
@@ -1716,14 +1720,14 @@ function testModel(){
   let d=model.lobby(ads,{selected:'sunset',thumb,now:c.now()});
   assert(d.player.name===''&&d.player.level===1&&d.player.xp===0&&d.player.xpNext>0&&d.banner.text.includes('追光')&&d.entries.rank&&d.badges.rank===0);
   assert.deepStrictEqual([d.wallet,d.vip,d.ticketCost,d.selected,d.topup],[{coins:0,tickets:5},false,1,'sunset',{coin:true,ticket:true}]);
-  assert.deepStrictEqual(d.venues.map(v=>v.state),['open','trial','trial','trial','trial','trial']);
+  assert.deepStrictEqual(d.venues.map(v=>v.state),VENUES.map(v=>v===BAY?'open':'trial'));
   assert(d.venues.every(v=>v.thumb==='t/'+v.id&&v.best===0)&&d.venues[1].unlock==='泳社 2 级开放'&&d.venues[0].unlock==='');
   assert(d.chest.state==='ad'&&d.chest.seconds===0&&d.chest.left===M.ads.PLACEMENT.free_chest.daily&&d.badges.checkin===true);
   assert.deepStrictEqual(d.boost,{state:'ad',mult:2,meters:1000});
   // Nothing that needs an ad is offered where no ad can play, and nothing is given in its place.
   d=model.lobby(bare,{selected:'nope',now:c.now()});
   assert(d.chest===null&&d.selected==='sunset'&&!d.topup.coin&&!d.topup.ticket);
-  assert.deepStrictEqual(d.venues.map(v=>v.state),['open','locked','locked','locked','locked','locked']);
+  assert.deepStrictEqual(d.venues.map(v=>v.state),VENUES.map(v=>v===BAY?'open':'locked'));
   assert(!model.checkin(bare).canDouble&&model.checkin(ads).canDouble);
   assert(!model.topup(bare,'coin').offers.length&&!model.topup(bare,'ticket').offers.length);
   assert(model.tasks(bare,{now:c.now()}).list.every(t=>!t.swap)&&!model.tasks(bare,{now:c.now()}).swapsLeft);
@@ -2513,6 +2517,7 @@ async function run(){
   await testBundle();testModel();await testApp();testHudDriver();await testScreens();await testLoading();await testStreams();
   await require('./tests/competition.cjs')();
   await require('./tests/clubhouse.cjs')();
+  require('./tests/reef.cjs')(T,visit);
   await require('./tests/camera.cjs')(visit);
   await require('./tests/analytics.cjs')();
   await testClockBack();await testAdHost();testTapHost();testTapPlayer();await testAssets();

@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {createClub}=require('../src/meta/index.js');
+const {VENUES}=require('../src/venues.js');
 const {dayOf}=require('../src/meta/calendar.js');
 const {createGame}=require('../src/game-core.js');
 const {createStats,normalize}=require('../src/meta/stats.js');
@@ -12,12 +13,12 @@ const {run}=require('../tools/race-check.cjs');
 
 function mechanics(){
   const places=new Set();
-  for(let day=0;day<6;day++){
+  for(let day=0;day<VENUES.length;day++){
     const w=fresh();w.wait(86400*day);
     const e=course('daily',w.club.today),r=begin(e);
     places.add(e.venue);
     assert.deepEqual(r.marks,begin(course('daily',w.club.today)).marks);
-    assert.notDeepEqual(r.marks,begin(course('daily',w.club.today+6)).marks);
+    assert.notDeepEqual(r.marks,begin(course('daily',w.club.today+VENUES.length)).marks);
     const s={race:r,distance:r.marks[0].at,time:0};
     assert(!collect(s,1)&&collect(s,-1).perfect&&!collect(s,-1));
     assert.equal(r.bonus,100);
@@ -31,7 +32,7 @@ function mechanics(){
     assert.equal(w.club.standings().daily,skill.event.score);
     assert.equal(w.club.competition().stamps,1);
   }
-  assert.equal(places.size,6);
+  assert.equal(places.size,VENUES.length);
   const kick={mode:'turn',entry:{},turn:1.52};
   assert(push(kick).grade===2&&!push(kick));
   const time=wall=>run(fresh(),'sprint','casual',{wall}).event.score;

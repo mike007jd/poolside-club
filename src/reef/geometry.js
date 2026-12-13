@@ -1,0 +1,58 @@
+'use strict';
+const {PI,sin,cos,hypot}=Math,TAU=2*PI;
+const ring=(radius,a,y=0)=>[radius*cos(a),y,-radius*sin(a)];
+const mix=(a,b,u)=>a+(b-a)*u;
+const tone=(hex,scale=1)=>[16,8,0].map(s=>scale*(((hex>>s)&255)/255)**2.2);
+const times=(color,m)=>color.map(v=>v*m);
+const plus=([x,y,z],a,b,c)=>[x+a,y+b,z+c];
+function sequence(seed){
+  return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+}
+function builder(T){
+  const xyz=[],tints=[],uv=[],ids=[],index=[];
+  // The surface can also supply a per-vertex linear colour, useful for foliage and shallow gradients.
+  function surface(id,color,cols,rows,at){
+    const c=typeof color==='number'?tone(color):color;
+    for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+      const k=ids.length,u=i/cols,v=j/rows,p=at(u,v,i,j);
+      xyz.push(p[0],p[1],p[2]);tints.push(...(p[3]||c));uv.push(u,v);ids.push(id);
+      if(i&&j)index.push(k-cols-2,k-cols-1,k,k-cols-2,k,k-1);
+    }
+  }
+  function oval(id,color,p,rx,ry,rz,cols=10,rows=6){
+    surface(id,color,cols,rows,(u,v)=>{
+      const a=u*TAU,b=(v-.5)*PI;
+      return plus(p,rx*cos(a)*cos(b),ry*sin(b),rz*sin(a)*cos(b));
+    });
+  }
+  // An open tapered cylinder aligned with any pair of endpoints.
+  function rod(id,color,a,b,r,q=r,sides=6){
+    const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],len=hypot(dx,dy,dz)||1;
+    const x=dx/len,y=dy/len,z=dz/len,flat=hypot(x,z);
+    const ux=flat>1e-7?-z/flat:1,uz=flat>1e-7?x/flat:0;
+    surface(id,color,sides,1,(u,v)=>{
+      const w=mix(r,q,v),c=w*cos(u*TAU),s=w*sin(u*TAU);
+      return plus(v?b:a,c*ux+s*y*uz,s*(z*ux-x*uz),c*uz-s*y*ux);
+    });
+  }
+  function box(id,color,p,w,h,d,angle=0){
+    function local(x,y,z){
+      return plus(p,w*x*cos(angle)+d*z*sin(angle),y*h,d*z*cos(angle)-w*x*sin(angle));
+    }
+    for(const side of [-.5,.5]){
+      surface(id,color,1,1,(u,v)=>local(u-.5,v-.5,side));
+      surface(id,color,1,1,(u,v)=>local(side,v-.5,u-.5));
+      surface(id,color,1,1,(u,v)=>local(u-.5,side,v-.5));
+    }
+  }
+  function finish(){
+    const geo=new T.BufferGeometry();
+    for(const [name,data,n] of [['position',xyz,3],['color',tints,3],['uv',uv,2],['part',ids,1]]){
+      geo.setAttribute(name,new T.Float32BufferAttribute(data,n));
+    }
+    geo.setIndex(index);geo.computeVertexNormals();
+    return geo;
+  }
+  return {surface,oval,rod,box,finish};
+}
+module.exports={builder,ring,mix,tone,times,plus,sequence,TAU};

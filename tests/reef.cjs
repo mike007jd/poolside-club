@@ -1,0 +1,155 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {createGame}=require('../src/game-core.js');
+const {createClub}=require('../src/meta/index.js');
+const {fresh}=require('../tools/economy.cjs');
+const {FAUNA,DEPTH,hint,jump}=require('../src/reef-route.js');
+const {REEF}=require('../src/venues.js');
+const {R,land}=require('../src/reef/terrain.js');
+const {garden,COUNT}=require('../src/reef/coral.js');
+const forms=require('../src/reef/animals.js');
+const {course}=require('../src/race.js');
+const {VERSION}=require('../src/meta/profile.js');
+const model=require('../src/app/model.js');
+function inspect(T){
+  let triangles=0;
+  function check(g,water=false){
+    const p=g.attributes.position;
+    for(const name of ['position','normal','color','part','uv']){
+      const a=g.getAttribute(name);
+      assert(a.count===p.count&&a.array.every(Number.isFinite),name);
+    }
+    assert(g.index.array.every(i=>i>=0&&i<p.count));
+    if(water)for(let i=0;i<p.count;i++){
+      const y=p.getY(i);
+      if(y>1||y< -DEPTH-.55)continue;
+      assert(Math.abs(Math.hypot(p.getX(i),p.getZ(i))-R)>.8,'the swimming corridor must stay clear');
+    }
+    triangles+=g.index.count/3;
+    g.dispose();
+  }
+  check(land(T),true);
+  for(let slot=0;slot<COUNT;slot++)check(garden(T,slot),true);
+  check(forms.turtle(T));check(forms.cetacean(T,true));check(forms.cetacean(T,false));
+  check(forms.manta(T));check(forms.jellyfish(T));check(forms.yellowtail(T));
+  return triangles;
+}
+const advance=(game,n)=>{for(let i=0;i<n;i++)game.tick(1/60);};
+function sign(){
+  const w=fresh(),c=w.club;
+  assert.equal(c.entry('reef'),'locked');
+  assert.equal(c.signIn().island,false);
+  assert.match(model.checkin(c).next,/明天.*鲸歌岛/);
+  assert(!c.signIn());
+  w.wait(3*86400); // Cumulative stamps, no loss of the second-day keepsake if a day is missed.
+  assert.match(model.checkin(c).next,/今天.*鲸歌岛/);
+  const reward=c.signIn();
+  assert(reward.island&&reward.reward.items.includes('sea_glass'));
+  assert.equal(c.entry('reef'),'ok');
+  assert(c.level().unlocks.find(v=>v.venue==='reef').unlocked);
+  assert.equal(c.offer('venue_trial',{venue:'reef'}),'unavailable');
+  const next=createClub(w.host);
+  assert(next.venues().find(v=>v.id==='reef').signedOpen);
+  assert(next.equip('sea_glass')&&next.ledger.band==='sea_glass');
+  const fast=createClub({load:()=>({v:VERSION,level:{xp:2900}})});
+  assert.equal(fast.entry('reef'),'ok');assert(!model.checkin(fast).next.includes('鲸歌岛'));
+  return w;
+}
+function active(w){
+  const game=w.game;
+  game.show(REEF);assert(w.club.admit('reef')&&game.dive());
+  return game;
+}
+function gestures(){
+  const w=sign(),g=active(w),s=g.s;
+  assert.match(hint(s),/长按下潜/);
+  g.input('down',.3,.4,1);advance(g,17);assert.equal(s.depth,0);
+  g.input('move',.3,.52,1);advance(g,50);assert(!s.depth&&!s.seen.length);
+  g.input('up',.3,.52,1);advance(g,5);
+  g.input('down',.3,.4,1);advance(g,114);
+  assert.equal(s.depth,1);assert(s.y<-1);assert.deepEqual(s.seen,['turtle']);
+  assert(!hint(s).includes('长按下潜'));
+  const here=s.distance;
+  advance(g,1500);
+  assert(s.distance-here<5&&s.speed===0);
+  const a=w.club.totals();
+  advance(g,1000);assert.deepEqual(w.club.totals(),a,'resting underwater cannot grind metres or time');
+  for(let k=0;k<6;k++){g.input('move',k%2?.26:.74,.46,1);advance(g,42);}
+  assert(s.distance-here>4&&s.holding&&s.depth===1);
+  const before=s.time;assert(g.pause());advance(g,900);
+  assert.equal(s.time,before);assert(g.dive());advance(g,130);assert(!s.holding&&!s.depth);
+  g.input('down',.25,.4,2);advance(g,76);g.input('cancel',.25,.4,2);advance(g,64);
+  assert(!s.depth&&!s.holding);
+  assert.equal(w.club.read('session.notes'),1);
+}
+function circuit(){
+  const w=sign();
+  let c=w.club,g=active(w),loaded=false;
+  let held=false,saw=false,pulls=0;
+  const sounds=[],sound={layers(){},stop(){},play(id){sounds.push(id);}};
+  for(let frame=0;frame<7800;frame++){
+    const x=g.s.distance;
+    if(x>58&&!loaded){
+      loaded=true;c.flush();const known=g.s.seen.slice();
+      assert.deepEqual(known,['turtle','dolphin','ray']);
+      c=createClub(w.host);g=createGame(sound,c);g.s.water.tick=()=>{};
+      assert.equal(g.s.stage,'paused');assert.equal(g.s.distance,x);assert.deepEqual(g.s.seen,known);
+      assert(g.dive());held=false;
+    }
+    if(x>149&&!saw){
+      assert.deepEqual(g.s.seen,FAUNA.map(f=>f.id));
+      assert.equal(g.s.lengths,0);assert.equal(c.read('all.sightings:reef'),6);
+      assert.equal(c.read('all.notes:reef'),1);
+      assert.equal(c.achievements().find(a=>a.id==='reef_guide').tier,3);
+      saw=true;
+    }
+    if(x>=151)break;
+    const wet=x<8||x>=39&&x<57||x>=63&&x<81||x>=87&&x<114||x>=120&&x<139;
+    if(held!==wet){g.input(wet?'down':'up',.18,.68,4);held=wet;}
+    if(frame%39===0){
+      const hand=pulls++%2?.35:.75;
+      g.input('down',hand,.3,9);g.input('up',hand,.63,9);
+    }
+    g.tick(1/60);
+  }
+  assert(loaded&&saw&&sounds.includes('humpback')&&sounds.includes('shellbell'));
+  assert.equal(g.s.lengths,1);assert.equal(g.s.seen.length,0);
+  assert.equal(c.session().seen.length,0);assert(!c.session().discovered);
+  assert.equal(c.read('all.sightings:reef'),6);
+  assert(!c.read('all.fastest:reef'),'a reload must not count half a lap as a record');
+  assert.equal(c.album().filter(card=>card.venue==='reef'&&card.ready).length,2);
+  c.leave();assert(c.albumStamp('reef_0')&&c.albumStamp('reef_1')&&!c.albumStamp('reef_2'));
+}
+function daily(){
+  const w=fresh(),g=w.game;
+  while(course('daily',w.club.today).venue!=='reef')w.wait(86400);
+  g.show(REEF);assert.equal(w.club.entry('reef'),'locked');
+  assert(w.club.admit('reef','daily')&&g.dive());
+  g.input('down',.2,.3,3);advance(g,200);
+  assert(!g.s.depth&&!g.s.seen.length&&!g.s.dove&&!w.club.read('all.sightings:reef'));
+  assert(!w.club.read('all.notes:reef'));
+}
+function verify(T,visit){
+  assert.equal(REEF.length,150);
+  const triangles=inspect(T);
+  for(let i=0;i<2;i++)for(let j=0;j<=264;j++){
+    const p=jump({time:j/60,dolphinAt:0},i);
+    assert(Object.values(p).every(Number.isFinite)&&p.y<=1.65&&p.y>=-2.15);
+  }
+  gestures();circuit();daily();
+  if(visit){
+    const w=fresh(),c=w.club;
+    c.setHand('female');c.signIn();w.wait(86400);
+    const app=visit(c);
+    app.press('open','checkin');app.press('checkin');
+    const pop=app.layer('pop').d;
+    assert(pop.island&&pop.gear.id==='sea_glass'&&pop.rewards.length===3&&app.view.pops===1);
+    const n=c.tickets;
+    app.press('equip',pop.gear.id);
+    assert.equal(c.ledger.band,'sea_glass');assert.equal(c.tickets,n);assert(!c.active&&app.s.reef&&!app.view.panel);
+    app.press('join','reef');assert.equal(c.tickets,n-1);
+  }
+  console.log('Whalesong Isle',triangles,'triangles. Verified sign-in, single-finger dive, all six encounters, reload, lap reset and daily fairness');
+}
+module.exports=verify;
+if(require.main===module)verify(require('node:vm').runInNewContext(require('node:fs').readFileSync('libs/three.js','utf8')+';PoolThree'));

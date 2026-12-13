@@ -28,8 +28,8 @@ function localClub(preview,ads,playtest){
 
 function audioBank(assets){
   // Relative mix is already in the assets so it survives fixed-volume mobile playback.
-  const gains={atrium:.73,rill:.48,lazuli:.88,hull:.72,ice:.7,spring:.79,abyss:.93,boreal:.88,ochre:.86,award:.86,relay:.77,arc:1,swell:.88,drizzle:.94,eaves:.81,jade:.82,sea:.9,dusk:.9,left0:.905,left1:.87,left2:.945,right0:.905,right1:.87,right2:.945,air:.9,air2:.82,tumble:.83,plant:.89,surge:.91,dip:.9,subdip:.72,muffleL:.93,muffleR:.93,exhale:.78,surface:.69,deep:.75};
-  const beds={sunset:['sea','dusk'],rain:['drizzle','eaves','jade'],baths:['atrium','rill','lazuli'],station:['hull','abyss'],aurora:['ice','boreal'],canyon:['spring','ochre']};
+  const gains={trade_wind:.86,shoal:.88,humpback:.94,submerge:.76,shellbell:.67,breach:.68,atrium:.73,rill:.48,lazuli:.88,hull:.72,ice:.7,spring:.79,abyss:.93,boreal:.88,ochre:.86,award:.86,relay:.77,arc:1,swell:.88,drizzle:.94,eaves:.81,jade:.82,sea:.9,dusk:.9,left0:.905,left1:.87,left2:.945,right0:.905,right1:.87,right2:.945,air:.9,air2:.82,tumble:.83,plant:.89,surge:.91,dip:.9,subdip:.72,muffleL:.93,muffleR:.93,exhale:.78,surface:.69,deep:.75};
+  const beds={sunset:['sea','dusk'],rain:['drizzle','eaves','jade'],baths:['atrium','rill','lazuli'],station:['hull','abyss'],aurora:['ice','boreal'],canyon:['spring','ochre'],reef:['shoal','trade_wind']};
   const bank={},next={},loopKeys=['deep',...Object.values(beds).flat()];
   const songs=Object.values(beds).map(group=>group[group.length-1]);
   let submerged=0,ambient=false,music=false,suspended=false,room='sunset',travel=null,fade=0,sunPath=0,quiet=0;
@@ -67,6 +67,8 @@ function audioBank(assets){
       levels[key]=level;
       if(bank[key])levelOf(key);
     }
+    gain('shoal',air*weight('reef'));
+    gain('trade_wind',weight('reef')*(1-.4*mix));
     gain('sea',air*(1+.11*glint)*sea);
     gain('deep',mix);
     gain('hull',weight('station')*(1-.7*mix));

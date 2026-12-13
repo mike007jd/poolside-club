@@ -8,7 +8,7 @@
 // - A first length shows three banners at most. Only a venue's water moment, its first timed length
 //   and one kept-up pace can come that early; every counter starts beyond the first length.
 // - Speed and stroke rate are what was kept up (`swift`, `brisk` in stats.js), never a peak.
-// - A tier pays in the order of a few lengths of mileage coins (5 m a coin), and half an hour of a new
+// - A tier pays in the order of a few lengths of mileage coins (10 m a coin), and half an hour of a new
 //   account reaches about thirty tiers.
 const {VENUES}=require('../venues.js');
 const {obj,int}=require('./profile.js');
@@ -36,7 +36,8 @@ const THEMES={
   baths:['穹下星游','拱下翻滚','流星过穹','穹顶观星'],
   station:['舷窗夜航','深站蹬壁','深流疾行','深海回声'],
   aurora:['极光巡湖','绕岛环光','极光一瞬','极昼守望'],
-  canyon:['霞谷温汤','赤壁回旋','霞光掠谷','流霞知音']
+  canyon:['霞谷温汤','赤壁回旋','霞光掠谷','流霞知音'],
+  reef:['海风来信','浅湾回游','逐潮而去','深蓝之歌']
 };
 // The fastest length (times in stats.js): a time is first swum once and then swum often. Two times for a
 // first length; then 1000 m of lengths inside the third time, which is more than a first visit holds; the
@@ -63,6 +64,7 @@ for(const v of VENUES){
   def('fastest_'+v.id,fast,v.name+'最快单'+(v.loop?'圈':'趟')+'用时','speed','all.fastest:'+v.id,'s',lengthGoals(v),{order:'min'});
   def('notes_'+v.id,note,'在'+v.name+'触发「'+v.note+'」的次数','explore','all.notes:'+v.id,'次',[1,10,30,80,200]);
 }
+def('reef_guide','逐浪寻踪','在鲸歌岛的同一圈遇见不同的海洋生物','explore','all.sightings:reef','种',[4,5,6],{weight:2});
 def('session_lengths','往返不息','单次入馆完成的趟数','lengths','all.sessionLengths','趟',[8,16,30,50,80,120]);
 // Speed and rhythm, as kept up: metres swum in one go at a pace or above, strokes in one even run at
 // a rate or above (stats.js). Cruise pulls keep 1.8 m/s, so the first speed goal is there for the
@@ -90,8 +92,8 @@ def('seconds','水中时光','累计游泳时间','endurance','all.seconds','s',
 def('strokes','千臂划水','累计划水次数','endurance','all.strokes','划',[500,2000,5000,10000,20000,50000,100000]);
 def('breaths','吐纳之间','累计换气次数','endurance','all.breaths','次',[100,500,1500,4000,8000,15000]);
 // Exploration.
-def('venues','巡游六境','游过的场馆','explore','meta.venues','馆',[2,3,4,5,6]);
-def('notes','水光收藏','发现的水景','explore','meta.notes','景',[2,3,4,5,6],{weight:1.5});
+def('venues','环游七境','游过的场馆','explore','meta.venues','馆',[2,3,4,5,6,7]);
+def('notes','水光收藏','发现的水景','explore','meta.notes','景',[2,3,4,5,6,7],{weight:1.5});
 // Collection. Goals track items that can be worn today.
 def('owned','腕间藏家','拥有的腕饰件数','collect','shop.owned','件',[2,3,4,5,6]);
 def('rare','珍藏一抹霞','拥有稀有及以上腕饰','collect','shop.rare','件',[1,2],{weight:2,shift:4});

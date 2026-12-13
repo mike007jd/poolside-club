@@ -216,6 +216,7 @@
 /* 正中的一条：夸奖是强调色的大字；岔气是一条带红边的提示；乱点是一行抖一下的白字。同一时刻只留一条 */
 .fx-praise{font:800 1.9rem/1 var(--font);letter-spacing:.4rem;margin-right:-.4rem;color:var(--acc);text-shadow:0 .08rem .2rem rgba(var(--ts-rgb),.8),0 0 .8rem rgba(var(--ts-rgb),.5);animation:fx-praise 1.3s ease both}
 .fx-say{font:700 1.5rem/1 var(--font);letter-spacing:.1rem;color:#fff;text-shadow:0 .08rem .2rem rgba(var(--ts-rgb),.8),0 0 .8rem rgba(var(--ts-rgb),.5);white-space:nowrap;animation:fx-say 1.35s ease both}
+.hud-hint:empty,.hud-hint:not(:only-child){display:none}
 .hud-hint{padding:.75rem 1.4rem .8rem;border-radius:.4rem;background:var(--plate2);font:600 1.35rem/1 var(--font);white-space:nowrap}
 @keyframes fx-side{0%{transform:translateX(120%);opacity:0}9%{transform:translateX(-3%);opacity:1}14%,86%{transform:none;opacity:1}100%{transform:translateX(30%);opacity:0}}
 @keyframes fx-left{0%{transform:translateX(-120%);opacity:0}10%{transform:translateX(3%);opacity:1}16%,84%{transform:none;opacity:1}100%{transform:translateX(-30%);opacity:0}}
@@ -440,6 +441,9 @@
 .pr-item .cnt{font-size:2.4rem;line-height:1}
 .k-levelup .pr-art,.k-gear .pr-art{width:5rem;height:5rem;font-size:5rem}
 .pr-gear{position:relative;width:26rem;height:11rem;background:radial-gradient(closest-side,var(--rg),rgba(255,255,255,0));animation:pr-drop .5s .12s cubic-bezier(.2,.9,.3,1) both}
+.k-gear .pr-col:not(:only-child) .pr-gear{width:18rem;height:9rem}
+.k-gear .pr-items{gap:2.2rem}
+.k-gear .pr-main{gap:2.8rem}
 .pr-gear-art{position:absolute;left:0;top:0;right:0;bottom:0}
 .pr-gear .art-gear:not(.g-soon){background-size:auto 128%}
 .pr-name{display:flex;align-items:baseline;gap:1rem;white-space:nowrap;animation:res-in .3s .3s ease-out both}

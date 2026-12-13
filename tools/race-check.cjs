@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const {fresh,PLAYERS,rng,pacer}=require('./economy.cjs');
 const {course,DAY_SECONDS}=require('../src/race.js');
-const {venue}=require('../src/venues.js');
+const {venue,VENUES}=require('../src/venues.js');
 const {dock}=require('../src/turn.js');
 function run(w,id,kind='casual',{hz=60,seed=8,wall=0,collect=false}={}){
   const {club,game}=w,s=game.s,event=course(id,club.today);
@@ -43,7 +43,7 @@ function compare(){
     const sprint=run(fresh(),'sprint',kind).event.score;
     const lake=run(fresh(),'lake',kind).event.score;
     const daily=[];
-    for(let day=0;day<6;day++){
+    for(let day=0;day<VENUES.length;day++){
       const w=fresh();w.wait(day*86400);
       const r=run(w,'daily',kind,{collect:true});
       assert(r.event.valid&&Math.abs(r.event.elapsed-DAY_SECONDS)<.001);

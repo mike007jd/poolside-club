@@ -73,6 +73,7 @@ export function createUI(root,emit=()=>{},changed){
         root.classList.toggle('pool-wait',!!node?.classList.contains('pop-load'));
       }
       if(node){
+        if(layer==='base'&&node.classList.contains('hud'))toasts.replaceChildren();
         host.appendChild(node);
         host.querySelectorAll('.scroll').forEach((s,i)=>{if(again&&keep[i]&&s.dataset.key===old?.querySelectorAll('.scroll')[i]?.dataset.key)s.scrollTop=keep[i];});
       }

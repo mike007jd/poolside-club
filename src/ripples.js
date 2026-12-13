@@ -50,6 +50,15 @@ function makeWater(){
       a.seed=random();
     }
   }
+  function breakSurface(time,x,z,strength){
+    for(let i=0;i<103;i++){
+      const p=particles[ptr++%COUNT],a=random()*6.283,r=.15+.4*random(),v=.29+1.56*random();
+      p.birth=time+random()*.123;p.seed=random();
+      p.x=x+Math.cos(a)*r;p.y=.008;p.z=z+Math.sin(a)*r;
+      p.vx=.93+Math.cos(a)*v;p.vy=(1.2+3.4*random())*strength;p.vz=Math.sin(a)*v;
+      p.radius=.005+.019*random()**2;
+    }
+  }
   function hands(s){
     const t=s.time;
     for(let i=0;i<2;i++){
@@ -79,7 +88,7 @@ function makeWater(){
           if(random()<.36+speed*.23)spray(t,p,power,2,true,dx,dz);
         }
       }
-      if(!a.active||s.turn)continue;
+      if(!a.active||s.turn||s.depth>.32)continue;
       const hand=probeLine[1],sg=a.side*s.heading;
       if(phase<.454){
         const pull=Math.sin(phase/.454*Math.PI)**2;
@@ -107,10 +116,10 @@ function makeWater(){
       }
     }
     for(const k of [-1,1]){
-      const q=s.speed*.00083*(1-s.dive*.54)*(s.turn?0:1);
+      const q=s.speed*.00083*(1-s.dive*.54)*(s.turn?0:1)*(1-s.depth);
       impulse(s.x+k*.116,s.z-s.heading*.168,.156,q,q*7,k*.65,-s.heading*.8);
     }
-    if(s.wet&&s.time-s.sunk<1.22){
+    if(s.wet&&(s.time-s.sunk<1.22||s.depth>.6&&Math.sin(t*3.6)>.92)){
       const sway=.055*Math.sin(13.*t);
       const face=toPool(s,sway,s.y-.068,.25);
       spray(t,face,.68,2,true,.36*Math.cos(8*t),-.91*s.heading);
@@ -148,6 +157,6 @@ function makeWater(){
     revision++;ptr=0;acc=0;center=Math.round(s.z*S);seed=6642;
     tick(s,0);
   }
-  return {pixels,N,S,particles,reset,tick,texture,impulse,get revision(){return revision;}};
+  return {pixels,N,S,particles,reset,tick,texture,impulse,breakSurface,get revision(){return revision;}};
 }
 module.exports={makeWater,COUNT};

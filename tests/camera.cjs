@@ -9,7 +9,7 @@ const {VERSION}=require('../src/meta/profile.js');
 module.exports=async function verifyCamera(visit){
   // Every collected photo has its own scene, separate from the small selection tiles.
   const frames=new Set(CARDS.map(c=>fs.readFileSync('assets/card_'+c.id+'.webp').toString('base64')));
-  assert.equal(frames.size,18);
+  assert.equal(frames.size,21);
   for(const c of CARDS)assert(fs.existsSync('design/venues/thumbs/'+c.venue+'.webp'));
   const valid=new Set(),win={
     URL:{createObjectURL(){const url='blob:'+ ++seq;valid.add(url);return url;},revokeObjectURL(url){valid.delete(url);}},
@@ -50,5 +50,5 @@ module.exports=async function verifyCamera(visit){
   t.exit();t.press('banner');t.press('race','sprint');t.press('pause');t.press('camera');
   assert.equal(t.view.panel,'pause');
   album.dispose();
-  console.log('Verified 18 unique postcards, viewfinder controls, photo limit, storage fallback and cleanup');
+  console.log('Verified 21 unique postcards, viewfinder controls, photo limit, storage fallback and cleanup');
 };

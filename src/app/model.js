@@ -61,7 +61,7 @@ function venue(club,v,thumb){
     // 'open' 可入馆（含已拿到的一次试游）| 'trial' 看广告试游 | 'locked' 未解锁
     state:v.unlocked||v.pass?'open':trial?'trial':'locked',
     best:Math.floor(club.read('all.sessionMeters:'+v.id)),
-    unlock:v.unlocked?'':'泳社 '+v.unlockLevel+' 级开放',
+    unlock:v.unlocked?'':v.id==='reef'?'签到 2 天或泳社 5 级':'泳社 '+v.unlockLevel+' 级开放',
     thumb:thumb(v.id),hint:!v.unlocked&&v.pass?'试游一次，这次不用泳券':v.hint,
     // 手里有这个馆的一次试游资格：入馆不扣券。
     free:v.pass};
@@ -140,7 +140,7 @@ function achievementFx(club,n){
 // ——— 3. 暂停与离馆结算 ———
 function pause(s,club){
   const visit=club.session()||{meters:0,lengths:0,coins:0,seconds:0},v=s.venue;
-  return {venue:{id:v.id,name:v.name},distance:Math.floor(visit.meters+1e-7),laps:visit.lengths,coins:visit.coins,
+  return {venue:{id:v.id,name:v.name,loop:v.loop},distance:Math.floor(visit.meters+1e-7),laps:visit.lengths,coins:visit.coins,
     seconds:visit.seconds,task:club.preview||s.race?null:hudTask(club,s.seek),zen:club.ledger.zen,
     // 试游：这个馆还没解锁，是凭一次试游资格进来的。
     trial:visit.paid==='pass',race:s.race?.name||'',preview:!!club.preview};
@@ -157,7 +157,7 @@ function result(club,{before=null,thumb=()=>''}={}){
   const cap=x=>x.level>=x.max;
   const from=before?before.level:l;
   return {
-    venue:{id:v.id,name:v.name,thumb:thumb(v.id)},
+    venue:{id:v.id,name:v.name,loop:v.loop,thumb:thumb(v.id)},
     distance:Math.floor(r.meters+1e-7),laps:r.lengths,topSpeed:top,seconds:r.seconds,
     records:{distance:!!before&&before.meters>0&&r.meters>before.meters+.5,topSpeed:!!before&&before.speed>0&&top>before.speed+.005},
     coins:r.coins,xp,
@@ -263,7 +263,10 @@ function tasks(club,{tab='daily',now=Date.now()}={}){
 // ——— 7. 七日签到 ———
 function checkin(club){
   const g=club.signin(),today=g.days[g.day-1]?.reward||{};
-  return {streak:g.streak,next:g.day===1&&g.signed&&!club.shop().items.find(i=>i.id==='sea_glass')?.owned?'明天领海玻璃串':'',
+  const island=g.total<2&&!club.venues().find(v=>v.id==='reef').unlocked;
+  const next=g.total===0?'第 2 天 · 海玻璃串'+(island?'和鲸歌岛':''):
+    g.total===1?(g.signed?'明天':'今天')+'领海玻璃串'+(island?' · 解锁鲸歌岛':''):'';
+  return {streak:g.streak,next,
     extra:{coins:today.coins||0,tickets:today.tickets||0},canDouble:!club.offer('signin_double'),
     days:g.days.map(x=>({day:x.day,state:x.claimed?(x.today?'claimed':'done'):x.today?'today':'future',
       reward:mainReward(club,x.reward),rewards:rewards(club,x.reward),big:x.day===7}))};
@@ -317,7 +320,7 @@ function levelPop(club,list){
   const sum=list.reduce((n,x)=>({coins:n.coins+x.reward.coins,xp:n.xp+x.reward.xp,tickets:n.tickets+x.reward.tickets,
     items:n.items.concat(x.reward.items)}),{coins:0,xp:0,tickets:0,items:[]});
   return {kind:'levelup',title:'泳社升级',level:top,rewards:rewards(club,sum),
-    unlocks:club.venues().filter(v=>v.unlockLevel>=first&&v.unlockLevel<=top).map(v=>'新场馆开放 · '+v.name)};
+    unlocks:club.venues().filter(v=>!v.signedOpen&&v.unlockLevel>=first&&v.unlockLevel<=top).map(v=>'新场馆开放 · '+v.name)};
 }
 // 金币 / 泳券的「+」：只列真能领到的途径，一条都没有时 offers 为空，入口不该出现。
 // 每条带 state：ready 现在能领 | wait 冷却中（seconds 秒后可领）| full 泳券满了 | out 今天领完 | off 别的原因暂时领不了；

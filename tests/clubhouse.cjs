@@ -7,7 +7,7 @@ const {run}=require('../tools/race-check.cjs');
 const {AVATARS}=require('../src/avatars.js');
 const {VERSION}=require('../src/meta/profile.js');
 async function verify(){
-  assert.equal(new Set(CARDS.map(c=>c.id)).size,18);
+  assert.equal(new Set(CARDS.map(c=>c.id)).size,21);
   assert(CARDS.every(c=>validKey(c.key)&&c.goal>0));
   assert(GUESTS.every(g=>AVATARS.some(a=>a.id===g.face)&&validKey('day.'+g.stat)));
   const w=fresh({ads:true}),c=w.club;

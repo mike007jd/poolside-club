@@ -11,7 +11,7 @@ const EVENTS=[
   {id:'lake',name:'环湖 100 米',venue:'aurora',unit:'秒',meters:100,targets:[85000,56500,46000],rule:'前段稳住节奏，最后 20 米冲刺'}
 ];
 // Short pools leave less time between flips to collect lights.
-const GOLD={sunset:3200,rain:2650,baths:3300,station:3500,aurora:3800,canyon:3400};
+const GOLD={sunset:3200,rain:2650,baths:3300,station:3500,aurora:3800,canyon:3400,reef:3800};
 const MEDALS=['完赛','铜牌','银牌','金牌'];
 const BOARDS=[
   ['daily','今日挑战','分'],['week','本周里程','米'],['sprint','落日湾50米','秒'],['lake','环湖100米','秒'],['chain','最长连划','划']
@@ -19,9 +19,9 @@ const BOARDS=[
 function course(id,day){
   const event=EVENTS.find(e=>e.id===id);
   if(!event)return null;
-  // Rotate all six venues before returning to the same one.
+  // Rotate all venues before returning to the same one.
   if(event.venue)return {...event,day};
-  const venue=VENUES[(day%6+6)%6].id,gold=GOLD[venue];
+  const n=VENUES.length,venue=VENUES[(day%n+n)%n].id,gold=GOLD[venue];
   return {...event,day,venue,targets:[Math.round(gold/300)*100,Math.round(gold/150)*100,gold]};
 }
 const better=(id,score,best)=>score>0&&(!best||(id==='daily'?score>best:score<best));

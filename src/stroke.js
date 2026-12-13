@@ -1,6 +1,7 @@
 'use strict';
 const {sin,cos,PI}=Math;
 const {fingers}=require('./digits.js');
+const {displacement}=require('./reef-route.js');
 const {toPool,gate}=require('./turn.js');
 function curve(nodes,t){
   let j=1;while(j<nodes.length-1&&t>nodes[j][0])j++;
@@ -77,6 +78,12 @@ function pose(s,i){
     turn[1]+=s.y+side*.023*s.streamline;
     turn[7]+=s.y+side*.027*s.streamline;
     for(let k=0;k<9;k++)p[k]+=(turn[k]-p[k])*w;
+  }
+  if(s.depth>0){
+    const depth=displacement(s.depth);
+    p[1]-=depth-.042*s.depth;p[7]-=depth-.027*s.depth;
+    // Lower the recovery and keep the forearms in front of the face when gliding beneath the shoal.
+    p[1]-=.2*s.depth*bump((t-.49)/.45);p[7]-=.18*s.depth*bump((t-.48)/.44);
   }
   fingers(s,i,brace);
   return p;

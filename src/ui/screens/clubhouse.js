@@ -56,8 +56,8 @@ function album(d){
     <b>${esc(v.name)}${badge(v.ready)}</b><span class="n">${v.count}/3</span></button>`).join('');
   const night=d.stamps>=d.nightNeed?btn(d.night?'切回落日':'夜泳亮灯',{act:'night',kind:'plain'}):
     `<span>再收录 ${d.nightNeed-d.stamps} 张，解锁落日湾夜泳</span>`;
-  return `<section class="album"><div class="album-grid">${photos}</div>
-    <div class="album-foot"><b>已收录 ${d.stamps} / 18</b>${d.album?btn('我的相册',{act:'photos',kind:'plain',ic:'camera'}):''}${night}</div></section>`;
+  return `<section class="album"><div class="album-grid">${photos}${d.album?`<button class="tap album-personal" data-act="photos">${icon('camera')}我的相册</button>`:''}</div>
+    <div class="album-foot"><b>已收录 ${d.stamps} / ${d.places.length*3}</b>${night}</div></section>`;
 }
 export function renderClubhouse(d){
   const tabs=[['guests','泳友',d.cash||d.canServe],['build','设施'],['album','水景册',d.ready]];
@@ -73,7 +73,7 @@ export function renderPostcards(d){
     <b>${esc(x.name)}</b>${x.collected?icon('check'):x.ready?badge(true):icon('lock')}</button>`).join('');
   const action=c.collected?btn(c.id===d.cover?'当前封面':'设为封面',{act:'cover',kind:'plain',arg:c.id,disabled:c.id===d.cover}):
     c.ready?btn('收录水景',{act:'stamp',arg:c.id,sub:gain('coin',c.coins,'+')}):
-    d.locked?btn('泳社 '+d.unlock+' 级开放',{kind:'off',disabled:true}):
+    d.locked?btn(c.venue==='reef'?'签到 2 天或泳社 5 级':'泳社 '+d.unlock+' 级开放',{kind:'off',disabled:true}):
     btn(d.trial?'试游寻景':'入水寻景',{act:'swim',arg:c.venue,ad:d.trial&&'venue_trial',sub:!d.trial&&!d.free?icon('ticket')+' ×1':''});
   const body=`<section class="page-wrap">
     <div class="page-picture" style="${scene(c.photo)}">
