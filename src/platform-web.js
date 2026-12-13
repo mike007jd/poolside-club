@@ -155,11 +155,14 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   const textures={},tasks={},worlds={},loaded=new Set();
   const common=['wave','finish','marble_01','teak_veneer','bay'];
   const required={sunset:['sunset','loggia'],rain:['rain','court','grove'],baths:['baths','vault'],aurora:['ridges','spruce','summits','gneiss'],canyon:['strata']};
-  // 每种手型一个网格文件，只取用到的那只。选手界面接入前用 ?hand=f&nail=red 调试。
+  // 手型和甲色跟随存档（club.hand、club.ledger.nail，后者含试戴）；?hand=f&nail=red 只是盖过存档里的选择，不写存档。
+  // 每种手型一个网格文件，只取要显示的那只：换手时才取另一只，取到后才切过去。还没选手型时按男手显示。
   const query=new URLSearchParams(window.location.search);
-  const hand=presets.hand(query.get('hand'))||'male';
+  const forced={hand:presets.hand(query.get('hand')),nail:presets.nail(query.get('nail'))};
   const handOf=Object.fromEntries(Object.entries(presets.HANDS).map(([type,h])=>[h.asset,type]));
-  const skin=()=>[presets.HANDS[hand].asset,'dermis','pores'];
+  let picked=null,nail=null,idle=false;
+  const hand=()=>picked||'male';
+  const skin=()=>[presets.HANDS[hand()].asset,'dermis','pores'];
   for(const key of [...common,'mineral','spruce','summits','strata','gneiss','loggia','court','grove','vault','dermis','pores'])textures[key]=new T.Texture();
   let render;
   const progressive=['bay','loggia','wave','finish'];
@@ -196,7 +199,7 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
       const source=await unpack(await assets.mesh(id));
       if(closed)return;
       render.prepareSwimmer(source,handOf[key]);
-      if(handOf[key]===hand)render.setHand(hand);
+      if(handOf[key]===hand())render.setHand(hand());
     }else{
       const v=VENUES.find(v=>v.id===key);
       worlds[key]=makeWorld(await unpack(await assets.mesh(id)),v);
@@ -211,7 +214,18 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   const opening=prepare([...new Set(common.concat(required[initial.id]||[],preview?[]:['loggia']))]);
   render=makeRenderer(T,renderer,factory,textures,v=>worlds[v.id],overlay);
   render.prepare=(v,swim)=>prepare(swim?skin():required[v.id]||[]);
-  render.setNail(query.get('nail'));
+  // 每帧比对一次存档里的选择，变了才动渲染层：界面只管调 club.setHand / equip / unequip。
+  // 网格取失败时不在这里重试，留在原来那只手上，等下次改选或入水前的 render.prepare 再取。
+  function dress(){
+    const n=forced.nail||club.ledger.nail,h=forced.hand||club.hand;
+    if(n!==nail)render.setNail(nail=n);
+    if(h===picked)return;
+    picked=h;
+    const key=presets.HANDS[hand()].asset;
+    if(loaded.has(key))render.setHand(hand());
+    else if(h&&idle){const work=prepare([key]);if(work)work.catch(err=>console.warn(err));}
+  }
+  dress();
   await opening;
   if(preview)await prepare([...skin(),'mineral']);
   const game=createGame(null,render,overlay,sound,club);
@@ -231,6 +245,7 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
     let d=Math.min(.12,delta);last=ms;
     sound.step(d);
     while(d>0){const h=d<.017?d:1/60;game.tick(h);d-=h;}
+    dress();
     render.draw(game.s);
     if(delta>0&&delta<1){
       elapsed+=delta;frames++;
@@ -278,11 +293,13 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   // Let the opening draw reach the compositor before preparing the swimmer.
   window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
     if(off)return;
+    idle=true;
     if(preview){sound.warm(EFFECTS);return;}
     // Keep both layers live: these are higher resolution samples for the same
     // textures, not a still image or a separate launch scene.
     Promise.all([...progressive,'mineral'].map(k=>load(k,true))).then(()=>performance.mark('pool:detail')).catch(()=>{});
-    const ready=prepare(skin());
+    // 还没选手型的新玩家先只取共用的皮肤贴图，网格等选定后再取。
+    const ready=prepare(picked?skin():['dermis','pores']);
     if(ready)ready.then(()=>{performance.mark('pool:swimmer');sound.warm(EFFECTS);}).catch(err=>console.warn(err));
     else sound.warm(EFFECTS);
   }));

@@ -2,6 +2,7 @@
 // Club facade. Game and interface code depend only on createClub().
 // host: {load(), save(data), now()=Date.now, random()=Math.random, showAd(id,type)->Promise<true>, adReady()}
 const {VENUES,venue:findVenue}=require('../venues.js');
+const presets=require('../hands.js');
 const {dayOf,weekOf,hourOf,nextDay}=require('./calendar.js');
 const {createProfile,obj,int,num}=require('./profile.js');
 const S=require('./stats.js'),A=require('./achievements.js'),T=require('./tasks.js');
@@ -9,6 +10,8 @@ const G=require('./signin.js'),P=require('./shop.js'),L=require('./level.js'),D=
 const TICKET_CAP=5;
 const PLAY=new Set(['distance','time','speed','stroke','breath','turn','length','note','float']);
 const TARGETED=new Set(['task_swap','venue_trial','try_on','achievement_double']);
+// Lacquer put on the first time a hand type is picked: an item every profile owns.
+const FIRST_NAIL={female:'nail_nude'};
 const META_KEYS=['level','meta.venues','meta.notes','shop.owned','shop.rare','shop.band','signin.total','signin.best'];
 function normalize(raw){
   const o=obj(raw),set=obj(o.settings),passes={};
@@ -18,6 +21,8 @@ function normalize(raw){
     day:Number.isFinite(o.day)?o.day:null,week:Number.isFinite(o.week)?o.week:null,
     coins:int(o.coins),tickets:int(o.tickets),
     active:findVenue(o.active)?o.active:'',passes,trial:item&&item.ready?{item:trial}:null,
+    // '' until the player has picked a hand.
+    hand:o.hand&&presets.hand(o.hand)===o.hand?o.hand:'',
     settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm},
     stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
     tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
@@ -231,6 +236,20 @@ function createClub(host={},preview=false){
     if(!shop.equip(id))return false;
     stats.apply('equip');settle();save();return true;
   }
+  // Takes off what an optional slot wears: unequip('nail') goes back to bare nails.
+  function unequip(slot){
+    if(!shop.unequip(slot))return false;
+    save();return true;
+  }
+  // Swimmer. The hand stays '' until the first pick; render shows the male hand until then.
+  // Only that first pick dresses the hand: picking the female hand with bare nails puts on
+  // the free nude lacquer. Later changes of hand leave the nail slot alone.
+  function setHand(id){
+    if(!id||presets.hand(id)!==id)return false;
+    if(d.hand===id)return true;
+    if(!d.hand&&FIRST_NAIL[id]&&!d.shop.equipped.nail)shop.equip(FIRST_NAIL[id]);
+    d.hand=id;save();return true;
+  }
 
   // Ads. Returns null when the placement can run now, otherwise the reason.
   function offer(id,arg={}){
@@ -313,21 +332,24 @@ function createClub(host={},preview=false){
       case 'task':return (n.kind==='daily'?'每日':'每周')+'任务完成  ·  可领取';
       case 'chest':return '活跃度 '+n.at+'  ·  宝箱可开启';
       case 'vip':return 'VIP 达成  ·  永久免券';
-      case 'item':return '获得腕饰  ·  '+P.ITEMS[n.item].name;
+      case 'item':return (P.ITEMS[n.item].slot==='nail'?'获得美甲  ·  ':'获得腕饰  ·  ')+P.ITEMS[n.item].name;
     }
     return '';
   }
   roll();settle(META_KEYS);notices.length=0;
   if(!preview&&profile.dirty)save();
-  // Read-only view kept for render.js, which selects the band shader by `gear`.
+  // Read-only view kept for rendering: render.js selects the band shader by `gear`, and the
+  // platform passes `hand` and `nail` (ids in src/hands.js, try-on included) to render.setHand / setNail.
   const ledger={
     get gear(){const b=shop.worn('band',d.trial&&d.trial.item);return b&&b.look?b.look.gear:0;},
+    get hand(){return d.hand||'male';},
+    get nail(){const n=shop.worn('nail',d.trial&&d.trial.item);return n&&n.look?n.look.nail:'none';},
     get calm(){return d.settings.calm;}
   };
   const club={preview,notices,ledger,
     // Commands.
     admit,leave,track,entry,claimAchievement,claimAchievements,claimTask,claimChest,claimLevel,signIn,
-    buy,equip,watch,offer,describe,flush:save,
+    buy,equip,unequip,setHand,watch,offer,describe,flush:save,
     swapTask:slot=>watch('task_swap',{slot}),
     dismiss(){if(settlement&&!pending)settlement.double=0;},
     setSetting(key,value){if(key in d.settings){d.settings[key]=!!value;save();}},
@@ -339,6 +361,7 @@ function createClub(host={},preview=false){
     tasks:()=>(roll(),{...tasks.list(),swapLeft:ads.left('task_swap')}),
     signin:()=>{roll();const g=signin.status(d.day);g.days.forEach(x=>{x.reward=payable(x.reward);});return g;},
     shop:()=>({coins:d.coins,slots:P.SLOTS.map(s=>({...s,equipped:d.shop.equipped[s.id]||null})),items:shop.list(d.trial&&d.trial.item)}),
+    hands:()=>Object.entries(presets.HANDS).map(([id,h])=>({id,name:h.name,selected:d.hand===id})),
     level:()=>{const l=level.info();if(l.next)l.next.reward=payable(l.next.reward);return l;},
     // `ready` ignores the per-target check of placements that take an argument.
     ads:()=>ads.list(now()).map(p=>{
@@ -351,6 +374,8 @@ function createClub(host={},preview=false){
     get settlement(){return settlement&&{...settlement};},
     get settings(){return {...d.settings};},
     get active(){return d.active;},
+    // '' while the player has not picked a hand yet: the interface then opens the swimmer screen.
+    get hand(){return d.hand;},
     get coins(){return d.coins;},
     get tickets(){roll();return d.tickets;},
     get vip(){return ads.vip;},

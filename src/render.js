@@ -87,10 +87,11 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     scene.overrideMaterial=null;renderer.setRenderTarget(null);
   }
 
-  // Both pairs of arms stay in the scene; only the chosen pair is drawn.
-  // The skin tone and the lacquer are uniforms, so they switch at run time.
+  // Each hand type is fetched when it is first chosen. Every pair of arms that has arrived stays
+  // in the scene and only the chosen pair is drawn. The skin tone and the lacquer are uniforms,
+  // so they switch at run time.
   const swimmers={};
-  let skin,handId='male',nailId='';
+  let skin,handId='male';
   function prepareSwimmer(source,id='male'){
     if(swimmers[id])return;
     skin=skin||mat('#define HAND\n'+S.roomVert,S.roomFrag);
@@ -106,17 +107,18 @@ function makeRenderer(T,renderer,createCanvas,textures,loadWorld,overlay){
     },source);
     swimmers[id]={rig,meshes};
   }
+  // An unknown or empty id leaves the nails bare.
   function setNail(id){
-    nailId=presets.nail(id);
-    const coat=presets.NAILS[nailId||presets.HANDS[handId].nail];
+    const coat=presets.NAILS[presets.nail(id)||'none'];
     data.lacquer.set(...coat.color,coat.cover);data.sheen.set(coat.gloss,coat.pearl,0,0);
     invalidate();
   }
+  // An unknown or empty id keeps the current hand.
   function setHand(id){
     handId=presets.hand(id)||handId;
     for(const key in swimmers)for(const arm of swimmers[key].meshes)arm.visible=key===handId;
     data.complexion.set(...presets.HANDS[handId].complexion,0,0);
-    setNail(nailId);
+    invalidate();
   }
   function handShadow(s){
     data.handCenter.set(s.x,s.y,s.z);

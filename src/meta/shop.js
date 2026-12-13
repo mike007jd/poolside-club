@@ -1,8 +1,11 @@
 'use strict';
-// Wrist catalog, inventory and one equipped item per slot.
-// `look.gear` selects the band shader variant; items without a model are `ready:false`.
+// Wrist and nail catalog, inventory and one equipped item per slot.
+// `look.gear` selects the band shader variant and `look.nail` a lacquer in src/hands.js;
+// items without a model are `ready:false`.
 const {obj}=require('./profile.js');
-const SLOTS=[{id:'band',name:'手环'},{id:'watch',name:'手表'}];
+// `wrist` slots make up the wrist collection that achievements count; an `optional` slot may be left empty.
+// The band stays first: the canvas workshop opens on slots[0].
+const SLOTS=[{id:'band',name:'手环',wrist:true},{id:'watch',name:'手表',wrist:true,optional:true},{id:'nail',name:'美甲',optional:true}];
 const RARITY=['','普通','精良','稀有','史诗','传说'];
 const SOURCES=['starter','shop','signin','achievement','level','chest'];
 const CATALOG=[
@@ -27,16 +30,25 @@ const CATALOG=[
   ['abyss_gauge','watch','深海压力表',4,'shop',1800,null],
   ['aurora_compass','watch','极光罗盘表',4,'achievement',1500,null],
   ['tide_tourbillon','watch','潮汐陀飞轮',5,'shop',4800,null],
-  ['dawn_regatta','watch','晨赛冠军表',5,'level',3000,null]
+  ['dawn_regatta','watch','晨赛冠军表',5,'level',3000,null],
+  // Nail lacquers: `nail` is the preset the renderer paints, `color` a swatch for interfaces.
+  ['nail_nude','nail','裸粉',1,'starter',0,{nail:'nude',color:'#e9a3a6'}],
+  ['nail_tea','nail','奶茶',2,'shop',180,{nail:'tea',color:'#b08b7e'}],
+  ['nail_red','nail','正红',2,'shop',280,{nail:'red',color:'#cc2a31'}],
+  ['nail_green','nail','墨绿',3,'shop',660,{nail:'green',color:'#1f5143'}],
+  ['nail_pearl','nail','珠光白',4,'shop',1400,{nail:'pearl',color:'#f1ece6'}]
 ].map(([id,slot,name,rarity,source,value,look])=>({
   id,slot,name,rarity,source,value,price:source==='shop'?value:null,look,ready:!!look
 }));
 const ITEMS=Object.fromEntries(CATALOG.map(i=>[i.id,i]));
 const STARTER='deep_weave';
+// Owned by every profile from the start.
+const STARTERS=CATALOG.filter(i=>i.source==='starter').map(i=>i.id);
+const SLOT=Object.fromEntries(SLOTS.map(s=>[s.id,s]));
 // Coins paid instead of an item already owned or not yet modelled.
 const refund=item=>Math.max(10,Math.round(item.value*.05)*10);
 function normalize(raw){
-  const o=obj(raw),owned={[STARTER]:1},equipped={};
+  const o=obj(raw),owned=Object.fromEntries(STARTERS.map(id=>[id,1])),equipped={};
   for(const id of Object.keys(obj(o.owned)))if(ITEMS[id]&&ITEMS[id].ready)owned[id]=1;
   for(const s of SLOTS){
     const id=obj(o.equipped)[s.id],item=ITEMS[id];
@@ -62,11 +74,17 @@ function createShop(state){
     if(!item||!owns(id)||!item.ready)return false;
     state.equipped[item.slot]=id;return true;
   }
+  // Empties an optional slot. False for the band, which is always worn, and for a slot already empty.
+  function unequip(slot){
+    if(!SLOT[slot]||!SLOT[slot].optional||!state.equipped[slot])return false;
+    delete state.equipped[slot];return true;
+  }
   function worn(slot,trial){
     const t=ITEMS[trial];
     return t&&t.slot===slot&&t.ready?t:ITEMS[state.equipped[slot]]||null;
   }
-  const ownedItems=()=>CATALOG.filter(i=>owns(i.id));
+  // The wrist collection: lacquers are owned and worn like the rest but are not counted here.
+  const ownedItems=()=>CATALOG.filter(i=>owns(i.id)&&SLOT[i.slot].wrist);
   const readyIn=slot=>CATALOG.filter(i=>i.slot===slot&&i.ready);
   function list(trial){
     return CATALOG.map(i=>({
@@ -75,9 +93,9 @@ function createShop(state){
       equipped:state.equipped[i.slot]===i.id,trial:trial===i.id,look:i.look&&{...i.look}
     }));
   }
-  return {owns,grant,priceOf,equip,worn,list,readyIn,
+  return {owns,grant,priceOf,equip,unequip,worn,list,readyIn,
     owned:()=>ownedItems().length,
     rare:()=>ownedItems().filter(i=>i.rarity>=3).length,
     complete:slot=>readyIn(slot).filter(i=>owns(i.id)).length};
 }
-module.exports={createShop,normalize,CATALOG,ITEMS,SLOTS,RARITY,SOURCES,STARTER,refund};
+module.exports={createShop,normalize,CATALOG,ITEMS,SLOTS,RARITY,SOURCES,STARTER,STARTERS,refund};

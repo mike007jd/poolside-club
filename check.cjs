@@ -426,7 +426,7 @@ function store(c,extra={}){
 }
 // Every view an interface reads, for save round trips.
 const views=club=>JSON.stringify([club.wallet(),club.venues(),club.achievements(),club.tasks(),club.signin(),
-  club.shop(),club.level(),club.badges(),club.totals(),club.settings,club.active]);
+  club.shop(),club.level(),club.badges(),club.totals(),club.settings,club.active,club.hand,club.hands()]);
 function visit(club){
   let key='';
   const audio={layers(){},stop(){},play(name){
@@ -474,8 +474,15 @@ function testTables(){
   for(const i of CATALOG){
     assert(SLOTS.some(s=>s.id===i.slot)&&i.rarity>=1&&i.rarity<=5&&M.shop.SOURCES.includes(i.source));
   }
-  const gears=CATALOG.filter(i=>i.ready).map(i=>i.look.gear).sort();
+  const gears=CATALOG.filter(i=>i.ready&&i.slot==='band').map(i=>i.look.gear).sort();
   assert.deepStrictEqual(gears,[0,1,2,3,4,5]);
+  // Lacquers: one item per preset in src/hands.js, one of them free for everybody, the rest sold from 精良 to 史诗.
+  const nails=CATALOG.filter(i=>i.slot==='nail'),presets=require('./src/hands.js');
+  assert.deepStrictEqual(nails.map(i=>i.look.nail).sort(),Object.keys(presets.NAILS).filter(k=>k!=='none').sort());
+  assert(nails.every(i=>i.ready&&/^#[0-9a-f]{6}$/.test(i.look.color)&&(i.source==='starter'||(i.source==='shop'&&i.rarity>=2&&i.rarity<=4))));
+  assert.deepStrictEqual(M.shop.STARTERS,['deep_weave','nail_nude']);
+  // The canvas workshop opens on slots[0]; only the band is always worn.
+  assert(SLOTS[0].id==='band'&&SLOTS.filter(s=>!s.optional).length===1&&!SLOTS.find(s=>s.id==='nail').wrist);
   const prices=CATALOG.filter(i=>i.price!=null).map(i=>i.price);
   assert(Math.min(...prices)<100&&Math.max(...prices)>=3000);
   for(const pool of [M.tasks.DAILY,M.tasks.WEEKLY]){
@@ -592,6 +599,45 @@ function testShop(){
   assert.strictEqual(shop.worn('band','aurora_trail').look.gear,5);
   assert(!shop.grant('corona')&&!shop.grant('lighthouse')&&shop.grant('jade_ring'));
   assert(shop.owned()===3&&shop.rare()===1&&shop.complete('band')===3);
+  // Nails: an optional slot outside the wrist collection.
+  const bare=M.shop.normalize({owned:{nail_red:1,nail_green:1},equipped:{nail:'nail_pearl'}}),polish=M.shop.createShop(bare);
+  assert(polish.owns('nail_nude')&&polish.owns('nail_red')&&!polish.owns('nail_pearl')&&polish.worn('nail')===null);
+  assert.deepStrictEqual(bare.equipped,{band:'deep_weave'});
+  assert(!polish.equip('nail_pearl')&&polish.equip('nail_red')&&polish.worn('nail').look.nail==='red');
+  assert(polish.worn('nail','nail_pearl').look.nail==='pearl'&&polish.worn('band','nail_pearl').look.gear===0);
+  assert(polish.owned()===1&&polish.rare()===0&&polish.complete('nail')===3&&polish.priceOf('nail_nude')===null&&polish.priceOf('nail_pearl')>0);
+  assert(polish.unequip('nail')&&polish.worn('nail')===null&&!polish.unequip('nail')&&!polish.unequip('band')&&!polish.unequip('watch')&&!polish.unequip('nope'));
+}
+async function testSwimmer(){
+  // The hand and the lacquer are saved with the profile; the platform reads club.hand and club.ledger.
+  const c=clock(),box=store(c,{showAd:()=>true});
+  let club=createClub(box.host);
+  assert(club.hand===''&&club.ledger.hand==='male'&&club.ledger.nail==='none'&&club.hands().length===2&&club.hands().every(h=>!h.selected));
+  assert(!club.setHand('nope')&&!club.setHand('')&&!club.setHand('f')&&!club.setHand('constructor')&&club.hand==='');
+  // Only the first pick dresses the hand: the female hand starts with the free nude lacquer.
+  assert(club.setHand('female')&&club.hand==='female'&&club.ledger.hand==='female'&&club.ledger.nail==='nude');
+  assert(box.data.hand==='female'&&box.data.shop.equipped.nail==='nail_nude'&&club.hands().find(h=>h.selected).id==='female');
+  assert(club.unequip('nail')&&club.ledger.nail==='none'&&!box.data.shop.equipped.nail&&!club.unequip('nail')&&!club.unequip('band'));
+  assert(club.setHand('male')&&club.setHand('female')&&club.ledger.nail==='none');
+  assert(createClub(store(c).host).setHand('male')&&(()=>{const m=createClub(store(c).host);m.setHand('male');return m.ledger.nail;})()==='none');
+  // Lacquers are bought, worn and tried on like any item, on either hand, and stay out of the wrist collection.
+  box.data={v:1,coins:3000,hand:'male',shop:{owned:{nail_red:1,nail_pearl:1},equipped:{nail:'nail_red'}}};
+  club=createClub(box.host);
+  assert(club.hand==='male'&&club.ledger.hand==='male'&&club.ledger.nail==='red'&&club.read('shop.owned')===1&&club.read('shop.rare')===0);
+  assert(!club.buy('nail_red')&&!club.buy('nail_nude')&&club.buy('nail_green')&&club.coins===2340&&club.equip('nail_green')&&club.ledger.nail==='green');
+  assert(club.read('shop.owned')===1&&club.read('shop.rare')===0&&club.read('all.buys')===1&&club.read('all.equips')===1);
+  assert(club.shop().slots.find(s=>s.id==='nail').equipped==='nail_green'&&club.shop().items.find(i=>i.id==='nail_green').look.nail==='green');
+  assert((await club.watch('try_on',{item:'nail_green'})).reason==='invalid'&&(await club.watch('try_on',{item:'nail_tea'})).ok);
+  assert(club.ledger.nail==='tea'&&club.ledger.gear===0&&club.admit('sunset'));
+  club.leave();assert(club.ledger.nail==='green');
+  const again=createClub(box.host);
+  assert(again.hand==='male'&&again.ledger.nail==='green'&&views(again)===views(club));
+  // A damaged save falls back to "not picked" and bare nails.
+  for(const hand of ['f','constructor',7,null,{}])assert.strictEqual(createClub({load:()=>({...box.data,hand})}).hand,'');
+  assert.strictEqual(createClub({load:()=>({...box.data,shop:{owned:{nail_red:1},equipped:{nail:'coral_cord'}}})}).ledger.nail,'none');
+  // A preview keeps its choice in memory only.
+  const saves=box.saves,preview=createClub(box.host,'sunset');
+  assert(preview.hand===''&&preview.setHand('female')&&preview.ledger.nail==='nude'&&box.saves===saves);
 }
 function testAds(){
   const state=M.ads.normalize({}),ads=M.ads.createAds(state),t=1e12;
@@ -1235,7 +1281,7 @@ async function testLoading(){
 }
 async function run(){
   testTables();testPaceTiers();testCalendar();testProfile();testStats();testLevel();testShop();testAds();testTaskDraw();testSignin();
-  await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testTrials();
+  await testSwimmer();await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testTrials();
   await testBundle();testHud();await testLoading();await testStreams();
   await testAdHost();testTapHost();await testAssets();
   console.log('Verified meta layer, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless meshes and GPU rig');
