@@ -1,0 +1,54 @@
+// 界面层入口。
+// createUI(root, emit) 在 root 里搭好四层容器并做事件委托：
+//   base  常驻一层（主界面或泳中 HUD），不拦截空白处的触摸，3D 画布照常收到手势
+//   panel 整块面板（商店、成就…），带蒙层
+//   pop   弹出（奖励、确认框），盖在面板之上
+//   toasts 飘字
+// 所有可点元素带 data-act / data-arg，统一回调 emit(act, arg, element)。
+import {el,esc} from './dom.js';
+import {icon} from './icons.js';
+
+export * from './screens/lobby.js';
+export * from './screens/wardrobe.js';
+export * from './screens/hud.js';
+export * from './screens/result.js';
+export * from './screens/achievements.js';
+export * from './screens/tasks.js';
+export * from './screens/checkin.js';
+export * from './screens/swimmer.js';
+export * from './screens/pause.js';
+export * from './screens/popups.js';
+export * from './screens/rank.js';
+
+export function createUI(root,emit=()=>{}){
+  root.classList.add('pc');
+  root.innerHTML='<div class="pc-layer" data-layer="base"></div><div class="pc-layer" data-layer="panel"></div><div class="pc-layer" data-layer="pop"></div><div class="toasts"></div>';
+  const layers={};
+  root.querySelectorAll('[data-layer]').forEach(n=>layers[n.dataset.layer]=n);
+  const toasts=root.querySelector('.toasts');
+  root.addEventListener('click',e=>{
+    const t=e.target.closest('[data-act]');
+    if(t&&root.contains(t)&&!t.disabled)emit(t.dataset.act,t.dataset.arg||'',t);
+  });
+  return {
+    root,
+    /** 把某一层换成新节点；node 为空则清空该层。滚动位置按 .scroll 容器顺序尽量保留。 */
+    show(layer,node){
+      const host=layers[layer],keep=[...host.querySelectorAll('.scroll')].map(s=>s.scrollTop);
+      host.textContent='';
+      if(layer==='panel')root.classList.toggle('has-panel',!!node);
+      if(node){
+        host.appendChild(node);
+        host.querySelectorAll('.scroll').forEach((s,i)=>{if(keep[i])s.scrollTop=keep[i];});
+      }
+    },
+    /** 飘字。tone: '' | 'good' | 'warn'；hold 为停留毫秒数，0 表示不自动消失。 */
+    toast(text,{tone='',ic='',hold=2400}={}){
+      const n=el(`<div class="toast${tone?' toast-'+tone:''}">${ic?icon(ic):''}<span>${esc(text)}</span></div>`);
+      toasts.appendChild(n);
+      while(toasts.children.length>3)toasts.firstChild.remove();
+      if(hold)setTimeout(()=>n.remove(),hold);
+      return n;
+    }
+  };
+}

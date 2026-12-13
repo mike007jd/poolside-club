@@ -1,0 +1,37 @@
+// 极小的 DOM 工具：界面函数全部是「数据进、DOM 出」，这里只负责把字符串变成节点。
+const ESC={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+
+/** 转义来自数据的文本（玩家昵称等不可信内容必须经过它）。 */
+export const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>ESC[c]);
+
+/** HTML 字符串 → 单个根节点。 */
+export function el(markup){
+  const t=document.createElement('template');
+  t.innerHTML=markup.trim();
+  return t.content.firstElementChild;
+}
+
+/** 千分位整数：12480 → 12,480。 */
+export const num=v=>Math.floor(Number(v)||0).toString().replace(/\B(?=(\d{3})+$)/g,',');
+
+/** 紧凑数字，用于窄位：12480 → 1.2万。 */
+export const compact=v=>{
+  v=Math.floor(Number(v)||0);
+  if(v<10000)return num(v);
+  const w=v/10000;
+  return (w<100?w.toFixed(1).replace(/\.0$/,''):Math.floor(w))+'万';
+};
+
+/** 秒 → 1:05 或 1:02:03；满两天写成「3 天 4 时」。 */
+export const clock=s=>{
+  s=Math.max(0,Math.floor(s));
+  const h=Math.floor(s/3600),m=Math.floor(s%3600/60),p=x=>String(x).padStart(2,'0');
+  if(h>=48)return Math.floor(h/24)+' 天 '+h%24+' 时';
+  return h?h+':'+p(m)+':'+p(s%60):m+':'+p(s%60);
+};
+
+/** 0–1 的进度，转成百分比字符串。 */
+export const pct=(v,max)=>Math.max(0,Math.min(100,max?v/max*100:0)).toFixed(1)+'%';
+
+/** 条件类名拼接。 */
+export const cx=(...a)=>a.filter(Boolean).join(' ');

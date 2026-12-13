@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>晴湾泳社 · 界面预览</title>
+<link rel="stylesheet" href="ui/ui.css">
+<link rel="stylesheet" href="ui/screens.css">
+<style>
+  html,body{margin:0;height:100%;background:#061a2c;overflow:hidden}
+  #stage{position:fixed;left:0;top:0;right:0;bottom:0;overflow:hidden}
+  #bg{position:absolute;left:0;top:0;right:0;bottom:0;background:#0d3550 center/cover no-repeat}
+  #ui{position:absolute;left:0;top:0;right:0;bottom:0}
+  .pv-still .pc *,.pv-still .pc *::before,.pv-still .pc *::after{animation:none!important;transition:none!important}
+  /* 模拟刘海：只在带 inset 参数时出现 */
+  .pv-notch{position:absolute;top:50%;width:26px;height:38%;margin-top:-19%;background:#000;z-index:90;pointer-events:none}
+  .pv-notch.l{left:0;border-radius:0 18px 18px 0}
+  .pv-edge{position:absolute;top:0;bottom:0;border-left:1px dashed rgba(255,80,80,.8);z-index:90;pointer-events:none}
+  /* 预览页自己的切换器，px 单位，不参与界面缩放 */
+  #pv{position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:100;font:600 12px/1.3 -apple-system,"PingFang SC",sans-serif;color:#dfeaf2}
+  #pv button{font:inherit;color:inherit;border:1px solid #4b6a84;background:#12324c;border-radius:6px;padding:4px 8px;cursor:pointer}
+  #pv button.on{background:#ffc21f;color:#0b2540;border-color:#ffc21f}
+  #pv-toggle{display:block;margin:0 auto;border-radius:0 0 8px 8px!important;border-top:0!important;opacity:.55;padding:1px 12px!important}
+  #pv-toggle:hover{opacity:1}
+  #pv-drawer{display:none;width:min(720px,96vw);max-height:80vh;overflow:auto;padding:10px 12px;background:rgba(6,26,44,.95);border:1px solid #4b6a84;border-top:0;border-radius:0 0 10px 10px}
+  #pv.open #pv-drawer{display:block}
+  #pv h4{margin:8px 0 4px;font-size:11px;color:#8fb0c9;font-weight:600}
+  #pv .row{display:flex;flex-wrap:wrap;gap:5px}
+</style>
+</head>
+<body>
+<div id="stage"><div id="bg"></div><div id="ui"></div></div>
+<div id="pv"><div id="pv-drawer"></div><button id="pv-toggle">预览</button></div>
+<script type="module" src="preview.js"></script>
+</body>
+</html>
