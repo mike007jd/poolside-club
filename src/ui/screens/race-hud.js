@@ -18,7 +18,7 @@ export function updateGuide(node,mark,feedback){
   if(!aim)return;
   if(aim.hidden===!!mark)aim.hidden=!mark;
   if(mark){
-    const cls=cx('aim','aim-'+(mark.side<0?'left':mark.side>0?'right':'wall'),mark.ready&&'ready',mark.perfect&&'perfect');
+    const cls=cx('aim','aim-'+(mark.side<0?'left':mark.side>0?'right':'wall'),mark.stroke&&'aim-stroke',mark.ready&&'ready',mark.perfect&&'perfect');
     if(aim.className!==cls)aim.className=cls;
     aim.style.setProperty('--aim',mark.scale.toFixed(3));
     set(label,mark.label);
@@ -26,7 +26,7 @@ export function updateGuide(node,mark,feedback){
   if(fx.hidden===!!feedback)fx.hidden=!feedback;
   if(feedback&&fx.dataset.at!==String(feedback.at)){
     fx.dataset.at=feedback.at;
-    fx.className=cx('aim-fx',feedback.perfect&&'perfect','aim-'+(feedback.side<0?'left':feedback.side>0?'right':'wall'));
+    fx.className=cx('aim-fx',feedback.perfect&&'perfect',feedback.stroke&&'aim-stroke','aim-'+(feedback.side<0?'left':feedback.side>0?'right':'wall'));
     fx.replaceChildren(el(`<b>${esc(feedback.text)}</b>`));
   }
 }

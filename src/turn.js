@@ -8,7 +8,8 @@ const dock=1.52,kick=1.76,finish=3.84;
 function enter(s){
   const h=s.heading;
   s.mode='turn';s.turn=0;
-  s.entry={z:s.z*h,advance:s.advance,speed:s.speed,number:s.lengths+1};
+  s.entry={z:s.z*h,advance:s.advance,speed:s.speed,number:s.lengths+1,open:!!s.scull};
+  if(s.scull)s.entry.approach=s.arms.map(a=>a.pose);
   for(const a of s.arms)a.queued=0;
 }
 // Body and head share the somersault, with the chin leading into the tuck.
@@ -17,11 +18,17 @@ function stepTurn(s,dt,emit){
   const wall=s.venue.length/2;
   const old=s.turn,t=s.turn+=dt,h=s.heading,e=s.entry;
   s.burst=gate(kick,kick+.262,t)*(1-gate(kick+.262,kick+1.19,t));
-  s.somersault=gate(.21,1.69,t);
-  s.twist=h*PI*gate(1.34,2.89,t);
+  if(e.open){
+    // Touch with both hands, draw the knees up and pivot around the vertical axis.
+    s.body=(h>0?0:PI)+h*PI*gate(.61,1.76,t);
+    s.yaw=s.body;
+  }else{
+    s.somersault=gate(.21,1.69,t);
+    s.twist=h*PI*gate(1.34,2.89,t);
+  }
   s.streamline=gate(1.06,1.68,t)*(1-gate(2.85,3.72,t));
   s.tuck=gate(.08,.71,t)*(1-gate(1.02,1.71,t));
-  if(old<.54&&t>=.54)emit('tumble',.83);
+  if(old<.54&&t>=.54)emit(e.open?'dip':'tumble',.83);
   if(old<dock&&t>=dock){
     s.lengths=e.number;s.advance=0;
     emit('plant',.96);
@@ -30,7 +37,8 @@ function stepTurn(s,dt,emit){
     const f=gate(0,dock,t);
     s.advance=e.advance+(s.venue.length-e.advance)*f;
     const u=Math.min(1,t/.79);
-    s.z=(e.z+(.958-wall-e.z)*(1-(1-u)*(1-u))+.206*gate(.83,1.52,t))*h;
+    s.z=h*(e.open?e.z+(.712-wall-e.z)*gate(0,.55,t)+.452*gate(.58,dock,t)
+      :e.z+(.958-wall-e.z)*(1-(1-u)*(1-u))+.206*gate(.83,1.52,t));
     s.speed=e.speed*(1.-gate(.04,.89,t));
   }else{
     const elapsed=Math.max(0,t-kick);
@@ -59,20 +67,22 @@ function stepTurn(s,dt,emit){
   }
   s.distance=s.lengths*s.venue.length+s.advance;
   if(t>=finish){
-    s.heading=-h;s.body=s.heading<0?PI:0;s.yaw+=PI*h;
+    s.heading=-h;s.body=s.heading<0?PI:0;
+    if(!e.open)s.yaw+=PI*h;
     s.turn=0;s.mode='swim';s.twist=s.somersault=s.tuck=s.streamline=0;
   }
 }
 function head(s){
   const t=s.turn;
   if(s.mode!=='turn')return;
-  const depth=.352*gate(.01,.75,t)+.165*gate(.36,1.11,t)-.106*gate(1.21,1.59,t)+.097*gate(kick,2.12,t);
+  const depth=s.entry?.open?.34*gate(.68,1.48,t)+.11*gate(kick,2.12,t):
+    .352*gate(.01,.75,t)+.165*gate(.36,1.11,t)-.106*gate(1.21,1.59,t)+.097*gate(kick,2.12,t);
   s.y-=depth*(1-gate(2.27,3.46,t));
   s.y+=.011*sin(PI*gate(dock,dock+.12,t))-.024*sin(PI*gate(kick,2.08,t));
 }
 function cameraPitch(s){
   const t=s.turn;
-  if(!t)return s.pitch;
+  if(!t||s.entry?.open)return s.pitch;
   const fold=.827*gate(.11,1.08,t)+.173*gate(.29,1.57,t);
   const lookBack=gate(1.52,2.75,t);
   return s.pitch*(1-fold)-PI*fold-.197*(gate(.51,.943,t)-gate(.97,1.35,t))-.104*fold*(1-lookBack)-s.pitch*lookBack;

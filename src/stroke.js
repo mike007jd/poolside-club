@@ -33,11 +33,44 @@ const frames=[
  [1,   .165,-.041,.405,.052,.028,.14,.237,-.058,.108]
 ];
 const bump=u=>u>0&&u<1?sin(PI*u)**2:0;
-function pose(s,i){
-  const a=s.arms[i],b=s.arms[1-i],t=a.phase,side=a.side;
-  const p=curve(frames,t);
-  const d=s.time*1.32+side*.71,relax=Math.max(0,1-7.8*Math.min(t,1-t));
-  const brace=bump(b.phase/.63)*relax;
+// Symmetrical catch. The wrists turn out first. Elbows stay high until the
+// palms sweep towards each other, then follow the wrists into a long glide.
+const sculling=[
+  [0,   .089,-.09, .456, .018,.035, .089,.177,-.112,.15],
+  [.08, .137,-.082,.447,-.211,.062, .39, .209,-.102,.15],
+  [.18, .318,-.104,.371,-.331,.218, .66, .331,-.087,.072],
+  [.24, .377,-.162,.277,-.049,.506, .57, .398,-.067,-.033],
+  [.31, .293,-.197,.172, .34, .692, .13, .376,-.068,-.109],
+  [.39, .141,-.111,.167, .284,.076,-.62, .311,-.111,-.109],
+  [.44, .079,-.049,.247, .041,-.15,-.97, .256,-.137,-.007],
+  [.51, .080,-.035,.386, .012,.03, -.59, .195,-.119,.106],
+  [.6,  .088,-.096,.464, .017,.141,-.05, .171,-.122,.157],
+  [.72, .085,-.149,.467, .03, .019, .03, .168,-.17, .155],
+  [.81, .087,-.094,.463, .03, .034, .065,.169,-.117,.153],
+  [1,   .089,-.09, .456, .018,.035, .089,.177,-.112,.15]
+];
+const pivot=[
+  [0,    .1,-.091,.45,.04,.07,.09,.21,-.104,.16],
+  [.37, .139,-.068,.497,.035,-.202,.074,.209,-.117,.183],
+  [.55, .16,-.061,.521,.025,-.288,.008,.22,-.105,.203],
+  [.7,  .195,-.125,.436,.096,-.117,.14,.294,-.131,.143],
+  [.95, .29,-.208,.165,.163,.598,.49,.375,-.113,-.107],
+  [1.2, .167,-.171,.282,.112,.384,-.511,.298,-.136,-.024],
+  [1.47,.061,-.117,.42,.047,.057,-.156,.181,-.151,.127],
+  [1.71,.013,-.138,.461,.033,-.081,.017,.115,-.186,.166],
+  ...turnsAfterKick()
+];
+function turnsAfterKick(){
+  return [
+    [1.915,.012,-.138,.466,.033,-.081,.017,.115,-.186,.166],
+    [2.78,.013,-.149,.458,.034,-.073,.029,.113,-.182,.154],
+    [3.13,.044,-.134,.437,.138,-.023,.169,.128,-.158,.125],
+    [3.53,.116,-.196,.392,.194,.043,.248,.207,-.197,.096],
+    [3.84,.121,-.231,.369,.148,-.034,.132,.209,-.22,.084]
+  ];
+}
+function crawl(s,a,brace,d,relax){
+  const {side,phase:t}=a,p=curve(frames,t);
   const pull=bump((t-.07)/.51),extension=bump((t-.695)/.296);
   const reach=.052*brace+.012*sin(d*.84)*relax;
   const effort=a.power-.78;
@@ -69,11 +102,27 @@ function pose(s,i){
   p[2]-=.074*bank;
   p[8]-=.13*bank;
   p[5]+=.49*bank;
+  return p;
+}
+function pose(s,i){
+  const a=s.arms[i],t=a.phase,side=a.side;
+  const d=s.time*1.32+side*.71,relax=Math.max(0,1-7.8*Math.min(t,1-t));
+  const brace=s.scull?1:bump(s.arms[1-i].phase/.63)*relax;
+  let p;
+  if(s.scull){
+    p=curve(sculling,t);
+    // Hands glide just below eye level, then lift with the head on the next catch.
+    p[1]+=.003*cos(d)*relax-.086*s.dive;
+    p[7]-=.069*s.dive;
+    p[4]-=.106*s.dive;
+    p[2]+=.004*sin(d*.84)*relax;
+    if(s.turn&&s.turn<.47&&s.entry.approach)p=s.entry.approach[i].slice();
+  }else p=crawl(s,a,brace,d,relax);
   if(s.turn){
     const tt=s.turn;
     // Scull the hands toward the hips, bring them past the ears, and stack
     // one palm over the other for the kick. Positive reach follows the torso.
-    const turn=curve(turns,tt),w=gate(.0,.47,tt)*(1-gate(2.86,3.71,tt));
+    const turn=curve(s.entry?.open?pivot:turns,tt),w=gate(.0,.47,tt)*(1-gate(2.86,3.71,tt));
     turn[0]+=side*.006*s.streamline;
     turn[1]+=s.y+side*.023*s.streamline;
     turn[7]+=s.y+side*.027*s.streamline;
@@ -90,7 +139,7 @@ function pose(s,i){
     const depth=displacement(s.depth);
     p[1]-=depth-.042*s.depth;p[7]-=depth-.027*s.depth;
     // Lower the recovery and keep the forearms in front of the face when gliding beneath the shoal.
-    p[1]-=.2*s.depth*bump((t-.49)/.45);p[7]-=.18*s.depth*bump((t-.48)/.44);
+    if(!s.scull){p[1]-=.2*s.depth*bump((t-.49)/.45);p[7]-=.18*s.depth*bump((t-.48)/.44);}
   }
   fingers(s,i,brace);
   return p;
@@ -104,11 +153,7 @@ const turns=[
   [1.18,.234,-.169,.238,.316,.461,.673,.345,-.055,-.027],
   [1.44,.082,-.121,.382,.198,.128,.221,.18,-.108,.105],
   [1.7,.017,-.143,.441,.045,-.096,.053,.127,-.189,.145],
-  [1.915,.012,-.138,.466,.033,-.081,.017,.115,-.186,.166],
-  [2.78,.013,-.149,.458,.034,-.073,.029,.113,-.182,.154],
-  [3.13,.044,-.134,.437,.138,-.023,.169,.128,-.158,.125],
-  [3.53,.116,-.196,.392,.194,.043,.248,.207,-.197,.096],
-  [3.84,.121,-.231,.369,.148,-.034,.132,.209,-.22,.084]
+  ...turnsAfterKick()
 ];
 function probe(s,i,p,t){
   const arm=s.arms[i],a=arm.side;

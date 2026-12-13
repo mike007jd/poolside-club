@@ -2526,6 +2526,7 @@ async function run(){
   await require('./tests/clubhouse.cjs')();
   await require('./tests/cafe.cjs')(visit);
   require('./tests/reef.cjs')(T,visit);
+  require('./tests/breaststroke.cjs')(visit);
   await require('./tests/camera.cjs')(visit);
   await require('./tests/analytics.cjs')();
   await testClockBack();await testAdHost();testTapHost();testTapPlayer();await testAssets();

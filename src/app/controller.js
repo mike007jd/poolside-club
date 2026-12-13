@@ -259,7 +259,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       game.dive();s.seek=seek;buzz('medium');
       if(s.race)s.race.target=activeTarget(target,s.race.id,s.race.day);
       waitingStroke=true;
-      record('enter',{venue:v.id,mode:event||'free',seek:!!seek,goal:s.race?.target?(s.race.target.rank?'rank':'invite'):'none',level:club.level().level});
+      record('enter',{venue:v.id,mode:event||'free',style:s.scull?'breast':'crawl',seek:!!seek,goal:s.race?.target?(s.race.target.rank?'rank':'invite'):'none',level:club.level().level});
     });
   }
   function noTickets(){
@@ -409,6 +409,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       profile:()=>openPanel('avatar'),
       banner:()=>openPanel('events'),
       venue:choose,
+      style(){
+        club.setSetting('breast',!club.ledger.breast);
+        say(club.ledger.breast?'蛙泳 · 按住划水，松手蹬腿':'自由泳 · 左右交替，下划更有力');
+      },
       join,
       trial:join,
       locked(arg){const v=findVenue(arg);if(v)say(v.id==='reef'?'签到 2 天或泳社 5 级开放 · 鲸歌岛':'泳社 '+v.unlockLevel+' 级开放 · '+v.name);},
@@ -562,6 +566,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     pause:{
       camera:camera.start,
       resume,
+      style(){
+        if(!game.switchStroke())return;
+        record('style',{style:s.scull?'breast':'crawl',venue:s.venue.id});
+        hud.reset();resume();
+      },
       zen(){club.setSetting('zen',!club.settings.zen);hud.reset();resume();},
       open:arg=>{if(arg==='settings')open('settings');},
       leave(){

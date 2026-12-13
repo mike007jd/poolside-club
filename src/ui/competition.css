@@ -139,6 +139,8 @@
 .aim-fx{top:39%;font-size:1.9rem;font-weight:850;white-space:nowrap}
 .aim-fx b{display:block;animation:pc-rise 1s ease-out both}
 .aim-fx.perfect{color:var(--acc)}
+.aim.aim-stroke{top:40%;width:3.7rem;height:3.7rem;line-height:3.4rem;font-size:1.2rem}
+.aim-fx.aim-stroke{top:39%;font-size:1.5rem}
 @media(max-width:700px){
   .race-speed{right:calc(var(--capx) + .65rem)}
   .race-clock{width:11rem}

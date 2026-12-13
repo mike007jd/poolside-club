@@ -12,7 +12,7 @@ const tile=(label,value,unit='')=>`<div class="ptile"><b class="n">${value}<smal
 
 export function renderPause(d){
   return el(board({
-    cls:'pause',title:d.race||'暂停',close:'resume',tools:d.camera?btn('取景',{kind:'plain',act:'camera',ic:'camera'}):'',
+    cls:'pause',title:d.race||(d.breast?'蛙泳':'暂停'),close:'resume',tools:d.camera?btn('取景',{kind:'plain',act:'camera',ic:'camera'}):'',
     body:`<div class="pstats">
   <div class="phero"><b class="n">${num(d.distance)}</b><span>m</span><i class="pvenue">${esc(d.venue.name)}${d.trial?' · 试游':''}</i></div>
   <div class="ptiles">${tile(d.venue.loop?'圈数':'趟数',num(d.laps))}${tile('金币','+'+num(d.coins))}${tile('时长',clock(d.seconds))}</div>
@@ -20,7 +20,9 @@ export function renderPause(d){
 </div>
 <div class="pacts">
   ${btn('继续游',{act:'resume',size:'lg'})}
-  ${!d.race&&!d.preview?btn(d.zen?'显示读数':'沉浸游',{kind:'plain',act:'zen',ic:'eye'}):''}
+  ${!d.race&&!d.preview?`<div class="p-swim">
+    ${d.canSwitch?btn(d.breast?'换自由泳':'换蛙泳',{kind:'plain',act:'style',ic:'swap'}):''}
+    ${btn(d.zen?'显示读数':'沉浸游',{kind:'plain',act:'zen',ic:'eye'})}</div>`:''}
   ${btn('设置',{kind:'plain',act:'open',arg:'settings'})}
   ${btn(d.race?'退出挑战':d.trial?'结束试游':'离馆结算',{kind:'plain',act:'leave'})}
 </div>`
@@ -39,7 +41,7 @@ export function renderSettings(d){
   const links=(d.links||[]).map(x=>`<button class="tap slink" data-act="link" data-arg="${esc(x.id)}">${esc(x.name)}</button>`).join('');
   return el(board({
     cls:'settings',title:'设置',
-    body:`<div class="slist">${sound('music','配乐','music',d.music)}${sound('ambient','水声','sound',d.ambient)}${d.canVibrate?toggle('vibrate','震动','vibrate',d.vibrate):''}${toggle('calm','舒缓镜头','camera',d.calm)}${toggle('zen','自由泳隐藏读数','eye',d.zen)}${quality}</div>
+    body:`<div class="slist">${sound('music','配乐','music',d.music)}${sound('ambient','水声','sound',d.ambient)}${d.canVibrate?toggle('vibrate','震动','vibrate',d.vibrate):''}${toggle('calm','舒缓镜头','camera',d.calm)}${toggle('zen','休闲游隐藏读数','eye',d.zen)}${quality}</div>
 ${id||links?`<div class="sfoot">${id?`<span class="sfoot-id n">${id}</span>`:''}${links}</div>`:''}`
   }));
 }

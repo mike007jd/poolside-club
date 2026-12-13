@@ -19,7 +19,7 @@ const mileage=m=>Math.floor(m/COIN_METERS+1e-7);
 const BOOST=D.PLACEMENT.swim_boost.reward;
 // Keep the opening clean. A real swim of 50 m or two shorter swims introduces optional rewards.
 const EARLY_VISITS=2;
-const PLAY=new Set(['sample','pause','kick','distance','time','speed','stroke','breath','turn','length','note','sighting','float']);
+const PLAY=new Set(['sample','pause','kick','glide','distance','time','speed','stroke','breath','turn','length','note','sighting','float']);
 const TARGETED=new Set(['group_order','task_swap','venue_trial','try_on','achievement_double','task_double']);
 // Lacquer put on the first time a hand type is picked: an item every profile owns.
 const FIRST_NAIL={female:'nail_nude'};
@@ -43,7 +43,7 @@ function normalize(raw){
     hand:o.hand&&presets.hand(o.hand)===o.hand?o.hand:'',
     // '' until the player picks an avatar: 'host' is the account's own picture, anything else a preset id.
     avatar:o.avatar==='host'||faces.find(o.avatar)?o.avatar:'',
-    settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,zen:!!set.zen,vibrate:set.vibrate!==false},
+    settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,zen:!!set.zen,breast:!!set.breast,vibrate:set.vibrate!==false},
     stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
     tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
   };
@@ -183,7 +183,7 @@ function createClub(host={},preview=false){
     if(!d.active)return null;
     const g=k=>stats.get('session',k);
     return {venue:d.active,meters:g('meters'),seconds:g('seconds'),lengths:g('lengths'),strokes:g('strokes'),
-      breaths:g('breaths'),notes:g('notes'),chain:g('chain'),speed:g('speed'),...d.visit,
+      breaths:g('breaths'),notes:g('notes'),chain:g('chain'),speed:g('speed'),glides:g('glides'),...d.visit,
       continuous:stats.continuous,trial:d.trial&&d.trial.item};
   }
   function leave(){
@@ -512,6 +512,7 @@ function createClub(host={},preview=false){
     get hand(){return d.hand||'male';},
     get nail(){return look('nail').nail||'none';},
     get calm(){return d.settings.calm;},
+    get breast(){return d.settings.breast;},
     get zen(){return d.settings.zen;},
     get fish(){return !preview&&!race?d.house.fish:0;},
     get night(){return !preview&&!race&&d.house.night;}

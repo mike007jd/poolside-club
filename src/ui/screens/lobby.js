@@ -46,7 +46,7 @@ function joinButton(d,v,t){
     ?`<button class="tap join-btn join-go" data-act="topup" data-arg="ticket"><i class="adtag"></i><b class="join-main">领泳券</b></button>`
     // 没有补券的途径：如实写成用完了。仍然能点，点了由运营层说明明天补到几张
     :`<button class="tap join-btn join-off" data-act="topup" data-arg="ticket">${icon('ticket')}<span class="join-col"><b class="join-cond">泳券用完了</b><small>明天打开时补满</small></span></button>`;
-  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main join-word">自由泳</b><span class="join-cost n">${d.vip?'会员畅游':v.free?'试游一次':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
+  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main join-word">${d.breast?'蛙泳':'自由泳'}</b><span class="join-cost n">${d.vip?'会员畅游':v.free?'试游一次':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
 }
 
 export function renderLobby(d){
@@ -64,7 +64,8 @@ export function renderLobby(d){
 <div class="lob-bottom">
   <div class="vsel">
     <div class="vsel-head"><b class="vsel-name">${esc(v.name)}</b>
-      <span class="vsel-meta n">${v.loop?'环道 ':''}${v.length}m</span>${v.best?`<span class="vsel-meta n">最佳 ${num(v.best)}m</span>`:''}</div>
+      <span class="vsel-meta n">${v.loop?'环道 ':''}${v.length}m</span>${v.best?`<span class="vsel-meta n">最佳 ${num(v.best)}m</span>`:''}
+      <button class="tap stroke-choice" data-act="style">${icon('swap')}${d.breast?'换自由泳':'换蛙泳'}</button></div>
     <div class="vsel-strip">${d.venues.map(x=>venueCard(x,x===v)).join('')}</div>
   </div>
   <div class="lob-side">${boostEntry(d.boost)}${chestEntry(d.chest)}</div>

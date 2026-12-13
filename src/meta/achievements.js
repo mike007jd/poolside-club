@@ -86,6 +86,7 @@ def('cadence','双桨如飞','保持快频均匀交替划水的划数','speed','
     [[0,12],[0,400,'pulse'],[1,16],[1,1000,'pulse'],[2,14],[2,1500,'pulse'],[2,26],[2,30]]));
 // A turn resets the chain: 30 takes the 35 m pool, 45 the 50 m one, the rest the lake.
 def('chain','左右开弓','最长左右交替连划','endurance','all.chain','划',[30,45,100,200,400,800]);
+def('glides','一蹬一滑','蛙泳时，在双圈重合时松手完成完美蹬腿','endurance','all.glides','次',[8,30,100,300,600,1200],{shift:2});
 def('streak','一气呵成','最长连续游泳时间','endurance','all.streak','s',[60,180,360,600,1200,1800,3600]);
 def('session_meters','长泳不歇','单次入馆游泳里程','endurance','all.sessionMeters','m',[200,500,1000,1500,2500,4000]);
 def('seconds','水中时光','累计游泳时间','endurance','all.seconds','s',[300,1800,3600,7200,14400,28800,57600,100000]);

@@ -87,7 +87,10 @@ function createHud({club,ui,screens,host={},sound={}}){
     }
     if(session.coins>b.coins&&!club.preview)fx(s,{kind:'coin',amount:session.coins-b.coins});
     b.coins=session.coins;
-    for(let i=0;i<2;i++)if(s.arms[i].serial!==b.serial[i]){b.serial[i]=s.arms[i].serial;buzz('light');}
+    for(let i=0;i<2;i++)if(s.arms[i].serial!==b.serial[i]){
+      b.serial[i]=s.arms[i].serial;
+      if(!s.scull||i===0)buzz('light');
+    }
     pump(s);
   }
   // 每帧调用一次（只在泳中）。
@@ -98,7 +101,7 @@ function createHud({club,ui,screens,host={},sound={}}){
       if(!node){node=screens.renderZen();ui.show('base',node);}
       return;
     }
-    const cue=s.race?.cue||s.entry?.tap;
+    const cue=s.race?.cue||(s.mode==='swim'&&s.scull?s.scull.cue:s.entry?.tap);
     if(cue&&cue.at!==lastCue){
       lastCue=cue.at;
       if(cue.kind!=='miss')buzz(cue.perfect||cue.grade===2?'heavy':'medium');
@@ -121,11 +124,12 @@ function createHud({club,ui,screens,host={},sound={}}){
       if(!task||!next||next.name===task.name||s.clock>=busyUntil)task=next;
       else task={...task,value:task.goal};
     }
-    const d=M.hud(s,club,{session,task,hint:s.reef?reefHint(s):s.mode==='idle'?HINT:''});
+    const help=s.scull?'按住划水 · 双圈重合时松手蹬腿':HINT;
+    const d=M.hud(s,club,{session,task,hint:s.time-s.styleAt<2.3?help:s.reef?reefHint(s):s.mode==='idle'?help:''});
     // A diving instruction must go away as soon as the finger moves, even during a long achievement cue.
     if(node&&hint!==d.hint&&screens.updateHint)screens.updateHint(node,hint=d.hint);
     const sig=[d.venue.id,d.task?d.task.name:'',s.mode==='idle'||!screens.updateHint?d.hint:''].join('|');
-    const steps=[d.speed.zone,d.pace.gear,d.pace.winded,d.lap.index,Math.floor(d.lap.value),d.coins,d.task?d.task.value:''].join('|');
+    const steps=[d.speed.zone,d.pace.gearName,d.pace.winded,d.lap.index,Math.floor(d.lap.value),d.coins,d.task?d.task.value:''].join('|');
     if(!node||(sig!==shape&&(s.clock>=busyUntil||!shape))){
       mount(s,d);shape=sig;coarse=steps;fine='';
     }else if(steps!==coarse){
@@ -134,7 +138,11 @@ function createHud({club,ui,screens,host={},sound={}}){
     }
     const value=[d.distance,d.lap.value.toFixed(1),d.speed.value.toFixed(1),d.speed.best.toFixed(1),d.speed.spm,d.combo,d.pace.stamina.toFixed(2)].join('|');
     if(value!==fine){fine=value;screens.updateHud(node,d);}
-    if(!club.preview)screens.updateGuide?.(node,marker(s),feedback(s));
+    if(!club.preview&&screens.updateGuide){
+      const mark=marker(s);
+      // On the reef a long press deliberately skips the release beat to dive.
+      screens.updateGuide(node,mark?.stroke&&s.reef&&d.hint?null:mark,feedback(s));
+    }
     events(s,session);
   }
   return {frame,notice,reset,get mounted(){return !!node;}};

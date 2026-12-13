@@ -87,7 +87,7 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     // 昵称来自宿主账号（TapTap 授权后才有），没有时留空，头像旁边只有等级和经验。头像见 face()。
     player:{name:player&&player.name||'',...face(club,player&&player.avatar),level:l.level,xp:cap?1:l.into,xpNext:cap?1:l.need},
     wallet:{coins:w.coins,tickets:w.tickets},
-    vip:w.vip,ticketCost:on.free?0:1,
+    vip:w.vip,ticketCost:on.free?0:1,breast:club.ledger.breast,
     venues,selected:on.id,
     // 成就红点数的是可领的条目（一次领取会把同一条里攒下的各档一起领走），和成就面板页签上的数字一致。
     badges:{checkin:!!b.signin,tasks:b.tasks+b.chests,achievements:club.achievements().filter(a=>a.claimable).length,rank:0,shop:0,locker:0,club:club.houseReady(),settings:0},
@@ -108,6 +108,7 @@ function taskProgress(t){
 
 // ——— 2. 泳中 HUD ———
 const GEARS=['滑行','巡航','加速','冲刺'];
+const SCULL=['滑行','划水','伸手','蹬腿'];
 // 泳中任务条：今天第一条还没做完的任务。
 function hudTask(club,seek=''){
   const card=seek&&club.album().find(x=>x.id===seek&&x.venue===club.active);
@@ -125,7 +126,8 @@ function hud(s,club,{session,task=null,hint=''}={}){
     coins:visit.coins,combo:s.chain,
     speed:{value:s.speed,max:p.max,best:Math.max(p.top,club.read('session.speed')),spm:Math.round(p.spm),zone:p.zone},
     // 挡位 0 滑行 1 巡航 2 加速 3 冲刺；stamina 0–1 是冲刺体力，winded 为岔气中，rhythm 0–1 是节奏。
-    pace:{gear:p.gear,gearName:p.winded?'岔气':GEARS[p.gear],stamina:p.stamina,winded:p.winded,rhythm:p.rhythm},
+    pace:{gear:p.gear,gearName:s.scull?SCULL[s.scull.step]:p.winded?'岔气':GEARS[p.gear],breast:!!s.scull,
+      stamina:p.stamina,winded:p.winded,rhythm:p.rhythm},
     task,hint
   };
 }
@@ -143,7 +145,7 @@ function pause(s,club){
   return {venue:{id:v.id,name:v.name,loop:v.loop},distance:Math.floor(visit.meters+1e-7),laps:visit.lengths,coins:visit.coins,
     seconds:visit.seconds,task:club.preview||s.race?null:hudTask(club,s.seek),zen:club.ledger.zen,
     // 试游：这个馆还没解锁，是凭一次试游资格进来的。
-    trial:visit.paid==='pass',race:s.race?.name||'',preview:!!club.preview};
+    trial:visit.paid==='pass',race:s.race?.name||'',breast:!!s.scull,canSwitch:!s.race&&!club.preview&&s.mode!=='turn',preview:!!club.preview};
 }
 // 离馆后调用。before 是入水时的快照 {level:club.level(), speed, meters}（刷新页面后是接着游那一刻的）：
 // 经验条从快照画到现在，新纪录和快照里的最好成绩比；快照里还没有成绩（新号第一次入馆）就没有可比的，不标新纪录。
@@ -158,7 +160,7 @@ function result(club,{before=null,thumb=()=>''}={}){
   const from=before?before.level:l;
   return {
     venue:{id:v.id,name:v.name,loop:v.loop,thumb:thumb(v.id)},
-    distance:Math.floor(r.meters+1e-7),laps:r.lengths,topSpeed:top,seconds:r.seconds,
+    distance:Math.floor(r.meters+1e-7),laps:r.lengths,topSpeed:top,seconds:r.seconds,glides:club.ledger.breast||r.glides?r.glides:null,
     records:{distance:!!before&&before.meters>0&&r.meters>before.meters+.5,topSpeed:!!before&&before.speed>0&&top>before.speed+.005},
     coins:r.coins,xp,
     level:{level:from.level,maxed:cap(from),xp:cap(from)?1:from.into,xpNext:cap(from)?1:from.need,gained:before&&!cap(from)?Math.max(0,l.xp-from.xp):0},

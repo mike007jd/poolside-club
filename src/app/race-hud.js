@@ -1,12 +1,14 @@
 'use strict';
 const {canKick,DAY_SECONDS,CENTER,HIT}=require('../race.js');
 const {dock}=require('../turn.js');
+const {aim}=require('../breaststroke.js');
 function marker(s){
   if(s.race?.done)return null;
   if(canKick(s)&&!s.entry.tap&&s.turn>=.22){
     const gap=dock-s.turn;
     return {side:0,label:'蹬壁',ready:Math.abs(gap)<=.36,perfect:Math.abs(gap)<=.145,scale:Math.max(.75,1+gap*.88)};
   }
+  if(s.scull)return aim(s);
   const r=s.race,mark=r?.marks[r.next];
   if(!mark||s.mode!=='swim')return null;
   const gap=mark.at-s.distance;
@@ -15,6 +17,9 @@ function marker(s){
     scale:Math.max(.76,1+gap*.28)};
 }
 function feedback(s){
+  const glide=s.scull?.cue;
+  if(glide&&s.mode==='swim'&&s.time-glide.at<.69)
+    return {text:glide.grade===2?'完美蹬腿':'顺势滑行',at:glide.at,perfect:glide.grade===2,stroke:true};
   const cue=s.race?.cue||s.entry?.tap;
   if(!cue||s.time-cue.at>1.05)return null;
   const text=cue.kind==='miss'?'错过了':cue.kind==='kick'?['早了一点','有力蹬壁','完美蹬壁'][cue.grade]:cue.perfect?'正中':'追光';

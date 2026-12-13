@@ -9,6 +9,7 @@ const {BAY,GARDEN,BATHS,STATION,LAKE,CANYON,REEF,VENUES}=require('./venues.js');
 const {createClub}=require('./meta/index.js');
 const {makeWater}=require('./ripples.js');
 const turn=require('./turn.js');
+const breast=require('./breaststroke.js');
 const reef=require('./reef-route.js');
 const race=require('./race.js');
 // Stroke tempo, rhythm and sprint. `tempo` scales both arm cycles: 1 is the cruise stroke.
@@ -61,6 +62,7 @@ function createGame(sound,club=createClub()){
   // Drops held pointers and queued strokes: the page lost focus, an ad opened, the view changed.
   function cancel(){
     pointers.clear();
+    if(s.scull)s.scull.holding=null;
     for(const arm of s.arms)arm.queued=0;
     offbeat();
   }
@@ -95,7 +97,12 @@ function createGame(sound,club=createClub()){
   // Into the water of the venue on screen, or back into it from a pause. The club must have admitted the player.
   function dive(){
     if(club.active!==s.venue.id||s.stage==='swim')return false;
-    if(s.stage==='gallery'){s.age=0;s.race=club.race;}
+    if(s.stage==='gallery'){
+      s.age=0;s.race=club.race;
+      // Ranked runs all use the same alternating stroke and wall rules.
+      s.scull=!s.race&&club.ledger.breast?breast.make():null;
+      s.water.tick(s,0);
+    }
     cancel();s.stage='swim';
     sound.layers(s.ambient,s.music,s.venue.id);
     return true;
@@ -103,6 +110,18 @@ function createGame(sound,club=createClub()){
   function pause(){
     if(s.stage!=='swim')return false;
     cancel();track('pause');s.stage='paused';
+    return true;
+  }
+  function switchStroke(){
+    if(s.stage!=='paused'||s.mode==='turn'||s.race||club.preview)return false;
+    cancel();
+    club.setSetting('breast',!s.scull);
+    s.scull=club.ledger.breast?breast.make():null;
+    s.styleAt=s.time;
+    s.chain=strokeCounter=lastHand=0;linked=false;previous=-5;breath=4;
+    for(const a of s.arms){a.phase=1;a.active=a.hit=false;a.track=a.draw=a.drag=a.steer=0;a.probes.length=0;}
+    s.pace.gear=s.pace.spm=s.pace.rhythm=0;s.pace.tempo=1;s.pace.zone='glide';
+    s.water.tick(s,0);
     return true;
   }
   // Re-reads the sound settings.
@@ -117,6 +136,7 @@ function createGame(sound,club=createClub()){
     Object.assign(s,{
       venue,rain:venue===GARDEN,baths:venue===BATHS,station:venue===STATION,lake:venue===LAKE,canyon:venue===CANYON,reef:venue===REEF,
       ...reef.reefState(),
+      scull:club.active&&!club.race&&club.ledger.breast?breast.make():null,styleAt:-10,
       chain:0,breaths:0,flash:-12,sceneAt:-12,sceneLength:-1,
       stillness:0,quietAt:-10,age:0,streakAt:-10,
       mode:'idle',race:null,photo:null,seek:'',time:0,x:0,baseY:.186,y:.186,z:venue.loop?0:end,yaw:0,body:0,roll:0,pitch:-.085,
@@ -223,6 +243,11 @@ function createGame(sound,club=createClub()){
     track('note');
     if(s.station||s.lake)emit('relay',.8);
   }
+  function pullBoth(id){
+    if(!breast.catchWater(s,id,emit,track))return;
+    previous=s.time;
+    if(s.canyon&&s.chain===8)discover();
+  }
   function input(type,x,y,id){
     if(club.busy||s.portrait||s.stage!=='swim'||s.race?.done)return;
     if(type==='down'){
@@ -233,11 +258,22 @@ function createGame(sound,club=createClub()){
       }
       startRound();
       const i=x>.5?1:0;
-      launch(i,.69,true);
+      if(s.scull)pullBoth(id);
+      else launch(i,.69,true);
       pointers.set(id,{i,x,y,serial:s.arms[i].serial,at:s.time,px:x,path:0,still:true});
       return;
     }
     const h=pointers.get(id);if(!h)return;
+    if(s.scull){
+      if(type==='up'||type==='cancel'){
+        breast.release(s,id,type==='up');pointers.delete(id);
+      }else if(s.reef&&type==='move'){
+        // Below the surface each broad sweep starts one more gentle kick.
+        if(Math.abs(x-h.x)>.09||Math.abs(y-h.y)>.09)h.still=false;
+        if(h.diving&&Math.abs(x-h.x)>.31){pullBoth(null);h.x=x;}
+      }
+      return;
+    }
     if(type==='cancel'){pointers.delete(id);return;}
     if(type==='move'||type==='up'){
       let dx=x-h.x,dy=y-h.y;
@@ -288,14 +324,15 @@ function createGame(sound,club=createClub()){
     let drive=0,lean=0,bob=0;
     const p=s.pace;
     if(t-beatAt>PACE.hold)want=1;
-    if(t-beatAt>PACE.link)p.rhythm=Math.max(0,p.rhythm-2*dt);
+    if(!s.scull&&t-beatAt>PACE.link)p.rhythm=Math.max(0,p.rhythm-2*dt);
     retime();
     p.tempo+=clamp(aim-p.tempo,-PACE.quicken*dt,PACE.settle*dt);
     breath+=dt;
     reef.dive(s,pointers,dt,emit);
     const inhale=pulse((breath-.12)/1.28)*breathSide*(1-s.depth);
     s.breathe=inhale;
-    for(let i=0;i<2;i++){
+    if(s.scull)drive=breast.step(s,emit,track);
+    else for(let i=0;i<2;i++){
       const a=s.arms[i];
       if(!a.active&&a.queued&&(!s.arms[1-i].active||s.arms[1-i].phase>=.43))launch(i,a.queued,false);
       if(!a.active)continue;
@@ -329,7 +366,7 @@ function createGame(sound,club=createClub()){
     if(s.mode==='swim'){
       const resist=(.365*s.speed+.34*s.speed*s.speed+.052)*(1-.54*s.depth);
       // The body goes no faster than the hands take it: the limit rises as the arms quicken in rhythm.
-      const limit=Math.min(PACE.top,PACE.cruise*Math.max(1,PACE.boost/(1-(1-p.tempo)*flow())));
+      const limit=s.scull?2.77:Math.min(PACE.top,PACE.cruise*Math.max(1,PACE.boost/(1-(1-p.tempo)*flow())));
       s.speed=Math.max(0,Math.min(s.speed+dt*(drive-resist),Math.max(limit,s.speed-dt*resist)));
       // Ease off before the wall so every turn starts within the cruise speed.
       if(!s.venue.loop)s.speed=Math.min(s.speed,Math.sqrt(PACE.cruise**2+2*PACE.brake*Math.max(0,length-.75-s.advance-s.speed*dt)));
@@ -367,7 +404,7 @@ function createGame(sound,club=createClub()){
     }
     if(s.mode==='turn')turn.stepTurn(s,dt,emit);
     race.tick(s,oldDistance,dt);
-    if(t-previous>1.6)s.chain=0;
+    if(!s.scull&&t-previous>1.6)s.chain=0;
     const moving=s.speed>.23||s.mode==='turn';
     if(s.started>=0)track('sample',{meters:s.distance-oldDistance,dt,moving,mps:s.mode==='swim'?s.speed:null});
     if(s.lengths!==oldLengths){
@@ -377,16 +414,16 @@ function createGame(sound,club=createClub()){
     }
     // Gear, stamina and the cues the interface shows.
     const stroking=s.mode==='swim'&&(s.arms[0].active||s.arms[1].active||t-previous<1.6);
-    const gear=!stroking?0:sprinting?3:p.tempo<PACE.boost?2:1;
+    const gear=!stroking?0:s.scull?s.scull.step===3?2:s.scull.step?1:0:sprinting?3:p.tempo<PACE.boost?2:1;
     if(gear===3&&p.gear!==3){p.sprintAt=t;p.sprints++;}
     p.gear=gear;p.zone=ZONES[gear];
     // Stamina is breath: none comes back under water in a turn.
     if(s.mode!=='turn')p.stamina=Math.min(1,p.stamina+PACE.refill[gear]*dt);
     if(p.winded&&p.stamina>=PACE.second)p.winded=false;
-    p.perfect=gear>1&&p.rhythm>=1;
+    p.perfect=!s.scull&&gear>1&&p.rhythm>=1;
     if(p.perfect&&!praised){p.perfectAt=t;p.perfects++;}
     praised=p.perfect||(praised&&gear>1&&p.rhythm>PACE.lock);
-    p.spm=approach(p.spm,stroking&&strokeGap<2.15&&t-previous<2.15?60/strokeGap:0,6,dt);
+    if(!s.scull)p.spm=approach(p.spm,stroking&&strokeGap<2.15&&t-previous<2.15?60/strokeGap:0,6,dt);
     // Quick strokes roll and bob the head less, so the view turns no faster than at a cruise.
     const steady=1-PACE.flat*clamp((1-p.tempo)/(1-PACE.floor));
     lean*=steady;bob*=steady;
@@ -404,16 +441,19 @@ function createGame(sound,club=createClub()){
     // The eyes skim the surface. The cheek rolls clear every third pull.
     // Outside the reef only a tumble turn puts the camera fully under water.
     const movingHead=s.mode==='swim'&&linked&&t-previous<1.53;
-    const fold=!s.venue.loop&&((s.mode==='swim'&&!lastWall&&s.advance>=length-1.16)||(s.mode==='turn'&&s.turn<3.04));
+    const cycle=s.scull?breast.breath(s):null;
+    const fold=!s.venue.loop&&((s.mode==='swim'&&!s.scull&&!lastWall&&s.advance>=length-1.16)||
+      (s.mode==='turn'&&(!s.scull||s.turn>.56)&&s.turn<3.04));
     level=clamp(level+dt*(fold?2.14:-2.1));
     const breathLift=pulse((breath-.013)/1.12);
-    const face=movingHead?1-breathLift:0;
+    const face=cycle?cycle.glide:movingHead?1-breathLift:0;
     s.dive=approach(s.dive,fold?1:face,fold?10:9,dt);
     const base=s.baths||s.station||s.lake||s.canyon?.091:s.reef?.052:s.rain?.015:-.055;
     s.pitch=approach(s.pitch,base*(1-s.dive)-.114*s.dive+.033*Math.abs(inhale)+.005*sin(t*1.33)+bob*.35-.202*level,9,dt);
     const idle=.186+.006*sin(t*1.46);
     const line=-.012+.008*sin(t*6.3)+.021*Math.abs(s.bank)+bob*.55;
-    const target=movingHead?line+.128*breathLift:idle;
+    // The breaststroke head comes up as the arms sweep in and returns between the wrists.
+    const target=cycle?idle+.035*cycle.lift-.255*cycle.glide:movingHead?line+.128*breathLift:idle;
     s.baseY+=clamp(approach(s.baseY,target,8.8,dt)-s.baseY,-1.18*dt,1.18*dt);
     s.y=s.baseY*(1-level)-.101*level-reef.displacement(s.depth);
     if(s.depth>0)s.pitch+=(s.dive*.141-.193)*s.depth*(1-Math.exp(-dt*9));
@@ -471,6 +511,6 @@ function createGame(sound,club=createClub()){
     }
   }
   standby();
-  return {s,standby,show,dive,pause,audio,startRound,input,tick,cancel};
+  return {s,standby,show,dive,pause,switchStroke,audio,startRound,input,tick,cancel};
 }
 module.exports={createGame,PACE};

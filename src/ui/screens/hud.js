@@ -49,7 +49,7 @@ export function renderHud(d){
     <div class="hud-lap">${bar(d.lap.value,d.lap.length)}<span class="hud-lapt n">${lapText(d)}</span></div></div>
 </div>
 ${gauge(d)}${guide}
-<div class="${cx('hud-combo',d.combo>=3&&'show',d.combo>=8&&'hot')}"><b class="n">${d.combo}</b><span>连划</span></div>
+<div class="${cx('hud-combo',d.combo>=3&&'show',d.combo>=8&&'hot')}"><b class="n">${d.combo}</b><span>${d.pace?.breast?'连蹬':'连划'}</span></div>
 <div class="hud-tr">${icon('coin')}<b class="hud-coins n">+${num(d.coins)}</b></div>
 <div class="hud-fx"><div class="fx-l"></div><div class="fx-c"><div class="hud-hint">${esc(d.hint||'')}</div></div><div class="fx-r"></div></div>
 </div>`);

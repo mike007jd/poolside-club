@@ -10,7 +10,7 @@ const stat=(value,unit,label,isNew)=>`<div class="${cx('res-stat',isNew&&'new')}
 export function renderResult(d){
   const L=d.level,after=L.xp+L.gained,up=!L.maxed&&after>=L.xpNext,rec=d.records||{};
   return runCounts(el(board({
-    cls:'result',title:'离馆结算',close:'',
+    cls:'result',title:d.glides!=null?'蛙泳 · 完美蹬腿 '+num(d.glides)+' 次':'离馆结算',close:'',
     body:`<div class="res-photo" style="background-image:url('${esc(d.venue.thumb)}')"><b>${esc(d.venue.name)}</b>${d.ready?'<button class="tap photo-goto" data-act="club">去泳社领取 ›</button>':''}</div>
 <div class="res-main">
   <div class="res-hero">${count(d.distance,{cls:'res-dist',dur:900})}<span class="res-unit">m</span>${rec.distance?'<i class="res-new">新纪录</i>':''}</div>

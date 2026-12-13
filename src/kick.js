@@ -78,7 +78,7 @@ function makeKick(T,add){
   }
   return s=>{
     for(const {side,upper,shorts,lower,foot} of legs){
-      const show=s.turn>.013&&s.turn<2.19;
+      const show=s.turn>.013&&s.turn<2.19&&!s.entry?.open;
       upper.visible=shorts.visible=lower.visible=foot.visible=show;
       if(!show)continue;
       const {hip,knee,ankle}=joints(s,side);

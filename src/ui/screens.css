@@ -29,6 +29,10 @@
 .vsel-head{display:flex;align-items:baseline;gap:1.2rem;min-width:0;text-shadow:var(--ts);white-space:nowrap}
 .vsel-name{flex:none;font:800 2.9rem/1 var(--font);letter-spacing:.16rem}
 .vsel-meta{flex:none;font-size:1.35rem;line-height:1;color:var(--txs)}
+.stroke-choice{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;align-self:center;margin:-.7rem 0 -.7rem auto;
+  flex:none;height:4.4rem;padding:0 1rem;font:700 1.36rem/1 var(--font);text-shadow:var(--ts);color:white;isolation:isolate}
+.stroke-choice::before{content:"";position:absolute;inset:.68rem 0;border-radius:.4rem;background:var(--plate);z-index:-1}
+.stroke-choice .ic{font-size:1.8rem;filter:drop-shadow(0 .06rem .16rem rgba(var(--ts-rgb),.7))}
 .vsel-meta+.vsel-meta::before{content:"";display:inline-block;width:.1rem;height:1.1rem;margin-right:1.2rem;background:rgba(255,255,255,.35);vertical-align:-.1rem}
 .vsel-strip{display:flex;gap:.8rem;overflow-x:auto;overflow-y:hidden;padding:.3rem;margin:-.3rem;pointer-events:auto;touch-action:pan-x;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .vsel-strip::-webkit-scrollbar{display:none}
@@ -37,6 +41,7 @@
 .vcard-name{position:absolute;left:.5rem;bottom:.45rem;font:700 1.1rem/1 var(--font);color:#fff;white-space:nowrap}
 .vcard-st{position:absolute;right:.45rem;top:.4rem;display:inline-flex;align-items:center;gap:.2rem;font:700 1.1rem/1 var(--font);font-style:normal;color:#fff;text-shadow:0 .05rem .2rem rgba(0,0,0,.8)}
 .vcard-st .ic{font-size:1.3rem}
+.vcard.trial .vcard-st{right:0;top:0;padding:.35rem .47rem;background:var(--plate2);border-bottom-left-radius:.4rem}
 .vcard.locked{filter:grayscale(.9) brightness(.9)}
 .vcard.locked::before{height:100%;background:rgba(5,10,14,.6)}
 .vcard:active,.vcard.is-press{transform:scale(.96)}
@@ -405,6 +410,8 @@
 .ptask .bar{flex:0 0 100%;height:.3rem}
 .pacts{flex:0 0 22rem;display:flex;flex-direction:column;gap:1.2rem}
 .pacts .btn{width:100%}
+.p-swim{display:flex;gap:1rem}
+.p-swim .btn{flex:1;min-width:0;padding:0 .25rem;font-size:1.36rem;gap:.6rem}
 
 .settings .board-body{flex-direction:column;align-items:center;gap:1.2rem}
 .slist{flex:1;min-height:0;display:flex;flex-wrap:wrap;align-content:center;gap:.8rem 1rem;width:100%;max-width:64rem}
