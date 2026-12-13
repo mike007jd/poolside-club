@@ -4,7 +4,7 @@
 const {VENUES,venue}=require('./venues.js');
 const {hash}=require('./meta/calendar.js');
 const {dock,kick}=require('./turn.js');
-const DAY_SECONDS=60,HIT=1.18,CENTER=.43,STEP=5;
+const MAX_SPEED=3.3,DAY_SECONDS=60,HIT=1.18,CENTER=.43,STEP=5;
 const EVENTS=[
   {id:'daily',name:'追光 60 秒',unit:'分',rule:'光圈合拢时，划同侧的手'},
   {id:'sprint',name:'落日湾 50 米',venue:'sunset',unit:'秒',meters:50,targets:[50000,32500,26100],rule:'交替长划，转身时点一下蹬壁'},
@@ -38,7 +38,7 @@ function targetFor(id,score,day,rank=0){
   if(!event||!Number.isSafeInteger(score)||score<=0||score>9999999)return null;
   if(id==='daily'){
     if(!Number.isSafeInteger(day)||score>10000)return null;
-  }else if(score*3.3<event.meters*1000)return null;
+  }else if(score*MAX_SPEED<event.meters*1000)return null;
   return {id,score,day,rank,label:rank?'追第 '+rank+' 名':'泳友目标',value:scoreText(id,score)+' '+event.unit};
 }
 function medalTarget(event,tier){
@@ -52,7 +52,7 @@ function activeTarget(target,id,day){
 function lights(day,v){
   // First glint always on the left. Keep marks clear of both wall animations.
   const marks=[],n=Math.floor((v.length-3)/5);
-  for(let lap=0;lap*v.length<=DAY_SECONDS*3.3;lap++){
+  for(let lap=0;lap*v.length<=DAY_SECONDS*MAX_SPEED;lap++){
     for(let i=0;i<n;i++){
       const seed=hash('light',day,lap,i);
       const position=4.7+i*(v.length-8)/(n-1)+((seed%101)-50)*.007;
@@ -145,4 +145,4 @@ function tick(s,previous,dt){
     r.score=Math.round(r.elapsed*1000);
   }
 }
-module.exports={EVENTS,BOARDS,MEDALS,DAY_SECONDS,HIT,CENTER,STEP,course,targetFor,medalTarget,ghostDistance,activeTarget,better,medal,scoreText,begin,collect,canKick,push,tick};
+module.exports={MAX_SPEED,EVENTS,BOARDS,MEDALS,DAY_SECONDS,HIT,CENTER,STEP,course,targetFor,medalTarget,ghostDistance,activeTarget,better,medal,scoreText,begin,collect,canKick,push,tick};

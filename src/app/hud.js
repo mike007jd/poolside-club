@@ -6,14 +6,13 @@
 // 一次性事件（节奏完美、进入冲刺、岔气、水景、新纪录、金币入袋）靠计数和时间戳的变化检测，入水时取基准。
 // 新纪录要有上一次的成绩可比：一个馆头一趟的用时不算。
 // 不碰 DOM：节点只在 screens 和 ui 之间传递。
-const M=require('./model.js');
 const {raceHud,marker,feedback}=require('./race-hud.js');
 const {hint:reefHint,FAUNA}=require('../reef-route.js');
 const HINT='左右交替轻点，或向下划水';
 // 各类反馈的大致时长（秒）：同一类排队，一条播完再播下一条（界面层的反馈是往同一个位置叠的）；金币飘字不排队。
 // 也用来推迟重建：节点重建会把正在播的反馈一起带走。
 const LIFE={achievement:3.2,record:2.6,coin:1.3,combo:1.35};
-function createHud({club,ui,screens,host={},sound={}}){
+function createHud({club,ui,screens,host={},sound={},model:M}){
   let lastCue=-1,hint='';
   let node=null,shape='',coarse='',fine='',base=null,busyUntil=0,rebuildAt=0,task=null,taskAt=-1,rushedAt=0;
   const lanes={achievement:[],record:[],combo:[]},free={achievement:0,record:0,combo:0};

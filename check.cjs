@@ -474,6 +474,7 @@ function fakeUi(){
 function fakeScreens(extra={}){
   const calls={renders:{},updates:0,fx:[]};
   const special={
+    createHud:require('./src/app/hud.js').createHud,
     updateHud(node,d){node.d=d;calls.updates++;},
     hudFeedback(node,f){calls.fx.push(f);},
     patchHud:undefined,updateLobby:undefined,updateTopup:undefined,updateLoading:undefined,...extra
@@ -1321,7 +1322,7 @@ async function testBundle(){
   assert(dev.inputs.includes('tools/debug-handle.cjs')&&B.DEV_MARKS.every(m=>dev.js.includes(m))&&B.forbidden(dev.js).length===B.DEV_MARKS.length);
   assert(!release.inputs.some(f=>f.startsWith('tools/'))&&!trial.inputs.includes('tools/debug-handle.cjs'));
   assert(!B.DEV_MARKS.some(m=>release.js.includes(m)||trial.js.includes(m)),'release bundle carries the frame-stepping handle');
-  for(const f of ['src/platform-web.js','src/app/controller.js','src/app/model.js','src/app/hud.js','src/ui/shell.js','src/ui/screens/lobby.js',
+  for(const f of ['src/platform-web.js','src/app/controller.js','src/app/model.js','src/ui/shell.js','src/ui/screens/lobby.js',
     'src/meta/index.js','src/platform/ads.js','src/platform/pool.js'])
     assert(release.inputs.includes(f),f);
   // The game ships the interface layer but never its preview fixtures, and the canvas interface is gone.
@@ -1347,17 +1348,33 @@ async function testBundle(){
   assert(!panels.inputs.includes('src/ui/fixtures.js'));
   assert.deepStrictEqual(B.forbidden(panels.js),[]);
   const engine=await B.worldScript();
-  for(const f of ['src/render.js','src/world.js','src/expeditions.js','src/shaders.js','src/unpack.js','libs/tiny-inflate.js']){
+  for(const f of ['src/render.js','src/world.js','src/expeditions.js','src/shaders.js','src/unpack.js','libs/tiny-inflate.js',
+    'src/game-core.js','src/ripples.js','src/stroke.js','src/app/hud.js','src/app/race-hud.js','src/ui/screens/hud.js','src/ui/screens/race-hud.js']){
     assert(!release.inputs.includes(f)&&engine.inputs.includes(f),'noncritical dependency '+f);
   }
   assert(engine.js.startsWith('/*! tiny-inflate')&&engine.js.includes('Devon Govett'),'tiny-inflate license header');
   assert.deepStrictEqual(B.forbidden(engine.js),[]);
   const engineModule=vm.runInNewContext(engine.js+';PoolWorld',{PoolThree:T});
   assert.equal(typeof engineModule.makeRenderer,'function');
+  assert.equal(typeof engineModule.hud.renderRaceHud,'function');
+  assert.equal(typeof engineModule.hud.createHud,'function');
+  const stage=require('./src/stage.js').createStage({layers(){},stop(){},play(){}},createClub());
+  const state=stage.s;
+  assert.equal(state.water,undefined);
+  stage.show(BAY);assert(stage.s.club.admit('sunset'));assert(!stage.dive());
+  stage.tick(.016);
+  stage.install(engineModule.createMotion);
+  assert.equal(stage.s,state);
+  assert(state.water&&stage.dive());
+  stage.input('down',.25,.31,1);stage.input('up',.25,.69,1);
+  for(let i=0;i<60;i++)stage.tick(1/60);
+  assert(state.distance>0);
+  stage.install(()=>{throw Error('duplicate install');});
+  assert(stage.pause()&&stage.switchStroke()&&stage.dive()&&state.scull);
   const html=require('./tools/page.cjs').page({title:'晴湾泳社',playtest:false,js:release.js,css:release.css,
     assets:Object.fromEntries(VENUES.map(v=>['thumb_'+v.id,{url:v.id+'.webp'}]))});
   assert(html.includes('ui/img/bay.webp')&&!html.includes('url(img/')&&!html.includes('<script src='));
-  assert.equal(html.match(/<\/script>/g).length,2);
+  assert.equal(html.match(/<\/script>/g).length,3);
   assert.deepStrictEqual(B.forbidden(html),[]);
   const sampleManifest={hands:{size:10719,mesh:{layout:[['ns',3,14]]}},sunset:{url:'assets/海湾.webp',size:37}};
   const sheet=require('./tools/page.cjs').stylesheet(release.css,sampleManifest);

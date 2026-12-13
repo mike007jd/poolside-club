@@ -69,7 +69,8 @@ canvas:active{cursor:grabbing}
 <body><div id="launch"></div>
 <!-- Materials (CC0) https://polyhaven.com/a/marble_01 https://polyhaven.com/a/teak_veneer https://polyhaven.com/a/cliff_side https://polyhaven.com/a/rock_face_04 https://polyhaven.com/a/marble_cliff_04 -->
 <!-- Audio created with Stable Audio 3 on ggpc. Powered by Stability AI. -->
-<script>${stylesheet(css,assets)}${js.replace(/<\/script/gi,'<\\/script')}</script>
+<script>${stylesheet(css,assets)}</script>
+<script>${js.replace(/<\/script/gi,'<\\/script')}</script>
 </body></html>
 `;
 }

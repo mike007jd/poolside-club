@@ -29,7 +29,7 @@ async function decode(blob,texture){
   finally{URL.revokeObjectURL(url);}
 }
 
-function createPool({screen,club,preview,assets,world}){
+function createPool({screen,club,preview,assets,world,install}){
   const query=new URLSearchParams(preview?location.search:'');
   const lookOf=id=>id==='none'?{}:ITEMS[id]?.look;
   const forced={hand:presets.hand(query.get('hand')),nail:presets.nail(query.get('nail')),
@@ -52,6 +52,7 @@ function createPool({screen,club,preview,assets,world}){
     if(engine)return engine;
     engine=loadScript(world,'PoolWorld').then(runtime=>{
       if(closed)throw Error('泳池已关闭');
+      install(runtime);
       const {T,makeRenderer}=runtime;
       for(const key of MAPS)textures[key]=new T.Texture();
       let renderer;

@@ -13,8 +13,6 @@ import {renderPortrait} from './screens/popups.js';
 export {motion,countFrame,runCounts} from './dom.js';
 
 export * from './screens/lobby.js';
-export * from './screens/hud.js';
-export * from './screens/race-hud.js';
 export * from './screens/result.js';
 export * from './screens/swimmer.js';
 export * from './screens/pause.js';

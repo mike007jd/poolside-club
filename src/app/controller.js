@@ -24,7 +24,6 @@ const {archivePanel}=require('./archive.js');
 const {letterPanel}=require('./letters.js');
 const {naturePanel}=require('./nature.js');
 const {journalPanel}=require('./logbook.js');
-const {createHud}=require('./hud.js');
 const Tasks=require('./tasks.js');
 const {VENUES,venue:findVenue}=require('../venues.js');
 // 每一步能主动取消，超时后另给重试入口。
@@ -42,7 +41,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const record=host.event||(()=>{});
   let waitingStroke=false,focus=null;
   let day=club.today,lastFinish=null,invitation=null;
-  const hud=createHud({club,ui,screens,host,sound});
+  let hud;
+  // A returning player can manage a paused visit before the swim renderer has loaded.
+  const display=()=>hud??=screens.createHud({club,ui,screens,host,sound,model:M});
   const shown={},drawn={},nodes={},swipes=new Map(),held=[];
   let base='',panels=[],pops=[],selected=s.venue.id,loading=null,retry=null,serial=0,before=null,lobbyNode=null,lobbySeconds=-1,tickAt=0;
 
@@ -153,7 +154,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     while(club.notices.length){
       const n=club.notices.shift();
       if(preview)continue;
-      if(s.stage==='swim'){hud.notice(s,n);continue;}
+      if(s.stage==='swim'){display().notice(s,n);continue;}
       // level / unlock 由升级弹窗交代，item 由领奖弹窗交代。
       const ic={achievement:'trophy',task:'tasks',chest:'chest',vip:'ticket'}[n.type];
       if(ic&&held.length<6)held.push([plain(n),ic]);
@@ -286,7 +287,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       // 扣券在这里：资源备好之后、入水之前。
       if(!club.admit(v.id,event,letter,seek?null:focus)){say(event?'赛道已更新，请重新入水':'现在进不了这个馆','warn');return;}
       focus=null;lastFinish=null;snapshot();
-      panels=[];base='hud';shown.base='';hud.reset();
+      panels=[];base='hud';shown.base='';hud?.reset();
       game.dive();s.seek=seek;buzz('medium');
       if(s.race)s.race.target=activeTarget(target,s.race.id,s.race.day);
       waitingStroke=true;
@@ -313,7 +314,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const v=s.venue;
     if(preview){
       // 预览没有结算：回到池边重新开始。
-      club.leave();game.standby();panels=[];hud.reset();shown.base='';
+      club.leave();game.standby();panels=[];hud?.reset();shown.base='';
       return;
     }
     const r=club.leave();
@@ -322,7 +323,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       strokes:r.strokes,finished:!!r.event?.valid,medal:r.event?.tier||0,personal_best:!!r.event?.record});
     if(r?.letter)record('letter',{guest:r.letter,action:r.delivered?'finish':'leave'});
     game.show(v);
-    selected=v.id;base='lobby';panels=[];hud.reset();shown.base='';
+    selected=v.id;base='lobby';panels=[];hud?.reset();shown.base='';
     // 没游出去就不弹结算。
     if(r?.event){
       open('podium',{result:r});if(r.event.valid&&s.ambient)sound.play?.('touch',.86);buzz('heavy');
@@ -615,9 +616,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       style(){
         if(!game.switchStroke())return;
         record('style',{style:s.scull?'breast':'crawl',venue:s.venue.id});
-        hud.reset();resume();
+        hud?.reset();resume();
       },
-      zen(){club.setSetting('zen',!club.settings.zen);hud.reset();resume();},
+      zen(){club.setSetting('zen',!club.settings.zen);hud?.reset();resume();},
       open:arg=>{if(arg==='settings')open('settings');},
       leave(){
         if(preview){leave();return;}
@@ -639,7 +640,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       },
       toggle(arg){
         if(arg!=='calm'&&arg!=='vibrate'&&arg!=='zen')return;
-        if(arg==='zen')hud.reset();
+        if(arg==='zen')hud?.reset();
         club.setSetting(arg,!club.settings[arg]);
         if(arg==='vibrate')buzz('medium');
       }
@@ -803,7 +804,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         if(lastFinish==null)lastFinish=s.clock;
         if(s.clock-lastFinish>=.65){leave();settle();return;}
       }
-      hud.frame(s);
+      display().frame(s);
     }
     else if(!club.busy){
       if(top()?.id==='bar')bar.frame();
@@ -833,7 +834,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     panels=[];pops=[];selected=s.venue.id;
     if(s.stage==='gallery')base='lobby';
     else{
-      base='hud';hud.reset();shown.base='';
+      base='hud';hud?.reset();shown.base='';
       // 存档里还在馆里（上次没离馆就关了页面）：停在暂停面板，继续不扣券。
       if(s.stage==='paused')open('pause');
     }

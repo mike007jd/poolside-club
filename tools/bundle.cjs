@@ -63,6 +63,8 @@ function panelScript(){
 }
 async function worldScript({minify=true}={}){
   return script(`module.exports={T:require('libs/three.js'),...require('./render.js'),
+    createMotion:require('./game-core.js').createMotion,
+    hud:{...require('./app/hud.js'),...require('./ui/screens/hud.js'),...require('./ui/screens/race-hud.js')},
     ...require('./world.js'),...require('./unpack.js'),...require('./platform/poster.js')};`,{globalName:'PoolWorld',minify});
 }
 async function bundle({config={},playtest=false,dev=false,minify=true}={}){

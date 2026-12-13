@@ -1,7 +1,7 @@
 'use strict';
 const {createPool}=require('./platform/pool.js');
 const {createBudget}=require('./platform/quality.js');
-const {createGame}=require('./game-core.js');
+const {createStage}=require('./stage.js');
 const {createApp}=require('./app/controller.js');
 const UI=require('./ui/shell.js');
 const {panelLoader}=require('./platform/scripts.js');
@@ -38,13 +38,16 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   const club=createClub({load:device.load,save:device.save,showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
   const archive=preview||playtest?null:createArchive(window.tap,device);
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
-  const render=createPool({screen,club,preview,assets,world});
-  const game=createGame(sound,club);
+  const game=createStage(sound,club);
+  const screens={...UI};
+  const render=createPool({screen,club,preview,assets,world,install:runtime=>{
+    game.install(runtime.createMotion);
+    Object.assign(screens,runtime.hud);
+  }});
   const budget=createBudget(club.ledger.quality);
   let raf=0,last=0,off=false,paused=false;
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
   const player=createPlayer(window,()=>{if(app)app.refresh();});
-  const screens={...UI};
   const library=panelLoader(panels,screens,()=>{if(!off)app.refresh();});
   const ui=UI.createUI(root,(act,arg,element)=>{
     if(lost){
