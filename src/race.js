@@ -7,8 +7,8 @@ const {dock,kick}=require('./turn.js');
 const DAY_SECONDS=60,HIT=1.18,CENTER=.43,STEP=5;
 const EVENTS=[
   {id:'daily',name:'追光 60 秒',unit:'分',rule:'光圈合拢时，划同侧的手'},
-  {id:'sprint',name:'落日湾 50 米',venue:'sunset',unit:'秒',meters:50,targets:[48000,33500,27500],rule:'交替长划，转身时点一下蹬壁'},
-  {id:'lake',name:'环湖 100 米',venue:'aurora',unit:'秒',meters:100,targets:[85000,56500,46000],rule:'前段稳住节奏，最后 20 米冲刺'}
+  {id:'sprint',name:'落日湾 50 米',venue:'sunset',unit:'秒',meters:50,targets:[50000,32500,26100],rule:'交替长划，转身时点一下蹬壁'},
+  {id:'lake',name:'环湖 100 米',venue:'aurora',unit:'秒',meters:100,targets:[100000,58000,46000],rule:'前段稳住节奏，最后 20 米冲刺'}
 ];
 // Short pools leave less time between flips to collect lights.
 const GOLD={sunset:3200,rain:2650,baths:3300,station:3500,aurora:3800,canyon:3400,reef:3800};
@@ -49,7 +49,7 @@ function begin(event,record={}){
   const daily=event.id==='daily';
   return {...event,score:0,elapsed:0,best:record.score||0,ghost:record.splits||[],splits:[],delta:null,
     marks:daily?lights(event.day,venue(event.venue)):[],next:0,bonus:0,hits:0,perfect:0,combo:0,maxCombo:0,
-    kicks:0,cue:null,done:false};
+    form:{strong:0,rushed:0,winded:0,kick:-1},lastSide:0,lastPull:-1,kicks:0,cue:null,done:false};
 }
 function collect(s,side){
   const r=s.race,mark=r?.marks[r.next];
@@ -76,6 +76,7 @@ function push(s){
   const tap=s.entry.tap={kind:'kick',at:s.time,grade};
   const r=s.race;
   if(r){
+    r.form.kick=grade;
     if(grade)r.kicks++;
     if(r.id==='daily')r.bonus+=tap.points=grade*40;
     r.cue=tap;
@@ -107,7 +108,9 @@ function tick(s,previous,dt){
     // Interpolate each 5 m crossing. Local PB splits are used as a ghost on subsequent runs.
     let next=(r.splits.length+1)*STEP;
     while(next<=r.meters&&s.distance>=next&&s.distance>previous){
-      const fraction=Math.min(1,(s.distance-next)/(s.distance-previous));
+      // The final step is clamped to the finish line. Recover the unused fraction before rounding.
+      const travelled=next===r.meters?Math.max(s.distance-previous,s.speed*dt):s.distance-previous;
+      const fraction=Math.max(0,1-(next-previous)/travelled);
       const time=Math.round((elapsed-dt*fraction)*1000);
       const ghost=r.ghost[r.splits.length];
       r.delta=ghost?time-ghost:null;

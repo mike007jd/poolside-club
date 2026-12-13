@@ -7,7 +7,7 @@ const relax=[.153,.204,.304,.388],fan=[.094,.016,-.067,-.167];
 const lead=[.044,.026,.012,0],linger=[0,.019,.047,.069];
 function fingers(s,i,brace){
   const a=s.arms[i],time=s.time,t=a.phase,side=a.side;
-  const bones=a.bones,reach=s.streamline;
+  const bones=a.bones,reach=side===s.touchSide?s.touch:s.streamline;
   const grip=a.draw*.065+.055*(a.power-.79);
   const floating=Math.max(0,1-6.2*Math.min(t,1-t));
   const flutter=1.79*time+side*1.14;

@@ -35,14 +35,15 @@ export function renderPodium(d){
   return el(board({cls:'podium',title:d.title,body:`
   <div class="finish-sheet">
     <div class="finish-scene" style="${photo(d.photo)}">
-      <span class="finish-medal medal-${d.tier}">${d.medal?icon('medal')+d.medal:esc(d.venue)}</span>
+      <span class="finish-medal medal-${d.tier}">${d.medal?icon('medal')+d.medal:esc(d.venue)}${d.target?`<small>${esc(d.target)}</small>`:''}</span>
       <b class="finish-time n">${esc(d.value)}<small>${d.unit}</small></b>
       <span class="finish-status">${esc(d.status)}</span>
+      ${d.tip?`<span class="finish-tip">${esc(d.tip)}</span>`:''}
     </div>
     <div class="finish-details">
       <div class="finish-metrics">${d.metrics.map(([value,label])=>`<div><b class="n">${esc(value)}</b><small>${label}</small></div>`).join('')}</div>
       <div class="finish-gain">${earnings} <span>${extras}</span></div>
-      <button class="tap finish-week" data-act="club">${icon('buoy')} ${d.ready?'泳社有新收获':'我的泳社'} ${d.tomorrow?' · 明日营收 '+d.tomorrow:''}${icon('next')}</button>
+      <button class="tap finish-week" data-act="club">${icon('buoy')} ${esc(d.welcome)} ${d.tomorrow?' · 明日营收 '+d.tomorrow:''}${icon('next')}</button>
     </div>
     <div class="finish-actions">${actions.join('')}</div>
   </div>`}));

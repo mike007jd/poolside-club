@@ -20,19 +20,32 @@ function feedback(s){
   const text=cue.kind==='miss'?'错过了':cue.kind==='kick'?['早了一点','有力蹬壁','完美蹬壁'][cue.grade]:cue.perfect?'正中':'追光';
   return {text:text+(cue.points?'  +'+cue.points:''),at:cue.at,side:cue.side||0,perfect:cue.perfect||cue.grade===2};
 }
+function coach(s,visit){
+  const {race:r,pace:p,time}=s,daily=r.id==='daily';
+  if(r.done)return s.touch?'触壁完赛':'抵达终点';
+  if(s.mode==='idle')return daily?'光圈变亮时，划同侧的手':'左右交替轻点，下划更有力';
+  if(s.mode==='turn')return !s.entry.tap&&canKick(s)?'双圈重合时点一下，蹬壁加速':'';
+  if(s.touch)return '';
+  if(p.winded)return '放慢节奏，让体力恢复';
+  if(time-p.rushedAt<1)return '慢半拍，让手臂跟上';
+  if(s.speed<.53&&time-r.lastPull>2.4)return '点一下'+(r.lastSide>0?'左':'右')+'侧继续游，左右来回滑也可以';
+  if(r.elapsed<8&&visit.strokes>=3&&visit.chain<3)return '一左一右，轮流划水';
+  if(daily)return '';
+  if(r.meters-s.distance<=10)return '最后 10 米  ·  冲刺！';
+  if(!r.best&&r.elapsed>3&&r.elapsed<6){
+    if(r.form.strong<2)return '手指往下划一段，游得更远';
+    if(p.gear!==3)return '左右各划一次约一秒，试试加速';
+  }
+  if(p.gear===3&&time-p.sprintAt<1.4&&p.sprints===1)return '节奏稳住了 · 冲刺';
+  return '';
+}
 function raceHud(s,visit){
   const r=s.race,daily=r.id==='daily',p=s.pace,elapsed=r.elapsed;
   const time=daily?Math.max(0,DAY_SECONDS-elapsed):elapsed;
   const best=r.ghost.length?r.best/1000:null;
   const gap=r.delta==null?'':r.delta===0?'持平':(r.delta>0?'落后 ':'领先 ')+(Math.abs(r.delta)/1000).toFixed(2)+' 秒';
-  const hint=r.done?'抵达终点':s.mode==='idle'?(daily?'左右交替轻点，光圈合拢时划同侧':'左右交替轻点，下划更有力'):
-    s.mode==='turn'&&s.turn<1.65&&!s.entry.tap&&canKick(s)?'双圈重合时点一下，蹬壁加速':
-    p.winded?'松手滑行，等体力恢复':
-    elapsed<8&&visit.strokes>=3&&visit.chain<3?'一左一右，轮流划水':
-    s.time-p.rushedAt<1?'慢半拍，让手臂跟上':
-    !daily&&elapsed>3&&elapsed<6&&!r.best?'保持均匀，节奏加快就能冲刺':
-    !daily&&r.meters-s.distance<10&&s.mode==='swim'?'最后 10 米  ·  冲刺！':'';
-  return {daily,id:r.id,idle:s.mode==='idle',hint,done:r.done,time:time.toFixed(daily?1:2),
+  const hint=coach(s,visit);
+  return {daily,id:r.id,idle:s.mode==='idle',hint,done:r.done,time:time.toFixed(daily?1:r.done?3:2),
     primary:daily?r.score:Math.floor(s.distance),unit:daily?'分':'/ '+r.meters+' m',
     detail:daily?(r.combo?'追光连击 ×'+r.combo:'已追光 '+r.hits+' 次'):gap||(best?'最佳 '+best.toFixed(2)+' 秒':r.name),
     progress:daily?elapsed/DAY_SECONDS:s.distance/r.meters,ghost:best?(r.ghostMeters||0)/r.meters:null,

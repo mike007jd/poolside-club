@@ -52,7 +52,7 @@ function createCompetition(state){
     // are guaranteed. Optional sponsors never change the clock, route or points.
     const prize=valid?(first?30:0)+[3,5,8,12][tier]:0;
     return {id:r.id,day:r.day,name:r.name,score:r.score,valid,expired,previous,record,tier,first,
-      hits:r.hits,perfect:r.perfect,maxCombo:r.maxCombo,kicks:r.kicks,splits:r.splits.slice(),
+      form:r.form,hits:r.hits,perfect:r.perfect,maxCombo:r.maxCombo,kicks:r.kicks,splits:r.splits.slice(),
       stamped,stamps:state.stamps,milestone,prize,elapsed:r.elapsed};
   }
   return {nextDay,nextWeek,view,start,finish};

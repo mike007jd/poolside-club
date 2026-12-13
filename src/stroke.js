@@ -79,6 +79,13 @@ function pose(s,i){
     turn[7]+=s.y+side*.027*s.streamline;
     for(let k=0;k<9;k++)p[k]+=(turn[k]-p[k])*w;
   }
+  if(s.touch){
+    // At the end of a timed race the fingertips meet the timing wall. The other arm trails in the water.
+    const wall=side===s.touchSide?
+      [.142,-.064,.507,.117,-.743,.053,.218,-.114,.184]:
+      [.317,-.212,.103,.087,.53,.163,.379,-.143,-.19];
+    for(let k=0;k<9;k++)p[k]+=(wall[k]-p[k])*s.touch;
+  }
   if(s.depth>0){
     const depth=displacement(s.depth);
     p[1]-=depth-.042*s.depth;p[7]-=depth-.027*s.depth;

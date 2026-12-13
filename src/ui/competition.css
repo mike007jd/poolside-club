@@ -44,6 +44,8 @@
 .finish-scene{padding:2.2rem;gap:1.2rem}
 .finish-medal,.finish-week,.finish-gain{display:flex;align-items:center;gap:.6rem}
 .finish-medal{font-size:2rem;font-weight:800}
+.finish-medal small{margin-left:.6rem;font-size:1.3rem;color:var(--txs);white-space:nowrap}
+.finish-tip{font-size:1.25rem;line-height:1.25;color:var(--txs)}
 .finish-medal .ic{font-size:3rem}
 .finish-time,.report-value{line-height:1;font-size:6rem;font-weight:850;letter-spacing:-.1rem}
 .finish-time small,.report-value small{margin-left:.8rem;font:700 2rem/1 var(--font);letter-spacing:0}
@@ -113,12 +115,13 @@
 .race-line{width:100%;margin-top:.45rem}
 .race-power b,.race-line i{display:block;width:100%;height:100%;transform-origin:left center;background:#fff}
 .race-line em{position:absolute;top:-.32rem;height:1rem;width:.24rem;background:#9cd7ff;box-shadow:0 0 .3rem #275b9c}
+.racing.finished .race-speed{opacity:0;transition:opacity .18s}
 .racing.low .race-power b{background:#ff845c}
 .racing.urgent .race-clock,.racing.finished .race-clock{color:var(--acc)}
 .racing.urgent .race-line i,.racing.finished .race-line i{background:var(--acc)}
 .race-tip{position:absolute;top:8rem;left:50%;transform:translateX(-50%);font-size:1.45rem;padding:.68rem 1.3rem;background:var(--plate2);border-radius:.4rem;white-space:nowrap}
 .race-tip:empty{display:none}
-.finished .race-tip{top:42%;font-weight:850;font-size:2.5rem;letter-spacing:.4rem;animation:pc-fade .16s ease-out}
+.finished .race-tip{top:65%;font-weight:850;font-size:2.5rem;letter-spacing:.4rem;animation:pc-fade .16s ease-out}
 .learn-sides{position:absolute;inset:54% 17% auto}
 .learn-sides i{position:absolute;width:4rem;height:4rem;border-radius:50%;border:.12rem solid rgba(255,255,255,.7);
   text-align:center;font:700 1.6rem/3.7rem var(--font);background:var(--plate);animation:learn-pull 1.65s infinite ease-in-out}

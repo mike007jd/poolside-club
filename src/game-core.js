@@ -122,7 +122,7 @@ function createGame(sound,club=createClub()){
       mode:'idle',race:null,photo:null,seek:'',time:0,x:0,baseY:.186,y:.186,z:venue.loop?0:end,yaw:0,body:0,roll:0,pitch:-.085,
       distance:0,lengths:0,speed:0,advance:0,turn:0,heading:1,
       started:-1,glintAt:-10,glintLength:-1,glint:0,
-      bank:0,burst:0,somersault:0,twist:0,tuck:0,streamline:0,entry:null,
+      bank:0,burst:0,touch:0,touchSide:0,somersault:0,twist:0,tuck:0,streamline:0,entry:null,
       arms:[-1,1].map(side=>({side,bones:new Float32Array(25),phase:1,active:false,power:0,queued:0,serial:0,variant:0,track:0,steer:0,draw:0,drag:0,probes:[]})),
       beads:Array.from({length:16},()=>({x:0,y:0,r:0,a:0,length:1,life:2,fall:0,seed:0})),
       dive:0,wet:false,sunk:-10,emerged:-10,breathe:0,
@@ -171,6 +171,7 @@ function createGame(sound,club=createClub()){
     if(asked){
       const gap=s.time-beatAt;
       beat(a.side);
+      if(s.race&&s.pace.rushedAt===s.time)s.race.form.rushed++;
       // Judge the player's input, even if the finishing arm queues the next pull.
       // Tapping both hands or spamming is never an extra collection attempt.
       if(s.race&&gap>=PACE.rush-1e-6&&race.collect(s,a.side))emit('relay',.42,1+Math.min(.45,.035*s.race.combo));
@@ -189,13 +190,13 @@ function createGame(sound,club=createClub()){
     let surge=1;
     if(sprinting){
       const depth=(PACE.sprint-aim)/(PACE.sprint-PACE.floor),cost=PACE.cost*(PACE.ease+(1-PACE.ease)*depth);
-      if(p.stamina<cost){p.winded=true;p.windedAt=s.time;retime();}
+      if(p.stamina<cost){p.winded=true;p.windedAt=s.time;if(s.race)s.race.form.winded++;retime();}
       else{p.stamina-=cost;surge+=PACE.surge*depth;}
     }
     // Without rhythm the extra tempo is wasted and the push stays that of a cruise; with it most carries over.
     const fast=Math.min(1,aim/PACE.boost),loose=fast**PACE.waste;
     a.boost=(alternating?1.17:1.)*(loose+(fast**PACE.shorten*surge-loose)*flow());
-    a.phase=0;a.active=true;a.entered=false;a.hit=false;a.draw=a.drag=a.track=a.steer=0;a.power=power;a.queued=0;a.serial++;
+    a.phase=0;a.active=true;a.entered=false;a.counted=false;a.hit=false;a.draw=a.drag=a.track=a.steer=0;a.power=power;a.queued=0;a.serial++;
     if(interval>.195){
       if(interval>1.59){strokeCounter=0;linked=false;}
       else linked=true;
@@ -205,6 +206,7 @@ function createGame(sound,club=createClub()){
       track('stroke',{hand:a.side<0?'left':'right',power,interval:strokeGap,alternating:!!alternating,chain:s.chain,rushed:p.rushedAt>previous,winded:p.winded});
       if(s.chain%8===0){s.streakAt=s.time;if(s.canyon)discover();}
       strokeCounter++;lastHand=a.side;previous=s.time;
+      if(s.race){s.race.lastSide=a.side;s.race.lastPull=s.time;}
       // A sprint is swum on one held breath.
       if(strokeCounter%3===0&&breath>1.62&&(level>.72||level<.067)&&!sprinting){
         breath=0;breathSide=a.side;
@@ -266,10 +268,21 @@ function createGame(sound,club=createClub()){
       if(s.stage==='gallery')s.time+=dt;
       return;
     }
-    if(s.race?.done)return;
+    if(s.race?.done){
+      // The stopwatch has stopped. Let droplets fall and the head clear the water during the finish cue.
+      s.time+=dt;
+      if(s.touch){
+        s.y=approach(s.y,.134,6,dt);
+        s.speed=approach(s.speed,0,13,dt);
+        s.pitch=approach(s.pitch,-.236,8,dt);
+      }
+      for(const b of s.beads)b.a*=Math.exp(-3*dt);
+      s.water.tick(s,dt);return;
+    }
     if(s.race?.id==='daily'&&s.started>=0)dt=Math.min(dt,race.DAY_SECONDS-(s.time-s.started));
     const length=s.venue.length,wall=length/2,end=wall-.82;
     const oldDistance=s.distance,oldLengths=s.lengths;
+    const lastWall=s.race?.id==='sprint'&&(oldLengths+1)*length===s.race.meters;
     s.time+=dt;s.age+=dt;
     const t=s.time;
     let drive=0,lean=0,bob=0;
@@ -290,6 +303,11 @@ function createGame(sound,club=createClub()){
       a.track=approach(a.track,a.steer,12,dt);a.draw=approach(a.draw,a.drag,13,dt);
       a.phase=Math.min(1,a.phase+dt/duration);
       const k=a.phase;
+      // A drag gains power after pointerdown. Sample it near the end of the pull.
+      if(s.race&&!a.counted&&k>=.47){
+        a.counted=true;
+        if(a.power>=.97)s.race.form.strong++;
+      }
       drive+=a.boost*a.power*pulse((k-.064)/.46)*4.67/duration;
       bob+=.009*pulse((k-.12)/.63)-.006*pulse((k-.7)/.31);
       // The reaching shoulder dips first; the loaded side then rises out.
@@ -328,7 +346,20 @@ function createGame(sound,club=createClub()){
         s.advance=Math.min(length,s.advance+s.speed*dt);
         s.distance=length*s.lengths+s.advance;
         s.z=s.heading*end*(1.-s.advance/wall);
-        if(s.advance>=length-.75){
+        if(lastWall){
+          // Reach with the arm closest to extension. The final touch stops the clock without another flip.
+          s.touch=turn.gate(length-1.37,length,s.advance);
+          if(s.touch>0&&!s.touchSide){
+            const ready=a=>Math.abs(a.phase-.48);
+            s.touchSide=ready(s.arms[0])>ready(s.arms[1])?-1:1;
+          }
+          s.z-=s.heading*.177*s.touch;
+          if(s.advance>=length){
+            s.lengths++;
+            s.water.impulse(s.x+s.heading*s.touchSide*.14,s.z-s.heading*.56,.21,.027,.48,0,s.heading);
+            emit('plant',.67,1.2);
+          }
+        }else if(s.advance>=length-.75){
           turn.enter(s);cancel();linked=false;strokeCounter=0;previous=-5;
         }
       }
@@ -341,7 +372,7 @@ function createGame(sound,club=createClub()){
     if(s.started>=0)track('sample',{meters:s.distance-oldDistance,dt,moving,mps:s.mode==='swim'?s.speed:null});
     if(s.lengths!==oldLengths){
       // One length (a lap on the lake), timed in swim time from the previous one.
-      track('length',{seconds:lengthAt==null?0:s.time-lengthAt});lengthAt=s.time;
+      track('length',{seconds:lastWall||lengthAt==null?0:s.time-lengthAt});lengthAt=s.time;
       if(!s.venue.loop&&!s.race?.done)track('turn');
     }
     // Gear, stamina and the cues the interface shows.
@@ -373,7 +404,7 @@ function createGame(sound,club=createClub()){
     // The eyes skim the surface. The cheek rolls clear every third pull.
     // Outside the reef only a tumble turn puts the camera fully under water.
     const movingHead=s.mode==='swim'&&linked&&t-previous<1.53;
-    const fold=!s.venue.loop&&((s.mode==='swim'&&s.advance>=length-1.16)||(s.mode==='turn'&&s.turn<3.04));
+    const fold=!s.venue.loop&&((s.mode==='swim'&&!lastWall&&s.advance>=length-1.16)||(s.mode==='turn'&&s.turn<3.04));
     level=clamp(level+dt*(fold?2.14:-2.1));
     const breathLift=pulse((breath-.013)/1.12);
     const face=movingHead?1-breathLift:0;
@@ -387,6 +418,12 @@ function createGame(sound,club=createClub()){
     s.y=s.baseY*(1-level)-.101*level-reef.displacement(s.depth);
     if(s.depth>0)s.pitch+=(s.dive*.141-.193)*s.depth*(1-Math.exp(-dt*9));
     s.x=approach(s.x,(.021*sin(t*.765)+.093*s.bank+.028*inhale)*s.heading,4.4,dt);
+    if(s.touch){
+      s.pitch+=(-.187-s.pitch)*s.touch;
+      s.y+=(.042-s.y)*s.touch;
+      s.roll*=1-s.touch;
+      s.yaw+=(s.body+.047*s.touchSide-s.yaw)*s.touch;
+    }
     turn.head(s);
     if(!s.wet&&s.y<.012){
       s.wet=true;s.sunk=t;

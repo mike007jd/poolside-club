@@ -1,6 +1,6 @@
 'use strict';
 const {venue}=require('../venues.js');
-const {BOARDS,MEDALS,scoreText}=require('../race.js');
+const {BOARDS,MEDALS,scoreText,course}=require('../race.js');
 
 const boardOf=id=>BOARDS.find(x=>x.id===id)||BOARDS[0];
 function menu(club,id,thumb){
@@ -22,6 +22,17 @@ function rank(club,p,thumb){
     hint:event?event.rule:b.id==='chain'?'一左一右交替划水，去环湖试试':'北京时区每周一零点重新累计',
     event:event?.id||'',canShare:!!own};
 }
+function lesson(e,strokes){
+  if(!e.valid||!e.form)return '';
+  const f=e.form;
+  if(f.rushed>strokes*.21)return '放慢一点，左右各划一次约一秒';
+  if(e.id==='daily'&&e.hits<5)return '光圈变亮时，划同一侧的手';
+  if(f.strong<strokes*.45)return '手指向下滑一段，比轻点更有力';
+  if(e.id==='sprint'&&f.kick<2)return f.kick===0?'蹬早了，等两个圆圈重合再点':'圆圈重合时点一下，蹬壁会更快';
+  if(e.id==='daily'&&e.perfect<e.hits*.7)return '双圈重合时划水，正中得分更高';
+  if(f.winded>0)return '冲刺留到最后，前半程省点体力';
+  return e.tier<3?'左右交替划，节奏稳了再加速':'';
+}
 function podium(club,r,thumb){
   const e=r.event,venueInfo=venue(r.venue),clubhouse=club.clubhouse();
   const delta=e.score-e.previous;
@@ -29,13 +40,18 @@ function podium(club,r,thumb){
   const status=!e.valid?e.expired?'已跨日，本场不计榜':'游满 10 米再计分':
     !e.previous?'首次完赛':delta===0?'追平纪录':e.record?'刷新纪录  '+change:'距最佳  '+change;
   const daily=e.id==='daily';
-  return {id:e.id,day:e.day,title:e.name,valid:e.valid,medal:e.valid?MEDALS[e.tier]:'',tier:e.tier,record:e.record,
+  const next=e.valid&&course(e.id,e.day).targets[e.tier];
+  const difference=next?Math.abs(next-e.score):0;
+  const target=next?'距'+MEDALS[e.tier+1]+' '+(daily?difference+' 分':(difference/1000).toFixed(3)+' 秒'):'';
+  const guest=clubhouse.guests.find(g=>g.ready);
+  const welcome=guest?'接待'+guest.name+' +'+guest.reward:club.houseReady()?'泳社有新收获':'我的泳社';
+  return {target,tip:lesson(e,r.strokes),welcome,id:e.id,day:e.day,title:e.name,valid:e.valid,medal:e.valid?MEDALS[e.tier]:'',tier:e.tier,record:e.record,
     value:scoreText(e.id,e.score),unit:daily?'分':'秒',status,venue:venueInfo.name,photo:thumb(r.venue),
     metrics:daily?[[Math.floor(r.meters)+' m','里程'],[e.hits+' 次','追光'],[e.perfect+' 次','正中'],[e.maxCombo+' 连','最佳连击']]:
       [[r.strokes+' 划','总划数'],[r.speed.toFixed(2)+' m/s','峰值'],[r.chain+' 划','最长连划'],
-        e.id==='sprint'?[e.kicks?'成功':'自动','蹬壁']:[(e.splits[9]/1000).toFixed(2)+' 秒','前 50 米']],
+        e.id==='sprint'?[e.form?.kick===2?'完美':e.kicks?'成功':e.form?.kick===0?'偏早':'自动','蹬壁']:[(e.splits[9]/1000).toFixed(2)+' 秒','前 50 米']],
     coins:r.coins,xp:r.xp,prize:e.prize,milestone:e.milestone,first:e.first,stamps:e.stamps,stamped:e.stamped,
-    tomorrow:clubhouse.today,ready:club.houseReady(),sponsor:club.offer('race_sponsor')?0:r.sponsor};
+    tomorrow:clubhouse.today,sponsor:club.offer('race_sponsor')?0:r.sponsor};
 }
 function report(club,id,thumb,player,result){
   const b=boardOf(id),event=club.competition().events.find(e=>e.id===id);
