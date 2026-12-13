@@ -3,7 +3,8 @@ const S=require('./shaders.js');
 const {COUNT}=require('./ripples.js');
 const {R,landscape}=require('./expeditions.js');
 const {cameraPitch}=require('./turn.js');
-const {SUN,canopy,bayBatch,attribute}=require('./world.js');
+const {SUN,roomBatch}=require('./world.js');
+const {BAY}=require('./venues.js');
 const presets=require('./hands.js');
 
 function makeRenderer(T,renderer,textures,loadWorld){
@@ -53,7 +54,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     let m=new T.RawShaderMaterial({glslVersion:'300 es',vertexShader:'#define attribute in\n#define varying out\n'+v,fragmentShader:'#define varying in\n#define texture2D texture\n#define gl_FragColor outputPixel\nout highp vec4 outputPixel;\n'+f,uniforms:unis,side:T.DoubleSide,depthTest:depth,depthWrite:depth,blending:T.NoBlending});
     mats.push(m);return m;
   }
-  const shadow=mat(S.shadowVert,S.shadowFrag),tiles=mat(S.roomVert(false),S.roomFrag(false)),occluder=mat(S.contactVert,S.shadowFrag);
+  const shadow=mat(S.shadowVert,S.shadowFrag),tiles=mat(S.roomVert(false),S.roomFrag(false,BAY)),occluder=mat(S.contactVert,S.shadowFrag);
   // Draw at far depth after opaque surfaces. Only gaps in the hull, roof
   // and landscape need the ocean, cloud and aurora fragment programs.
   const sky=mat(S.skyVert,S.skyFrag);
@@ -64,26 +65,24 @@ function makeRenderer(T,renderer,textures,loadWorld){
   fsGeom.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
   const tri=new T.Mesh(fsGeom,sky);tri.frustumCulled=false;screen.add(tri);
   const add=geo=>{const obj=new T.Mesh(geo,tiles);scene.add(obj);return obj;};
-  let venue=null,architecture=[],trimBay=null;
+  const surfaces=[tiles];
+  let venue=null,architecture=[],trimRoom=null;
   function useVenue(s){
     if(venue===s.venue)return;
     for(const mesh of architecture){scene.remove(mesh);mesh.geometry.dispose();}
-    venue=s.venue;trimBay=null;
+    venue=s.venue;trimRoom=null;
     for(const id of ['station','lake','canyon'])unis[id].value=s[id]?1:0;
     unis.rockMap.value=s.canyon?textures.strata:s.lake?textures.gneiss:stoneMap;
     if(venue.index>=3)architecture=[add(landscape(T,venue,loadWorld(venue)))];
-    else if(venue.id==='sunset'){
-      const world=loadWorld(venue),batch=bayBatch(T,world,canopy(T,world.shoots,venue));
+    else{
+      const batch=roomBatch(T,loadWorld(venue));
       architecture=[add(batch.geometry)];
-      trimBay=batch.trim;
-    }else{
-      const world=loadWorld(venue),g=new T.BufferGeometry();
-      for(const [name,a,n] of [['position',world.xyz,3],['normal',world.norm,3],['uv',world.uv,2],['kind',world.kind,1],['bakeUV',world.lm,2]])
-        g.setAttribute(name,attribute(T,a,n));
-      g.setIndex(attribute(T,world.idx,1));
-      architecture=[add(g)];
-      if(world.shoots.length)architecture.push(add(canopy(T,world.shoots,venue)));
+      trimRoom=batch.trim;
     }
+    const surface=surfaces[venue.index]??=mat(S.roomVert(false),S.roomFrag(false,venue));
+    // Use the same compiled program for everything in this layer, even
+    // objects that only become visible during the first turn.
+    for(const mesh of scene.children)mesh.material=surface;
     for(const mesh of architecture)mesh.frustumCulled=false;
     unis.garden.value=s.rain?1:0;
     unis.baths.value=s.baths?1:0;
@@ -239,7 +238,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     data.look.setFromMatrixColumn(camera.matrixWorld,2).negate();
     data.rightV.setFromMatrixColumn(camera.matrixWorld,0);
     data.upV.setFromMatrixColumn(camera.matrixWorld,1);
-    if(trimBay)trimBay(camera,refl);
+    if(trimRoom)trimRoom(camera,refl);
     renderer.setRenderTarget(refl?mirrorMap:baseMap);renderer.clear();
     renderer.render(scene,camera);renderer.render(arms,camera);tri.material=sky;renderer.render(screen,flat);
   }

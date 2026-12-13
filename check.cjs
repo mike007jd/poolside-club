@@ -323,7 +323,7 @@ const tree=canopy(T,world.shoots);
 assert(tree.getAttribute('position').count>0);
 assert(tree.getIndex().array.every(i=>i<tree.getAttribute('position').count));
 {
-  const batch=require('./src/world.js').bayBatch(T,world,tree);
+  const batch=require('./src/world.js').roomBatch(T,world);
   const g=batch.geometry,camera=new T.PerspectiveCamera(67,2,.035,174);
   assert.strictEqual(g.index.count,world.idx.length+tree.index.count);
   assert(g.index.array.every(i=>i<g.attributes.position.count));

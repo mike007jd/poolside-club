@@ -213,7 +213,14 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }
 `;
-const roomFrag=female=>root+lightFrame+`
+// Specialize the scene pass. Keeping these switches constant
+// lets the mobile compiler discard the other five rooms' material paths.
+function roomFlags(venue){
+  if(!venue)return '';
+  return ['garden','baths','station','lake','canyon'].map((name,i)=>
+    '#define '+name+' '+(venue.index===i+1?'1.0':'0.0')+'\n').join('');
+}
+const roomFrag=(female,venue)=>root+roomFlags(venue)+lightFrame+`
 uniform sampler2D bounce,mineral,rockMap,summits,firMap;
 uniform float mirror;
 

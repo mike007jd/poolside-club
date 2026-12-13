@@ -116,18 +116,23 @@ function canopy(T,shoots,venue=BAY){
   return tree;
 }
 
-// The two trees and terrace use the same material. Order short runs from
-// the return gate to the sea, then the left and right crowns. From the
+// Order short runs from the return gate to the far wall, then the
+// trees (if any) from the left crown to the right. From the
 // lane the invisible runs tend to be at either end of the index buffer.
 // Both cameras can trim them without uploading indices or splitting draws.
-function bayBatch(T,world,tree){
+function roomBatch(T,world){
+  const tree=world.shoots.length?canopy(T,world.shoots,world.venue):null;
   const g=new T.BufferGeometry();
   for(const [name,a,n] of [['position',world.xyz,3],['normal',world.norm,3],['uv',world.uv,2],['kind',world.kind,1],['bakeUV',world.lm,2]]){
-    const b=tree.attributes[name].array,values=new Float32Array(a.length+b.length);
-    values.set(a);values.set(b,a.length);
+    let values=a;
+    if(tree){
+      const b=tree.attributes[name].array;
+      values=new Float32Array(a.length+b.length);
+      values.set(a);values.set(b,a.length);
+    }
     g.setAttribute(name,attribute(T,values,n));
   }
-  const p=g.attributes.position.array,idx=world.idx,leaves=tree.index.array;
+  const p=g.attributes.position.array,idx=world.idx,leaves=tree?tree.index.array:[];
   const order=new Uint32Array(idx.length+leaves.length),runs=[];
   let cursor=0;
   function run(indices,offset,length,base){
@@ -146,7 +151,9 @@ function bayBatch(T,world,tree){
   const bins=new Map();
   for(let i=0;i<idx.length;i+=3){
     const a=idx[i],b=idx[i+1],c=idx[i+2];
-    const key=Math.floor((p[3*a+2]+p[3*b+2]+p[3*c+2])/3);
+    const z0=p[3*a+2],z1=p[3*b+2],z2=p[3*c+2];
+    // Keep long strips (floor, fascia) from inflating the end bins.
+    const key=Math.max(z0,z1,z2)-Math.min(z0,z1,z2)>4?0:Math.floor((z0+z1+z2)/3);
     if(!bins.has(key))bins.set(key,[]);
     bins.get(key).push(a,b,c);
   }
@@ -155,11 +162,13 @@ function bayBatch(T,world,tree){
     run(bin,0,bin.length,0);
   }
   // Each shoot occupies a contiguous sequence of leaves.
-  const step=leaves.length/(world.shoots.length/4);
-  const tips=[];
-  for(let i=0;i<leaves.length;i+=step)tips.push(i);
-  tips.sort((a,b)=>p[3*(leaves[a]+world.kind.length)]-p[3*(leaves[b]+world.kind.length)]);
-  for(const offset of tips)run(leaves,offset,step,world.kind.length);
+  if(tree){
+    const step=leaves.length/(world.shoots.length/4);
+    const tips=[];
+    for(let i=0;i<leaves.length;i+=step)tips.push(i);
+    tips.sort((a,b)=>p[3*(leaves[a]+world.kind.length)]-p[3*(leaves[b]+world.kind.length)]);
+    for(const offset of tips)run(leaves,offset,step,world.kind.length);
+  }
   g.setIndex(attribute(T,order,1));
 
   const clip=new T.Matrix4();
@@ -182,4 +191,4 @@ function bayBatch(T,world,tree){
   }
   return {geometry:g,trim};
 }
-module.exports={makeWorld,canopy,bayBatch,SUN,attribute};
+module.exports={makeWorld,canopy,roomBatch,SUN,attribute};
