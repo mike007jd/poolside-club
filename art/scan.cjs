@@ -370,6 +370,16 @@ function relax(pos,w,near,mask,passes){
   }
 }
 // 按焊接后的位置算面积加权法线，接缝两侧同法线。
+// 右臂静止姿态上的接触遮蔽，每个顶点 0..40 级。
+function ambient(m,normal,indexCount,vertexCount){
+  const count=m.pos.length/3,P=new Float32Array(count*3),N=new Float32Array(count*3);
+  for(let i=0;i<count;i++){
+    P[3*i]=m.pos[3*i]*.001;P[3*i+1]=m.pos[3*i+1]*.001;P[3*i+2]=-m.pos[3*i+2]*.001;
+    N[3*i]=normal[3*i];N[3*i+1]=normal[3*i+1];N[3*i+2]=-normal[3*i+2];
+  }
+  const text=require('./contact.cjs').occlude(P,N,m.idx,indexCount/3,vertexCount);
+  return Array.from(text,c=>c.charCodeAt(0)-48);
+}
 function normals(pos,idx,w){
   const acc=new Float64Array(w.first.length*3),out=new Float32Array(pos.length);
   for(let t=0;t<idx.length;t+=3){
@@ -540,8 +550,25 @@ async function build(type){
   const skin=bind(m.pos,w,near,L,marks);
   if(marks.soften)soften(m.pos,m.idx,w,near,marks.soften);
   repose(m.pos,skin,L,w,near);
+  // 原模型的拇指贴着手掌，摆开以后拇指根和掌心之间留下一个深窝：按遮蔽找出窝里的顶点，松弛到填平。
+  const [t0,t1,t2]=L.digits[4].joints,bare0=m.pos.length/3;
+  const reach=(p,a,b)=>{const ab=sub(b,a),t=sat(dot(sub(p,a),ab)/dot(ab,ab));return len(sub(p,add(a,mul(ab,t))));};
+  const pocket=new Float32Array(bare0);
+  for(let i=0;i<bare0;i++){
+    const p=[m.pos[3*i],m.pos[3*i+1],m.pos[3*i+2]];
+    pocket[i]=1-smooth((Math.min(reach(p,t0,t1),reach(p,t1,t2))-14)/12);
+  }
+  for(let round=0;round<3;round++){
+    const n0=normals(m.pos,m.idx,w);
+    for(let i=0;i<n0.length;i++)n0[i]=-n0[i];
+    const dark=ambient(m,n0,m.idx.length,bare0),mask=new Float64Array(w.first.length);
+    for(let i=0;i<bare0;i++)mask[w.of[i]]=Math.max(mask[w.of[i]],.8*pocket[i]*smooth((dark[i]-18)/12));
+    relax(m.pos,w,near,mask,10);
+  }
   const chart=nails(m.pos,skin,L,marks);
   const bare=m.pos.length/3;
+  // 原模型拇指贴着手掌，虎口的贴图里烘着一块阴影；拇指摆开后露出来成了黑斑，这一带往均色靠。
+  for(let i=0;i<bare;i++){const k=skin.root[4][w.of[i]];m.tone[i]=1-.8*Math.min(1,5*k*(1-k));}
   const cuff=sleeve(m,w,curve);
   // 截口附近的贴图带着生成时的白边：提前 45 毫米渐变到均色，均色取再往前一段的皮肤。
   const end=m.pos[3*cuff[0]+2],sample=[];
@@ -561,13 +588,11 @@ async function build(type){
   for(let i=0;i<normal.length;i++)normal[i]=-normal[i];
   let top=0;for(let i=0;i<plainVertexCount;i++)if(m.pos[3*i+1]>m.pos[3*top+1])top=i;
   if(normal[3*top+1]<=0)throw Error('法线朝里：检查 '+type+'.glb 的面朝向');
-  // 接触遮蔽：与程序化手同一套射线烘焙，在右臂静止姿态上做。
-  const P=new Float32Array(count*3),N=new Float32Array(count*3);
-  for(let i=0;i<count;i++){
-    P[3*i]=m.pos[3*i]*.001;P[3*i+1]=m.pos[3*i+1]*.001;P[3*i+2]=-m.pos[3*i+2]*.001;
-    N[3*i]=normal[3*i];N[3*i+1]=normal[3*i+1];N[3*i+2]=-normal[3*i+2];
-  }
-  const shade=require('./contact.cjs').occlude(P,N,m.idx,plainIndexCount/3,plainVertexCount);
+  // 接触遮蔽：与程序化手同一套射线烘焙，在右臂静止姿态上做。拇指根一带只留一小半：
+  // 那里静止时贴着手掌，拇指一动就张开了，不能带着一块黑走。
+  const raw0=ambient(m,normal,plainIndexCount,plainVertexCount);
+  let shade='';
+  for(let i=0;i<plainVertexCount;i++)shade+=String.fromCharCode(48+Math.round(raw0[i]*(1-.7*(i<bare?pocket[i]:0))));
   return {type,marks,m,skin,chart,normal,L,scan,bare,cuff:sample,plainIndexCount,plainVertexCount,count,shade,
     image:raw.image,mime:raw.mime,frame};
 }

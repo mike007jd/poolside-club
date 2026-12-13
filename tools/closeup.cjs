@@ -15,6 +15,7 @@
 //   --moment <名>       默认五个全拍：entry,catch,recover,float,turn。
 //                       另有查蒙皮的定格手型 fist 握拳、curl 半卷、splay 张开、rest 骨架静止姿态，须点名才拍；
 //                       配 --view back|palm|side|edge 把手背、手心、拇指侧、小指侧翻向镜头（默认 back）。
+//   --gear <0..5>       腕带款式（src/meta/shop.js 的 look.gear），默认用存档里戴着的那款（预览里是 0）。
 //   --arm <L|R>         划水相位和特写对准哪只手，默认 L。
 //   --zoom <倍数>       特写的拉近倍数，默认用每个时刻各自的值（2.4 或 2.6）。
 //   --ahead <米>        特写瞄准点从手腕沿手的指向前移多少，默认每个时刻各自的值（0.10 或 0.12）。
@@ -52,6 +53,7 @@ async function capture(opt){
   const d=game.debug,s=d.state,T=PoolThree;
   await Promise.race([d.ready,new Promise(done=>setTimeout(done,3000))]);
   d.hold(true);
+  if(opt.gear!==null)Object.defineProperty(s.club.ledger,'gear',{get:()=>opt.gear,configurable:true});
   // 镜头：渲染器每帧自己算视角，这里在投影矩阵更新时把视角收窄 zoom 倍，眼位和着色都不变。
   const proto=T.PerspectiveCamera.prototype,update=proto.updateProjectionMatrix;
   let zoom=1,camera=null;
@@ -273,7 +275,7 @@ async function main(){
       }
       if(state==='plain')throw Error('页面里没有 game.debug：这份产物不是 node build.cjs --dev 出的开发构建');
       if(state!=='ready')throw Error('60 秒内页面没有载入完成：'+url.href);
-      const r=await evaluate(source+'('+JSON.stringify({moment,arm,format:o.format,zoom:o.zoom,ahead:o.ahead,view:o.view})+')');
+      const r=await evaluate(source+'('+JSON.stringify({moment,arm,format:o.format,zoom:o.zoom,ahead:o.ahead,view:o.view,gear:o.gear===undefined?null:Number(o.gear)})+')');
       const name=[venue,hand,nail,POSES.includes(moment)?moment+'-'+(o.view||'back'):(MOMENTS.indexOf(moment)+1)+moment,arm].join('_');
       for(const view of ['full','close'])fs.writeFileSync(path.join(o.out,name+'_'+view+'.'+o.format),Buffer.from(r[view],'base64'));
       count+=2;
