@@ -12,7 +12,7 @@
 //   account reaches about thirty tiers.
 const {VENUES}=require('../venues.js');
 const {obj,int}=require('./profile.js');
-const {SWIFT,BRISK}=require('./stats.js');
+const {SWIFT,BRISK,LENGTH_TIMES,QUICK}=require('./stats.js');
 const PAY=[5,5,5,10,10,15,20,30,40,60,80,100,150,200,300];
 const EPS=1e-7;
 const defs=[];
@@ -24,28 +24,32 @@ function def(id,name,desc,group,stat,unit,goals,o={}){
       const coins=Math.round(PAY[Math.min(i+(o.shift||0),PAY.length-1)]*weight/5)*5;
       const reward={coins,xp:coins};
       if(o.items&&o.items[i])reward.item=o.items[i];
-      return {goal:step.goal,stat:step.stat||stat,desc:step.desc||desc,reward};
+      return {goal:step.goal,stat:step.stat||stat,desc:step.desc||desc,order:step.order||o.order||'max',unit:step.unit||unit,reward};
     })});
 }
-// Venue-themed names: [metres, turns or laps, fastest length, water moment], then fastest-length
-// goals in seconds, set from simulated swimmers (check.cjs holds them to it). Unhurried taps reach
-// the first, quick taps or steady pulls the second, strong cruise pulls the third. The fourth
-// is out of reach of mashing and needs the boost tempo held in rhythm, and the last a sprint
-// spent well: it sits about 2% above a simulated swimmer who sprints evenly and eases off in time.
-// The lake's laps after the first start at speed, so its goals are set from those.
+// Venue-themed names: [metres, turns or laps, fastest length, water moment].
 const THEMES={
-  sunset:['碎金拾浪','落日折返','追日','拾光者',[26,18.5,15,13.4,12.8,12.2]],
-  rain:['檐雨听涟','庭中回身','疾雨穿庭','檐下客',[16,12,9.8,8.85,8.5,8.3]],
-  baths:['穹下星游','拱下翻滚','流星过穹','穹顶观星',[36,25,20.4,18,17.1,16.65]],
-  station:['舷窗夜航','深站蹬壁','深流疾行','深海回声',[52,35,28.4,25,23.7,23.4]],
-  aurora:['极光巡湖','绕岛环光','极光一瞬','极昼守望',[100,67,53.5,47,44.6,43.6]],
-  canyon:['霞谷温汤','赤壁回旋','霞光掠谷','流霞知音',[42,28.5,23,20.4,19.3,18.9]]
+  sunset:['碎金拾浪','落日折返','追日','拾光者'],
+  rain:['檐雨听涟','庭中回身','疾雨穿庭','檐下客'],
+  baths:['穹下星游','拱下翻滚','流星过穹','穹顶观星'],
+  station:['舷窗夜航','深站蹬壁','深流疾行','深海回声'],
+  aurora:['极光巡湖','绕岛环光','极光一瞬','极昼守望'],
+  canyon:['霞谷温汤','赤壁回旋','霞光掠谷','流霞知音']
 };
+// The fastest length (times in stats.js): a time is first swum once and then swum often. Two times for a
+// first length; then 1000 m of lengths inside the third time, which is more than a first visit holds; the
+// fourth time once and for 1000 m; the last once and, for the top, for 250 m of lengths.
+function lengthGoals(v){
+  const times=LENGTH_TIMES[v.id],word=v.loop?'圈':'趟',n=Math.max(5,Math.round(1000/v.length/5)*5),top=Math.max(3,Math.round(250/v.length));
+  const often=(i,goal)=>({goal,stat:'all.quick'+i+':'+v.id,order:'max',unit:word,
+    desc:'在'+v.name+'用时不超过 '+times[QUICK[i]]+' 秒的'+word+'数'});
+  return [times[0],times[1],often(0,n),times[3],often(1,n),times[4],often(2,top)];
+}
 // Distance and venues.
 def('distance','逐浪千里','累计游泳里程','distance','all.meters','m',
   [100,500,1500,3000,5000,7500,10000,15000,20000,30000,42195,60000,80000,100000],{items:{6:'lighthouse'}});
 for(const v of VENUES){
-  const [meters,turns,fast,note,times]=THEMES[v.id];
+  const [meters,turns,fast,note]=THEMES[v.id];
   def('meters_'+v.id,meters,'在'+v.name+'累计游泳里程','venue','all.meters:'+v.id,'m',[200,600,1500,3000,5000,8000,12000]);
   if(v.loop)def('laps_'+v.id,turns,'在'+v.name+'环岛游完的圈数','lengths','all.laps:'+v.id,'圈',[2,5,10,25,50,100],{weight:1.5});
   else{
@@ -54,7 +58,7 @@ for(const v of VENUES){
     def('turns_'+v.id,turns,'在'+v.name+'蹬壁折返的次数','lengths','all.turns:'+v.id,'次',
       [5,20,60,150,300,500].map(n=>Math.max(3,Math.round(n*k/5)*5)));
   }
-  def('fastest_'+v.id,fast,v.name+'最快单'+(v.loop?'圈':'趟')+'用时','speed','all.fastest:'+v.id,'s',times,{order:'min'});
+  def('fastest_'+v.id,fast,v.name+'最快单'+(v.loop?'圈':'趟')+'用时','speed','all.fastest:'+v.id,'s',lengthGoals(v),{order:'min'});
   def('notes_'+v.id,note,'在'+v.name+'触发「'+v.note+'」的次数','explore','all.notes:'+v.id,'次',[1,10,30,80,200]);
 }
 def('session_lengths','往返不息','单次入馆完成的趟数','lengths','all.sessionLengths','趟',[8,16,30,50,80,120]);
@@ -110,7 +114,7 @@ function tierOf(a,read){
   let n=0;
   for(const t of a.tiers){
     const value=read(t.stat);
-    const ok=a.order==='min'?Number.isFinite(value)&&value>0&&value<=t.goal+EPS:value+EPS>=t.goal;
+    const ok=t.order==='min'?Number.isFinite(value)&&value>0&&value<=t.goal+EPS:value+EPS>=t.goal;
     if(!ok)break;n++;
   }
   return n;
@@ -146,9 +150,9 @@ function createAchievements(state,ctx){
     return defs.map(a=>{
       const r=state[a.id]||{reached:0,claimed:0},secret=a.hidden&&!r.reached;
       const next=a.tiers[Math.min(r.reached,a.tiers.length-1)],v=ctx.read(next.stat);
-      // `desc`, `value` and `goal` are the next tier's; `descs` and `goals` list every tier's.
-      return {id:a.id,group:a.group,name:secret?'？？？':a.name,desc:secret?'？？？':next.desc,unit:a.unit,order:a.order,
-        descs:a.tiers.map(t=>secret?'？？？':t.desc),
+      // `desc`, `value`, `goal`, `unit` and `order` are the next tier's; `descs` and `goals` list every tier's.
+      return {id:a.id,group:a.group,name:secret?'？？？':a.name,desc:secret?'？？？':next.desc,unit:next.unit,order:next.order,
+        descs:a.tiers.map(t=>secret?'？？？':t.desc),orders:a.tiers.map(t=>t.order),units:a.tiers.map(t=>t.unit),
         hidden:a.hidden,secret,tier:r.reached,claimed:r.claimed,tiers:a.tiers.length,
         value:Number.isFinite(v)?v:null,goal:next.goal,goals:a.tiers.map(t=>t.goal),
         claimable:r.reached-r.claimed,done:r.reached===a.tiers.length,

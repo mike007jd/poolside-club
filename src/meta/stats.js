@@ -9,7 +9,7 @@ const KEYS={
   meters:'sum',seconds:'sum',strokes:'sum',breaths:'sum',turns:'sum',laps:'sum',lengths:'sum',
   notes:'sum',visits:'sum',nightMeters:'sum',buys:'sum',equips:'sum',dailyTasks:'sum',
   speed:'max',chain:'max',streak:'max',float:'max',sessionMeters:'max',sessionLengths:'max',
-  fastest:'min'
+  fastest:'min',quick0:'sum',quick1:'sum',quick2:'sum'
 };
 const REST=3;
 // What the swimmer kept up, not a peak. `swift<i>` is the longest stretch in metres swum without a
@@ -20,6 +20,17 @@ const REST=3;
 // are a sprint and cost stamina. A turn, a pause, an uneven beat or running out of breath ends both.
 const SWIFT=[1.8,2.15,2.4],BRISK=[100,112,124],SMOOTH=2,EVEN=.15,FOLLOW=.5;
 // `fleet` and `pulse` add up the metres and strokes that counted towards them.
+// Lengths against the clock, per venue, in seconds (achievements.js turns them into goals; check.cjs holds them
+// to simulated swimmers). Unhurried taps make the first, quick taps or steady pulls the second, strong cruise
+// pulls the third; the fourth is out of reach of mashing and needs the boost tempo held in rhythm; the last is
+// a sprint spent well, about 2% above a simulated swimmer who sprints evenly and eases off in time. The lake's
+// laps after the first start at speed, so its times are set from those.
+// `quick<i>` counts the lengths swum in QUICK[i]-th of these or less: the third, the fourth and the last.
+const LENGTH_TIMES={
+  sunset:[26,18.5,15,13.4,12.2],rain:[16,12,9.8,8.85,8.3],baths:[36,25,20.4,18,16.65],
+  station:[52,35,28.4,25,23.4],aurora:[100,67,53.5,47,43.6],canyon:[42,28.5,23,20.4,18.9]
+};
+const QUICK=[2,3,4];
 SWIFT.forEach((_,i)=>{KEYS['swift'+i]='max';KEYS['fleet'+i]='sum';});
 BRISK.forEach((_,i)=>{KEYS['brisk'+i]='max';KEYS['pulse'+i]='sum';});
 const EVENTS=['enter','leave','distance','time','speed','stroke','breath','turn','length','note','float','buy','equip','task'];
@@ -120,7 +131,11 @@ function createStats(state){
       case 'length':
         put('lengths',1,v);
         if(info&&info.loop)put('laps',1,v);
-        if(+data.seconds>0)put('fastest',+data.seconds,v);
+        if(+data.seconds>0){
+          put('fastest',+data.seconds,v);
+          const times=LENGTH_TIMES[v];
+          if(times)QUICK.forEach((n,i)=>{if(+data.seconds<=times[n]+1e-7)put('quick'+i,1,v);});
+        }
         put('sessionLengths',state.session.lengths||0,v,lasting);
         break;
       case 'note':put('notes',1,v);break;
@@ -136,4 +151,4 @@ function createStats(state){
     resetDay(){state.day={};},resetWeek(){state.week={};},
     get continuous(){return streak;}};
 }
-module.exports={createStats,normalize,KEYS,SCOPES,EVENTS,SWIFT,BRISK};
+module.exports={createStats,normalize,KEYS,SCOPES,EVENTS,SWIFT,BRISK,LENGTH_TIMES,QUICK};

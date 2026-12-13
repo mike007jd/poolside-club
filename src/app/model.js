@@ -194,16 +194,17 @@ const ACH_ICON={distance:'dist',venue:'dist',lengths:'laps',speed:'speed',endura
 function achievementRow(a){
   const state=a.claimable?'claim':a.done?'done':'doing';
   // 展示的那一档（从 0 起）：有待领的就是待领的第一档，否则是下一档。
-  const i=a.claimable?a.claimed:Math.min(a.tier,a.tiers-1),goal=a.goals[i],min=a.order==='min';
+  const i=a.claimable?a.claimed:Math.min(a.tier,a.tiers-1),goal=a.goals[i],order=a.orders[i],unit=a.units[i],min=order==='min';
+  // value 是下一档读的那个统计：展示的就是下一档时才用得上。
   const best=a.value==null?null:shown(a.value,a.unit);
   return {
     id:a.id,cat:ACH_CAT[a.group]||'swim',name:a.name,icon:ACH_ICON[a.group]||'trophy',hidden:a.secret,
     // 说明是成就表里的原话。用时类成就越小越好：没达成时 value 留 0，最好成绩单独在 best（还没有成绩是 null），怎么写由界面定。
     desc:a.descs[i],
     tier:i+1,tiers:a.tiers,tierName:a.tiers>1?ROMAN[i]:'',
-    value:state!=='doing'?goal:min?0:Math.min(goal,best||0),goal,unit:a.unit,
+    value:state!=='doing'?goal:min?0:Math.min(goal,best||0),goal,unit,
     reward:{kind:'coin',amount:state==='claim'?a.due.coins:a.reward?a.reward.coins:0},
-    state,order:a.order,best,
+    state,order,best:min&&a.order==='min'?best:null,
     // 一次领取实际到手的全部（待领各档之和）。
     rewards:state==='claim'?[{kind:'coin',amount:a.due.coins},{kind:'xp',amount:a.due.xp}]:[]
   };
