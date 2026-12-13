@@ -269,16 +269,20 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   const sum=list=>list.reduce((n,x)=>({coins:n.coins+x.coins,xp:n.xp+x.xp,tickets:n.tickets+x.tickets,items:n.items.concat(x.items)}),
     {coins:0,xp:0,tickets:0,items:[]});
+  // 能看广告把金币翻倍的领取（成就、每周任务、活跃宝箱；小额的不问，见 ads.js 的 min）。双倍是发奖本身：要在领取之前问。
+  // due 是不看广告会到手的奖励，claim() 照常领并返回到手的；of 把看完广告的返回值换成到手的奖励。
+  function claimOrDouble(title,due,id,arg,claim,of=r=>r){
+    const take=()=>{const r=claim();if(r)granted(title,r);};
+    if(club.offer(id,arg)){take();return;}
+    pop('renderReward',M.rewardPop(club,title,due,{canDouble:true,doubleText:'金币双倍'}),{
+      ok:take,
+      double(){ad(id,arg,r=>{pops.shift();if(r)granted(title+' · 金币双倍',of(r));});return false;}
+    });
+  }
   function claimAchievement(id){
     const a=club.achievements().find(x=>x.id===id);
     if(!a||!a.claimable)return;
-    const take=()=>{const c=club.claimAchievement(id);if(c)granted('成就奖励',c.reward);};
-    // 双倍是发奖本身：要在领取之前问。
-    if(club.offer('achievement_double',{id})){take();return;}
-    pop('renderReward',M.rewardPop(club,a.name,a.due,{canDouble:true,doubleText:'金币双倍'}),{
-      ok:take,
-      double(){ad('achievement_double',{id},c=>{pops.shift();if(c)granted('成就奖励 · 金币双倍',c.reward);});return false;}
-    });
+    claimOrDouble(a.name,a.due,'achievement_double',{id},()=>{const c=club.claimAchievement(id);return c&&c.reward;},c=>c.reward);
   }
   function topup(kind){
     const d=M.topup(club,kind);
@@ -324,6 +328,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         if(!d)return;
         if(d.state==='wait'){say(M.clock(d.seconds)+' 后可以再开');return;}
         ad('free_chest',{},r=>granted('免费宝箱',r));
+      },
+      boost(){
+        if(club.boost==='ready'){say('下一次入馆里程金币 ×'+M.boost(club).mult+'，已经备好');return;}
+        ad('swim_boost',{},r=>say('下一次入馆里程金币 ×'+(r?r.boost:2),'good','coin'));
       }
     },
     hud:{pause}
@@ -377,6 +385,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
           }
         });
       },
+      discount(){ad('shop_discount',{},()=>say('今天买的下一件八折','good','coin'));},
       tryon(arg){ad('try_on',{item:arg},()=>say('试戴成功，下次入馆时戴上','good','check'));}
     },
     achievements:{
@@ -384,18 +393,26 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       tab(arg){top().tab=arg;},
       'claim-ach':claimAchievement,
       'claim-all'(){
-        const got=club.claimAchievements();
-        if(got.length)granted('领取 '+got.length+' 项成就',sum(got.map(x=>x.reward)));
+        const list=club.achievements().filter(a=>a.claimable);
+        if(!list.length)return;
+        const title='领取 '+list.length+' 项成就';
+        claimOrDouble(title,sum(list.map(a=>({tickets:0,...a.due}))),'achievement_double',{all:true},
+          ()=>sum(club.claimAchievements().map(x=>x.reward)),got=>sum(got.map(x=>x.reward)));
       }
     },
     tasks:{
       ...common,
       tab(arg){top().tab=arg;},
       'claim-task'(arg){
-        const [kind,slot]=String(arg).split(':');
-        granted('任务奖励',club.claimTask(kind,+slot));
+        const [kind,slot]=String(arg).split(':'),t=(club.tasks()[kind]||[])[+slot];
+        if(!t||!t.done||t.claimed)return;
+        claimOrDouble('任务奖励',t.reward,'task_double',{kind,slot:+slot},()=>club.claimTask(kind,+slot));
       },
-      'claim-node'(arg){granted('活跃宝箱',club.claimChest(+arg));},
+      'claim-node'(arg){
+        const c=club.tasks().chests.find(x=>x.at===+arg);
+        if(!c||!c.open||c.claimed)return;
+        claimOrDouble('活跃宝箱',c.reward,'task_double',{at:+arg},()=>club.claimChest(+arg));
+      },
       swap(arg){
         const [kind,slot]=String(arg).split(':');
         if(kind==='daily')ad('task_swap',{slot:+slot},r=>say(r&&r.swapped?'换了一条新任务':'没有别的任务可换',r&&r.swapped?'good':''));

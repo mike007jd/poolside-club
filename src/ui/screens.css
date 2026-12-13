@@ -22,7 +22,7 @@
 /* 底部：两列两行。左列上 = 场馆，左列下 = 入口栏；右列上 = 宝箱，右列下 = 入水 */
 .lob-bottom{position:absolute;left:calc(var(--sl) + 1.6rem);right:calc(var(--sr) + 1.6rem);bottom:calc(var(--sb) + 1.2rem);display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:2rem;row-gap:1.5rem;align-items:end}
 .vsel{grid-column:1;grid-row:1;min-width:0;display:flex;flex-direction:column;gap:1.4rem}
-.lob-side{grid-column:2;grid-row:1;display:flex;justify-content:flex-end}
+.lob-side{grid-column:2;grid-row:1;display:flex;flex-direction:column;align-items:flex-end;gap:.4rem}
 .lob-nav{grid-column:1;grid-row:2;justify-self:start;display:flex;margin-left:-1.5rem}
 .join{grid-column:2;grid-row:2;display:flex;justify-content:flex-end}
 /* 场馆标题：一行字。馆名最大，后面只跟池长和个人最佳两个数 */
@@ -58,6 +58,11 @@
 .chest-v{display:inline-flex;align-items:center;gap:.25rem;font-size:1.5rem;line-height:1}
 .chest-v .ic{font-size:1.5rem}
 .chest-go{display:inline-flex;align-items:center;gap:.3rem;height:2.8rem;margin-left:.5rem;padding:0 .9rem;border-radius:.4rem;background:var(--acc);font:800 1.25rem/1 var(--font);color:var(--acc-ink);text-shadow:none}
+.boost{display:flex;align-items:center;gap:.7rem;height:3.6rem;text-shadow:var(--ts)}
+.boost-v{display:inline-flex;align-items:center;gap:.25rem;font-size:1.5rem;line-height:1}
+.boost-v .ic{font-size:1.5rem}
+.boost-on{display:inline-flex;align-items:center;gap:.3rem;margin-left:.5rem;font:700 1.25rem/1 var(--font);color:var(--acc)}
+.boost-on .ic{font-size:1.3rem}
 .chest-time{margin-left:.5rem;font-size:1.45rem;line-height:1;color:var(--txs)}
 .chest.wait .chest-art{filter:grayscale(.75) brightness(.8)}
 .chest.ready .art,.chest.ad .art{animation:pc-wiggle 2.6s ease-in-out infinite}
@@ -120,6 +125,8 @@
 .gd-foot{display:flex;flex-direction:column;gap:1.4rem;flex:none}
 .gd-btns{display:flex;gap:1rem}
 .gd-btns .btn{min-width:0}
+.gd-deal{display:flex;align-items:center;gap:.5rem;align-self:flex-start;min-height:2.8rem;font:600 1.25rem/1 var(--font);color:var(--tx2)}
+.gd-was{margin-left:.5rem;font-size:.82em;opacity:.6;text-decoration:line-through}
 .gd-btns .btn:not(.btn-wide){min-width:9rem}
 .gd-short{display:flex;align-items:center;gap:.6rem;font:600 1.25rem/1 var(--font);color:var(--tx2);white-space:nowrap}
 .gd-short .ic{font-size:1.7rem}

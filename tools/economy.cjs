@@ -6,7 +6,8 @@
 // 输入都带种子，同一份代码两次运行结果相同。
 'use strict';
 const {createGame}=require('../src/game-core.js');
-const {createClub}=require('../src/meta/index.js');
+const {createClub,COIN_METERS}=require('../src/meta/index.js');
+const P=require('../src/meta/shop.js');
 const {VENUES}=require('../src/venues.js');
 const A=require('../src/meta/achievements.js'),D=require('../src/meta/ads.js');
 const {SWIFT,BRISK}=require('../src/meta/stats.js');
@@ -139,77 +140,138 @@ function firstLength(kind,seed=1){
     list:r.got.map(n=>n.achievement+' '+n.from+'→'+n.to)};
 }
 
-// 新号前 minutes 分钟：每次入馆游 stint 秒，离馆后把能领的都领了，在大厅停 lobby 秒再进下一趟。
+// 一次坐下来玩 minutes 分钟：每次入馆游 stint 秒，离馆后把能领的都领了，在大厅停 lobby 秒再进下一趟。
 // 泳券用完就停在大厅。馆选已解锁里最新的一个（新馆的首档成就和水景都在那里）。
-function session(kind,{minutes=30,stint=300,lobby=45,ads=false,seed=1}={}){
-  const w=fresh({ads}),{club}=w,r=rng(seed),plan=PLAYERS[kind](r);
-  const steps=[],start=w.now,left=()=>minutes*60-(w.now-start)/1000;
-  const from={coins:club.coins},log={visits:0,swum:0,mileage:0,level:0,tasks:0,signin:0,achievements:0,ads:0};
+// ads 为真时凡是有的广告都看：入水前的里程加倍、结算再领、免费宝箱、签到 / 任务 / 活跃宝箱 / 成就的金币双倍
+//（双倍先给最值钱的）、泳券用完补券。log 里按来源记金币，其中 ads 是看广告多出来的全部。
+async function sitting(w,plan,log,{minutes=30,stint=300,lobby=45,ads=false}={}){
+  const {club}=w,start=w.now,left=()=>minutes*60-(w.now-start)/1000;
   const take=(key,f)=>{const before=club.coins;f();log[key]+=club.coins-before;};
+  // 看一个广告；多出来的金币记到 ads（base 是不看广告也会到手的那部分，记到 key）。
+  const watch=async(id,arg,key,base=0)=>{
+    const before=club.coins,r=await club.watch(id,arg);
+    if(!r.ok)return false;
+    log.watched[id]=(log.watched[id]||0)+1;
+    if(key)log[key]+=base;
+    log.ads+=club.coins-before-base;log.by[id]=(log.by[id]||0)+club.coins-before-base;
+    return true;
+  };
+  const signin=async()=>{
+    const g=club.signin();
+    if(!g.canSign)return;
+    const base=g.days.find(x=>x.today).reward.coins||0;
+    if(!(ads&&await watch('signin_double',{},'signin',base)))take('signin',()=>club.signIn());
+  };
   const claims=async()=>{
-    if(ads){
-      // 双倍留给最值钱的几项（每日次数在 ads.js）。
-      const best=club.achievements().filter(a=>a.claimable).sort((a,b)=>b.due.coins-a.due.coins).slice(0,D.PLACEMENT.achievement_double.daily);
-      for(const a of best){const before=club.coins;if((await club.watch('achievement_double',{id:a.id})).ok)log.achievements+=club.coins-before;}
+    await signin();
+    // 成就一键全领（看广告时金币双倍）。
+    const owed=due(club);
+    if(owed&&!(ads&&await watch('achievement_double',{all:true},'achievements',owed)))take('achievements',()=>club.claimAchievements());
+    for(const kind of ['weekly','daily']){
+      const todo=club.tasks()[kind].filter(x=>x.done&&!x.claimed).sort((a,b)=>b.reward.coins-a.reward.coins);
+      for(const x of todo)if(!(ads&&await watch('task_double',{kind,slot:x.slot},'tasks',x.reward.coins)))take('tasks',()=>club.claimTask(kind,x.slot));
     }
-    take('achievements',()=>club.claimAchievements());
-    take('tasks',()=>{
-      const t=club.tasks();
-      for(const kind of ['daily','weekly'])t[kind].forEach(x=>{if(x.done&&!x.claimed)club.claimTask(kind,x.slot);});
-      for(const c of club.tasks().chests)if(c.open&&!c.claimed)club.claimChest(c.at);
-    });
+    for(const c of club.tasks().chests.filter(c=>c.open&&!c.claimed).reverse())
+      if(!(ads&&await watch('task_double',{at:c.at},'tasks',c.reward.coins||0)))take('tasks',()=>club.claimChest(c.at));
     take('level',()=>club.claimLevel());
     take('achievements',()=>club.claimAchievements());
+    if(ads)await watch('free_chest');
   };
-  return (async()=>{
-    if(ads){const before=club.coins;await club.watch('signin_double');log.signin+=club.coins-before;}
-    else take('signin',()=>club.signIn());
-    while(left()>stint/3){
-      const open=club.venues().filter(v=>v.entry==='ok');
-      if(!open.length){
-        if(ads&&(await club.watch('tickets')).ok)continue;
-        break;
-      }
-      const v=open[open.length-1];
-      const out=swim(w,v.id,plan,{seconds:Math.min(stint,left())});
-      if(!out)break;
-      log.visits++;log.swum+=out.seconds;log.mileage+=out.settlement.coins;
-      const tier=id=>club.achievements().find(a=>a.id===id).tier;
-      steps.push(v.id+' '+tier('speed')+'/'+tier('cadence'));
-      if(ads){
-        const before=club.coins;
-        await club.watch('settle_double');await club.watch('free_chest');
-        log.ads+=club.coins-before;
-      }
-      club.dismiss();
-      await claims();
-      w.wait(Math.min(lobby,Math.max(0,left())));
+  await claims();
+  while(left()>stint/3){
+    const open=club.venues().filter(v=>v.entry==='ok');
+    if(!open.length){
+      if(ads&&await watch('tickets'))continue;
+      break;
     }
-    const l=club.level(),t=club.totals();
-    return {kind,ads,visits:log.visits,minutesInWater:+(log.swum/60).toFixed(1),meters:Math.round(t.meters),
-      coins:club.coins-from.coins,xp:l.xp,level:l.level,venues:club.venues().filter(v=>v.unlocked).length,
-      from:{mileage:log.mileage,level:log.level,tasks:log.tasks,signin:log.signin,achievements:log.achievements,ads:log.ads},
-      tiers:club.achievements().reduce((n,a)=>n+a.tier,0),
-      // 每次入馆后「破水而出 / 双桨如飞」到了第几档。
-      steps,reached:Object.fromEntries(club.achievements().filter(a=>a.tier).map(a=>[a.id,a.tier]))};
-  })();
+    if(ads)await watch('swim_boost');
+    const v=open[open.length-1];
+    const out=swim(w,v.id,plan,{seconds:Math.min(stint,left())});
+    if(!out)break;
+    log.visits++;log.swum+=out.seconds;
+    const paid=out.settlement.coins,plain=Math.floor(out.settlement.meters/COIN_METERS+1e-7);
+    log.mileage+=plain;log.ads+=paid-plain;if(paid>plain)log.by.swim_boost=(log.by.swim_boost||0)+paid-plain;
+    const tier=id=>club.achievements().find(a=>a.id===id).tier;
+    log.steps.push(v.id+' '+tier('speed')+'/'+tier('cadence'));
+    if(ads)await watch('settle_double');
+    club.dismiss();
+    await claims();
+    w.wait(Math.min(lobby,Math.max(0,left())));
+  }
 }
-module.exports={PLAYERS,NOVICES,rng,pacer,trial,fresh,swim,firstLength,session,due};
+const newLog=()=>({visits:0,swum:0,mileage:0,level:0,tasks:0,signin:0,achievements:0,ads:0,watched:{},by:{},steps:[]});
+// 新号前 minutes 分钟。
+async function session(kind,{minutes=30,stint=300,lobby=45,ads=false,seed=1}={}){
+  const w=fresh({ads}),{club}=w,plan=PLAYERS[kind](rng(seed)),log=newLog(),from=club.coins;
+  await sitting(w,plan,log,{minutes,stint,lobby,ads});
+  const l=club.level(),t=club.totals(),n=Object.values(log.watched).reduce((a,b)=>a+b,0);
+  return {kind,ads,visits:log.visits,minutesInWater:+(log.swum/60).toFixed(1),meters:Math.round(t.meters),
+    coins:club.coins-from,xp:l.xp,level:l.level,venues:club.venues().filter(v=>v.unlocked).length,
+    from:{mileage:log.mileage,level:log.level,tasks:log.tasks,signin:log.signin,achievements:log.achievements,ads:log.ads},
+    watched:log.watched,by:log.by,adCount:n,perAd:n?Math.round(log.ads/n):0,
+    tiers:club.achievements().reduce((n,a)=>n+a.tier,0),
+    // 每次入馆后「破水而出 / 双桨如飞」到了第几档。
+    steps:log.steps,reached:Object.fromEntries(club.achievements().filter(a=>a.tier).map(a=>[a.id,a.tier]))};
+}
+// 新号连着玩 days 天，每天中午坐下来玩 minutes 分钟，不花金币。返回逐日的金币、累计、等级和已开的馆，
+// 以及累计金币第一次够买各稀有度里最贵那件（按标价）是第几天。
+const DEAREST=[3,4,5].map(r=>({rarity:r,price:Math.max(...P.CATALOG.filter(i=>i.rarity===r&&i.price!=null).map(i=>i.price))}));
+async function week(kind,{days=7,minutes=25,stint=300,lobby=45,ads=false,seed=1}={}){
+  const w=fresh({ads}),{club}=w,plan=PLAYERS[kind](rng(seed)),rows=[],from=club.coins,afford={};
+  let watched=0;
+  const by={},count={};
+  for(let day=1;day<=days;day++){
+    const log=newLog(),before=club.coins,t0=w.now;
+    await sitting(w,plan,log,{minutes,stint,lobby,ads});
+    const n=Object.values(log.watched).reduce((a,b)=>a+b,0);watched+=n;
+    for(const k in log.watched){count[k]=(count[k]||0)+log.watched[k];by[k]=(by[k]||0)+(log.by[k]||0);}
+    const total=club.coins-from;
+    for(const d of DEAREST)if(!afford[d.rarity]&&total>=d.price)afford[d.rarity]=day;
+    rows.push({day,coins:club.coins-before,total,ads:log.ads,watched:n,level:club.level().level,
+      venues:club.venues().filter(v=>v.unlocked).length,vip:club.vip});
+    w.wait(86400-(w.now-t0)/1000);
+  }
+  return {kind,ads,rows,afford,watched,by,count,total:club.coins-from};
+}
+module.exports={PLAYERS,NOVICES,rng,pacer,trial,fresh,swim,firstLength,session,week,sitting,due,DEAREST};
 
 if(require.main===module)(async()=>{
   if(process.argv.includes('--first')){
     for(const kind of NOVICES)for(const seed of [1,2,3])console.log(firstLength(kind,seed));
     return;
   }
+  const KINDS=['slow','uneven','mashpull','casual','skilled','expert'];
+  console.log('== 新号前 30 分钟（5 次入馆，每次 5 分钟）==');
   const rows=[];
-  for(const ads of [false,true])for(const kind of ['slow','uneven','mashpull','casual','skilled','expert'])rows.push(await session(kind,{ads}));
-  console.table(rows.map(({from,steps,reached,...r})=>({...r,...Object.fromEntries(Object.entries(from).map(([k,v])=>['￥'+k,v]))})));
-  // 不看广告 / 看满广告：金币、经验、等级，以及看满广告多出来的金币占比。
+  for(const ads of [false,true])for(const kind of KINDS)rows.push(await session(kind,{ads}));
+  console.table(rows.map(({from,steps,reached,watched,by,...r})=>({...r,...Object.fromEntries(Object.entries(from).map(([k,v])=>['￥'+k,v]))})));
+  // 不看广告 / 看满广告：金币、倍率、经验、等级。
   console.table(rows.filter(r=>!r.ads).map(r=>{
     const w=rows.find(x=>x.ads&&x.kind===r.kind);
-    return {kind:r.kind,coins:r.coins,'coins+ads':w.coins,'+%':Math.round((w.coins/r.coins-1)*100),xp:r.xp,'xp+ads':w.xp,level:r.level,'level+ads':w.level};
+    return {kind:r.kind,coins:r.coins,'coins+ads':w.coins,'×':+(w.coins/r.coins).toFixed(2),ads:w.adCount,'coins/ad':w.perAd,xp:r.xp,'xp+ads':w.xp,level:r.level,'level+ads':w.level};
   }));
-  console.table(D.PLACEMENTS.map(p=>({id:p.id,type:p.type,daily:p.daily,cooldown:p.cooldown,reward:JSON.stringify(p.reward)})));
+  // 一分钟游泳值多少金币：上手打法不看广告的里程金币 ÷ 水里的分钟数。各广告位的单次回报按它折成「相当于游几分钟」。
+  const base=rows.find(r=>!r.ads&&r.kind==='casual'),perMinute=base.from.mileage/base.minutesInWater;
+  console.log('== 连玩 7 天（每天 25 分钟，不花金币）==');
+  const weeks=[];
+  for(const kind of process.argv.includes('--all')?KINDS:['slow','casual','skilled'])for(const ads of [false,true])weeks.push(await week(kind,{ads}));
+  for(const w of weeks){
+    console.log(w.kind,w.ads?'看满广告':'不看广告','累计',w.total,'| 买得起最贵的稀有 / 史诗 / 传说（标价 '+DEAREST.map(d=>d.price).join(' / ')+'）是第',
+      DEAREST.map(d=>w.afford[d.rarity]||'>7').join(' / '),'天');
+    console.table(w.rows);
+  }
+  for(const kind of new Set(weeks.map(w=>w.kind))){
+    const [a,b]=[false,true].map(ads=>weeks.find(w=>w.kind===kind&&w.ads===ads));
+    const steady=w=>w.rows.slice(1).reduce((n,r)=>n+r.coins,0)/(w.rows.length-1);
+    console.log(kind,'第 2–7 天日均：不看',Math.round(steady(a)),'看满',Math.round(steady(b)),'倍率',(steady(b)/steady(a)).toFixed(2),
+      '| 按日均推传说（'+DEAREST[2].price+'）：不看约第',Math.ceil(DEAREST[2].price/steady(a)),'天，看满约第',Math.ceil(DEAREST[2].price/steady(b)),'天');
+  }
+  console.log('== 广告位（单次回报取上手打法 7 天里的平均；一分钟游泳 ≈ '+perMinute.toFixed(1)+' 金币）==');
+  const w=weeks.find(x=>x.ads&&x.kind==='casual');
+  console.table(D.PLACEMENTS.map(p=>{
+    const n=w.count[p.id]||0,each=n?w.by[p.id]/n:0;
+    return {id:p.id,type:p.type,daily:p.daily,cooldown:p.cooldown,reward:JSON.stringify(p.reward),'看了几次/7天':n,'单次金币':Math.round(each),'≈游几分钟':each?+(each/perMinute).toFixed(1):''};
+  }));
   for(const r of rows)if(!r.ads)console.log(r.kind,'速度/划频档位逐次入馆',r.steps.join('  '),process.argv.includes('--detail')?JSON.stringify(r.reached):'');
   console.log('成就总档数',A.TOTAL_TIERS,'全部领完的金币',A.ACHIEVEMENTS.reduce((n,a)=>n+a.tiers.reduce((m,t)=>m+t.reward.coins,0),0));
 })();

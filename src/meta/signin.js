@@ -2,13 +2,13 @@
 // Seven-day sign-in loop. A missed day restarts the loop at day one but keeps the total.
 const {obj,int}=require('./profile.js');
 const CYCLE=[
-  {coins:50,xp:20},
-  {coins:60,xp:20,tickets:1},
-  {coins:80,xp:30},
-  {coins:100,xp:30,tickets:2},
-  {coins:120,xp:40},
-  {coins:150,xp:50,tickets:2},
-  {coins:100,xp:60,item:'corona'}
+  {coins:30,xp:20},
+  {coins:40,xp:20,tickets:1},
+  {coins:50,xp:30},
+  {coins:60,xp:30,tickets:2},
+  {coins:70,xp:40},
+  {coins:90,xp:50,tickets:2},
+  {coins:60,xp:60,item:'corona'}
 ];
 function normalize(raw){
   const o=obj(raw);

@@ -7,46 +7,47 @@ const {obj,int,num}=require('./profile.js');
 const DAILY_COUNT=4,WEEKLY_COUNT=3,ACTIVITY=25;
 // id, name ({v} = venue name), stat, goal, coins, xp; `venue` tasks pick an unlocked venue.
 // `unit` is what the goal is told in when it is not a plain count: the stat itself stays in seconds or metres.
-// A day's four tasks and five chests come to about 165 coins and 140 xp, a week's three to about 400 of each:
-// roughly what the same time in the water pays in mileage (5 m a coin, 1 m a point).
+// A day's four tasks and five chests come to about 95 coins and 140 xp, a week's three to about 240 coins and
+// 400 xp: less than half an hour in the water pays in mileage (10 m a coin, 1 m a point). An ad doubles the coins of the
+// weekly tasks and the last two chests (ads.js: claims of 20 coins or more).
 // Turns reset the stroke chain (about 20 per length at 落日湾), so long chains wait for the lake (`level`).
 const task=(id,name,stat,goal,coins,xp,o={})=>({id,name,stat,goal,reward:{coins,xp},...o});
 const DAILY=[
-  task('swim_300','今日游满 300 米','meters',300,15,15),
-  task('swim_800','今日游满 800 米','meters',800,30,30),
-  task('venue_meters','在{v}游满 150 米','meters',150,20,20,{venue:true}),
-  task('venue_lengths','在{v}完成 4 趟','lengths',4,20,20,{venue:true}),
-  task('lengths_10','今日完成 10 趟','lengths',10,20,20),
-  task('turns_6','完成 6 次蹬壁转身','turns',6,15,15),
-  task('chain_16','左右交替连划 16 次','chain',16,15,15),
-  task('chain_40','左右交替连划 40 次','chain',40,30,30,{level:9}),
-  task('breaths_40','今日换气 40 次','breaths',40,15,15),
-  task('notes_2','触发 2 次水景','notes',2,20,20),
-  task('venue_note','在{v}触发一次水景','notes',1,20,20,{venue:true}),
-  task('time_5','今日游泳满 5 分钟','seconds',300,15,15,{unit:'min'}),
-  task('streak_90','连续游 90 秒不停','streak',90,20,20,{unit:'s'}),
-  task('strokes_200','今日划水 200 次','strokes',200,15,15),
-  task('visits_2','今天入馆 2 次','visits',2,15,15),
-  task('buy_1','在腕饰工坊购买一件腕饰','buys',1,15,10,{shop:true}),
-  task('equip_1','更换一次佩戴的腕饰','equips',1,10,10),
-  task('swift_10','保持 1.8 m/s 以上一口气游 10 米','swift0',10,25,25),
-  task('session_200','单次入馆游满 200 米','sessionMeters',200,20,20)
+  task('swim_300','今日游满 300 米','meters',300,5,15),
+  task('swim_800','今日游满 800 米','meters',800,15,30),
+  task('venue_meters','在{v}游满 150 米','meters',150,5,20,{venue:true}),
+  task('venue_lengths','在{v}完成 4 趟','lengths',4,5,20,{venue:true}),
+  task('lengths_10','今日完成 10 趟','lengths',10,5,20),
+  task('turns_6','完成 6 次蹬壁转身','turns',6,5,15),
+  task('chain_16','左右交替连划 16 次','chain',16,5,15),
+  task('chain_40','左右交替连划 40 次','chain',40,15,30,{level:9}),
+  task('breaths_40','今日换气 40 次','breaths',40,5,15),
+  task('notes_2','触发 2 次水景','notes',2,5,20),
+  task('venue_note','在{v}触发一次水景','notes',1,5,20,{venue:true}),
+  task('time_5','今日游泳满 5 分钟','seconds',300,5,15,{unit:'min'}),
+  task('streak_90','连续游 90 秒不停','streak',90,5,20,{unit:'s'}),
+  task('strokes_200','今日划水 200 次','strokes',200,5,15),
+  task('visits_2','今天入馆 2 次','visits',2,5,15),
+  task('buy_1','在腕饰工坊购买一件腕饰','buys',1,5,10,{shop:true}),
+  task('equip_1','更换一次佩戴的腕饰','equips',1,5,10),
+  task('swift_10','保持 1.8 m/s 以上一口气游 10 米','swift0',10,10,25),
+  task('session_200','单次入馆游满 200 米','sessionMeters',200,5,20)
 ];
 const WEEKLY=[
-  task('w_meters','本周游满 5000 米','meters',5000,160,160),
-  task('w_lengths','本周完成 120 趟','lengths',120,140,140),
-  task('w_notes','本周触发 15 次水景','notes',15,120,120),
-  task('w_visits','本周入馆 12 次','visits',12,100,100),
-  task('w_tasks','本周完成 16 条每日任务','dailyTasks',16,160,160),
-  task('w_time','本周累计游泳 60 分钟','seconds',3600,160,160,{unit:'min'}),
-  task('w_chain','本周连划达到 64 次','chain',64,120,120,{level:9}),
-  task('w_strokes','本周划水 3000 次','strokes',3000,120,120)
+  task('w_meters','本周游满 5000 米','meters',5000,100,160),
+  task('w_lengths','本周完成 120 趟','lengths',120,80,140),
+  task('w_notes','本周触发 15 次水景','notes',15,70,120),
+  task('w_visits','本周入馆 12 次','visits',12,60,100),
+  task('w_tasks','本周完成 16 条每日任务','dailyTasks',16,100,160),
+  task('w_time','本周累计游泳 60 分钟','seconds',3600,100,160,{unit:'min'}),
+  task('w_chain','本周连划达到 64 次','chain',64,70,120,{level:9}),
+  task('w_strokes','本周划水 3000 次','strokes',3000,70,120)
 ];
 const POOLS={daily:DAILY,weekly:WEEKLY};
 const CHESTS=[
-  {at:20,reward:{coins:10}},
-  {at:40,reward:{coins:10,xp:10}},
-  {at:60,reward:{coins:15,tickets:1}},
+  {at:20,reward:{coins:5}},
+  {at:40,reward:{coins:5,xp:10}},
+  {at:60,reward:{coins:10,tickets:1}},
   {at:80,reward:{coins:20,xp:20}},
   {at:100,reward:{coins:30,xp:30}}
 ];

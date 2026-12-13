@@ -14,33 +14,33 @@ const CATALOG=[
   ['coral_cord','band','珊瑚红绳',1,'shop',60,{gear:1,base:'#d4352c',trim:'#ffd176'}],
   ['jade_ring','band','碧玉金环',2,'shop',180,{gear:2,base:'#159e86',trim:'#ffdb83'}],
   ['tide_chain','band','潮汐银链',2,'shop',360,{gear:3,base:'#ccddea',trim:'#4483a9'}],
-  ['corona','band','日冕腕甲',3,'signin',660,{gear:4,base:'#dc8b24',trim:'#ffeda7'}],
-  ['aurora_trail','band','极光星轨',4,'shop',1400,{gear:5,base:'#493f96',trim:'#5bf9ea'}],
+  ['corona','band','日冕腕甲',3,'signin',900,{gear:4,base:'#dc8b24',trim:'#ffeda7'}],
+  ['aurora_trail','band','极光星轨',4,'shop',2400,{gear:5,base:'#493f96',trim:'#5bf9ea'}],
   ['shell_braid','band','贝壳编绳',1,'shop',40,null],
   ['sea_glass','band','海玻璃串',2,'shop',240,null],
   ['lantern_cord','band','渔火绳结',2,'chest',200,null],
-  ['ember_thread','band','赤岩焰绳',3,'shop',820,null],
-  ['lighthouse','band','灯塔铜环',3,'achievement',600,null],
-  ['koi_scale','band','锦鲤鳞环',4,'level',1200,null],
-  ['moon_well','band','月井玉镯',5,'shop',3600,null],
+  ['ember_thread','band','赤岩焰绳',3,'shop',1200,null],
+  ['lighthouse','band','灯塔铜环',3,'achievement',800,null],
+  ['koi_scale','band','锦鲤鳞环',4,'level',2000,null],
+  ['moon_well','band','月井玉镯',5,'shop',6000,null],
   ['dive_basic','watch','浅滩潜水表',1,'shop',80,null],
   ['lap_timer','watch','计圈秒表',2,'shop',260,null],
-  ['rain_dial','watch','听雨表盘',3,'shop',720,null],
-  ['reef_chrono','watch','珊瑚计时码表',3,'chest',700,null],
-  ['abyss_gauge','watch','深海压力表',4,'shop',1800,null],
-  ['aurora_compass','watch','极光罗盘表',4,'achievement',1500,null],
-  ['tide_tourbillon','watch','潮汐陀飞轮',5,'shop',4800,null],
-  ['dawn_regatta','watch','晨赛冠军表',5,'level',3000,null],
+  ['rain_dial','watch','听雨表盘',3,'shop',1000,null],
+  ['reef_chrono','watch','珊瑚计时码表',3,'chest',900,null],
+  ['abyss_gauge','watch','深海压力表',4,'shop',3000,null],
+  ['aurora_compass','watch','极光罗盘表',4,'achievement',2500,null],
+  ['tide_tourbillon','watch','潮汐陀飞轮',5,'shop',8000,null],
+  ['dawn_regatta','watch','晨赛冠军表',5,'level',5000,null],
   // Nail lacquers: `nail` is the preset the renderer paints, `color` a swatch for interfaces and
   // `finish` how that swatch is drawn ('pearl' adds an iridescent sheen; plain gloss otherwise).
   ['nail_nude','nail','裸粉',1,'starter',0,{nail:'nude',color:'#e9a3a6'}],
   ['nail_tea','nail','奶茶',2,'shop',180,{nail:'tea',color:'#b08b7e'}],
   ['nail_red','nail','正红',2,'shop',280,{nail:'red',color:'#cc2a31'}],
   ['nail_haze','nail','雾霾蓝',2,'shop',360,{nail:'haze',color:'#8fa3b8'}],
-  ['nail_green','nail','墨绿',3,'shop',660,{nail:'green',color:'#1f5143'}],
-  ['nail_cherry','nail','车厘子',3,'shop',780,{nail:'cherry',color:'#7d1a2e'}],
-  ['nail_pearl','nail','珠光白',4,'shop',1400,{nail:'pearl',color:'#f1ece6',finish:'pearl'}],
-  ['nail_mermaid','nail','人鱼姬',4,'shop',1800,{nail:'mermaid',color:'#4fc4b4',finish:'pearl'}]
+  ['nail_green','nail','墨绿',3,'shop',900,{nail:'green',color:'#1f5143'}],
+  ['nail_cherry','nail','车厘子',3,'shop',1100,{nail:'cherry',color:'#7d1a2e'}],
+  ['nail_pearl','nail','珠光白',4,'shop',2400,{nail:'pearl',color:'#f1ece6',finish:'pearl'}],
+  ['nail_mermaid','nail','人鱼姬',4,'shop',3000,{nail:'mermaid',color:'#4fc4b4',finish:'pearl'}]
 ].map(([id,slot,name,rarity,source,value,look])=>({
   id,slot,name,rarity,source,value,price:source==='shop'?value:null,look,ready:!!look
 }));
@@ -50,7 +50,7 @@ const STARTER='deep_weave';
 const STARTERS=CATALOG.filter(i=>i.source==='starter').map(i=>i.id);
 const SLOT=Object.fromEntries(SLOTS.map(s=>[s.id,s]));
 // Coins paid instead of an item already owned or not yet modelled.
-const refund=item=>Math.max(10,Math.round(item.value*.05)*10);
+const refund=item=>Math.max(10,Math.round(item.value*.02)*10);
 function normalize(raw){
   const o=obj(raw),owned=Object.fromEntries(STARTERS.map(id=>[id,1])),equipped={};
   for(const id of Object.keys(obj(o.owned)))if(ITEMS[id]&&ITEMS[id].ready)owned[id]=1;

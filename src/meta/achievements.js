@@ -13,7 +13,9 @@
 const {VENUES}=require('../venues.js');
 const {obj,int}=require('./profile.js');
 const {SWIFT,BRISK,LENGTH_TIMES,QUICK}=require('./stats.js');
-const PAY=[5,5,5,10,10,15,20,30,40,60,80,100,150,200,300];
+// Coins and experience per tier: the experience keeps the levels moving, the coins leave room for the ads
+// (an ad doubles the coins of a claim).
+const PAY=[5,5,5,5,10,10,15,20,30,40,50,60,80,100,150],XP=[5,5,5,10,10,15,20,30,40,60,80,100,150,200,300];
 const EPS=1e-7;
 const defs=[];
 function def(id,name,desc,group,stat,unit,goals,o={}){
@@ -21,8 +23,8 @@ function def(id,name,desc,group,stat,unit,goals,o={}){
   defs.push({id,name,desc,group,stat,unit,order:o.order||'max',hidden:!!o.hidden,
     tiers:goals.map((g,i)=>{
       const step=typeof g==='number'?{goal:g}:g;
-      const coins=Math.round(PAY[Math.min(i+(o.shift||0),PAY.length-1)]*weight/5)*5;
-      const reward={coins,xp:coins};
+      const at=Math.min(i+(o.shift||0),PAY.length-1),coins=Math.round(PAY[at]*weight/5)*5;
+      const reward={coins,xp:Math.round(XP[at]*weight/5)*5};
       if(o.items&&o.items[i])reward.item=o.items[i];
       return {goal:step.goal,stat:step.stat||stat,desc:step.desc||desc,order:step.order||o.order||'max',unit:step.unit||unit,reward};
     })});

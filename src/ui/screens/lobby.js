@@ -1,10 +1,10 @@
 // 主界面（大厅）。屏幕中间和两侧整片留给 3D 泳馆，控件只在顶上一行和底部两行：
 //   顶行   身份 · 金币 / 泳券 · 活动（到宿主胶囊左边为止，右上角什么都不放）
 //   底部左 当前场馆一行标题 + 场馆照片条；下面一条入口栏（商店 更衣室 任务 签到 成就 排行 设置）
-//   底部右 免费宝箱；下面是入水
-// 动作：profile / topup(coin|ticket) / open(<系统 id>) / chest / venue(<馆 id>) / join / trial / locked / banner
+//   底部右 里程加倍、免费宝箱（上下两行）；下面是入水
+// 动作：profile / topup(coin|ticket) / open(<系统 id>) / chest / boost / venue(<馆 id>) / join / trial / locked / banner
 // 没有数据就整块不出的东西（版面在它们缺席时照样成立）：
-//   player.name 昵称、player.avatar 头像地址（宿主账号的，可能没有：没有昵称不占位，没有头像或图片加载失败显示手型图）；banner 活动横幅；chest 免费宝箱；entries.rank 不为真时没有排行入口；
+//   player.name 昵称、player.avatar 头像地址（宿主账号的，可能没有：没有昵称不占位，没有头像或图片加载失败显示手型图）；banner 活动横幅；chest 免费宝箱；boost 入水前的里程加倍（state 为 'ad' 看广告拿、'ready' 已备好）；entries.rank 不为真时没有排行入口；
 //   topup.coin / topup.ticket 不为真时金币 / 泳券旁没有「+」，也点不动。
 // 宝箱倒计时每秒在变：用 updateLobby(node, d) 就地改，不重建大厅。
 import {el,esc,num,clock,cx} from '../dom.js';
@@ -22,6 +22,14 @@ function chestEntry(c){
     :`<span class="chest-go">${c.state==='ad'?'<i class="adtag"></i>领取':'免费领'}</span>`;
   return `<button class="tap chest ${c.state}" data-act="chest"><span class="chest-art">${chestArt(2)}</span>
 <span class="chest-v n">${icon('coin')}+${c.coins}</span>${go}</button>`;
+}
+
+// 入水前的里程加倍：一行裸字加一枚强调色的小签；已经拿到手时只剩一行强调色的字，不再有按钮的样子
+function boostEntry(b){
+  if(!b)return '';
+  return b.state==='ready'
+    ?`<button class="tap boost ready" data-act="boost"><span class="boost-v n">${icon('coin')}×${b.mult}</span><span class="boost-on">${icon('check')}下一趟生效</span></button>`
+    :`<button class="tap boost ad" data-act="boost"><span class="boost-v n">${icon('coin')}×${b.mult}</span><span class="chest-go"><i class="adtag"></i>下一趟</span></button>`;
 }
 
 // 场馆照片瓦片：名字压在左下角；状态只用一个小角标
@@ -61,7 +69,7 @@ export function renderLobby(d){
       <span class="vsel-meta n">${v.loop?'环道 ':''}${v.length}m</span>${v.best?`<span class="vsel-meta n">最佳 ${num(v.best)}m</span>`:''}</div>
     <div class="vsel-strip">${d.venues.map(x=>venueCard(x,x===v)).join('')}</div>
   </div>
-  <div class="lob-side">${chestEntry(d.chest)}</div>
+  <div class="lob-side">${boostEntry(d.boost)}${chestEntry(d.chest)}</div>
   <nav class="lob-nav">${NAV.filter(([id])=>id!=='rank'||e.rank).map(([id,label])=>nav(id,label,id,b[id])).join('')}</nav>
   <div class="join">${joinButton(d,v,t)}</div>
 </div></div>`);

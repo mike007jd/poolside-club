@@ -1,21 +1,25 @@
 'use strict';
 // Ad placements with daily caps and cooldowns, plus VIP progress from completed rewarded ads.
 // Context rules (for example "needs an unlocked venue") live in the facade.
-// Coins from ads are held by caps, cooldowns and a ceiling per ad, not by small rewards: a new player who watches
-// every ad on offer earns about a fifth to a quarter more in the first half hour (check.cjs holds this to
-// simulated players), and no ad pays experience.
+// Ads are the fast lane: a player who watches what is on offer earns about three times the coins of one who
+// watches none (check.cjs holds this to simulated players), and every single ad is worth minutes of swimming.
+// What holds them is a daily count or a cooldown each. No ad pays experience: levels come from the water.
+// Until the second visit is over only the settlement offer shows (the facade's `early`).
 const {obj,int,num}=require('./profile.js');
 const VIP_ADS=15;
 const PLACEMENTS=[
   // id, type, daily cap, cooldown seconds (minimum gap for interstitials), reward description
   ['tickets','rewarded',6,0,{tickets:3},'补充 3 张泳券'],
-  ['settle_double','rewarded',3,0,{double:'session_coins',cap:25},'离馆结算：本次里程金币再领一份（最多 25 枚）'],
+  ['settle_double','rewarded',12,0,{double:'session_coins',cap:300},'离馆结算：本次里程金币再领一份'],
+  ['swim_boost','rewarded',6,0,{boost:2},'下一次入馆里程金币 ×2'],
+  ['free_chest','rewarded',8,600,{coins:[100,140]},'免费宝箱：随机金币'],
   ['signin_double','rewarded',1,0,{double:'signin'},'签到金币与泳券双倍（经验、腕饰不翻倍）'],
+  ['task_double','rewarded',6,0,{double:'task',min:20},'任务与活跃宝箱金币双倍（20 枚起，经验不翻倍）'],
+  ['achievement_double','rewarded',6,0,{double:'achievement',min:20},'成就奖励金币双倍（一次领取 20 枚起，可一键全领，经验不翻倍）'],
+  ['shop_discount','rewarded',1,0,{discount:.8},'今天在工坊买的下一件八折'],
   ['task_swap','rewarded',1,0,{swap:'daily'},'更换一条今日任务'],
-  ['free_chest','rewarded',4,2400,{coins:[20,40]},'免费宝箱：随机金币'],
   ['venue_trial','rewarded',3,0,{pass:'venue'},'未解锁场馆试游一次'],
   ['try_on','rewarded',3,0,{trial:'item'},'试戴一件未拥有腕饰一次入馆'],
-  ['achievement_double','rewarded',2,0,{double:'achievement'},'成就奖励金币双倍（经验不翻倍）'],
   ['leave_break','interstitial',3,300,null,'离馆插屏（本次游满 3 分钟）']
 ].map(([id,type,daily,cooldown,reward,label])=>({id,type,daily,cooldown,reward,label}));
 const PLACEMENT=Object.fromEntries(PLACEMENTS.map(p=>[p.id,p]));

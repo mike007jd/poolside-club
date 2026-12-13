@@ -16,11 +16,11 @@ function levelOf(xp){
 }
 // Reward for reaching `level` (2..MAX).
 function rewardOf(level){
-  const r={coins:10*level};
+  const r={coins:5*level};
   if(level%3===0)r.tickets=2;
   if(level===10)r.item='koi_scale';
   if(level===20)r.item='dawn_regatta';
-  if(level===MAX)r.coins+=500;
+  if(level===MAX)r.coins+=250;
   return r;
 }
 const unlockOf=id=>(VENUES.find(v=>v.id===id)||{unlockLevel:Infinity}).unlockLevel;

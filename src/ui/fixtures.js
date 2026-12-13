@@ -32,7 +32,7 @@ export const venues=[
 // 手环的图按 id 对应 src/ui/img/band-<id>.webp。月井玉镯在运营层里还没有模型，这里标成 ready 只为了演示传说级的质感。
 const FROM={signin:['七日签到第七天赠送','checkin'],achievement:['成就奖励','achievements'],chest:['活跃宝箱掉落','tasks'],level:['泳社等级奖励','']};
 const G=(id,slot,name,rarity,source,price,o={})=>{
-  const g={id,slot,name,rarity,price:source==='shop'?price:0,ready:true,owned:false,equipped:false,isNew:false,trial:true,trying:false,source:'',go:'',desc:'',color:'',finish:'',...o};
+  const g={id,slot,name,rarity,price:source==='shop'?price:0,ready:true,owned:false,equipped:false,isNew:false,was:0,discount:false,trial:true,trying:false,source:'',go:'',desc:'',color:'',finish:'',...o};
   if(g.owned||!g.ready)g.trial=false;
   if(!g.owned&&FROM[source])[g.source,g.go]=FROM[source];
   return g;
@@ -84,7 +84,9 @@ export const lobby={
   // 各入口的角标：true = 红点，数字 = 数字角标，字符串 = 文字小旗，0/false = 无
   badges:{checkin:true,tasks:3,achievements:5,rank:0,shop:'新品',locker:0,settings:0},
   // 免费宝箱（没有就不出）。state: 'ready' 可直接领 | 'ad' 看广告领 | 'wait' 冷却中；coins 是写在箱子旁的字（一个范围）
-  chest:{state:'ad',coins:'20–60',seconds:0,left:3},
+  chest:{state:'ad',coins:'100–140',seconds:0,left:3},
+  // 入水前的里程加倍（没有就不出）。state: 'ad' 看广告拿 | 'ready' 已备好，下一次入馆生效
+  boost:{state:'ad',mult:2},
   topup:topupOn,
   // 有数据才出的入口：排行榜现在没有数据，模型给的是 false
   entries:{rank:true},
@@ -321,7 +323,7 @@ export const confirmBuy={title:'确认购买',text:'',ok:'购买',cancel:'再看
 export const topup={
   kind:'coin',
   offers:[
-    {id:'free_chest',ad:true,reward:{kind:'coin',amount:20},left:3,max:4,note:'今天还可以领 3 次 · 随机 20–40 枚'},
+    {id:'free_chest',ad:true,reward:{kind:'coin',amount:20},left:3,max:4,note:'今天还可以领 3 次 · 随机 100–140 枚'},
     {id:'tickets',ad:true,reward:{kind:'ticket',amount:3},left:1,max:6,note:'今天还可以领 1 次'}
   ]
 };

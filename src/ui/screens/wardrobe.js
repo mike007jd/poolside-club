@@ -3,12 +3,12 @@
 // 「预览」= 点了卡片在右侧看大图；「佩戴」= 真正换上。还没有模型的款（ready:false）只给剪影和「即将上架」。
 // 槽位：手环 / 手表 / 美甲。商店里没有可上架商品的槽位不出页签。
 // 商品字段跟视图模型（src/app/model.js 的 wardrobe）一致：
-//   price 为 0 表示不卖，这时 source 是一句来源、go 是「去看看」打开的界面；trial 现在能看广告试戴；trying 已经试戴上了；
+//   price 为 0 表示不卖，这时 source 是一句来源、go 是「去看看」打开的界面；trial 现在能看广告试戴；discount 现在能看广告拿今天的八折（动作 discount）；was 是八折生效时的原价（0 为没有折扣）；trying 已经试戴上了；
 //   color 美甲的甲色，finish 质感（'pearl' 珠光）；desc 一句说明；isNew 新品角标。
 // 美甲槽里没有甲色的那一件（模型里叫「本色」）就是卸下：画成没涂的本甲，排在第一格，佩戴它等于卸掉；
 // 已经涂着别的颜色时，详情里的「卸掉」发的也是佩戴它。
 // 金币不够时的「领金币」读 d.topup.coin，为假不画。
-// 动作：slot(<槽位>) / preview(<商品>) / buy / equip / tryon / topup(coin) / open(swimmer|shop|checkin|tasks|achievements) / close
+// 动作：slot(<槽位>) / preview(<商品>) / buy / equip / tryon / discount / topup(coin) / open(swimmer|shop|checkin|tasks|achievements) / close
 import {el,esc,num,cx} from '../dom.js';
 import {icon} from '../icons.js';
 import {gearArt,gearHero,nailArt} from '../art.js';
@@ -27,7 +27,7 @@ function card(g,on,coins){
     :bare(g)?'<span class="gcard-foot own">卸掉</span>'
     :g.owned?'<span class="gcard-foot own">已拥有</span>'
     :!g.price?'<span class="gcard-foot src">活动获得</span>'
-    :`<span class="gcard-foot n${g.price>coins?' short':''}">${icon('coin')}${num(g.price)}</span>`;
+    :`<span class="gcard-foot n${g.price>coins?' short':''}">${icon('coin')}${num(g.price)}${g.was?`<s class="gd-was">${num(g.was)}</s>`:''}</span>`;
   return `<button class="${cx('tap gcard','r'+g.rarity,on&&'on',g.equipped&&'equipped',soon(g)&&'soon')}" data-act="preview" data-arg="${g.id}">
 <span class="gcard-art">${gearArt(g)}</span>
 <span class="gcard-name">${esc(g.name)}</span>${foot}${g.isNew&&!g.owned&&!soon(g)?'<i class="flag">新</i>':''}</button>`;
@@ -38,11 +38,14 @@ function actions(g,none,d){
   if(soon(g))return `<div class="gd-btns">${btn('即将上架',{kind:'off',disabled:true,wide:true})}</div>`;
   if(g.equipped)return `<div class="gd-btns">${none&&none!==g?btn('卸掉',{kind:'plain',act:'equip',arg:none.id,wide:true}):btn(word(g,1),{kind:'off',ic:'check',disabled:true,wide:true})}</div>`;
   if(g.owned)return `<div class="gd-btns">${btn(word(g,0),{act:'equip',arg:g.id,wide:true})}</div>`;
+  // 八折：能看广告拿的时候按钮上方多一行可点的字（不占按钮位，三枚并排在窄屏会把「购买」挤出去）；已经生效时价格旁边划掉原价
+  const off=g.discount?`<button class="tap gd-deal" data-act="discount" data-arg="${esc(g.id)}"><i class="adtag"></i>看广告，今天下一件八折</button>`:'';
+  const was=g.was?`<s class="gd-was n">${num(g.was)}</s>`:'';
   const tryon=g.trying?btn(word(g,3),{kind:'off',disabled:true}):g.trial?btn(word(g,2),{kind:'plain',ad:true,act:'tryon',arg:g.id}):'';
   if(!g.price)return `${g.source?`<p class="gd-note">${icon('gift')}${esc(g.source)}</p>`:''}<div class="gd-btns">${tryon}${g.go?btn('去看看',{kind:tryon?'plain':'main',act:'open',arg:g.go,wide:true}):''}</div>`;
   if(g.price>coins)return `<div class="gd-short">${icon('coin')}<span class="gd-short-t">还差 <b class="n">${num(g.price-coins)}</b></span>${bar(coins,g.price,{kind:'acc'})}</div>
-<div class="gd-btns">${tryon}${d.topup&&d.topup.coin?btn('领金币',{act:'topup',arg:'coin',wide:true}):btn('金币不够',{kind:'off',disabled:true,wide:true})}</div>`;
-  return `<div class="gd-btns">${tryon}${btn('购买',{act:'buy',arg:g.id,wide:true,sub:icon('coin')+num(g.price)})}</div>`;
+${off}<div class="gd-btns">${tryon}${d.topup&&d.topup.coin?btn('领金币',{act:'topup',arg:'coin',wide:true}):btn('金币不够',{kind:'off',disabled:true,wide:true})}</div>`;
+  return `${off}<div class="gd-btns">${tryon}${btn('购买',{act:'buy',arg:g.id,wide:true,sub:icon('coin')+num(g.price)+was})}</div>`;
 }
 
 // 页签图标：美甲用现在涂着的那一色的甲片，其余是实物小图

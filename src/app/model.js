@@ -16,14 +16,15 @@ const shown=(v,unit)=>!Number.isFinite(v)?0:unit==='m/s'?Math.round(v*100)/100:N
 const untilTomorrow=now=>Math.max(0,Math.ceil((nextDay(now)-now)/1000));
 // 周一零点换周。
 const untilNextWeek=now=>untilTomorrow(now)+(6-(dayOf(now)+3)%7)*DAY;
-// 这个宿主此刻有没有广告可播（没配置广告位、单馆预览都算没有）。具体点位还要各自问 club.offer。
+// 这个宿主此刻有没有广告可播（没配置广告位、单馆预览、新号头两趟没游完都算没有：头两趟只露结算再领）。具体点位还要各自问 club.offer。
 function adsOn(club){
   const why=club.offer('free_chest');
-  return why!=='unavailable'&&why!=='preview';
+  return why!=='unavailable'&&why!=='preview'&&why!=='early';
 }
 const AD_REASON={unavailable:'广告暂不可用',preview:'预览模式没有广告',busy:'广告正在播放',active:'离馆后才能领取',
   cap:'今天的次数用完了，明天再来',cooldown:'再等一会儿就能领',full:'泳券是满的，先去游一趟',vip:'会员不需要泳券',
-  signed:'今天已经签到',none:'没有可翻倍的奖励',invalid:'现在领不了',short:''};
+  signed:'今天已经签到',none:'没有可翻倍的奖励',invalid:'现在领不了',short:'',
+  early:'再游一趟就有了',small:'这点奖励不用看广告',held:'已经有一份了，先用掉'};
 const adReason=why=>AD_REASON[why]||'广告暂不可用';
 
 // 美甲的色卡：甲色和质感（finish 为 'pearl' 的两款多一层珠光），都来自商店表的 look。
@@ -67,9 +68,15 @@ function venue(club,v,thumb){
 // 免费宝箱只有看广告一条路：没有广告就没有入口。
 function chest(club,now){
   const p=club.ads().find(x=>x.id==='free_chest'),[lo,hi]=PLACEMENT.free_chest.reward.coins;
-  if(p.reason==='unavailable'||p.reason==='preview'||p.reason==='active')return null;
+  if(p.reason==='unavailable'||p.reason==='preview'||p.reason==='active'||p.reason==='early')return null;
   const wait=p.reason==='cap'?untilTomorrow(now):p.reason==='cooldown'?p.wait:0;
   return {state:wait?'wait':'ad',coins:lo+'–'+hi,seconds:wait,left:p.left};
+}
+// 入水前的里程加倍：ad 现在能看广告拿一份；ready 已经拿到，下一次入馆生效。拿不了（没广告、今天用完）就没有入口。
+function boost(club){
+  const mult=PLACEMENT.swim_boost.reward.boost;
+  if(club.boost==='ready')return {state:'ready',mult};
+  return club.offer('swim_boost')?null:{state:'ad',mult};
 }
 function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
   const w=club.wallet(),l=club.level(),b=club.badges(),ads=adsOn(club);
@@ -83,7 +90,7 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     venues,selected:on.id,
     // 成就红点数的是可领的条目（一次领取会把同一条里攒下的各档一起领走），和成就面板页签上的数字一致。
     badges:{checkin:!!b.signin,tasks:b.tasks+b.chests,achievements:club.achievements().filter(a=>a.claimable).length,rank:0,shop:0,locker:0,settings:0},
-    chest:chest(club,now),
+    chest:chest(club,now),boost:boost(club),
     banner:null,
     // 「+」只在真有获取途径时才有意义：金币是免费宝箱，泳券是看广告补券。
     topup:{coin:ads,ticket:ads&&!w.vip},
@@ -154,6 +161,8 @@ function result(club,{before=null,thumb=()=>''}={}){
     coins:r.coins,xp,
     level:{level:from.level,xp:cap(from)?1:from.into,xpNext:cap(from)?1:from.need,gained:before&&!cap(from)?Math.max(0,l.xp-from.xp):0},
     canDouble:!club.offer('settle_double'),
+    // 这一趟的里程金币是不是加倍过的（入水前看过广告）：coins 已经是加倍后的数。
+    boosted:!!r.boosted,
     // 翻倍实际再发的金币（有封顶，见 ads.js），不一定等于 coins。
     double:r.double
   };
@@ -167,6 +176,8 @@ const BARE='nail_none';
 function item(club,i){
   const src=!i.owned&&SOURCE[i.source]||['',''];
   return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,price:i.price||0,ready:i.ready,owned:i.owned,equipped:i.equipped,isNew:false,
+    // was：八折生效时的原价（没有折扣为 0）；discount：现在能看广告拿今天的八折。
+    was:i.was||0,discount:i.onSale&&!i.owned&&!club.offer('shop_discount'),
     // trial：现在能不能看广告试戴；trying：已经试戴上了，下次入馆生效。
     trial:i.ready&&!i.owned&&!i.trial&&!club.offer('try_on',{item:i.id}),trying:i.trial,
     source:src[0],go:src[1],desc:i.trial?'试戴中，下次入馆时戴上，离馆后归还':'',...swatch(i)};
@@ -175,7 +186,7 @@ function wardrobe(club,{mode='shop',slot='',selected=''}={}){
   const shop=club.shop(),w=club.wallet(),items=shop.items.map(i=>item(club,i));
   const nail=shop.slots.find(x=>x.id==='nail');
   if(nail)items.splice(items.findIndex(i=>i.slot==='nail'),0,{id:BARE,slot:'nail',name:'本色',rarity:1,price:0,ready:true,owned:true,
-    equipped:!nail.equipped,isNew:false,trial:false,trying:false,source:'',go:'',desc:'不涂甲油',color:'',finish:''});
+    equipped:!nail.equipped,isNew:false,was:0,discount:false,trial:false,trying:false,source:'',go:'',desc:'不涂甲油',color:'',finish:''});
   // 没有可上架商品的槽位（目前是手表）不出页签。
   const slots=shop.slots.filter(x=>items.some(i=>i.slot===x.id&&i.ready)).map(x=>({id:x.id,name:x.name,icon:SLOT_ICON[x.id]||'band',badge:0}));
   const ids=slots.map(x=>x.id),ads=adsOn(club);
@@ -301,7 +312,7 @@ function topup(club,kind){
   const ads=Object.fromEntries(club.ads().map(p=>[p.id,p])),offers=[];
   function add(id,reward,extra=''){
     const p=ads[id];
-    if(!p||['unavailable','preview','vip'].includes(p.reason))return;
+    if(!p||['unavailable','preview','vip','early'].includes(p.reason))return;
     const state=!p.left?'out':p.reason==='cooldown'?'wait':p.reason==='full'?'full':p.reason?'off':'ready';
     offers.push({id,ad:true,reward,left:p.left,max:p.daily,state,disabled:state!=='ready',seconds:state==='wait'?p.wait:0,
       note:state==='wait'?clock(p.wait)+' 后可以再领':state==='full'?'泳券满了，用掉再来':state==='out'?'今天领完了，明天再来'
@@ -312,5 +323,5 @@ function topup(club,kind){
   return {kind:kind==='ticket'?'ticket':'coin',offers};
 }
 
-module.exports={lobby,chest,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,
+module.exports={lobby,chest,boost,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,
   rewardPop,gearPop,levelPop,topup,rewards,adsOn,adReason,clock,BARE,GEARS,ROMAN};

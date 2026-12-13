@@ -9,8 +9,12 @@ const {createProfile,obj,int,num}=require('./profile.js');
 const S=require('./stats.js'),A=require('./achievements.js'),T=require('./tasks.js');
 const G=require('./signin.js'),P=require('./shop.js'),L=require('./level.js'),D=require('./ads.js');
 const TICKET_CAP=5;
+// Mileage: a coin every COIN_METERS, a point of experience every metre.
+const COIN_METERS=10;
+// The settlement offer and the leave interstitial aside, ads wait until this many visits are over.
+const EARLY_VISITS=2;
 const PLAY=new Set(['distance','time','speed','stroke','breath','turn','length','note','float']);
-const TARGETED=new Set(['task_swap','venue_trial','try_on','achievement_double']);
+const TARGETED=new Set(['task_swap','venue_trial','try_on','achievement_double','task_double']);
 // Lacquer put on the first time a hand type is picked: an item every profile owns.
 const FIRST_NAIL={female:'nail_nude'};
 const META_KEYS=['level','meta.venues','meta.notes','shop.owned','shop.rare','shop.band','signin.total','signin.best'];
@@ -21,7 +25,11 @@ function normalize(raw){
   return {
     day:Number.isFinite(o.day)?o.day:null,week:Number.isFinite(o.week)?o.week:null,
     coins:int(o.coins),tickets:int(o.tickets),
-    active:findVenue(o.active)?o.active:'',passes,trial:item&&item.ready?{item:trial}:null,
+    active:findVenue(o.active)?o.active:'',passes,
+    // The mileage boost bought with an ad: 'ready' for the next visit, 'on' during it.
+    boost:o.boost==='ready'||(o.boost==='on'&&findVenue(o.active))?o.boost:'',
+    // The day an ad's shop discount is good for, until it is spent.
+    discount:Number.isFinite(o.discount)?o.discount:null,trial:item&&item.ready?{item:trial}:null,
     // '' until the player has picked a hand.
     hand:o.hand&&presets.hand(o.hand)===o.hand?o.hand:'',
     settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,vibrate:set.vibrate!==false},
@@ -148,24 +156,27 @@ function createClub(host={},preview=false){
       else if(!ads.vip)d.tickets--;
     }
     d.active=id;settlement=null;
+    if(!preview&&d.boost==='ready')d.boost='on';
     stats.apply('enter',{},{venue:id});
     settle();save();return true;
   }
+  // Coins per COIN_METERS on this visit.
+  const mileage=()=>d.boost==='on'?D.PLACEMENT.swim_boost.reward.boost:1;
   function session(){
     if(!d.active)return null;
     const g=k=>stats.get('session',k);
     return {venue:d.active,meters:g('meters'),seconds:g('seconds'),lengths:g('lengths'),strokes:g('strokes'),
-      breaths:g('breaths'),notes:g('notes'),chain:g('chain'),coins:Math.floor(g('meters')/5+1e-7),
+      breaths:g('breaths'),notes:g('notes'),chain:g('chain'),coins:Math.floor(g('meters')/COIN_METERS+1e-7)*mileage(),boosted:d.boost==='on',
       continuous:stats.continuous,trial:d.trial&&d.trial.item};
   }
   function leave(){
     if(!d.active)return null;
     const s=session();
     stats.apply('leave',{},{venue:d.active});
-    d.active='';d.trial=null;
-    settlement={venue:s.venue,meters:s.meters,seconds:s.seconds,lengths:s.lengths,coins:s.coins,double:0,interstitial:false};
-    // Offer the doubled mileage coins once, for visits of at least 25 m.
-    if(s.coins>=5){settlement.double=Math.min(D.PLACEMENT.settle_double.reward.cap,s.coins);if(offer('settle_double'))settlement.double=0;}
+    d.active='';d.trial=null;d.boost=d.boost==='on'?'':d.boost;
+    settlement={venue:s.venue,meters:s.meters,seconds:s.seconds,lengths:s.lengths,coins:s.coins,boosted:s.boosted,double:0,interstitial:false};
+    // Offer the visit's mileage coins once more (boost included), for visits of at least 50 m.
+    if(s.meters>=50){settlement.double=Math.min(D.PLACEMENT.settle_double.reward.cap,s.coins);if(offer('settle_double'))settlement.double=0;}
     settlement.interstitial=!offer('leave_break');
     save();return {...settlement};
   }
@@ -180,7 +191,7 @@ function createClub(host={},preview=false){
       const before=stats.get('all','meters');
       stats.apply(type,data,ctx);
       const after=stats.get('all','meters');
-      d.coins+=Math.floor(after/5+1e-7)-Math.floor(before/5+1e-7);
+      d.coins+=(Math.floor(after/COIN_METERS+1e-7)-Math.floor(before/COIN_METERS+1e-7))*mileage();
       const xp=Math.floor(after+1e-7)-Math.floor(before+1e-7);
       settle(xp&&gainXp(xp)?['level']:[]);
     }else{
@@ -197,20 +208,21 @@ function createClub(host={},preview=false){
     const reward=sum(c.rewards.map(r=>grant(r,mult,1)));
     save();return {id,from:c.from,to:c.to,reward};
   }
-  function claimAchievements(){
-    const out=achievements.ids().map(id=>claimAchievement(id)).filter(Boolean);
+  function claimAchievements(mult=1){
+    const out=achievements.ids().map(id=>claimAchievement(id,mult)).filter(Boolean);
     return out;
   }
-  function claimTask(kind,slot){
+  // `mult` is the ad's: coins and tickets, never experience.
+  function claimTask(kind,slot,mult=1){
     const c=tasks.claim(kind,slot);
     if(!c)return null;
     for(const at of c.chests)notify('chest',{at});
-    const reward=grant(c.reward);save();return reward;
+    const reward=grant(c.reward,mult,1);save();return reward;
   }
-  function claimChest(at){
+  function claimChest(at,mult=1){
     const r=tasks.claimChest(at);
     if(!r)return null;
-    const reward=grant(r);save();return reward;
+    const reward=grant(r,mult,1);save();return reward;
   }
   function claimLevel(){
     const list=level.claim().map(c=>({level:c.level,reward:grant(c.reward)}));
@@ -227,10 +239,17 @@ function createClub(host={},preview=false){
   }
 
   // Shop.
-  function buy(id){
+  // The price today: an ad's discount takes a fifth off the next thing bought that day.
+  const onSale=()=>d.discount!=null&&d.discount===d.day;
+  function priceOf(id){
     const price=shop.priceOf(id);
+    return price!=null&&onSale()?Math.ceil(price*D.PLACEMENT.shop_discount.reward.discount/10)*10:price;
+  }
+  function buy(id){
+    roll();
+    const price=priceOf(id);
     if(price==null||price>d.coins)return false;
-    d.coins-=price;shop.grant(id);
+    d.coins-=price;shop.grant(id);d.discount=null;
     stats.apply('buy');settle(['shop.owned','shop.rare','shop.band']);save();return true;
   }
   function equip(id){
@@ -264,7 +283,18 @@ function createClub(host={},preview=false){
     if(d.active)return 'active';
     const why=ads.check(id,now());
     if(why)return why;
+    if(id!=='settle_double'&&stats.get('all','visits')<EARLY_VISITS)return 'early';
+    if(id==='leave_break'&&stats.get('all','visits')<=EARLY_VISITS)return 'early';
     switch(id){
+      case 'swim_boost':return d.boost?'held':null;
+      case 'shop_discount':return onSale()?'held':null;
+      case 'task_double':{
+        const t=tasks.list();
+        const min=D.PLACEMENT.task_double.reward.min;
+        if(arg.at!=null){const c=t.chests.find(c=>c.at===arg.at);return !(c&&c.open&&!c.claimed)?'invalid':(c.reward.coins||0)>=min?null:'small';}
+        const x=(t[arg.kind]||[])[arg.slot];
+        return !(x&&x.done&&!x.claimed)?'invalid':(x.reward.coins||0)>=min?null:'small';
+      }
       case 'tickets':return ads.vip?'vip':d.tickets>=TICKET_CAP?'full':null;
       case 'settle_double':return settlement&&settlement.double?null:'none';
       case 'signin_double':return signin.can(d.day)?null:'signed';
@@ -277,7 +307,12 @@ function createClub(host={},preview=false){
         const item=P.ITEMS[arg.item];
         return item&&item.ready&&!shop.owns(arg.item)?null:'invalid';
       }
-      case 'achievement_double':return achievements.pending(arg.id)>0?null:'invalid';
+      // One achievement, or with `all` everything waiting; an ad is not offered for small change.
+      case 'achievement_double':{
+        const list=achievements.list().filter(a=>a.pending.length&&(arg.all||a.id===arg.id));
+        if(!list.length)return 'invalid';
+        return list.reduce((n,a)=>n+a.pending.reduce((m,r)=>m+r.coins,0),0)>=D.PLACEMENT.achievement_double.reward.min?null:'small';
+      }
       case 'leave_break':
         return ads.vip?'vip':settlement&&settlement.seconds>=D.BREAK_AFTER?null:'short';
     }
@@ -292,7 +327,10 @@ function createClub(host={},preview=false){
       case 'free_chest':{const [lo,hi]=D.PLACEMENT.free_chest.reward.coins;return grant({coins:lo+Math.floor(random()*(hi-lo+1))});}
       case 'venue_trial':d.passes[arg.venue]=1;return {pass:arg.venue};
       case 'try_on':d.trial={item:arg.item};return {trial:arg.item};
-      case 'achievement_double':return claimAchievement(arg.id,2);
+      case 'achievement_double':return arg.all?claimAchievements(2):claimAchievement(arg.id,2);
+      case 'swim_boost':d.boost='ready';return {boost:D.PLACEMENT.swim_boost.reward.boost};
+      case 'shop_discount':d.discount=d.day;return {discount:D.PLACEMENT.shop_discount.reward.discount};
+      case 'task_double':return arg.at!=null?claimChest(arg.at,2):claimTask(arg.kind,arg.slot,2);
     }
     return null;
   }
@@ -366,7 +404,11 @@ function createClub(host={},preview=false){
       ({coins:n.coins+(r.coins||0),xp:n.xp+(r.xp||0),items:r.item?n.items.concat(r.item):n.items}),{coins:0,xp:0,items:[]})})),
     tasks:()=>(roll(),{...tasks.list(),swapLeft:ads.left('task_swap')}),
     signin:()=>{roll();const g=signin.status(d.day);g.days.forEach(x=>{x.reward=payable(x.reward);});return g;},
-    shop:()=>({coins:d.coins,slots:P.SLOTS.map(s=>({...s,equipped:d.shop.equipped[s.id]||null})),items:shop.list(d.trial&&d.trial.item)}),
+    shop:()=>(roll(),{coins:d.coins,slots:P.SLOTS.map(s=>({...s,equipped:d.shop.equipped[s.id]||null})),items:shop.list(d.trial&&d.trial.item).map(i=>{
+      // `was` is the list price while an ad's discount is on.
+      const price=i.onSale&&!i.owned&&onSale()?priceOf(i.id):i.price;
+      return price!==i.price?{...i,price,was:i.price}:i;
+    })}),
     hands:()=>Object.entries(presets.HANDS).map(([id,h])=>({id,name:h.name,selected:d.hand===id})),
     level:()=>{const l=level.info();if(l.next)l.next.reward=payable(l.next.reward);return l;},
     // `ready` ignores the per-target check of placements that take an argument.
@@ -384,6 +426,8 @@ function createClub(host={},preview=false){
     get hand(){return d.hand;},
     get coins(){return d.coins;},
     get tickets(){roll();return d.tickets;},
+    // '' | 'ready' (the next visit pays double mileage) | 'on' (this one does).
+    get boost(){return d.boost;},
     get vip(){return ads.vip;},
     get busy(){return pending;},
     get continuous(){return stats.continuous;},
@@ -391,4 +435,4 @@ function createClub(host={},preview=false){
   };
   return club;
 }
-module.exports={createClub,validKey,TICKET_CAP,FIRST_NAIL,normalize};
+module.exports={createClub,validKey,TICKET_CAP,COIN_METERS,EARLY_VISITS,FIRST_NAIL,normalize};
