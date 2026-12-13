@@ -211,9 +211,10 @@ function turn(a,b){
   const k=unit(axis);
   return p=>add(add(mul(p,cs),mul(cross(k,p),sn)),mul(k,dot(k,p)*(1-cs)));
 }
-// 游戏骨架的静止姿态（现行动画按它调的）：四指几乎并拢、各自的偏角，拇指贴向食指并略低于掌面。
+// 游戏骨架的静止姿态（现行动画按它调的）：四指几乎并拢、各自的偏角，拇指与手臂轴线成约 25°、略低于掌面。
+// 拇指不能再收：模型的拇指是张开的，收过 25° 虎口的皮就在食指根下面挤出一道缝。手型标记的 rest 可改这个方向。
 // 角度是手指轴线在掌面内偏离手臂轴线的度数，拇指是腕掌关节到指尖的方向。
-const REST={yaw:[-3.6,-.8,2,5.9],thumb:[-27,-11,85]};
+const REST={yaw:[-3.6,-.8,2,5.9],thumb:[-40,-5,85]};
 // 腕部弯折区和各关节的蒙皮过渡半径（毫米），与程序化手一致：art/handtypes.cjs 的 rig.hinge / span / reach。
 // web：离食指轴线多远（往拇指一侧，毫米）食指的权重收完、拇指的权重才开始。crease：掌指关节掌侧过渡带前移量。
 const RIG={hinge:11,span:35,reach:[14,6.8],saddle:18,thumbCore:11,thumbEdge:25,web:[9,14,16,27],crease:9};
@@ -313,7 +314,7 @@ function nearest(pos,w,q){
   return at;
 }
 // 用绑好的权重把手指从扫描姿态转到游戏的静止姿态，关节跟着转。之后的网格就是蒙皮的参考姿态。
-function repose(pos,skin,L,w,near){
+function repose(pos,skin,L,w,near,marks){
   const n=pos.length/3,moves=[];
   L.digits.forEach((g,f)=>{
     const pivot=g.joints[0];
@@ -323,7 +324,7 @@ function repose(pos,skin,L,w,near){
       target=unit([Math.sin(a)*flat,g.dir[1],Math.cos(a)*flat]);
       moves.push({pivot,rot:turn(g.dir,target)});
     }else{
-      target=unit(REST.thumb);
+      target=unit(process.env.THUMB?process.env.THUMB.split(',').map(Number):marks.rest||REST.thumb);
       moves.push({pivot,rot:turn(unit(sub(g.tip,pivot)),target)});
     }
   });
@@ -398,16 +399,48 @@ function normals(pos,idx,w){
 // 不依赖网格拓扑。root / end 是甲根、甲尖离指尖的距离（占末节长度），width 是甲宽占指宽的比例，
 // shift 把甲面横向挪一点（占指宽）。art/hands/<手型>.json 的 nail 里可整体或逐指（食中环小拇）覆盖。
 const NAIL={root:.62,end:.04,width:.74,shift:0,roll:0};
-function nails(pos,skin,L,marks){
+// 拇指自己的朝向：z 沿末节，y 朝甲面，x 是指间关节的屈曲轴。末节截面宽大于厚，
+// 取垂直于轴线的主成分定宽度方向；甲面在桡背侧。四指的甲面朝手背，不用算。
+function thumbFrame(pos,skin,L){
+  const g=L.digits[4],a=unit(sub(g.tip,g.joints[2])),pts=[];
+  for(let i=0;i<pos.length/3;i++){
+    if(skin.digit[i]!==4||skin.bone[i]!==2||skin.blend[i]<.99)continue;
+    const q=sub([pos[3*i],pos[3*i+1],pos[3*i+2]],g.joints[2]),t=dot(q,a);
+    if(t<.25*len(sub(g.tip,g.joints[2])))continue;
+    pts.push(sub(q,mul(a,t)));
+  }
+  const u=unit(cross([0,1,0],a)),v=cross(a,u);
+  let cu=0,cv=0,suu=0,svv=0,suv=0;
+  for(const p of pts){cu+=dot(p,u)/pts.length;cv+=dot(p,v)/pts.length;}
+  for(const p of pts){const x=dot(p,u)-cu,y=dot(p,v)-cv;suu+=x*x;svv+=y*y;suv+=x*y;}
+  const angle=.5*Math.atan2(2*suv,suu-svv);
+  let wide=add(mul(u,Math.cos(angle)),mul(v,Math.sin(angle))),up=cross(a,wide);
+  if(dot(up,[-.7,.7,0])<0){up=mul(up,-1);wide=mul(wide,-1);}
+  return {x:cross(up,a),y:up,z:a};
+}
+// 旋转矩阵（三列为 x y z 轴）转四元数 [x,y,z,w]。
+function quaternion(X,Y,Z){
+  const m=[[X[0],Y[0],Z[0]],[X[1],Y[1],Z[1]],[X[2],Y[2],Z[2]]],t=m[0][0]+m[1][1]+m[2][2];
+  let q;
+  if(t>0){const s=2*Math.sqrt(t+1);q=[(m[2][1]-m[1][2])/s,(m[0][2]-m[2][0])/s,(m[1][0]-m[0][1])/s,s/4];}
+  else{
+    const i=m[0][0]>m[1][1]?(m[0][0]>m[2][2]?0:2):(m[1][1]>m[2][2]?1:2),j=(i+1)%3,k=(i+2)%3;
+    const s=2*Math.sqrt(1+m[i][i]-m[j][j]-m[k][k]);
+    q=[0,0,0,(m[k][j]-m[j][k])/s];q[i]=s/4;q[j]=(m[j][i]+m[i][j])/s;q[k]=(m[k][i]+m[i][k])/s;
+  }
+  return q;
+}
+// normal：静止坐标下朝外的顶点法线。背向甲面的那半圈把横向坐标推到甲板之外，甲油不会绕到指腹。
+function nails(pos,skin,L,marks,normal,frame){
   const n=pos.length/3,out=new Float32Array(n*2),given=marks.nail||{};
   for(let i=0;i<n;i++)out[2*i+1]=-1;
   L.digits.forEach((g,f)=>{
     const opt=k=>{const v=given[k];return Array.isArray(v)?v[f]:v===undefined?NAIL[k]:v;};
-    const a=f<4?g.dir:unit(sub(g.tip,g.joints[2])),last=len(sub(g.tip,g.joints[2]));
+    const a=f<4?g.dir:frame.z,last=len(sub(g.tip,g.joints[2]));
     const roll=opt('roll')*Math.PI/180;
-    let side=unit(cross([0,1,0],a));
-    const up=cross(a,side);
+    let side=f<4?unit(cross([0,1,0],a)):frame.x,up=cross(a,side);
     side=add(mul(side,Math.cos(roll)),mul(up,Math.sin(roll)));
+    up=cross(a,side);
     let lo=1e9,hi=-1e9;
     const own=[];
     for(let i=0;i<n;i++){
@@ -418,10 +451,13 @@ function nails(pos,skin,L,marks){
     }
     const half=(hi-lo)/2,centre=(hi+lo)/2+opt('shift')*half,root=opt('root')*last,end=opt('end')*last;
     for(const [i,along,across] of own){
-      out[2*i]=(across-centre)/(half*opt('width'));
-      out[2*i+1]=(along+root)/(root-end);
+      const facing=normal[3*i]*up[0]+normal[3*i+1]*up[1]+normal[3*i+2]*up[2];
+      const away=3*sat((.3-facing)/.3);
+      out[2*i]=(across-centre)/(half*opt('width'))*(1+away);
+      out[2*i+1]=(along+root)/(root-end)-away;
     }
     g.nail={half:half*opt('width'),length:root-end};
+    if(process.env.NAILS)console.log('nail',f,'last',last.toFixed(1),'lo',lo.toFixed(1),'hi',hi.toFixed(1),'half',half.toFixed(1));
   });
   return out;
 }
@@ -549,8 +585,14 @@ async function build(type){
   const scan={digits:L.digits.map(g=>({tip:g.tip.slice(),dir:g.dir.slice(),joints:g.joints.map(j=>j.slice())}))};
   const skin=bind(m.pos,w,near,L,marks);
   if(marks.soften)soften(m.pos,m.idx,w,near,marks.soften);
-  repose(m.pos,skin,L,w,near);
-  const chart=nails(m.pos,skin,L,marks);
+  repose(m.pos,skin,L,w,near,marks);
+  const tf=thumbFrame(m.pos,skin,L);
+  const early=normals(m.pos,m.idx,w);
+  for(let i=0;i<early.length;i++)early[i]=-early[i];
+  const chart=nails(m.pos,skin,L,marks,early,tf);
+  // 下发给骨架的拇指朝向：掌指、指间两个关节按拇指自己的轴屈曲，轴线取掌指关节到指尖。
+  const tz=unit(sub(L.digits[4].tip,L.digits[4].joints[1])),tx=unit(cross(tf.y,tz));
+  const thumb=quaternion(tx,cross(tz,tx),tz).map(v=>Math.round(v*1e5)/1e5);
   const bare=m.pos.length/3;
   const cuff=sleeve(m,w,curve);
   // 截口附近的贴图带着生成时的白边：提前 45 毫米渐变到均色，均色取再往前一段的皮肤。
@@ -573,7 +615,7 @@ async function build(type){
   if(normal[3*top+1]<=0)throw Error('法线朝里：检查 '+type+'.glb 的面朝向');
   // 接触遮蔽：与程序化手同一套射线烘焙，在右臂静止姿态上做。
   const shade=String.fromCharCode(...ambient(m,normal,plainIndexCount,plainVertexCount).map(v=>v+48));
-  return {type,marks,m,skin,chart,normal,L,scan,bare,cuff:sample,plainIndexCount,plainVertexCount,count,shade,
+  return {type,marks,m,skin,chart,normal,L,scan,bare,thumb,thumbFrame:tf,cuff:sample,plainIndexCount,plainVertexCount,count,shade,
     image:raw.image,mime:raw.mime,frame};
 }
 
@@ -600,7 +642,7 @@ function emit(b){
   const index=Uint32Array.from(m.idx);
   for(let i=0;i<index.length;i+=3){const a=index[i];index[i]=index[i+1];index[i+1]=a;}
   const limits=L.digits.map(g=>g.joints.map(j=>j.map(v=>v*.001)));
-  return {attributes:{position,normal:norm,uv,kind,anatomy,bakeUV,rig,atlas},index,limits,
+  return {attributes:{position,normal:norm,uv,kind,anatomy,bakeUV,rig,atlas},index,limits,thumb:b.thumb,
     plainIndexCount:b.plainIndexCount,plainVertexCount:b.plainVertexCount};
 }
 module.exports={inspect,build,emit,band,nails,sleeve,NAIL,bind,repose,normals,nearest,REST,RIG,landmarks,section,bounds,readGlb,weld,graph,geodesic,canonical,vec:{sub,add,mul,dot,cross,len,unit,sat,smooth}};

@@ -113,12 +113,12 @@ vec3 skin(vec3 p,vec3 n,vec3 v,float k,vec2 uv,vec2 meta){
   if(leg)chart=vec2(.22+.18*sin(uv.x*17.),.032+.435*uv.y);
   chart.x+=right*.006*arm*sin(uv.y*42.);
 ${scan?`
-  // The plate has a rounded cuticle and a rounded free edge; only the dorsal side counts.
+  // The plate has a rounded cuticle and a rounded free edge. The chart already pushes the
+  // side of each digit that faces away from its nail outside the plate.
   float across=digit.x,along=digit.y;
   float border=min(min(1.-abs(across),(along-.2*sq(across))*2.5),(1.-.24*sq(across)-along)*2.5);
   float aa=min(.18,.65*fwidth(border));
-  float dorsum=smoothstep(.3,.55,onBack);
-  float plate=smoothstep(-aa,.05+aa,border)*dorsum;
+  float plate=smoothstep(-aa,.05+aa,border);
   vec3 paint=texture2D(albedo,A).rgb;
   // sRGB to linear. The sleeve behind the scanned forearm fades to its average tone.
   paint=mix(tone,paint,digit.z);
@@ -235,7 +235,7 @@ ${scan?`
     shine+=(skylight*1.5+direct*.2*exposed+vec3(.1))*(.9*pow(box,260.)+.2*pow(box,18.))*smoothstep(.12,.5,seen)*(1.-.8*through);`}
     float flake=texture2D(pores,uv*57.+side*.31).r;${scan?`
     float t=along;
-    float enamel=smoothstep(.031-aa,.072+aa,border)*dorsum;
+    float enamel=smoothstep(.031-aa,.072+aa,border);
     float depth=smoothstep(.02,.47,border);
     float translucent=1.-smoothstep(.925,1.,lacquer.a);
     // Pigment under the clear layer, fading into the natural cuticle.

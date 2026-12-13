@@ -1744,6 +1744,9 @@ async function testStreams(){
     if(type==='female'){
       // 扫描手：art/hands/female.glb 经 art/scan.cjs 转换，底色贴图随网格文件下发。
       assert(hands.style&&hands.style.curl.length===3,'女手的动画修饰要随网格下发');
+      // 拇指自己的朝向（单位四元数）：甲面朝桡背侧，与四指甲面成 40°–90°，掌指、指间关节按它屈曲。
+      assert(hands.thumb.length===4&&Math.abs(Math.hypot(...hands.thumb)-1)<1e-3);
+      {const [x,y,z,w]=hands.thumb,up=1-2*(x*x+z*z);assert(up>0&&up<.77,'拇指甲面朝向不对：'+up);}
       assert(hands.albedo&&/^image\//.test(hands.albedo.type)&&hands.albedo.bytes.length>20000,'女手底色贴图要随网格下发');
       assert(hands.tone.length===3&&hands.tint.length===3&&[...hands.tone,...hands.tint].every(v=>v>0&&Number.isFinite(v)));
       const {attributes,index}=rigs[0].geometry,bare=rigs[1].geometry.attributes.position.count;

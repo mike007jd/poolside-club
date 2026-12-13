@@ -51,14 +51,14 @@ const SHAPES={
   open:{flex:[.05,.08,.05],fan:1,thumb:[.1,.1,.1,.4,.1]},
   splay:{flex:[-.1,0,0],fan:1.4,thumb:[0,0,0,.55,0]},
   curl:{flex:[.7,.95,.65],fan:.3,thumb:[.3,.35,.45,.1,.3]},
-  fist:{flex:[1.45,1.7,1.25],fan:0,thumb:[.45,.6,.85,-.12,.5]}
+  fist:{flex:[1.45,1.7,1.25],fan:0,thumb:[.6,.7,.9,.1,1.2]}
 };
 function posed(built,emitted,shape){
   const vm=require('vm'),T=vm.runInNewContext(fs.readFileSync('libs/three.js','utf8')+';PoolThree');
   const attributes=Object.entries(emitted.attributes).map(([key,values])=>[key,values,values.length/emitted.attributes.kind.length]);
   attributes.push(['index',emitted.index,1]);
   // 手型的动画修饰（style）不带：这里要看关节角度的原值。
-  const source={attributes,limits:emitted.limits,plainIndexCount:emitted.plainIndexCount,plainVertexCount:emitted.plainVertexCount};
+  const source={attributes,limits:emitted.limits,thumb:emitted.thumb,plainIndexCount:emitted.plainIndexCount,plainVertexCount:emitted.plainVertexCount};
   const rigs=[];
   const swimmer=require('../src/swimmer.js').makeSwimmer(T,(geometry,palette)=>{rigs.push({geometry,palette});return new T.Mesh(geometry);},source);
   const fan=[.094,.016,-.067,-.167],arms=[-1,1].map(side=>{
@@ -113,12 +113,17 @@ async function poses(type,names){
       // 静止坐标的叉积朝里：朝上看时取反。
       draw('pose-'+name+'-'+view,{pos:g.pos,idx:m.idx},i=>g.colour(i)(-up),up,[],box,5);
     }
+    if(process.env.OBLIQUE){
+      // 斜着看手心：绕手臂轴转 ±40°，拇指根与掌心之间有没有缝一眼可见。
+      const views=[['a',-.7],['b',.7]].map(([tag,turn])=>{const g=shaded(m,turn);draw('oblique-'+name+'-'+tag,{pos:g.pos,idx:m.idx},i=>g.colour(i)(1),-1,[],[-70,10,80,140],9);return path.join(out,'oblique-'+name+'-'+tag+'.png');});
+      execFileSync('magick',[...views,'+append',path.join(out,'oblique-'+name+'.png')]);
+    }
     if(process.env.ZOOM){const g=shaded(m,0);draw('zoom-'+name+'-palm',{pos:g.pos,idx:m.idx},i=>g.colour(i)(1),-1,[],[-60,-10,75,150],11);draw('zoom-'+name+'-back',{pos:g.pos,idx:m.idx},i=>g.colour(i)(-1),1,[],[-75,-10,60,150],11);}
     execFileSync('magick',[...['back','palm','thumb','little'].map(v=>path.join(out,'pose-'+name+'-'+v+'.png')),'+append',path.join(out,'pose-'+name+'.png')]);
     for(const v of ['back','palm','thumb','little'])fs.rmSync(path.join(out,'pose-'+name+'-'+v+'.png'));
   }
 }
-module.exports={draw};
+module.exports={draw,shaded,posed,SHAPES};
 if(require.main===module&&process.argv[4]){
   // node tools/scan-view.cjs female <输出目录> fist,splay,…  只出蒙皮检查图
   poses(type,process.argv[4].split(',')).then(()=>console.log('蒙皮检查图在',path.resolve(out)));
