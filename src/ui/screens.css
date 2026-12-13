@@ -574,3 +574,18 @@
 .fitting .btn-plain,.fit-note{background:var(--plate2);color:white}
 .fit-note{gap:.4rem;padding:0 1.65rem;height:4.4rem;border-radius:.5rem;font-size:1.4rem}
 .fit-note .ic{font-size:1.7rem}
+
+/* 仅在宿主提供云存档接口时显示 */
+.restore-start{display:inline-flex;gap:.6rem;align-items:center;height:4.4rem;font-size:1.35rem;text-shadow:var(--ts)}
+.save-wrap{width:100%;max-width:64rem;margin:auto;display:flex;flex-direction:column;align-items:center;gap:1.6rem}
+.save-wrap>section{display:flex;width:100%;gap:1.5rem}
+.save-side{display:flex;flex-direction:column;flex:1;gap:1.5rem;min-height:14.5rem;min-width:0;padding:1.7rem 2rem;border-radius:.6rem;background:var(--face)}
+.save-side div,.save-actions,.save-figs span{display:flex;align-items:center;gap:1rem;font-size:1.55rem}
+.save-side div{justify-content:space-between}
+.save-side>div:first-child span,.save-wrap>span{color:var(--tx2);font-size:1.35rem}
+.save-side>span{margin:auto;color:var(--tx2);font-size:1.5rem}
+.save-side strong{font-size:3.7rem;line-height:1.1}
+.save-side small{margin-left:.5rem;font-size:1.7rem;color:var(--tx2)}
+.save-figs .ic{font-size:1.85rem}
+.save-actions{min-height:4.4rem}
+.save-actions .btn{min-width:15rem}

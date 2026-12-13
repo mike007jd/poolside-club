@@ -45,3 +45,25 @@ export function renderSettings(d){
 ${id||links?`<div class="sfoot">${id?`<span class="sfoot-id n">${id}</span>`:''}${links}</div>`:''}`
   }));
 }
+
+const dateLabel=ms=>{
+  const d=new Date(ms),pad=n=>String(n).padStart(2,'0');
+  return d.getFullYear()+'.'+pad(d.getMonth()+1)+'.'+pad(d.getDate())+'  '+pad(d.getHours())+':'+pad(d.getMinutes());
+};
+export function renderArchive(d){
+  const label={read:'正在读取云存档…',upload:'正在备份…',download:'正在恢复…'}[d.pending];
+  const half=(title,info,empty)=>`<div class="save-side">
+    <div><b>${title}</b>${info?.at?`<span class="n">${dateLabel(info.at)}</span>`:''}</div>
+    ${info?`<strong class="n">${num(info.metres)}<small>m</small></strong>
+      <div class="save-figs n"><b>Lv.${num(info.level)}</b><span>${icon('coin')}${num(info.coins)}</span></div>`:`<span>${esc(empty)}</span>`}
+  </div>`;
+  const backup=btn('备份到云端',{act:'backup',disabled:!!d.pending,kind:d.remote?'plain':'main'});
+  const restore=btn('恢复到本机',{act:'restore',disabled:!!d.pending,kind:d.local?'plain':'main'});
+  return el(board({cls:'archive',title:'TapTap 云存档',
+    tools:btn('刷新',{act:'refresh',ic:'refresh',kind:'plain',disabled:!!d.pending}),
+    body:`<div class="save-wrap">
+      <section>${half('本机',d.local,'还未开始游泳')}${half('云端',d.error?null:d.remote,d.error||label||'暂无备份')}</section>
+      <span>${esc(label||'手动备份游戏进度 · 相册照片只保存在本机')}</span>
+      <div class="save-actions">${d.error?btn('重试',{act:'refresh'}):(d.local?backup:'')+(d.remote?restore:'')||btn('返回',{act:'close',kind:'plain'})}</div>
+    </div>`}));
+}

@@ -2527,6 +2527,7 @@ async function run(){
   await testBundle();testModel();await testApp();testHudDriver();await testScreens();await testLoading();await testStreams();
   await require('./tests/competition.cjs')();
   await require('./tests/social.cjs')(visit);
+  await require('./tests/archive.cjs')(visit);
   await require('./tests/clubhouse.cjs')();
   await require('./tests/cafe.cjs')(visit);
   await require('./tests/fitting.cjs')(visit);

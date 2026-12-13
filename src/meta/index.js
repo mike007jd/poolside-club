@@ -534,6 +534,12 @@ function createClub(host={},preview=false){
     standings:()=>{roll();const r=d.competition.records;return {
       daily:r.daily.score,sprint:r.sprint.score,lake:r.lake.score,week:Math.floor(stats.get('week','meters')+1e-7),chain:stats.get('all','chain')};},
     get race(){return race;},
+    archive(){
+      if(!d.hand||preview||d.active||pending)return null;
+      roll();
+      const info={level:level.level(),metres:Math.floor(read('all.meters')),coins:d.coins};
+      return {data:JSON.parse(JSON.stringify(d)),info};
+    },
     setSetting(key,value){
       if(key==='quality'){if(!validQuality(value))return;}
       else if(typeof d.settings[key]==='boolean')value=!!value;

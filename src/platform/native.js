@@ -2,7 +2,7 @@
 // TapTap bridges can be callback-only or provide a Promise as well. Settle on the first response.
 function request(api,method,params={},ms=10000){
   return new Promise(resolve=>{
-    const finish=(ok,data)=>{clearTimeout(timer);resolve({ok,data,code:data?.errno??data?.code});};
+    const finish=(ok,data)=>{clearTimeout(timer);resolve({ok,data,code:data?.errno??data?.errCode??data?.code});};
     const timer=setTimeout(()=>finish(false),ms);
     const success=res=>finish(true,res),fail=err=>finish(false,err);
     try{api[method]({...params,success,fail})?.then?.(success,fail);}

@@ -20,6 +20,7 @@ const {createBar}=require('./cafe.js');
 const {cameraPanels}=require('./camera.js');
 const {BOARDS,course,activeTarget}=require('../race.js');
 const {createFitting}=require('./fitting.js');
+const {archivePanel}=require('./archive.js');
 const {createHud}=require('./hud.js');
 const {VENUES,venue:findVenue}=require('../venues.js');
 // 每一步能主动取消，超时后另给重试入口。
@@ -79,10 +80,12 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const top=()=>panels[panels.length-1];
   const close=()=>{panels.pop();};
   const camera=cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh});
+  const archive=archivePanel({cloud:host.archive,club,top,open,close,pop,refresh,say});
   const fitting=createFitting({s,club,view,top,open,close,ready,record});
   const bar=createBar({s,club,open,close,top,ad,buzz,say,sound,refresh,record,
     paint:(...args)=>screens.updatePour?.(nodes.panel,...args)});
   const PANELS={
+    archive:archive.screen,
     fitting:fitting.screen,
     bar:bar.screen,
     ...camera.controls,
@@ -93,9 +96,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     rank:p=>['renderRank',Cup.rank(club,p,scenic)],
     podium:p=>['renderPodium',Cup.podium(club,p.result,scenic)],
     report:p=>['renderReport',{...p.data,canInvite:p.data.canInvite&&!!network?.canInvite&&(p.data.id!=='daily'||p.data.day===club.today),canSave:host.canSave,saving:p.saving}],
-    swimmer:p=>['renderSwimmer',{...M.swimmer(club,p),invited:p.first&&invitation?course(invitation.event,club.today).name:'',goal:p.first&&invitation?activeTarget(invitation.target,invitation.event,club.today)?.value:''}],
+    swimmer:p=>['renderSwimmer',{...M.swimmer(club,p),archive:!!host.archive&&p.first,invited:p.first&&invitation?course(invitation.event,club.today).name:'',goal:p.first&&invitation?activeTarget(invitation.target,invitation.event,club.today)?.value:''}],
     avatar:()=>['renderAvatar',M.avatar(club,{photo:photo()})],
-    settings:()=>['renderSettings',{...M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''}),links:shortcuts?.links()}],
+    settings:()=>['renderSettings',{...M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''}),links:archive.links(shortcuts?.links())}],
     shop:p=>['renderWardrobe',M.wardrobe(club,{mode:'shop',slot:p.slot,selected:p.selected})],
     locker:p=>['renderWardrobe',M.wardrobe(club,{mode:'locker',slot:p.slot,selected:p.selected})],
     achievements:p=>['renderAchievements',M.achievements(club,{tab:p.tab})],
@@ -453,11 +456,13 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     join(id,'',top()?.card||'');
   }
   async function openShortcut(id){
+    if(id==='archive'){archive.enter();return;}
     if(!shortcuts)return;
     const panel=top(),message=await shortcuts.open(id);
     if(top()===panel){if(message)say(message);refresh();}
   }
   const PANEL={
+    archive:archive.actions,
     bar:bar.actions,
     ...camera.actions,
     club:{
@@ -679,6 +684,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       locked(arg){const a=club.avatars().find(x=>x.id===arg);if(a)say('泳社 '+a.level+' 级解锁这个头像');}
     },
     swimmer:{
+      archive:archive.enter,
       close(){if(!top().first)close();},
       pick(arg){
         const p=top();

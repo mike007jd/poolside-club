@@ -18,6 +18,7 @@ ${o.id===d.selected?`<i class="scard-ok">${icon('check')}</i>`:''}</button>`).jo
     <div class="welcome-title">
       <h1>晴湾泳社</h1>
       <div>${icon('stroke')} ${d.goal?'泳友目标 '+esc(d.goal):'左右交替轻点，向下划得更远'}</div>
+      ${d.archive?`<button class="tap restore-start" data-act="archive">${icon('refresh')}找回云存档</button>`:''}
     </div>
     <div class="welcome-floor">
       <div class="scards">${cards}</div>

@@ -6,7 +6,7 @@ const {createApp}=require('./app/controller.js');
 const UI=require('./ui/index.js');
 const {VENUES}=require('./venues.js');
 const {createClub}=require('./meta/index.js');
-const {storageKey}=require('./meta/profile.js');
+const {deviceStore,createArchive}=require('./platform/archive.js');
 const {createAssets}=require('./platform/assets.js');
 const {createAds}=require('./platform/ads.js');
 const {createAnalytics}=require('./platform/analytics.js');
@@ -15,19 +15,6 @@ const {shortcuts}=require('./platform/native.js');
 const {saveJpeg,canSave}=require('./platform/export.js');
 const {createPhotos}=require('./platform/photos.js');
 const {vibrate,canVibrate,readCapsule,createPlayer}=require('./platform/tap.js');
-
-function localClub(preview,ads,playtest){
-  const key=storageKey(playtest);
-  return createClub({
-    showAd:ads.show,adReady:ads.ready,adFailure:ads.failure,
-    load(){
-      try{return JSON.parse(window.localStorage.getItem(key))||{};}catch(_){return {};}
-    },
-    save(data){
-      try{window.localStorage.setItem(key,JSON.stringify(data));}catch(_){/* Session-only in restricted browsers. */}
-    }
-  },preview);
-}
 
 function audioBank(assets){
   // Relative mix is already in the assets so it survives fixed-volume mobile playback.
@@ -154,7 +141,9 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   const ads=createAds({win:window,tapEnabled,event:analytics.event,
     blocked:()=>off||lost||document.hidden||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
-  const sound=audioBank(assets),club=localClub(preview,ads,playtest);
+  const sound=audioBank(assets),device=deviceStore(window,playtest);
+  const club=createClub({load:device.load,save:device.save,showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
+  const archive=preview||playtest?null:createArchive(window.tap,device);
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
   const render=createPool({screen,club,preview,assets,world});
   const game=createGame(sound,club);
@@ -178,7 +167,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   const competition=createCompetitionHost(window,{leaderboards,shareTemplate});
   const photos=preview?null:createPhotos(window,playtest);
   const app=createApp({club,game,ui,screens:UI,view:render,sound,host:{
-    event:analytics.event,photos,shortcuts:preview?null:shortcuts(window),
+    event:analytics.event,photos,archive,shortcuts:preview?null:shortcuts(window),
     canSave:canSave(window.tap)||!window.tap||!!window.navigator?.share,
     saveReport:async report=>saveJpeg(window,await render.poster(report),'晴湾泳社-'+report.title+'-'+report.date+'.jpg'),
     thumb,card:id=>{try{return assets.url('card_'+id);}catch(_){return '';}},competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
