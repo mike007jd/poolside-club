@@ -595,7 +595,8 @@ async function build(type){
   const dir=path.join(__dirname,'hands'),file=path.join(dir,type+'.json');
   const marks={length:181,...(fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{})};
   const raw=readGlb(path.join(dir,type+'.glb'));
-  raw.idx=repair(raw.pos,raw.idx);
+  // 补洞会改动简化结果和量到的关节（拇指朝向差 1°–2°），只给手型标记里点名 repair 的手做；女手按未补洞的网格校准过。
+  if(marks.repair)raw.idx=repair(raw.pos,raw.idx);
   const {curve}=require('../src/stroke.js'),wear=require('./handtypes.cjs');
   const frame=canonical(raw,marks);
   // 前臂收细：腕横纹处不动，往肘部渐收到 1-slim。

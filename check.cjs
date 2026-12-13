@@ -2266,8 +2266,8 @@ async function testStreams(){
       else{seams++;assert.strictEqual(value,seen.get(key),'图集接缝两侧的蒙皮或法线不一致');}
     }
     assert(seams>1000);
-    // 生成器留下的小破洞补上了：手和袖筒连成一张皮，悬空的边只剩袖筒末端那一圈和甲沟里个别折进去的缝。
-    {
+    // 点名补洞的手型：生成器留下的小破洞补上了，手和袖筒连成一张皮，悬空的边只剩袖筒末端那一圈和甲沟里个别折进去的缝。
+    if(marks.repair){
       const id=v=>position.getX(v)+','+position.getY(v)+','+position.getZ(v),count=new Map();
       let end=-1e9;for(let i=0;i<bare;i++)end=Math.max(end,position.getZ(i));
       for(let i=0;i<index.count;i+=3){
