@@ -158,12 +158,17 @@
 .avc-ok{position:absolute;right:-.1rem;top:-.1rem;display:flex;align-items:center;justify-content:center;width:2.2rem;height:2.2rem;border-radius:50%;background:#fff;font-size:1.2rem;font-style:normal;color:var(--ink)}
 
 /* ============ 排行榜 ============ */
-.rank .board-body{flex-direction:column;align-items:center;gap:1.25rem}
-.khead,.klist,.kme{width:100%;max-width:60rem}
+.rank .board-body{flex-direction:column;align-items:center;gap:1.25rem;padding-bottom:max(.3rem,calc(1.4rem - var(--sb)))}
+.khead,.kboard{width:100%;max-width:66rem}
+.kboard{flex:1;display:flex;min-height:0;gap:1.6rem}
 .khead{display:flex;align-items:center;justify-content:center;gap:1.2rem;flex:none;height:3.5rem}
-.klist{flex:1;min-height:0;margin:0;padding:.1rem 0 1rem;list-style:none;display:flex;flex-direction:column;gap:1.25rem;scroll-snap-type:y proximity;scroll-padding-top:.1rem;
-  -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 1rem),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 1rem),transparent)}
-.kme{flex:none;margin:0;padding:0;list-style:none}
+.klist{flex:1;min-width:0;margin:0;padding:.1rem 0 .65rem;list-style:none;display:flex;flex-direction:column;gap:1.25rem;scroll-snap-type:y proximity;scroll-padding-top:.1rem;
+  -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - .65rem),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - .65rem),transparent)}
+.kme{flex:none;width:15rem;display:flex;flex-direction:column;gap:1.25rem}
+.kplace{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.65rem;border-radius:.5rem;background:var(--face);font:600 1.35rem/1 var(--font);color:var(--tx2)}
+.kplace b{font-size:3rem;color:white}
+.kplace strong{font-size:1.75rem;color:white}
+.kplace small{font:600 1.25rem/1 var(--font);color:var(--tx2)}
 .krow{display:flex;align-items:center;gap:1rem;flex:none;height:4.2rem;padding:0 1.4rem 0 .6rem;border-radius:.5rem;background:var(--face)}
 .krow-n{flex:none;min-width:3.6rem;text-align:center;font-size:1.5rem;line-height:1;color:var(--tx2)}
 .krow.top .krow-n{font-size:2rem;font-style:italic;color:#fff}
@@ -171,7 +176,6 @@
 .krow-name{flex:1;min-width:0;font:700 1.4rem/1.2 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .krow-v{flex:none;min-width:9rem;text-align:right;font-size:1.7rem;line-height:1;white-space:nowrap}
 .krow-v small{margin-left:.3rem;font:600 1.1rem/1 var(--font);color:var(--tx2)}
-.krow.me{background:var(--face2);box-shadow:inset .25rem 0 0 #fff}
 
 /* 试衣镜 */
 .g-look{position:absolute;bottom:.2rem;right:0;z-index:2;display:flex;gap:.45rem;align-items:center;
@@ -193,7 +197,7 @@
 
 .pc .khead .htabs{width:100%}
 .pc .khead .htab{flex:1}
-.kempty{flex:1;min-height:0;justify-content:center;gap:1rem;padding:2rem 3rem;width:100%;max-width:60rem}
+.kempty{flex:1;min-height:0;justify-content:center;gap:1rem;padding:2rem 3rem;min-width:0}
 .kempty>b{font-size:4.8rem}
 .kempty small{font-size:1.7rem}
 .kr-actions{flex:none}
@@ -201,9 +205,7 @@
 .klist .krow{width:100%}
 .klist button.krow{touch-action:pan-y}
 .krow.picked{background:var(--face2);box-shadow:inset 0 0 0 .13rem #fff}
-.kchoice,.kscope{display:flex;gap:.6rem;align-items:center;font:600 1.2rem/1.2 var(--font);white-space:nowrap}
-.kchoice{color:var(--tx2)}
-.kchoice .ic,.kscope .ic{font-size:1.56rem}
+.kchoice{display:flex;gap:.6rem;align-items:center;font:600 1.2rem/1.2 var(--font);white-space:nowrap;color:var(--tx2)}
+.kchoice .ic{font-size:1.56rem}
 .picked .kchoice{color:white}
-.kscope{padding:0 1rem;height:100%;color:white}
 .krow-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}

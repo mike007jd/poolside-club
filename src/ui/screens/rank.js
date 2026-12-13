@@ -4,15 +4,14 @@ import {bindPhoto} from '../art.js';
 import {board,btn} from '../parts.js';
 
 function row(r,d,i){
-  const me=i==null,selected=r.candidate&&d.target?.rank===r.rank&&d.target.score===r.value;
+  const selected=r.candidate&&d.target?.rank===r.rank&&d.target.score===r.value;
   const tag=r.candidate?'button':'div';
   const pick=r.candidate?` data-act="rival" data-arg="${i}" aria-pressed="${selected}"`:'';
   const choice=r.candidate?`<span class="kchoice">${selected?icon('check')+'已选':icon('dist')+'追赶'}</span>`:'';
-  const scope=me&&d.canSwitch?`<button class="tap kscope" data-act="scope">${icon('swap')}${d.near?'榜单前列':'相近名次'}</button>`:'';
-  return `<li><${tag} class="${cx(r.candidate&&'tap','krow',r.rank&&r.rank<=3&&'top',me&&'me',selected&&'picked')}"${pick}>
+  return `<li><${tag} class="${cx(r.candidate&&'tap','krow',r.rank&&r.rank<=3&&'top',selected&&'picked')}"${pick}>
     <b class="krow-n n">${r.rank||'—'}</b>
     <span class="krow-av">${icon('user')}${r.photo?'<img alt="" loading="lazy" referrerpolicy="no-referrer" draggable="false">':''}</span>
-    <b class="krow-name">${me?'我的排名':esc(r.name)}</b>${scope}${choice}
+    <b class="krow-name">${esc(r.name)}</b>${choice}
     <b class="krow-v n">${esc(r.text)}<small>${d.unit}</small></b></${tag}></li>`;
 }
 export function renderRank(d){
@@ -25,14 +24,18 @@ export function renderRank(d){
       <b class="n">${esc(d.local)}<small> ${d.unit}</small></b>
       <span>${esc(d.hint)}</span>
     </div>`;
-  const mine=d.me?`<ul class="kme">${row(d.me,d)}</ul>`:'';
+  const mine=d.me?`<aside class="kme">
+    <div class="kplace"><span>我的排名</span><b class="n">${d.me.rank||'—'}</b>
+    <strong class="n">${esc(d.me.text)} <small>${d.unit}</small></strong></div>
+    ${d.canSwitch?btn(d.near?'榜单前列':'相近名次',{act:'scope',kind:'plain',ic:'swap'}):''}
+  </aside>`:'';
   const acts=`<div class="kr-actions">
     ${d.state==='online'?btn('完整榜单',{kind:'plain',act:'full'}):d.state==='error'?btn('重试',{kind:'plain',act:'retry'}):''}
     ${d.canShare?btn('战报',{kind:'plain',ic:'camera',act:'report'}):''}
-    ${btn(d.target?d.target.label:d.event?'去挑战':'去泳赛',{act:'compete',arg:d.event||'daily',ic:'dist'})}
+    ${btn(d.target?d.target.label:d.event?'去挑战':'去泳赛',{act:'compete',arg:d.event||'daily',ic:'dist',sub:d.target?esc(d.target.value):''})}
   </div>`;
-  const node=el(board({cls:'rank',title:d.near?'相近名次':'排行榜',body:head+list+mine+acts}));
-  const photos=[...d.rows,d.me].filter(r=>r?.photo);
+  const node=el(board({cls:'rank',title:d.near?'相近名次':'排行榜',body:head+`<div class="kboard">${list}${mine}</div>`+acts}));
+  const photos=d.rows.filter(r=>r.photo);
   node.querySelectorAll('.krow-av img').forEach((img,i)=>bindPhoto(img,photos[i].photo));
   if(d.near&&d.auto)queueMicrotask(()=>{
     if(!node.isConnected)return;
