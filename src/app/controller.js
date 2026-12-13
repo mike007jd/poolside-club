@@ -84,7 +84,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     rank:p=>['renderRank',Cup.rank(club,p,scenic)],
     podium:p=>['renderPodium',Cup.podium(club,p.result,scenic)],
     report:p=>['renderReport',{...p.data,canInvite:p.data.canInvite&&!!network?.canInvite}],
-    swimmer:p=>['renderSwimmer',M.swimmer(club,p)],
+    swimmer:p=>['renderSwimmer',{...M.swimmer(club,p),invited:p.first&&invitation?course(invitation,club.today).name:''}],
     avatar:()=>['renderAvatar',M.avatar(club,{photo:photo()})],
     settings:()=>['renderSettings',M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''})],
     shop:p=>['renderWardrobe',M.wardrobe(club,{mode:'shop',slot:p.slot,selected:p.selected})],
@@ -99,7 +99,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function refresh(){
     // 广告播放中各个点位都答「正忙」，这时重画会把试游、双倍这些入口闪成不可用：等它结束（结束时必有一次刷新）。
     if(club.busy)return;
-    if(base==='lobby')drawLobby();
+    if(base==='lobby'&&!top()?.first)drawLobby();
     const p=top(),q=pops[0];
     if(p)put('panel',...PANELS[p.id](p));else put('panel');
     if(q)put('pop',q.screen,dataOf(q));

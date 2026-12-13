@@ -31,6 +31,7 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
   const call=(method,params)=>request((onSuccess,onFailure)=>get()[method]({...params,callback:{onSuccess,onFailure}}));
   async function load(id){
     if(!available(id))return {state:'local',rows:[]};
+    await uploads;
     const res=await call('loadLeaderboardScores',{leaderboardId:leaderboards[id],collection:'public',maxSize:50});
     if(!Array.isArray(res?.scores))return {state:'error',rows:[]};
     return {state:'online',rows:res.scores.map(scoreRow).filter(Boolean),me:scoreRow(res.leaderboard?.score)};
@@ -38,33 +39,38 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
   // Send the best total, never an increment. All five boards use best-value aggregation,
   // so timeout retries cannot double a distance. Forget acknowledged scores when periods change.
   const sent=new Map();
-  let uploading=null;
-  async function submit(standings,day){
-    if(!Object.keys(leaderboards).length||typeof get()?.submitScores!=='function')return false;
-    if(uploading)await uploading;
+  let uploads=Promise.resolve(true);
+  function submit(standings,day){
+    if(!Object.keys(leaderboards).length||typeof get()?.submitScores!=='function')return Promise.resolve(false);
+    const snapshot={...standings};
+    uploads=uploads.then(()=>send(snapshot,day)).catch(()=>false);
+    return uploads;
+  }
+  async function send(standings,day){
     const today=dayOf(Date.now());
     const batch=[];
-    for(const {id} of BOARDS){
+    for(const {id,time} of BOARDS){
       const leaderboardId=leaderboards[id],score=standings[id];
       const period=id==='daily'?day:id==='week'?weekOf(day):0;
       if(id==='daily'&&day!==today||id==='week'&&period!==weekOf(today))continue;
-      if(!leaderboardId||!validScore(score)||sent.get(id)===period+'/'+score)continue;
+      if(!leaderboardId||!validScore(score))continue;
+      const best=sent.get(id);
+      if(best?.period===period&&(time?score>=best.score:score<=best.score))continue;
       batch.push({id,period,leaderboardId,score});
     }
     if(!batch.length)return true;
-    uploading=call('submitScores',{scores:batch.map(({leaderboardId,score})=>({leaderboardId,score}))});
-    const res=await uploading;
-    uploading=null;
+    const res=await call('submitScores',{scores:batch.map(({leaderboardId,score})=>({leaderboardId,score}))});
     if(!Array.isArray(res?.results))return false;
     let count=0;
     for(const entry of batch){
       if(!res.results.some(r=>r.leaderboardId===entry.leaderboardId&&r.scoreResult))continue;
-      sent.set(entry.id,entry.period+'/'+entry.score);count++;
+      sent.set(entry.id,entry);count++;
     }
     return count===batch.length;
   }
   async function open(id){
     if(!leaderboards[id]||typeof get()?.openLeaderboard!=='function')return false;
+    await uploads;
     return !!await call('openLeaderboard',{leaderboardId:leaderboards[id]});
   }
   const canInvite=!!shareTemplate&&typeof tap?.showShareboard==='function';
@@ -80,12 +86,15 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
     }catch(_){return false;}
   }
   function listen(openEvent){
+    let last='';
     const show=res=>{
       const param=res?.query?.sceneParam;
-      if(typeof param!=='string')return;
+      if(typeof param!=='string'){last='';return;}
+      if(param===last)return;
       const id=new URLSearchParams(param).get('race');
-      if(EVENTS.some(e=>e.id===id))openEvent(id);
+      if(EVENTS.some(e=>e.id===id)){last=param;openEvent(id);}
     };
+    try{show(tap?.getLaunchOptionsSync?.());}catch(_){/* onShow also covers invitations. */}
     try{tap?.onShow?.(show);}catch(_){/* use the lobby */}
     return ()=>{try{tap?.offShow?.(show);}catch(_){}};
   }

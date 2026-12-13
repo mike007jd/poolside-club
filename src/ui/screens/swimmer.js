@@ -15,10 +15,21 @@ ${o.id===d.selected?`<i class="scard-ok">${icon('check')}</i>`:''}</button>`).jo
   const pick=(x,on,act,art)=>`<button class="${cx('tap sopt-b',on&&'on',x.locked&&'locked')}" data-act="${x.locked?'locked':act}" data-arg="${x.id}" aria-label="${esc(x.name||x.id)}">${art}${x.locked?icon('lock'):''}</button>`;
   const group=(label,list,cur,act,art)=>list&&list.length?`<span class="sopt"><b class="sopt-h">${label}</b>${list.map(x=>pick(x,x.id===cur,act,art(x))).join('')}</span>`:'';
   const opts=group('甲色',d.nails,d.nail,'nail',x=>nailArt(x.color,x.finish))+group('肤色',d.skins,d.skin,'skin',x=>`<i class="sopt-skin" style="background:${esc(x.color||'#fff')}"></i>`);
+  if(d.first)return el(`<section class="scr welcome">
+    <div class="welcome-title">
+      <h1>晴湾泳社</h1>
+      <div>${icon('stroke')} 左右交替轻点，向下划得更远</div>
+    </div>
+    <div class="welcome-floor">
+      <div class="scards">${cards}</div>
+      ${opts?`<div class="sopts">${opts}</div>`:''}
+      <div class="sgo">${btn(d.invited?'查看邀请':'先选泳馆',{act:'confirm-swimmer',kind:'plain',arg:d.selected})}
+        ${btn(d.invited||'初游 50 米',{act:'first-swim',size:'lg',ic:'stroke'})}</div>
+    </div></section>`);
   return el(board({
-    cls:'swimmer',title:d.first?'选择你的选手':'更换选手',close:d.first?'':'close',
+    cls:'swimmer',title:'更换选手',
     body:`<div class="scards">${cards}</div>
 ${opts?`<div class="sopts">${opts}</div>`:''}
-<div class="sgo">${d.first?btn('先选泳馆',{act:'confirm-swimmer',kind:'plain',arg:d.selected})+btn('初游 50 米',{act:'first-swim',size:'lg',ic:'stroke'}):btn('确认更换',{act:'confirm-swimmer',arg:d.selected,size:'lg'})}</div>`
+<div class="sgo">${btn('确认更换',{act:'confirm-swimmer',arg:d.selected,size:'lg'})}</div>`
   }));
 }

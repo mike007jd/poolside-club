@@ -501,3 +501,32 @@
 .krow-v{flex:none;width:9rem;text-align:right;font-size:1.7rem;line-height:1;white-space:nowrap}
 .krow-v small{margin-left:.3rem;font:600 1.1rem/1 var(--font);color:var(--tx2)}
 .krow.me{background:var(--face2);box-shadow:inset .25rem 0 0 #fff}
+
+/* 新玩家可立即选泳者、甲色和第一趟。画面取自落日湾水线。 */
+.welcome{display:flex;flex-direction:column;justify-content:space-between;padding:3.5rem calc(var(--sr) + 3.2rem) calc(var(--sb) + 2.6rem) calc(var(--sl) + 3.2rem);
+  background:linear-gradient(0deg,rgba(3,18,26,.87),rgba(3,18,26,.38) 26%,transparent 50%),
+    radial-gradient(ellipse at top left,rgba(1,20,31,.8),rgba(3,18,26,.26) 39%,transparent 62%),#133949 url(img/bay.webp) center/cover no-repeat;pointer-events:auto}
+.welcome-title{display:flex;align-items:flex-start;flex-direction:column;gap:1.1rem;text-shadow:0 .2rem 1.4rem rgba(0,22,29,.4)}
+.welcome-title h1{font:900 4.8rem/1.12 var(--font);letter-spacing:.34rem;margin:0}
+.welcome-title>div{display:flex;align-items:center;gap:.8rem;font-size:1.44rem;letter-spacing:.06rem;color:rgba(255,255,255,.94)}
+.welcome-title .ic{font-size:2.1rem}
+.welcome-floor{display:flex;gap:2rem;align-items:center}
+.welcome .scards{flex:none;gap:1rem;width:19rem;height:9.1rem}
+.welcome .scard-art{background-size:auto 127%}
+.welcome .scard-txt{padding:1.5rem 0 .65rem;background:linear-gradient(0deg,rgba(6,15,19,.95),transparent)}
+.welcome .scard-name{font-size:1.26rem;letter-spacing:.12rem}
+.welcome .scard-desc{display:none}
+.welcome .scard-ok{right:.55rem;top:.55rem;width:1.75rem;height:1.75rem;font-size:1rem}
+.welcome .sopt{display:grid;grid-template-columns:1fr 1fr;justify-items:center;gap:.5rem}
+.welcome .sopt-h{grid-column:span 2;margin:0 0 .25rem 0;letter-spacing:.12rem;color:#fff;text-shadow:var(--ts)}
+.welcome .sopt-b{background:var(--plate)}
+.welcome .sopt-b.on{background:var(--plate2)}
+.pc .welcome .sgo{margin-left:auto;align-self:flex-end}
+.welcome .btn-plain{background:var(--plate2)}
+@media(max-aspect-ratio:19/10){
+  .welcome{padding-left:calc(var(--sl) + 2rem);padding-right:calc(var(--sr) + 2rem)}
+  .welcome-floor{gap:1.25rem}
+  .welcome .scards{width:16rem;height:8.2rem}
+  .pc .welcome .sgo .btn-plain{min-width:9rem}
+  .welcome .sgo .btn{min-width:15rem;padding:0 1.2rem}
+}

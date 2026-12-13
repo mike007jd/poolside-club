@@ -171,6 +171,34 @@ async function platform(){
   assert.equal((await live.load('week')).state,'error');
   assert(await live.open('sprint')&&await live.invite('sprint'));
   assert.deepEqual(template,['template','race=sprint']);
+  let reads=0,active=0;
+  const callbacks=[];
+  const manager2={
+    submitScores({scores,callback}){
+      active++;
+      callbacks.push(()=>{
+        assert.equal(active--,1);
+        callback.onSuccess({results:scores.map(s=>({leaderboardId:s.leaderboardId,scoreResult:{rawScore:s.score}}))});
+      });
+    },
+    loadLeaderboardScores(r){reads++;manager.loadLeaderboardScores(r);}
+  };
+  const queued=createCompetitionHost({tap:{getLeaderboardManager:()=>manager2}},cfg);
+  const day=dayOf(Date.now()),turn=()=>new Promise(resolve=>setImmediate(resolve));
+  const uploads=[queued.submit(marks,day),queued.submit({...marks,chain:26},day),
+    queued.submit({...marks,chain:27},day),queued.submit(marks,day)];
+  const loading=queued.load('sprint');
+  for(let i=0;i<3;i++){
+    await turn();
+    assert.equal(reads,0);assert.equal(callbacks.length,1);callbacks.shift()();
+  }
+  assert((await Promise.all(uploads)).every(Boolean));
+  assert.equal((await loading).state,'online');assert.equal(reads,1);
+  const cold=[];
+  win.tap.getLaunchOptionsSync=()=>({query:{sceneParam:'race=lake'}});
+  const unlisten=live.listen(id=>cold.push(id));
+  onShow(win.tap.getLaunchOptionsSync());onShow({query:{}});onShow(win.tap.getLaunchOptionsSync());
+  assert.deepEqual(cold,['lake','lake']);unlisten();delete win.tap.getLaunchOptionsSync;
   const off=live.listen(id=>invited=id);
   onShow({query:{sceneParam:'race=other'}});assert(!invited);
   onShow({query:{sceneParam:template[1]}});assert.equal(invited,'sprint');off();assert(!onShow);
