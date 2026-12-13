@@ -290,15 +290,20 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   }
   // 指针先分流：按下时落在界面的可点元素或面板上（命中的不是画布），这一整段手势归界面，
   // 不拦默认行为、不捕获，按钮的 click 和列表的滚动照常；落在画布上的才是划水和大厅里的滑动换馆。
-  const uiPointers=new Set();
+  // 浏览器只给第一根手指合成 click：一只手按在水里时用另一只手点暂停，click 不会来，这里替它补上。
+  const uiPointers=new Map();
+  const button=el=>el&&el.closest?el.closest('[data-act]'):null;
   function dispatch(e){
     if(off||paused)return;
     const kind=e.type.slice(7);
     if(kind==='down'){
       if(e.button!==0)return;
-      if(e.target!==screen){uiPointers.add(e.pointerId);sound.unlock();return;}
+      if(e.target!==screen){uiPointers.set(e.pointerId,e.isPrimary?null:button(e.target));sound.unlock();return;}
     }else if(uiPointers.has(e.pointerId)){
-      if(kind!=='move')uiPointers.delete(e.pointerId);
+      if(kind==='move')return;
+      const pressed=uiPointers.get(e.pointerId);
+      uiPointers.delete(e.pointerId);
+      if(kind==='up'&&pressed&&button(document.elementFromPoint(e.clientX,e.clientY))===pressed)pressed.click();
       return;
     }
     if(e.cancelable)e.preventDefault();

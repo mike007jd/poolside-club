@@ -99,8 +99,6 @@ async function capture(opt){
   if(!m)throw Error('没有这个时刻：'+opt.moment);
   const type=opt.format==='jpg'?'image/jpeg':'image/png';
   function shot(){
-    // 成就之类的提示条只是界面层的东西，出现时机随运营数值变，拍之前收掉，免得挡手。
-    s.toastEnd=0;
     sharp();d.draw();d.draw();
     return document.querySelector('canvas').toDataURL(type,.93).split(',')[1];
   }

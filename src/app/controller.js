@@ -70,6 +70,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   };
   const top=()=>panels[panels.length-1];
   function refresh(){
+    // 广告播放中各个点位都答「正忙」，这时重画会把试游、双倍这些入口闪成不可用：等它结束（结束时必有一次刷新）。
+    if(club.busy)return;
     if(base==='lobby')drawLobby();
     const p=top(),q=pops[0];
     if(p)put('panel',...PANELS[p.id](p));else put('panel');
@@ -229,8 +231,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     // 没游出去就不弹结算。
     if(r&&r.meters>=1)open('result',{data:M.result(club,{before,thumb})});
     before=null;
-    // 游满三分钟的离馆插屏。播完再刷新，结算上的「翻倍」这时才可用。
-    if(r&&r.interstitial)club.watch('leave_break').then(settle);
+    // 游满三分钟的离馆插屏：先把大厅和结算画出来再播，播完再刷新，结算上的「翻倍」这时才可用。
+    if(r&&r.interstitial){settle();club.watch('leave_break').then(settle);}
   }
 
   // ——— 领奖 ———
@@ -314,8 +316,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       open:arg=>{if(arg==='settings')open('settings');},
       leave(){
         if(preview){leave();return;}
-        const visit=club.session(),w=club.wallet();
-        pop('renderConfirm',{title:'现在离馆？',text:'已游 '+Math.floor(visit?visit.meters:0)+' m。'+(w.vip?'':'再入馆要用 1 张泳券。'),
+        const visit=club.session(),w=club.wallet(),trial=M.pause(s,club).trial;
+        pop('renderConfirm',{title:'现在离馆？',text:'已游 '+Math.floor(visit?visit.meters:0)+' m。'+(trial?'试游只有这一次。':w.vip?'':'再入馆要用 1 张泳券。'),
           ok:'离馆结算',cancel:'继续游',tone:'normal',act:'leave-now'},{'leave-now':leave,cancel(){}});
       }
     },
@@ -446,7 +448,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function frame(){
     drain();
     if(s.stage==='swim'&&base==='hud'&&!s.portrait)hud.frame(s);
-    else if(base==='lobby'&&!panels.length&&!pops.length){
+    else if(base==='lobby'&&!panels.length&&!pops.length&&!club.busy){
       const t=Math.floor(now()/1000);
       if(t!==tickAt){tickAt=t;drawLobby();}
     }
