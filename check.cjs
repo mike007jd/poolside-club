@@ -766,17 +766,41 @@ async function testSwimmer(){
   const saves=box.saves,preview=createClub(box.host,'sunset');
   assert(preview.hand===''&&preview.setHand('female')&&preview.ledger.nail==='nude'&&box.saves===saves);
 }
+// Setting the device clock back does not bring the day's ad counts, sign-in or tickets back.
+async function testClockBack(){
+  const c=clock(),box={data:null};
+  const host={now:c.now,load:()=>box.data,save:v=>{box.data=JSON.parse(JSON.stringify(v));},showAd:()=>true};
+  let club=createClub(host);
+  const day=club.today;
+  assert(club.signIn()&&club.admit('sunset'));club.track('distance',{meters:60});club.leave();club.dismiss();
+  assert(club.admit('sunset'));club.track('distance',{meters:60});club.leave();club.dismiss();
+  const cap=M.ads.PLACEMENT.tickets.daily;
+  for(let i=0;i<cap;i++){while(club.tickets>0){club.admit('sunset');club.leave();club.dismiss();}assert((await club.watch('tickets')).ok,'tickets '+i);}
+  while(club.tickets>0){club.admit('sunset');club.leave();club.dismiss();}
+  assert(club.offer('tickets')==='cap'&&club.tickets===0&&!club.signin().canSign);
+  // Two days back, in the same run and after a restart: still the day it was.
+  c.add(-2*86400000);
+  assert(club.today===day&&club.offer('tickets')==='cap'&&club.tickets===0&&!club.signin().canSign);
+  club.flush();club=createClub(host);
+  assert(club.today===day&&club.offer('tickets')==='cap'&&club.tickets===0&&!club.signin().canSign&&!club.signIn());
+  // Time moving on past that day rolls it as usual.
+  c.add(3*86400000);
+  assert(club.today===day+1&&club.tickets===require('./src/meta/index.js').TICKET_CAP&&club.signin().canSign&&club.offer('tickets')==='full');
+}
 function testAds(){
-  const state=M.ads.normalize({}),ads=M.ads.createAds(state),t=1e12;
+  const state=M.ads.normalize({}),ads=M.ads.createAds(state),t=1e12,chest=M.ads.PLACEMENT.free_chest,cd=chest.cooldown*1000;
   assert.strictEqual(ads.check('nope',t),'unknown');
   assert.strictEqual(ads.check('free_chest',t),null);
   ads.record('free_chest',t);
-  assert(ads.check('free_chest',t+2399000)==='cooldown'&&ads.wait('free_chest',t+100000)===2300&&!ads.check('free_chest',t+2400000));
-  for(let i=1;i<4;i++)ads.record('free_chest',t+i*2500000);
-  assert.strictEqual(ads.check('free_chest',t+1e7),'cap');
-  ads.rollDay();assert(!ads.check('free_chest',t+1e7));
-  assert(!ads.record('leave_break',t)&&state.rewarded===4);
-  for(let i=4;i<M.ads.VIP_ADS-1;i++)ads.record('tickets',t);
+  assert(ads.check('free_chest',t+cd-1000)==='cooldown'&&ads.wait('free_chest',t+100000)===chest.cooldown-100&&!ads.check('free_chest',t+cd));
+  for(let i=1;i<chest.daily;i++)ads.record('free_chest',t+i*(cd+1000));
+  assert.strictEqual(ads.check('free_chest',t+1e9),'cap');
+  ads.rollDay();assert(!ads.check('free_chest',t+1e9));
+  // A clock set back does not stretch a cooldown beyond its length.
+  assert(ads.wait('free_chest',t-9e9)===chest.cooldown);
+  // Only rewarded ads count towards VIP.
+  assert(!ads.record('leave_break',t)&&state.rewarded===chest.daily);
+  for(let i=chest.daily;i<M.ads.VIP_ADS-1;i++)ads.record('tickets',t);
   assert(!ads.vip&&ads.record('tickets',t)&&ads.vip);
 }
 function testTaskDraw(){
@@ -2258,7 +2282,7 @@ async function run(){
   testTables();testPaceTiers();testCalendar();testProfile();testStats();testLevel();testShop();testAds();testTaskDraw();testSignin();
   await testSwimmer();await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testEconomy();await testTrials();
   await testBundle();testModel();await testApp();testHudDriver();await testScreens();await testLoading();await testStreams();
-  await testAdHost();testTapHost();testTapPlayer();await testAssets();
+  await testClockBack();await testAdHost();testTapHost();testTapPlayer();await testAssets();
   console.log('Verified meta layer, view models, controller flows, HUD driver, interface screens on real data, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless meshes and GPU rig');
   finished=true;
 }

@@ -33,7 +33,8 @@ function createAds(state){
   const left=id=>PLACEMENT[id]?Math.max(0,PLACEMENT[id].daily-(state.used[id]||0)):0;
   const wait=(id,now)=>{
     const p=PLACEMENT[id],at=state.last[id];
-    return p&&at?Math.max(0,Math.ceil((at+p.cooldown*1000-now)/1000)):0;
+    // Never longer than the cooldown itself, whatever the device clock did in between.
+    return p&&at?Math.min(p.cooldown,Math.max(0,Math.ceil((at+p.cooldown*1000-now)/1000))):0;
   };
   // Null when the placement may run now, otherwise the reason.
   function check(id,now){

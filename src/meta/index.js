@@ -74,8 +74,10 @@ function createClub(host={},preview=false){
     if(t<boundary&&d.day!=null)return;
     boundary=nextDay(t);
     const today=dayOf(t),week=weekOf(today);
-    if(d.week!==week){d.week=week;stats.resetWeek();tasks.rollWeek(week);}
-    if(d.day!==today){
+    // Only forwards: a device clock set back keeps the day it had, with its ad counts, sign-in and tasks.
+    // (Setting it forwards cannot be told from waiting without a server.)
+    if(d.week==null||week>d.week){d.week=week;stats.resetWeek();tasks.rollWeek(week);}
+    if(d.day==null||today>d.day){
       d.day=today;stats.resetDay();ads.rollDay();tasks.rollDay(today);
       if(d.tickets<TICKET_CAP)d.tickets=TICKET_CAP;
     }
