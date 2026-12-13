@@ -16,8 +16,12 @@ const BREAK_START_MS=10000;// adBreak：等到 beforeAd/beforeReward 的上限�
 const PLAY_MS=180000;     // 广告开始播放后，宿主一直不回调时的兜底
 const TAP_LOAD_MS=20000;  // tap：show（含失败后 load 再 show）到真正弹出的上限
 
-function createAds({win,tapEnabled=false,blocked=()=>false,closed=()=>false,changed=()=>{},own=()=>false}){
-  let busy=false,cancel=null;
+function errorCode(err){
+  const code=Number(err?.errCode??err?.errno);
+  return Number.isSafeInteger(code)?code:0;
+}
+function createAds({win,tapEnabled=false,event=()=>{},blocked=()=>false,closed=()=>false,changed=()=>{},own=()=>false}){
+  let busy=false,cancel=null,lastFailure='';
   const bridgeFn=type=>type==='interstitial'?'showInterstitial':'showRewarded';
   function route(type){
     const host=win.PoolsideAds,tap=win.tap;
@@ -39,35 +43,40 @@ function createAds({win,tapEnabled=false,blocked=()=>false,closed=()=>false,chan
     tapSlot=s;
     return s;
   }
-  function tapShow({finish,arm,settled}){
+  function tapShow({finish,arm,settled,shown}){
     const s=slot(),ad=s.ad;
     if(s.req)return finish(false);
-    const req={shown:false};
+    const req={shown:false,code:0};
     s.req=req;
     // 广告弹出后玩家又点到了游戏画面：广告已不在最上层，按没看完放开游戏（slot 仍等真正的关闭）。
-    const touch=e=>{if(req.shown&&own(e&&e.target))finish(false);};
-    function release(ok){
+    const touch=e=>{if(req.shown&&own(e&&e.target))finish(false,'interrupted');};
+    function release(ok,reason='error',err){
       if(s.req===req){s.req=null;win.removeEventListener('pointerdown',touch,true);}
-      finish(ok);
+      const code=errorCode(err)||req.code;
+      finish(ok,reason==='error'&&code===1004?'no_fill':reason,code);
     }
-    req.close=res=>release(req.shown&&res?.isEnded===true);
+    req.close=res=>release(req.shown&&res?.isEnded===true,'incomplete');
     // 弹出前的拉取失败由 show() 的 rejection 处理；弹出后或已超时的报错结束这次播放。
-    req.error=()=>{if(req.shown||settled())release(false);};
+    req.error=err=>{
+      req.code=errorCode(err);
+      if(req.shown||settled()||req.code>=1004&&req.code<=1008)release(false);
+    };
     arm(TAP_LOAD_MS);
     (async()=>{
       try{await ad.show();}
-      catch(_){
-        // 官方建议：素材未就绪时 load() 后再 show() 一次。
-        if(typeof ad.load!=='function'||settled())return release(false);
+      catch(err){
+        const code=errorCode(err)||req.code;
+        // 审核、停用及无填充不是素材尚未就绪，无需立刻重复请求。
+        if(typeof ad.load!=='function'||settled()||code>=1004&&code<=1008)return release(false,'error',err);
         await ad.load();
-        if(settled()||blocked())return release(false);
+        if(settled()||blocked())return release(false,'interrupted');
         await ad.show();
       }
       // 超时后才弹出：游戏已恢复，不再接管；slot 等这次播放的关闭回调。
       if(settled())return;
-      req.shown=true;arm(PLAY_MS);
+      req.shown=true;req.code=0;shown();arm(PLAY_MS);
       win.addEventListener('pointerdown',touch,true);
-    })().catch(()=>release(false));
+    })().catch(err=>release(false,'error',err));
   }
   function ready(type='rewarded'){
     const via=route(type);
@@ -77,26 +86,31 @@ function createAds({win,tapEnabled=false,blocked=()=>false,closed=()=>false,chan
     const via=route(type),interstitial=type==='interstitial';
     if(busy||!via||closed()||blocked())return false;
     if(via==='tap'&&tapSlot?.req)return false;
-    busy=true;changed();
+    lastFailure='';busy=true;changed();
+    const mark=(step,code=0)=>{if(via==='tap')try{event('ad',{placement,step,code});}catch(_){} };
+    mark('request');
     return new Promise(resolve=>{
       let done=false,timer=0;
-      function finish(ok){
+      function finish(ok,reason='error',code=0){
         if(done)return;
         done=true;win.clearTimeout(timer);busy=false;cancel=null;
-        changed();resolve(!!ok&&!closed());
+        const paid=!!ok&&!closed();
+        lastFailure=paid?'':closed()?'interrupted':reason;
+        mark(paid?'complete':lastFailure,code);
+        changed();resolve(paid);
       }
-      const arm=ms=>{win.clearTimeout(timer);timer=win.setTimeout(()=>finish(false),ms);};
-      cancel=()=>finish(false);
+      const arm=ms=>{win.clearTimeout(timer);timer=win.setTimeout(()=>finish(false,'timeout'),ms);};
+      cancel=()=>finish(false,'interrupted');
       try{
         if(via==='bridge'){
           const host=win.PoolsideAds;
           arm(BRIDGE_MS);
           const run=interstitial?
             host.showInterstitial({placement,onClose:()=>finish(true),onError:cancel}):
-            host.showRewarded({placement,onRewarded:()=>finish(true),onClose:cancel,onError:cancel});
+            host.showRewarded({placement,onRewarded:()=>finish(true),onClose:()=>finish(false,'incomplete'),onError:cancel});
           if(run&&typeof run.catch==='function')run.catch(cancel);
         }else if(via==='tap'){
-          tapShow({finish,arm,settled:()=>done});
+          tapShow({finish,arm,settled:()=>done,shown:()=>mark('shown')});
         }else if(interstitial){
           arm(BREAK_START_MS);
           win.adBreak({type:'next',name:placement,
@@ -117,7 +131,7 @@ function createAds({win,tapEnabled=false,blocked=()=>false,closed=()=>false,chan
             adDismissed(){dismissed=true;},
             adViewed(){viewed=true;},
             adBreakDone(info){
-              finish(started&&viewed&&!dismissed&&!!info&&info.breakStatus==='viewed');
+              finish(started&&viewed&&!dismissed&&!!info&&info.breakStatus==='viewed',dismissed?'incomplete':'error');
             }
           });
         }
@@ -125,7 +139,7 @@ function createAds({win,tapEnabled=false,blocked=()=>false,closed=()=>false,chan
     });
   }
   return {
-    show,ready,
+    show,ready,failure:()=>lastFailure,
     get busy(){return busy;},
     // 销毁或强制结束当前请求（不发奖）。
     cancel(){if(cancel)cancel();}

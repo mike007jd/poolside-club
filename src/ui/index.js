@@ -29,7 +29,7 @@ export * from './screens/competition.js';
 export * from './screens/clubhouse.js';
 export * from './screens/camera.js';
 
-export function createUI(root,emit=()=>{}){
+export function createUI(root,emit=()=>{},changed){
   root.classList.add('pc');
   root.innerHTML='<div class="pc-layer" data-layer="base"></div><div class="pc-layer" data-layer="panel"></div><div class="pc-layer" data-layer="pop"></div><div class="toasts"></div>';
   const layers={};
@@ -38,7 +38,10 @@ export function createUI(root,emit=()=>{}){
   let turn=null;
   root.addEventListener('click',e=>{
     const t=e.target.closest('[data-act]');
-    if(t&&root.contains(t)&&!t.disabled)emit(t.dataset.act,t.dataset.arg||'',t);
+    if(t&&root.contains(t)&&!t.disabled){
+      for(const n of toasts.querySelectorAll('.toast-warn'))n.remove();
+      emit(t.dataset.act,t.dataset.arg||'',t);
+    }
   });
   return {
     root,
@@ -73,6 +76,7 @@ export function createUI(root,emit=()=>{}){
         host.appendChild(node);
         host.querySelectorAll('.scroll').forEach((s,i)=>{if(again&&keep[i]&&s.dataset.key===old?.querySelectorAll('.scroll')[i]?.dataset.key)s.scrollTop=keep[i];});
       }
+      changed?.();
     },
     /** 竖屏提示：on 为真时盖住整个界面（包括面板和弹窗），横回来再收起。 */
     portrait(on){

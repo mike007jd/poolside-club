@@ -21,7 +21,7 @@ export function renderCheckin(d){
     cls:'checkin',title:'七日签到',
     body:`<div class="cweek">${d.days.map(x=>cell(x,x===big)).join('')}</div>
 <div class="cfoot"><span class="cfoot-t">${d.next||`连续 <b class="n">${d.streak}</b> 天 · 累签不重置`}</span>${today
-  ?(d.canDouble?btn('领取',{kind:'plain',act:'checkin',size:'lg'})+btn('再加一份',{ad:true,act:'checkin-double',size:'lg',sub:more}):btn('领取',{act:'checkin',size:'lg'}))
+  ?(d.canDouble?btn('领取',{kind:'plain',act:'checkin',size:'lg'})+btn('再加一份',{ad:'signin_double',act:'checkin-double',size:'lg',sub:more}):btn('领取',{act:'checkin',size:'lg'}))
   :btn('明天再来',{kind:'off',size:'lg',disabled:true})}</div>`
   }));
 }

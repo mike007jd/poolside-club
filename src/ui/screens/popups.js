@@ -27,7 +27,7 @@ export function renderReward(d){
   }else if(d.kind==='vip'){
     hero=`<div class="pr-col"><div class="pr-big">${icon('ticket')}</div>${d.text?`<div class="pr-name"><b>${esc(d.text)}</b></div>`:''}</div>`;
   }
-  if(d.canDouble)acts=btn('收下',{kind:'plain',act:'ok',size:'lg'})+btn(d.doubleText||'双倍领取',{ad:true,act:'double',size:'lg'});
+  if(d.canDouble)acts=btn('收下',{kind:'plain',act:'ok',size:'lg'})+btn(d.doubleText||'双倍领取',{ad:d.placement||true,act:'double',size:'lg'});
   // 同一张奖励重画（比如双倍的广告没看完）不重播；内容换了才算新的一次演出
   const sig=[d.kind,d.title,d.gear?d.gear.id:'',d.level||'',(d.rewards||[]).map(r=>r.kind+(r.amount||'')+(r.gear?r.gear.id:'')).join('+')].join('|');
   return runCounts(el(`<div class="${cx('modal pop pop-reward','k-'+d.kind,d.kind==='gear'&&d.gear&&'r'+d.gear.rarity)}" data-sig="${esc(sig)}"><div class="pr-body"><h2 class="pr-title">${esc(d.title)}</h2><div class="pr-main">${hero}${items?`<div class="pr-items">${items}</div>`:''}</div><div class="pr-acts">${acts}</div></div></div>`));
@@ -58,7 +58,7 @@ export function renderTopup(d){
     const off=offerOff(o),out=o.state==='out'||o.max>0&&o.left<=0;
     return `<li class="${cx('offer',off&&'out')}" data-offer="${esc(offerKey(o))}"><span class="offer-art">${rewardArt(o.reward)}</span><b class="offer-n n">×${num(o.reward.amount)}</b>
 <span class="${cx('offer-left',!o.note&&'n')}">${esc(offerNote(o))}</span>
-${o.cost?btn('兑换',{act:'offer',arg:o.id,size:'sm',sub:icon(o.cost.kind)+num(o.cost.amount),disabled:off}):btn(out?'明天再来':'免费领',{kind:off?'off':'main',ad:!!o.ad&&!off,act:'offer',arg:o.id,size:'sm',disabled:off})}</li>`;
+${o.cost?btn('兑换',{act:'offer',arg:o.id,size:'sm',sub:icon(o.cost.kind)+num(o.cost.amount),disabled:off}):btn(out?'明天再来':'免费领',{kind:off?'off':'main',ad:o.ad&&!off&&o.id,act:'offer',arg:o.id,size:'sm',disabled:off})}</li>`;
   }).join('');
   return el(`<div class="modal pop"><section class="dialog dialog-wide">
 <button class="tap ibtn ibtn-close dialog-close" data-act="cancel" aria-label="关闭">${icon('close')}</button>

@@ -1,0 +1,55 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {createAnalytics}=require('../src/platform/analytics.js');
+const {createAds}=require('../src/platform/ads.js');
+const {fresh}=require('../tools/economy.cjs');
+const next=()=>new Promise(resolve=>setImmediate(resolve));
+async function verify(){
+  const logged=[],initial={screen:'lobby',ms:302,video:true};
+  let ack,reads=0;
+  const tap={getTapDBDataAnalysisManager(){
+    reads++;
+    return {initialize({success}){ack=success;},logEvent({eventName,properties}){logged.push([eventName,properties]);}};
+  }};
+  createAnalytics(tap,false).start(0,initial);assert.equal(reads,0);
+  createAnalytics({},true).start(0,initial);
+  createAnalytics({getTapDBDataAnalysisManager(){throw Error('unsupported');}},true).start(0,initial);
+  const p=createAnalytics(tap,true);p.event('enter',{mode:'sprint'});p.start(1,initial);
+  p.start(1,initial);assert.equal(reads,1);assert(!logged.length);ack();ack();
+  assert.deepEqual(logged,[['pool_open',{...initial,cohort_day:1}],['pool_enter',{mode:'sprint',cohort_day:1}]]);
+  p.tick(.1,false);p.tick(.7,true);p.tick(180,false);p.flush();p.flush();
+  assert.deepEqual(logged[2],['pool_play',{active_ms:800,swim_ms:700,cohort_day:1}]);
+  p.close();p.event('start');assert.equal(logged.length,3);
+  const calendar=fresh();
+  assert.equal(calendar.club.dayIndex,0);
+  calendar.wait(86400);assert.equal(calendar.club.dayIndex,1);
+  calendar.wait(86400*3);assert.equal(calendar.club.dayIndex,4);
+
+  let action='empty',closed,failed,loaded=0;
+  const ad={onClose(cb){closed=cb;},onError(cb){failed=cb;},
+    async show(){if(action==='empty')throw {errno:'1004'};if(action==='hang')return new Promise(()=>{});},
+    async load(){loaded++;}
+  };
+  const events=[],win={setTimeout,clearTimeout,addEventListener(){},removeEventListener(){},
+    tap:{createRewardedVideoAd(o){assert.deepEqual(o,{orientation:'landscape'});return ad;}}};
+  const host=createAds({win,tapEnabled:true,event:(name,d)=>{assert.equal(name,'ad');events.push(d);}});
+  const w=fresh({ads:true});
+  w.host.showAd=host.show;w.host.adFailure=host.failure;
+  const c=w.club;c.admit('sunset');c.track('distance',{meters:52});c.leave();
+  const before=c.coins;
+  assert.equal((await c.watch('free_chest')).reason,'no_fill');assert.equal(loaded,0);
+  action='hang';
+  let result=c.watch('free_chest');await next();
+  failed({errCode:1004,errno:-1,errMsg:'private note'});assert.equal((await result).reason,'no_fill');
+  action='ok';
+  result=c.watch('free_chest');await next();closed({isEnded:false});assert.equal((await result).reason,'incomplete');
+  assert.equal(c.coins,before);
+  result=c.watch('free_chest');await next();closed({isEnded:true});closed({isEnded:true});
+  assert((await result).ok&&c.coins>before);
+  assert.equal(c.wallet().vipAds,1);
+  assert.deepEqual(events.map(d=>d.step),['request','no_fill','request','no_fill','request','shown','incomplete','request','shown','complete']);
+  assert(!JSON.stringify(events).includes('private'));
+  console.log('Verified optional TapDB analytics, foreground play time, cohort day, ad failures and single payouts');
+}
+module.exports=verify;
+if(require.main===module)verify().catch(e=>{console.error(e);process.exitCode=1;});

@@ -39,9 +39,9 @@ function actions(g,none,d){
   if(g.equipped)return `<div class="gd-btns">${none&&none!==g?btn('卸掉',{kind:'plain',act:'equip',arg:none.id,wide:true}):btn(word(g,1),{kind:'off',ic:'check',disabled:true,wide:true})}</div>`;
   if(g.owned)return `<div class="gd-btns">${btn(word(g,0),{act:'equip',arg:g.id,wide:true})}</div>`;
   // 八折：能看广告拿的时候按钮上方多一行可点的字（不占按钮位，三枚并排在窄屏会把「购买」挤出去）；已经生效时价格旁边划掉原价
-  const off=g.discount?`<button class="tap gd-deal" data-act="discount" data-arg="${esc(g.id)}"><i class="adtag"></i>看广告，今天下一件八折</button>`:'';
+  const off=g.discount?`<button class="tap gd-deal" data-act="discount" data-placement="shop_discount" data-arg="${esc(g.id)}"><i class="adtag"></i>看广告，今天下一件八折</button>`:'';
   const was=g.was?`<s class="gd-was n">${num(g.was)}</s>`:'';
-  const tryon=g.trying?btn(word(g,3),{kind:'off',disabled:true}):g.trial?btn(word(g,2),{kind:'plain',ad:true,act:'tryon',arg:g.id}):'';
+  const tryon=g.trying?btn(word(g,3),{kind:'off',disabled:true}):g.trial?btn(word(g,2),{kind:'plain',ad:'try_on',act:'tryon',arg:g.id}):'';
   if(!g.price)return `${g.source?`<p class="gd-note">${icon('gift')}${esc(g.source)}</p>`:''}<div class="gd-btns">${tryon}${g.go?btn('去看看',{kind:tryon?'plain':'main',act:'open',arg:g.go,wide:true}):''}</div>`;
   if(g.price>coins)return `<div class="gd-short">${icon('coin')}<span class="gd-short-t">还差 <b class="n">${num(g.price-coins)}</b></span>${bar(coins,g.price,{kind:'acc'})}</div>
 ${off}<div class="gd-btns">${tryon}${d.topup&&d.topup.coin?btn('领金币',{act:'topup',arg:'coin',wide:true}):btn('金币不够',{kind:'off',disabled:true,wide:true})}</div>`;

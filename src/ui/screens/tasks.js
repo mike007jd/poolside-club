@@ -21,7 +21,7 @@ function node(n,max){
 function task(t,swaps){
   const side=t.state==='claim'?btn('领取',{size:'sm',act:'claim-task',arg:t.id})
     :t.state==='done'?`<i class="tdone">${icon('check')}</i>`
-    :`${t.swap&&swaps>0?`<button class="tap tswap" data-act="swap" data-arg="${t.id}" aria-label="看广告换一条"><i class="adtag"></i>${icon('refresh')}</button>`:''}${t.go?btn('前往',{kind:'plain',size:'sm',act:'go',arg:t.go}):''}`;
+    :`${t.swap&&swaps>0?`<button class="tap tswap" data-act="swap" data-placement="task_swap" data-arg="${t.id}" aria-label="看广告换一条"><i class="adtag"></i>${icon('refresh')}</button>`:''}${t.go?btn('前往',{kind:'plain',size:'sm',act:'go',arg:t.go}):''}`;
   return `<li class="${cx('trow',t.state)}"><span class="trow-ic">${glyph(t.icon)}</span>
 <span class="trow-main"><span class="trow-top"><b class="trow-name">${esc(t.name)}</b><span class="trow-val n">${fmt(Math.min(t.value,t.goal))}/${fmt(t.goal)}${t.unit?' '+esc(t.unit):''}</span></span>
   <span class="trow-prog">${bar(t.value,t.goal,{kind:t.state==='doing'?'':'acc'})}<span class="trow-gain">${gains(t.rewards&&t.rewards.length?t.rewards:[t.reward])}${t.points>0?gain('bolt',t.points,'+'):''}</span></span></span>

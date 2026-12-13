@@ -431,7 +431,7 @@ function createClub(host={},preview=false){
     const type=D.PLACEMENT[id].type;
     pending=true;
     try{
-      if(await host.showAd(id,type)!==true)return {ok:false,reason:'incomplete',reward:null};
+      if(await host.showAd(id,type)!==true)return {ok:false,reason:host.adFailure?.()||'incomplete',reward:null};
       if(ads.record(id,now()))notify('vip',{});
       const out=reward(id,arg);
       save();return {ok:true,reason:null,reward:out};
@@ -542,6 +542,7 @@ function createClub(host={},preview=false){
     get vip(){return ads.vip;},
     get busy(){return pending;},
     get continuous(){return stats.continuous;},
+    get dayIndex(){roll();return Math.max(0,d.day-d.house.firstDay);},
     get today(){roll();return d.day;}
   };
   return club;

@@ -28,7 +28,7 @@ export function renderEvents(d){
 export function renderPodium(d){
   const actions=[btn('排行榜',{act:'standings',kind:'plain',arg:d.id,ic:'rank'})];
   if(d.valid)actions.push(btn('战报',{act:'report',kind:'plain',ic:'camera'}));
-  if(d.sponsor)actions.push(btn('赞助金',{act:'sponsor',ad:true,kind:'plain',sub:gain('coin',d.sponsor,'+')}));
+  if(d.sponsor)actions.push(btn('赞助金',{act:'sponsor',ad:'race_sponsor',kind:'plain',sub:gain('coin',d.sponsor,'+')}));
   actions.push(btn('再游一次',{act:'race',arg:d.id,ic:'refresh',wide:true}));
   const earnings=`${gain('coin',d.coins,'+')} ${gain('xp',d.xp,'+')}`;
   const extras=[d.first?'含首场 +30':'',d.milestone?'周奖励 +'+d.milestone:''].filter(Boolean).join(' · ');

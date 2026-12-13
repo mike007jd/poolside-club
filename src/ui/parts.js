@@ -13,7 +13,7 @@ const attrs=(act,arg)=>(act?` data-act="${esc(act)}"`:'')+(arg!=null?` data-arg=
  * ad 为 true 时前面带一个「播放」小字形；sub 是右侧竖线后的附注（价格、倍率），传 HTML。
  */
 export function btn(label,{act,arg,kind='main',size='',ic='',ad=false,sub='',disabled=false,wide=false,cls=''}={}){
-  return `<button class="${cx('tap btn','btn-'+kind,size&&'btn-'+size,wide&&'btn-wide',cls)}"${attrs(act,arg)}${disabled?' disabled':''}>${ad?'<i class="adtag"></i>':''}${ic?icon(ic):''}<span>${esc(label)}</span>${sub?`<span class="sub">${sub}</span>`:''}</button>`;
+  return `<button class="${cx('tap btn','btn-'+kind,size&&'btn-'+size,wide&&'btn-wide',cls)}"${attrs(act,arg)}${typeof ad==='string'&&ad?` data-placement="${esc(ad)}"`:''}${disabled?' disabled':''}>${ad?'<i class="adtag"></i>':''}${ic?icon(ic):''}<span>${esc(label)}</span>${sub?`<span class="sub">${sub}</span>`:''}</button>`;
 }
 
 /** 角标：true → 红点；数字 → 数字角标；字符串 → 文字小旗。 */

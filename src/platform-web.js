@@ -8,6 +8,7 @@ const {createClub}=require('./meta/index.js');
 const {storageKey}=require('./meta/profile.js');
 const {createAssets}=require('./platform/assets.js');
 const {createAds}=require('./platform/ads.js');
+const {createAnalytics}=require('./platform/analytics.js');
 const {createCompetitionHost}=require('./platform/competition.js');
 const {createPhotos}=require('./platform/photos.js');
 const {vibrate,canVibrate,readCapsule,createPlayer}=require('./platform/tap.js');
@@ -15,7 +16,7 @@ const {vibrate,canVibrate,readCapsule,createPlayer}=require('./platform/tap.js')
 function localClub(preview,ads,playtest){
   const key=storageKey(playtest);
   return createClub({
-    showAd:ads.show,adReady:ads.ready,
+    showAd:ads.show,adReady:ads.ready,adFailure:ads.failure,
     load(){
       try{return JSON.parse(window.localStorage.getItem(key))||{};}catch(_){return {};}
     },
@@ -141,10 +142,13 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   const root=document.createElement('div');
   root.id='ui';
   // own：广告弹出后玩家又点到了游戏自己的画面（画布或界面），见 platform/ads.js 的兜底。
-  const ads=createAds({win:window,tapEnabled,
+  const analytics=createAnalytics(window.tap,report);
+  const observeOffers=tapEnabled?analytics.offers(root):null;
+  const ads=createAds({win:window,tapEnabled,event:analytics.event,
     blocked:()=>off||document.hidden||game.s.portrait,
-    closed:()=>off,changed:()=>syncPause(),own:el=>el===screen||root.contains(el)});
+    closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets),club=localClub(preview,ads,playtest);
+  const openingScreen=club.active?'resume':club.hand?'lobby':'new';
   const render=createPool({screen,club,preview,assets,world});
   const game=createGame(sound,club);
   let raf=0,last=0,elapsed=0,frames=0,batches=0,cap=2073600,off=false,paused=false;
@@ -157,12 +161,12 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     }
     player.dismiss();
     app.act(act,arg);
-  });
+  },observeOffers);
   const thumb=id=>{try{return assets.url('thumb_'+id);}catch(_){return '';}};
   const competition=createCompetitionHost(window,{leaderboards,shareTemplate});
   const photos=preview?null:createPhotos(window,playtest);
   const app=createApp({club,game,ui,screens:UI,view:render,sound,host:{
-    photos,thumb,card:id=>{try{return assets.url('card_'+id);}catch(_){return '';}},competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
+    event:analytics.event,photos,thumb,card:id=>{try{return assets.url('card_'+id);}catch(_){return '';}},competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
     suspended:()=>paused||document.hidden,player:()=>player.get()
   }});
   if(!preview)player.start();
@@ -201,6 +205,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     if(off||paused)return;
     const delta=last>0?(ms-last)*.001:0;
     let d=Math.min(.12,delta);last=ms;
+    analytics.tick(delta,game.s.stage==='swim'&&game.s.mode!=='idle');
     sound.step(d);
     while(d>0){const h=d<.017?d:1/60;game.tick(h);d-=h;}
     app.frame();
@@ -219,11 +224,23 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     }
     raf=window.requestAnimationFrame(tick);
   }
+  let adWait,adOverlay;
+  function adChanged(){
+    clearTimeout(adWait);
+    if(ads.busy)adWait=setTimeout(()=>{
+      if(!off&&ads.busy){
+        adOverlay=UI.renderBusy({text:'视频准备中…'});
+        root.appendChild(adOverlay);
+      }
+    },300);
+    else{adOverlay?.remove();adOverlay=null;}
+    syncPause();
+  }
   function syncPause(){
     if(off)return;
     const stop=document.hidden||ads.busy||game.s.portrait;
     if(stop===paused)return;
-    if(stop){paused=true;window.cancelAnimationFrame(raf);sound.pause();game.cancel();club.flush();}
+    if(stop){paused=true;window.cancelAnimationFrame(raf);sound.pause();game.cancel();club.flush();analytics.flush();uiPointers.clear();}
     else{paused=false;last=0;sound.resume();app.resumed();raf=window.requestAnimationFrame(tick);}
   }
   // 指针先分流：按下时落在界面的可点元素或面板上（命中的不是画布），这一整段手势归界面，
@@ -259,6 +276,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   function destroy(){
     if(off)return;off=true;ads.cancel();player.dismiss();photos?.dispose();
     window.cancelAnimationFrame(raf);for(const f of listeners)f();
+    observeOffers?.dispose?.();analytics.flush();analytics.close();
     game.cancel();club.flush();assets.close();sound.dispose();render.destroy();
     root.remove();probe.remove();screen.remove();welcome.remove();
   }
@@ -281,14 +299,22 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   function interactive(){
     if(!painted||visible||off||document.hidden||game.s.portrait)return;
     visible=true;performance.mark('pool:interactive');
+    const costTime=Math.round(performance.now());
     if(report&&typeof window.tap?.reportScene==='function'){
-      try{window.tap.reportScene({sceneId:7,costTime:Math.round(performance.now()),success(){},fail(){}});}catch(_){}
+      try{window.tap.reportScene({sceneId:7,costTime,success(){},fail(){}});}catch(_){}
     }
+    analytics.start(club.dayIndex,{screen:openingScreen,ms:costTime,video:ads.ready()});
+    observeOffers?.();
   }
   listen(document,'visibilitychange',interactive);
   listen(window,'resize',interactive);
   Promise.resolve(window.poolArtReady).then(async()=>{
-    await nextFrame();await nextFrame();painted=true;interactive();
+    await nextFrame();await nextFrame();
+    // A WebView can run two animation callbacks before the first compositor presentation.
+    if(window.PerformanceObserver?.supportedEntryTypes?.includes('paint')){
+      for(let i=0;i<4&&!performance.getEntriesByName('first-contentful-paint').length;i++)await nextFrame();
+    }
+    painted=true;interactive();
   });
   await nextFrame();await nextFrame();
   if(off)return;

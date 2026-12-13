@@ -58,7 +58,8 @@
 .chest-v{display:inline-flex;align-items:center;gap:.25rem;font-size:1.5rem;line-height:1}
 .chest-v .ic{font-size:1.5rem}
 .chest-go{display:inline-flex;align-items:center;gap:.3rem;height:2.8rem;margin-left:.5rem;padding:0 .9rem;border-radius:.4rem;background:var(--acc);font:800 1.25rem/1 var(--font);color:var(--acc-ink);text-shadow:none}
-.boost{display:flex;align-items:center;gap:.7rem;height:3.6rem;text-shadow:var(--ts)}
+.boost .chest-go{background:var(--plate2);color:#fff;font-weight:700}
+.boost{display:flex;align-items:center;gap:.7rem;height:4.4rem;text-shadow:var(--ts)}
 .boost-v{display:inline-flex;align-items:center;gap:.25rem;font-size:1.5rem;line-height:1}
 .boost-v .ic{font-size:1.5rem}
 .boost-on{display:inline-flex;align-items:center;gap:.3rem;margin-left:.5rem;font:700 1.25rem/1 var(--font);color:var(--acc)}
@@ -485,6 +486,7 @@
 .load-bar.idle i{position:absolute;left:0;top:0;width:34%;animation:load-run 1.2s ease-in-out infinite}
 @keyframes load-run{0%{transform:translateX(-100%)}100%{transform:translateX(295%)}}
 .dialog-ic{display:flex;justify-content:center;margin-bottom:1rem;font-size:3.4rem;color:var(--tx2)}
+.pop-busy{z-index:60}
 .busy{display:flex;align-items:center;gap:1rem;padding:1.3rem 1.8rem;border-radius:.5rem;background:rgba(var(--bg-rgb),.92);font:600 1.4rem/1 var(--font);white-space:nowrap}
 .busy-spin{flex:none;width:2rem;height:2rem;border-radius:50%;border:.25rem solid rgba(255,255,255,.25);border-top-color:#fff;animation:pc-spin .8s linear infinite}
 

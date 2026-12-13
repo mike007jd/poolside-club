@@ -19,8 +19,8 @@ const nav=(id,label,ic,b)=>`<button class="tap nav nav-${id}" data-act="open" da
 function chestEntry(c){
   if(!c)return '';
   const go=c.state==='wait'?`<span class="chest-time n">${clock(c.seconds)}</span>`
-    :`<span class="chest-go">${c.state==='ad'?'<i class="adtag"></i>领取':'免费领'}</span>`;
-  return `<button class="tap chest ${c.state}" data-act="chest"><span class="chest-art">${chestArt(2)}</span>
+    :`<span class="chest-go">${c.state==='ad'?'<i class="adtag"></i>领金币':'免费领'}</span>`;
+  return `<button class="tap chest ${c.state}" aria-label="${c.state==='ad'?'看视频领取金币':'宝箱'}" data-act="chest" ${c.state==='ad'?'data-placement="free_chest"':''}><span class="chest-art">${chestArt(2)}</span>
 <span class="chest-v n">${icon('coin')}+${c.coins}</span>${go}</button>`;
 }
 
@@ -29,7 +29,7 @@ function boostEntry(b){
   if(!b)return '';
   return b.state==='ready'
     ?`<button class="tap boost ready" data-act="boost"><span class="boost-v n">${icon('coin')}×${b.mult}</span><span class="boost-on">${icon('check')}下一趟生效</span></button>`
-    :`<button class="tap boost ad" data-act="boost"><span class="boost-v n">${icon('coin')}×${b.mult}</span><span class="chest-go"><i class="adtag"></i>下一趟</span></button>`;
+    :`<button class="tap boost ad" data-act="boost" data-placement="swim_boost" aria-label="看视频，下次入水里程金币双倍"><span class="boost-v n">${icon('coin')}×${b.mult}</span><span class="chest-go"><i class="adtag"></i>下次入水</span></button>`;
 }
 
 // 场馆照片瓦片：名字压在左下角；状态只用一个小角标
@@ -41,7 +41,7 @@ function venueCard(v,on){
 // 入水。四种状态都只有一行主字；只有试游多一行小字交代这个馆什么时候才算解锁
 function joinButton(d,v,t){
   if(v.state==='locked')return `<button class="tap join-btn join-off" data-act="locked" data-arg="${v.id}">${icon('lock')}<b class="join-cond">${esc(v.unlock)}</b></button>`;
-  if(v.state==='trial')return `<button class="tap join-btn join-go" data-act="trial" data-arg="${v.id}"><i class="adtag"></i><span class="join-col"><b class="join-main">试游</b><small>${esc(v.unlock)}</small></span></button>`;
+  if(v.state==='trial')return `<button class="tap join-btn join-go" data-act="trial" data-placement="venue_trial" data-arg="${v.id}"><i class="adtag"></i><span class="join-col"><b class="join-main">试游</b><small>${esc(v.unlock)}</small></span></button>`;
   if(!d.vip&&d.wallet.tickets<d.ticketCost)return t.ticket
     ?`<button class="tap join-btn join-go" data-act="topup" data-arg="ticket"><i class="adtag"></i><b class="join-main">领泳券</b></button>`
     // 没有补券的途径：如实写成用完了。仍然能点，点了由运营层说明明天补到几张
