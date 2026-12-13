@@ -16,12 +16,16 @@ function clubhouse(club,p,thumb,image){
     checkin:signin.canSign&&h.visits>0&&signin.total<2,tab:p.tab||'guests',wallet,places,ready:!!book.unread||places.some(v=>v.ready),showVip:adsOn(club)||wallet.vipAds>0,
     coverName:cover?.name||'落日湾',photo:cover?.photo||thumb('sunset')};
 }
+// A locked venue may still open for one ad-paid visit. Passes and VIP skip the ticket.
+function gate(club,v){
+  const trial=v.entry==='locked'&&!club.offer('venue_trial',{venue:v.id});
+  return {trial,locked:v.entry==='locked'&&!trial,free:v.pass||club.vip};
+}
 function postcards(club,p,image){
   const cards=club.album(),selected=cards.find(c=>c.id===p.card)||cards[0];
   const list=cards.filter(c=>c.venue===selected.venue).map(c=>({...c,photo:image(c)}));
   const h=club.clubhouse(),v=club.venues().find(v=>v.id===selected.venue);
-  const trial=v.entry==='locked'&&!club.offer('venue_trial',{venue:v.id});
   return {list,venue:v.name,selected:list.find(c=>c.id===selected.id),total:h.stamps,cover:h.cover,
-    nightNeed:h.nightNeed,trial,locked:v.entry==='locked'&&!trial,unlock:unlockHint(v),free:v.pass||club.vip};
+    nightNeed:h.nightNeed,...gate(club,v),unlock:unlockHint(v)};
 }
-module.exports={clubhouse,postcards};
+module.exports={clubhouse,postcards,gate};

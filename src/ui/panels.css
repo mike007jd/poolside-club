@@ -160,15 +160,14 @@
 /* ============ 排行榜 ============ */
 .rank .board-body{flex-direction:column;align-items:center;gap:1.25rem}
 .khead,.klist,.kme{width:100%;max-width:60rem}
-.khead{display:flex;align-items:center;justify-content:space-between;gap:1.2rem;flex:none;height:3.5rem}
+.khead{display:flex;align-items:center;justify-content:center;gap:1.2rem;flex:none;height:3.5rem}
 .klist{flex:1;min-height:0;margin:0;padding:.1rem 0 1rem;list-style:none;display:flex;flex-direction:column;gap:1.25rem;scroll-snap-type:y proximity;scroll-padding-top:.1rem;
   -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 1rem),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 1rem),transparent)}
 .kme{flex:none;margin:0;padding:0;list-style:none}
 .krow{display:flex;align-items:center;gap:1rem;flex:none;height:4.2rem;padding:0 1.4rem 0 .6rem;border-radius:.5rem;background:var(--face)}
 .krow-n{flex:none;min-width:3.6rem;text-align:center;font-size:1.5rem;line-height:1;color:var(--tx2)}
 .krow.top .krow-n{font-size:2rem;font-style:italic;color:#fff}
-.krow-av{position:relative;flex:none;width:3rem;height:3rem;border-radius:50%;overflow:hidden;background:var(--face2)}
-.krow-av .art{position:absolute;left:0;top:0}
+.krow-av{position:relative;display:grid;place-items:center;flex:none;width:3rem;height:3rem;border-radius:50%;overflow:hidden;background:var(--face2)}
 .krow-name{flex:1;min-width:0;font:700 1.4rem/1.2 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .krow-v{flex:none;min-width:9rem;text-align:right;font-size:1.7rem;line-height:1;white-space:nowrap}
 .krow-v small{margin-left:.3rem;font:600 1.1rem/1 var(--font);color:var(--tx2)}
@@ -192,7 +191,6 @@
 .fit-note{gap:.4rem;padding:0 1.65rem;height:4.4rem;border-radius:.5rem;font-size:1.4rem}
 .fit-note .ic{font-size:1.7rem}
 
-.pc .rank .khead{justify-content:center}
 .pc .khead .htabs{width:100%}
 .pc .khead .htab{flex:1}
 .kempty{flex:1;min-height:0;justify-content:center;gap:1rem;padding:2rem 3rem;width:100%;max-width:60rem}
@@ -203,9 +201,9 @@
 .klist .krow{width:100%}
 .klist button.krow{touch-action:pan-y}
 .krow.picked{background:var(--face2);box-shadow:inset 0 0 0 .13rem #fff}
-.kchoice,.kscope{display:flex;gap:.6rem;align-items:center;font:600 1.2rem/1.2 var(--font);color:var(--tx2);white-space:nowrap}
+.kchoice,.kscope{display:flex;gap:.6rem;align-items:center;font:600 1.2rem/1.2 var(--font);white-space:nowrap}
+.kchoice{color:var(--tx2)}
 .kchoice .ic,.kscope .ic{font-size:1.56rem}
-.picked .kchoice,.kscope{color:white}
-.kscope{padding:0 1rem;height:100%}
-.krow-av{display:grid;place-items:center}
+.picked .kchoice{color:white}
+.kscope{padding:0 1rem;height:100%;color:white}
 .krow-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}

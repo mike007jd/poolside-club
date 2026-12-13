@@ -1,4 +1,4 @@
-import {el,esc,cx} from '../dom.js';
+import {el,esc,cx,setText} from '../dom.js';
 import {board,btn,gain} from '../parts.js';
 import {faceArt} from '../art.js';
 
@@ -42,11 +42,7 @@ export function updatePour(node,portion,prompt,zone){
   cup.classList.toggle('bullseye',!!zone);
   cup.style.setProperty('--surface',level(portion));
   cup.style.setProperty('--rim',(29.3+6.92*portion).toFixed(2)+'%');
-  const value=Math.round(portion*100)+'%',read=node.querySelector('.bar-read');
-  if(read.textContent!==value)read.textContent=value;
-  const text=prompt||'按住倒入';
-  if(label.textContent!==text)label.textContent=text;
-  const hint=prompt==='轻点停下'?'液面到亮线时再点一下':'液面到亮线时松手';
-  const tip=node.querySelector('.bar-hint b');
-  if(tip.textContent!==hint)tip.textContent=hint;
+  setText(node.querySelector('.bar-read'),Math.round(portion*100)+'%');
+  setText(label,prompt||'按住倒入');
+  setText(node.querySelector('.bar-hint b'),prompt==='轻点停下'?'液面到亮线时再点一下':'液面到亮线时松手');
 }

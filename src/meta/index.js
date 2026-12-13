@@ -20,7 +20,7 @@ const TICKET_CAP=5;
 // Mileage: a coin every COIN_METERS, a point of experience every metre.
 const COIN_METERS=10;
 const mileage=m=>Math.floor(m/COIN_METERS+1e-7);
-const BOOST=D.PLACEMENT.swim_boost.reward;
+const BOOST=D.PLACEMENT.swim_boost.reward,CUPS=D.PLACEMENT.group_order.reward.cups;
 // Keep the opening clean. A real swim of 50 m or two shorter swims introduces optional rewards.
 const EARLY_VISITS=2;
 const PLAY=new Set(['sample','pause','kick','glide','distance','time','speed','stroke','breath','turn','length','note','sighting','float']);
@@ -303,8 +303,7 @@ function createClub(host={},preview=false){
     const reward=grant(r,mult,1);save();return reward;
   }
   function setGoal(target){
-    roll();
-    if(preview||pending||d.active||!journal.set(target))return false;
+    if(!atDesk()||!journal.set(target))return false;
     save();return true;
   }
   function takeGoal(day,target,mult){
@@ -312,8 +311,7 @@ function createClub(host={},preview=false){
     return value?grant({coins:value},mult):null;
   }
   function claimGoal(day,target){
-    roll();
-    if(preview||pending||d.active)return null;
+    if(!atDesk())return null;
     const reward=takeGoal(day,target,1);
     if(reward)save();
     return reward;
@@ -357,8 +355,8 @@ function createClub(host={},preview=false){
     const drink=house.order(d.day,face);
     if(!drink)return null;
     const guest=H.GUESTS.find(g=>g.face===face);
-    const extra=offer('group_order',{face,day:d.day})?0:house.extra(face,D.PLACEMENT.group_order.reward.cups);
-    return {...drink,guest:guest.name,extra,cups:D.PLACEMENT.group_order.reward.cups};
+    const extra=offer('group_order',{face,day:d.day})?0:house.extra(face,CUPS);
+    return {...drink,guest:guest.name,extra,cups:CUPS};
   }
   function pour(face,day,portion){
     if(!atDesk()||d.day!==day)return null;
@@ -390,7 +388,7 @@ function createClub(host={},preview=false){
   const onSale=()=>d.discount!=null&&d.discount===d.day;
   function priceOf(id){
     const price=shop.priceOf(id);
-    return price!=null&&onSale()?Math.round(price*D.PLACEMENT.shop_discount.reward.discount):price;
+    return price!=null&&onSale()?D.salePrice(price):price;
   }
   function wish(){
     if(!d.shop.wish)return null;
@@ -471,7 +469,7 @@ function createClub(host={},preview=false){
       }
       case 'tickets':return ads.vip?'vip':d.tickets>=TICKET_CAP?'full':null;
       case 'house_double':return d.house.cash?null:'none';
-      case 'group_order':return arg.day===d.day&&house.extra(arg.face,D.PLACEMENT.group_order.reward.cups)?null:'invalid';
+      case 'group_order':return arg.day===d.day&&house.extra(arg.face,CUPS)?null:'invalid';
       case 'distance_double':return journal.available(arg.day,arg.goal,d.day)?null:'invalid';
       case 'letter_double':return mail.letter(arg.face,d.day)?.due?null:'invalid';
       case 'race_sponsor':return settlement?.event&&settlement.sponsor?null:'none';
@@ -504,7 +502,7 @@ function createClub(host={},preview=false){
       case 'house_double':return grant({coins:house.withdraw()},2);
       case 'distance_double':return takeGoal(arg.day,arg.goal,2);
       case 'letter_double':return grant({coins:mail.claim(arg.face,d.day)},2);
-      case 'group_order':return grant({coins:house.extra(arg.face,D.PLACEMENT.group_order.reward.cups,true)});
+      case 'group_order':return grant({coins:house.extra(arg.face,CUPS,true)});
       case 'swim_sponsor':
       case 'race_sponsor':{const coins=settlement.sponsor;settlement.sponsor=0;return grant({coins});}
       case 'signin_double':return signIn(2);
@@ -623,8 +621,10 @@ function createClub(host={},preview=false){
       if(key==='quality'){if(!validQuality(value))return;}
       else if(typeof d.settings[key]==='boolean')value=!!value;
       else return;
-      if(key==='breast'&&d.active&&(d.visit.letter||d.visit.task)){d.visit.breast=value;save();return;}
-      if(key==='breast'&&d.active)d.visit.breast=value;
+      if(key==='breast'&&d.active){
+        d.visit.breast=value;
+        if(d.visit.letter||d.visit.task){save();return;}
+      }
       if(d.settings[key]!==value){d.settings[key]=value;save();}
     },
     // Views.

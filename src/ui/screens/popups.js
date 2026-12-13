@@ -2,7 +2,7 @@
 // 领奖动作：ok / double（看广告双倍，d.canDouble 为真才有；d.doubleText 换按钮上的字，比如只翻金币时写「金币双倍」）/ equip(<物品 id>)
 // 确认动作：d.act（确认）/ cancel
 // 领取动作：offer(<offer id>) / cancel
-import {el,esc,num,cx,runCounts} from '../dom.js';
+import {el,esc,num,pct,cx,runCounts,setText} from '../dom.js';
 import {icon} from '../icons.js';
 import {gearArt,gearHero} from '../art.js';
 import {btn,rewardArt,rtag,gain,count} from '../parts.js';
@@ -98,21 +98,24 @@ export function renderPortrait(){
  * 加载中：一行字加一根细进度线，慢连接再显示本场提示。d: {text, progress?, hint?}
  * 进度变了用 updateLoading(node, d) 就地改。
  */
+function loadingState({text,hint,progress}){
+  return {title:text||'加载中',tip:hint||'',bar:cx('load-bar',progress==null&&'idle',progress===0&&'begin'),
+    width:progress==null?'':pct(progress,1)};
+}
 export function renderLoading(d={}){
-  const p=d.progress;
-  return el(`<div class="modal pop pop-load preparing"><div class="load"><b class="load-t">${esc(d.text||'加载中')}</b>
-<span class="${cx('load-bar',p==null&&'idle',p===0&&'begin')}"><i style="width:${p==null?'':(Math.max(0,Math.min(1,p))*100).toFixed(1)+'%'}"></i></span>
-${btn('取消',{act:d.cancelAct||'cancel-load',kind:'plain'})}</div><span class="load-tip">${esc(d.hint||'')}</span></div>`);
+  const {title,tip,bar,width}=loadingState(d);
+  return el(`<div class="modal pop pop-load preparing"><div class="load"><b class="load-t">${esc(title)}</b>
+<span class="${bar}"><i style="width:${width}"></i></span>
+${btn('取消',{act:d.cancelAct||'cancel-load',kind:'plain'})}</div><span class="load-tip">${esc(tip)}</span></div>`);
 }
 export function updateLoading(node,d={}){
-  const t=node.querySelector('.load-t'),b=node.querySelector('.load-bar'),p=d.progress;
+  const t=node.querySelector('.load-t'),b=node.querySelector('.load-bar');
   if(!t||!b)return false;
-  t.textContent=d.text||'加载中';
-  const tip=node.querySelector('.load-tip');
-  if(tip.textContent!==(d.hint||''))tip.textContent=d.hint||'';
-  b.classList.toggle('idle',p==null);
-  b.classList.toggle('begin',p===0);
-  b.firstElementChild.style.width=p==null?'':(Math.max(0,Math.min(1,p))*100).toFixed(1)+'%';
+  const {title,tip,bar,width}=loadingState(d);
+  setText(t,title);
+  setText(node.querySelector('.load-tip'),tip);
+  b.className=bar;
+  b.firstElementChild.style.width=width;
   return true;
 }
 

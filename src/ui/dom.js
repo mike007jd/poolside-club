@@ -36,6 +36,9 @@ export const pct=(v,max)=>Math.max(0,Math.min(100,max?v/max*100:0)).toFixed(1)+'
 /** 条件类名拼接。 */
 export const cx=(...a)=>a.filter(Boolean).join(' ');
 
+/** 逐帧更新用：文字变了才写，免得每帧都动 DOM。 */
+export const setText=(node,value)=>{if(node.textContent!==String(value))node.textContent=value;};
+
 /**
  * 数字跳动。带 data-count 的元素从 data-from（默认 0）数到 data-count：data-delay / data-dur 毫秒，data-prefix 前缀，data-fixed 小数位。
  * 标记里写的就是终值，所以不跑脚本、关动效、截静帧时看到的都是准确的数。

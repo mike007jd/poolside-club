@@ -1,6 +1,7 @@
 'use strict';
 const {dateText}=require('../meta/calendar.js');
 const {venue}=require('../venues.js');
+const {gate}=require('./clubhouse.js');
 
 // Natural history sources, separate from the fictional island route.
 // NOAA Fisheries species pages green-turtle, common-bottlenose-dolphin, giant-manta-ray, humpback-whale.
@@ -21,10 +22,9 @@ function guidePage(club,p,image,photos=[]){
   const pictures=photos.filter(x=>x.venue==='reef'&&x.subject===f.id).map(x=>x.src);
   pictures.push(image({id:'guide_'+f.id,venue:'reef'}));
   const frame=(p.frame||0)%pictures.length;
-  const entry=club.entry('reef'),trial=entry==='locked'&&!club.offer('venue_trial',{venue:'reef'});
+  const reef=club.venues().find(v=>v.id==='reef');
   return {...book,animal:f,hint,fact,date:dateText(f.first),personal:frame<pictures.length-1,multiple:pictures.length>1,
-    frame,photo:pictures[frame],active:!!club.active,trial,locked:entry==='locked'&&!trial,
-    needTicket:entry==='tickets',free:club.vip||club.venues().find(v=>v.id==='reef').pass};
+    frame,photo:pictures[frame],active:!!club.active,...gate(club,reef),needTicket:reef.entry==='tickets'};
 }
 function speciesCard(data,player){
   const {animal:f,count,list,date,photo,fact}=data;

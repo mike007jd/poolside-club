@@ -57,6 +57,10 @@ function dive(){
   assert.equal(s.depth,0);assert.equal(c.session().glides,1);
 }
 function verify(visit){
+  const {breath}=require('../src/breaststroke.js');
+  const lift=breath({time:.5,scull:{at:0}}),glide=breath({time:1.3,scull:{at:0}});
+  assert.deepEqual(lift,{lift:1,glide:0});
+  assert.deepEqual(glide,{lift:0,glide:1});
   const w=fresh(),c=w.club;
   c.setHand('female');
   const t=visit(c);

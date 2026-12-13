@@ -28,6 +28,8 @@ const PLACEMENTS=[
   ['leave_break','interstitial',3,300,null] // 离馆插屏（本次游满 3 分钟）
 ].map(([id,type,daily,cooldown,reward])=>({id,type,daily,cooldown,reward}));
 const PLACEMENT=Object.fromEntries(PLACEMENTS.map(p=>[p.id,p]));
+// The shop's price once the ad's discount is taken.
+const salePrice=price=>Math.round(price*PLACEMENT.shop_discount.reward.discount);
 // Interstitials only follow a visit of at least this many seconds.
 const BREAK_AFTER=180;
 function normalize(raw){
@@ -63,4 +65,4 @@ function createAds(state){
     get vip(){return state.rewarded>=VIP_ADS;},
     get rewarded(){return state.rewarded;}};
 }
-module.exports={createAds,normalize,PLACEMENTS,PLACEMENT,VIP_ADS,BREAK_AFTER};
+module.exports={createAds,normalize,PLACEMENTS,PLACEMENT,salePrice,VIP_ADS,BREAK_AFTER};

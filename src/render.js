@@ -9,9 +9,20 @@ const {BAY}=require('./venues.js');
 const presets=require('./hands.js');
 const {createReef}=require('./reef/index.js');
 const {fittingView}=require('./fitting.js');
+// The gallery camera follows the swimmer along the two loop courses (no fixed z).
+const GALLERY_CAMERA={
+  sunset:{x:BAY.origin-2.18,y:1.16,z:11.5,pitch:-.059,yaw:.074,span:22.7},
+  rain:{x:-.85,y:.76,z:6.45,pitch:.030,yaw:.064,span:24},
+  baths:{x:-3.54,y:1.06,z:16.1,pitch:.165,yaw:.114,span:18.2},
+  station:{x:-.82,y:.93,z:23.4,pitch:.147,yaw:.025,span:20.9},
+  aurora:{x:.15,y:1.19,pitch:.087,yaw:-.432,span:20.7},
+  canyon:{x:-1.32,y:.87,z:18.84,pitch:.117,yaw:.036,span:20.1},
+  reef:{x:2.53,y:2.07,pitch:.096,yaw:-.66,span:17.5}
+};
 
 function makeRenderer(T,renderer,textures,loadWorld){
   const vec=(...p)=>new T.Vector3(...p);
+  const BAY_DAY=vec(...SUN).normalize(),BAY_NIGHT=vec(.328,.162,-.934).normalize();
   const pack=(width,height=width,depthBuffer=true)=>new T.WebGLRenderTarget(width,height,{depthBuffer,stencilBuffer:false});
   const scene=new T.Scene(),spray=new T.Scene(),arms=new T.Scene(),screen=new T.Scene(),camera=new T.PerspectiveCamera(74,1,.035,174),flat=new T.Camera();
   renderer.autoClear=false;
@@ -282,7 +293,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
   const rain=shower();
   let W=0,H=0,baseFov=84,arrival=1;
   function focalLength(burst,zoom=1){
-    const gallery=2*Math.atan(18/[22.7,24,18.2,20.9,20.7,20.1,17.5][venue?venue.index:0]/camera.aspect)*180/Math.PI;
+    const gallery=2*Math.atan(18/GALLERY_CAMERA[venue?.id||BAY.id].span/camera.aspect)*180/Math.PI;
     const fov=baseFov+4.32*burst+(gallery-baseFov)*arrival;
     const next=zoom===1?fov:360/Math.PI*Math.atan(Math.tan(fov*Math.PI/360)/zoom);
     if(camera.fov===next&&data.lens.x===camera.aspect*data.lens.y)return;
@@ -308,23 +319,15 @@ function makeRenderer(T,renderer,textures,loadWorld){
     renderer.setRenderTarget(target);tri.material=pass;
     renderer.render(screen,flat);
   }
+  const at=(a,b)=>a+(b-a)*arrival;
   function view(state,refl){
     const h=refl?-1:1;
     unis.mirror.value=refl?1:0;
-    const at=(a,b)=>a+(b-a)*arrival;
-    const frame=[
-      [venue.origin-2.18,1.16,11.5,-.059,.074],
-      [-.85,.76,6.45,.030,.064],
-      [-3.54,1.06,16.1,.165,.114],
-      [-.82,.93,23.4,.147,.025],
-      [.15,1.19,state.z,.087,-.432],
-      [-1.32,.87,18.84,.117,.036],
-      [2.53,2.07,state.z,.096,-.66]
-    ][venue.index];
+    const frame=GALLERY_CAMERA[venue.id];
     const sway=state.stage==='gallery'?.011*Math.sin(.32*state.time):0;
-    const pitch=(at(cameraPitch(state),frame[3])+(state.photo?.pitch||0))*h;
-    const yaw=at(cameraYaw(state),frame[4]+sway)+(state.photo?.yaw||0);
-    camera.position.set(at(state.x,frame[0]),h*at(state.y,frame[1]),at(state.z,frame[2]));
+    const pitch=(at(cameraPitch(state),frame.pitch)+(state.photo?.pitch||0))*h;
+    const yaw=at(cameraYaw(state),frame.yaw+sway)+(state.photo?.yaw||0);
+    camera.position.set(at(state.x,frame.x),h*at(state.y,frame.y),at(state.z,frame.z??state.z));
     camera.rotation.set(pitch,-yaw,(state.roll+state.twist)*h,'YXZ'); camera.updateMatrixWorld();
     data.eye.copy(camera.position);
     data.look.setFromMatrixColumn(camera.matrixWorld,2).negate();
@@ -360,7 +363,7 @@ function makeRenderer(T,renderer,textures,loadWorld){
     unis.mineral.value=textures.mineral.image?textures.mineral:stoneMap;
     useVenue(s);
     unis.night.value=(s.reef?s.club.ledger.tide:venue.id===BAY.id&&s.club.ledger.night)?1:0;
-    if(venue.id===BAY.id)data.sun.set(...(unis.night.value?[.328,.162,-.934]:SUN)).normalize();
+    if(venue.id===BAY.id)data.sun.copy(unis.night.value?BAY_NIGHT:BAY_DAY);
     unis.opened.value=1;
     unis.gear.value=wear.gear;
     unis.bandWidth.value=[1,.68][wear.gear];

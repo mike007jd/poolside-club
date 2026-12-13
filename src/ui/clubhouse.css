@@ -32,7 +32,7 @@
 .house-nav .htab{padding:0 .75rem;min-width:4.95rem}
 .fish-switch{align-self:flex-start}
 .fish-switch .htab{min-width:4.4rem;padding:0 .85rem;font-size:1.25rem}
-.album{flex-direction:column;gap:1.65rem}
+.album{flex-direction:column}
 .album-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:.85rem}
 .album-personal{display:flex;gap:1.1rem;justify-content:center;align-items:center;background:var(--face2);border-radius:.65rem;font-size:1.45rem}
 .album-personal .ic{font-size:2.7rem}

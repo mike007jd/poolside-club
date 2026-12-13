@@ -1,6 +1,7 @@
 'use strict';
 // A live view of the same swimmer, skin, water and fitted mesh used in a swim.
 // Keep its pose and camera separate from the gallery so closing restores the room.
+const SPREAD=[.066,.013,-.056,-.114];
 function fittingView(pool){
   const f=pool.fitting,side=f.slot==='watch'?1:-1,nails=f.slot==='nail';
   if(!f.view){
@@ -20,13 +21,14 @@ function fittingView(pool){
     b[k]=.046+.021*i+fold;
     b[k+1]=.081+.031*i+1.21*fold;
     b[k+2]=.041+.016*i+.62*fold;
-    b[k+3]=side*[.066,.013,-.056,-.114][i];
+    b[k+3]=side*SPREAD[i];
     b[k+4]=side*(i-1.5)*.018;
   }
   b[20]=.133;b[21]=.109;b[22]=.074;b[23]=side*.052;b[24]=side*.131;
   const flare=(nails?1.09:1.26)+.035*feather,down=-.188+.04*Math.sin(1.81*t);
   const x=nails?.102:-.036,y=.367+lift,z=.371;
-  arm.pose=[x,y,z,flare,down,roll,nails?.32:.254,.254+lift*.55,nails?.18:.251];
+  const P=arm.pose;
+  P[0]=x;P[1]=y;P[2]=z;P[3]=flare;P[4]=down;P[5]=roll;P[6]=nails?.32:.254;P[7]=.254+lift*.55;P[8]=nails?.18:.251;
   // Keep the focus on the dial or on the polished fingertips at both magnifications.
   const ahead=nails?.106:-.036;
   const dx=side*(x-ahead*Math.sin(flare)*Math.cos(down));

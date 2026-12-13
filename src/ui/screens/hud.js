@@ -13,7 +13,7 @@
 import {el,esc,num,pct,cx} from '../dom.js';
 import {icon} from '../icons.js';
 import {bar,gain} from '../parts.js';
-import {guide} from './race-hud.js';
+import {guide,pauseKey} from './race-hud.js';
 
 const TICKS=24,PIPS=6;                 // 速度刻度格数；节奏格数（均匀的拍子一拍攒六分之一）
 const ZONE={glide:'滑行',cruise:'巡航',sprint:'冲刺'};
@@ -44,7 +44,7 @@ ${p?`<div class="spd-sub"><span class="spd-rhy">${r}</span><span class="spd-res"
 export function renderHud(d){
   const node=el(`<div class="scr hud">
 <div class="hud-tl">
-  <button class="tap hud-pause" data-act="pause" aria-label="暂停">${icon('pause')}</button>
+  ${pauseKey}
   <div class="hud-dist"><div class="hud-m"><b class="hud-mv n">${num(d.distance)}</b><span>m</span></div>
     <div class="hud-lap">${bar(d.lap.value,d.lap.length)}<span class="hud-lapt n">${lapText(d)}</span></div></div>
 </div>
@@ -126,5 +126,5 @@ export function hudFeedback(node,f,{sticky=false}={}){
 }
 
 export function renderZen(){
-  return el(`<div class="scr hud zen"><div class="hud-tl"><button class="tap hud-pause" data-act="pause" aria-label="暂停">${icon('pause')}</button></div></div>`);
+  return el(`<div class="scr hud zen"><div class="hud-tl">${pauseKey}</div></div>`);
 }

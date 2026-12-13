@@ -16,6 +16,9 @@ export function btn(label,{act,arg,kind='main',size='',ic='',ad=false,sub='',dis
   return `<button class="${cx('tap btn','btn-'+kind,size&&'btn-'+size,wide&&'btn-wide',cls)}"${attrs(act,arg)}${typeof ad==='string'&&ad?` data-placement="${esc(ad)}"`:''}${disabled?' disabled':''}>${ad?'<i class="adtag"></i>':''}${ic?icon(ic):''}<span>${esc(label)}</span>${sub?`<span class="sub">${sub}</span>`:''}</button>`;
 }
 
+/** 全屏取景类界面（拍照、试衣镜）左上角的返回键。 */
+export const backKey=`<button class="tap ibtn cam-back" data-act="close" aria-label="返回">${icon('back')}</button>`;
+
 /** 角标：true → 红点；数字 → 数字角标；字符串 → 文字小旗。 */
 export function badge(b){
   if(!b)return '';

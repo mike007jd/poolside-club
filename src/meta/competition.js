@@ -58,4 +58,4 @@ function createCompetition(state){
   }
   return {nextDay,nextWeek,view,start,finish};
 }
-module.exports={normalize,createCompetition,MILESTONES};
+module.exports={normalize,createCompetition};

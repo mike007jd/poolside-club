@@ -71,7 +71,8 @@ export function createUI(root,emit=()=>{},changed){
      * 数字也不重新跳，按钮从第一帧起就在原位。领奖演出例外：接连两张不同的奖励是两次演出（按节点上的 data-sig 区分）。
      */
     show(layer,node,again=false){
-      const host=layers[layer],old=host.firstElementChild,keep=[...host.querySelectorAll('.scroll')].map(s=>s.scrollTop);
+      const host=layers[layer],old=host.firstElementChild;
+      const keep=again&&old?[...old.querySelectorAll('.scroll')].map(s=>[s.scrollTop,s.dataset.key]):[];
       if(again&&node&&old&&node.dataset.sig===old.dataset.sig){node.classList.add('still');countFrame(node,1e9);}
       host.textContent='';
       if(layer==='panel'){
@@ -86,7 +87,7 @@ export function createUI(root,emit=()=>{},changed){
       if(node){
         if(layer==='base'&&node.classList.contains('hud'))toasts.replaceChildren();
         host.appendChild(node);
-        host.querySelectorAll('.scroll').forEach((s,i)=>{if(again&&keep[i]&&s.dataset.key===old?.querySelectorAll('.scroll')[i]?.dataset.key)s.scrollTop=keep[i];});
+        host.querySelectorAll('.scroll').forEach((s,i)=>{const [top,key]=keep[i]||[];if(top&&s.dataset.key===key)s.scrollTop=top;});
       }
       changed?.();
     },

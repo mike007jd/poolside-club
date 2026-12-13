@@ -3,11 +3,11 @@ const PI=Math.PI, sin=Math.sin,cos=Math.cos;
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const ease=t=>t*t*(3-2*t);
 const approach=(v,d,k,t)=>v+(d-v)*(1-Math.exp(-k*t));
-const pulse=u=>u>0&&u<1?sin(PI*u)**2:0;
 const {BAY}=require('./venues.js');
 const {createStage}=require('./stage.js');
 const {makeWater}=require('./ripples.js');
 const turn=require('./turn.js');
+const {pulse}=turn;
 const breast=require('./breaststroke.js');
 const reef=require('./reef-route.js');
 const race=require('./race.js');
@@ -40,7 +40,7 @@ function createGame(sound,club){
   return game;
 }
 function createMotion(sound,s){
-  const club=s.club,pointers=new Map();
+  const club=s.club,pointers=new Map(),breastCycle={};
   s.water=makeWater();
   let lastHand,previous,breath,strokeCounter,breathSide,swivel,cadence,dropIndex,seed,linked,level,breathCount,lengthAt,floating;
   let beatAt,beatHand,beatGap,beatRef,want,aim,sprinting,praised,strokeGap;
@@ -111,7 +111,7 @@ function createMotion(sound,s){
   // `asked` marks a fresh input; queued strokes start later without it.
   function launch(i,power,asked){
     const a=s.arms[i],p=s.pace;
-    if(s.mode!=='swim'||(!s.venue.loop&&s.advance>s.venue.length-1.04))return;
+    if(s.mode!=='swim'||turn.atWall(s))return;
     if(asked){
       const gap=s.time-beatAt;
       beat(a.side);
@@ -363,7 +363,7 @@ function createMotion(sound,s){
     // The eyes skim the surface. The cheek rolls clear every third pull.
     // Outside the reef only a tumble turn puts the camera fully under water.
     const movingHead=s.mode==='swim'&&linked&&t-previous<1.53;
-    const cycle=s.scull?breast.breath(s):null;
+    const cycle=s.scull?breast.breath(s,breastCycle):null;
     const fold=!s.venue.loop&&((s.mode==='swim'&&!s.scull&&!calm&&!lastWall&&s.advance>=length-1.16)||
       (s.mode==='turn'&&(!s.entry.open||s.turn>.56)&&s.turn<3.04));
     level=clamp(level+dt*(fold?2.14:-2.1));

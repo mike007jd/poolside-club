@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {createGame}=require('../src/game-core.js');
 const {createClub}=require('../src/meta/index.js');
 const {fresh}=require('../tools/economy.cjs');
-const {FAUNA,DEPTH,hint,jump}=require('../src/reef-route.js');
+const {FAUNA,DEPTH,hint,jump,breaker}=require('../src/reef-route.js');
 const {inFrame}=require('../src/reef/portrait.js');
 const {guidePage,speciesCard}=require('../src/app/nature.js');
 const {REEF}=require('../src/venues.js');
@@ -167,6 +167,13 @@ function daily(){
 function verify(T,visit){
   assert.equal(REEF.length,150);
   const triangles=inspect(T);
+  const state={time:1.2,dolphinAt:0,z:-5};
+  const poses=[jump(state,0),jump(state,1)],waves=[breaker(state,11,0,R),breaker(state,11,1,R)];
+  assert.notEqual(poses[0].q,poses[1].q);
+  assert.deepEqual(waves.map(w=>w.strength),[.68,1]);
+  const work={};
+  assert.equal(jump(state,0,work),work);
+  assert.deepEqual(work,poses[0]);
   for(let i=0;i<2;i++)for(let j=0;j<=264;j++){
     const p=jump({time:j/60,dolphinAt:0},i);
     assert(Object.values(p).every(Number.isFinite)&&p.y<=1.65&&p.y>=-2.15);

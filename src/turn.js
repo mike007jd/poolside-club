@@ -4,6 +4,10 @@ const gate=(a,b,t)=>{
   const q=Math.min(1,Math.max(0,(t-a)/(b-a)));
   return q*q*(3-2*q);
 };
+// A smooth hump over 0..1, zero outside it.
+const pulse=u=>u>0&&u<1?sin(PI*u)**2:0;
+// Too close to a straight pool's wall to begin another stroke.
+const atWall=s=>!s.venue.loop&&s.advance>s.venue.length-1.04;
 const dock=1.52,kick=1.76,finish=3.84;
 function enter(s){
   // In calm mode the swimmer turns at the wall without rolling upside down.
@@ -111,4 +115,4 @@ function toPool(s,x,y,z){
   const c=cos(s.body),v=sin(s.body);
   return {x:s.x+c*x+v*z,y,z:s.z+v*x-c*z};
 }
-module.exports={gate,dock,kick,finish,enter,stepTurn,head,cameraPitch,cameraYaw,wash,toPool};
+module.exports={gate,pulse,atWall,dock,kick,finish,enter,stepTurn,head,cameraPitch,cameraYaw,wash,toPool};

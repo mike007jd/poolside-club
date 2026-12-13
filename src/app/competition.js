@@ -52,23 +52,20 @@ function lesson(e,strokes){
 }
 function podium(club,r,thumb){
   const e=r.event,venueInfo=venue(r.venue),clubhouse=club.clubhouse();
-  const delta=e.score-e.previous;
-  const change=e.id==='daily'?Math.abs(delta)+' 分':(Math.abs(delta)/1000).toFixed(3)+' 秒';
-  const status=!e.valid?e.expired?'已跨日，本场不计榜':'游满 10 米再计分':
-    !e.previous?'首次完赛':delta===0?'追平纪录':e.record?'刷新纪录  '+change:'距最佳  '+change;
   const daily=e.id==='daily';
+  const gap=n=>scoreText(e.id,Math.abs(n))+(daily?' 分':' 秒');
+  const delta=e.score-e.previous;
+  const status=!e.valid?e.expired?'已跨日，本场不计榜':'游满 10 米再计分':
+    !e.previous?'首次完赛':delta===0?'追平纪录':(e.record?'刷新纪录  ':'距最佳  ')+gap(delta);
   const tier=e.target?.tier||e.tier+1;
   const next=e.valid&&course(e.id,e.day).targets[tier-1];
-  const difference=next?Math.abs(next-e.score):0;
-  const target=!next?'':e.tier>=tier?'目标达成':'距'+MEDALS[tier]+' '+(daily?difference+' 分':(difference/1000).toFixed(3)+' 秒');
+  const target=!next?'':e.tier>=tier?'目标达成':'距'+MEDALS[tier]+' '+gap(next-e.score);
   const guest=clubhouse.guests.find(g=>g.ready);
   const welcome=guest?guest.name:club.houseReady()?'泳社有新收获':'我的泳社';
   const invitation=guest?'接待 +'+guest.reward+' 金币':clubhouse.today?'明日营收 '+clubhouse.today:'';
   let tip=lesson(e,r.strokes);
   if(e.valid&&e.target&&!e.target.tier){
-    const margin=Math.abs(e.score-e.target.score);
-    const difference=daily?margin+' 分':(margin/1000).toFixed(3)+' 秒';
-    const outcome=e.score===e.target.score?'追平目标':(better(e.id,e.score,e.target.score)?'领先目标 ':'距目标 ')+difference;
+    const outcome=e.score===e.target.score?'追平目标':(better(e.id,e.score,e.target.score)?'领先目标 ':'距目标 ')+gap(e.score-e.target.score);
     tip=outcome+'  ·  '+e.target.value;
   }
   return {target,tip,welcome,id:e.id,day:e.day,title:e.name,valid:e.valid,medal:e.valid?MEDALS[e.tier]:'',tier:e.tier,record:e.record,

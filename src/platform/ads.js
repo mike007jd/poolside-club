@@ -20,6 +20,8 @@ function errorCode(err){
   const code=Number(err?.errCode??err?.errno);
   return Number.isSafeInteger(code)?code:0;
 }
+// 审核、停用及无填充不是素材尚未就绪，无需立刻重复请求。
+const terminalTapError=code=>code>=1004&&code<=1008;
 function createAds({win,tapEnabled=false,event=()=>{},blocked=()=>false,closed=()=>false,changed=()=>{},own=()=>false}){
   let busy=false,cancel=null,lastFailure='';
   const bridgeFn=type=>type==='interstitial'?'showInterstitial':'showRewarded';
@@ -59,15 +61,13 @@ function createAds({win,tapEnabled=false,event=()=>{},blocked=()=>false,closed=(
     // 弹出前的拉取失败由 show() 的 rejection 处理；弹出后或已超时的报错结束这次播放。
     req.error=err=>{
       req.code=errorCode(err);
-      if(req.shown||settled()||req.code>=1004&&req.code<=1008)release(false);
+      if(req.shown||settled()||terminalTapError(req.code))release(false);
     };
     arm(TAP_LOAD_MS);
     (async()=>{
       try{await ad.show();}
       catch(err){
-        const code=errorCode(err)||req.code;
-        // 审核、停用及无填充不是素材尚未就绪，无需立刻重复请求。
-        if(typeof ad.load!=='function'||settled()||code>=1004&&code<=1008)return release(false,'error',err);
+        if(typeof ad.load!=='function'||settled()||terminalTapError(errorCode(err)||req.code))return release(false,'error',err);
         await ad.load();
         if(settled()||blocked())return release(false,'interrupted');
         await ad.show();

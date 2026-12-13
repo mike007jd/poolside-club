@@ -33,8 +33,8 @@ module.exports=function debugHandle(boot){
       parked.clear();
     }
     const debug={kind:'poolside-frame-stepper',state:game.s,render,club,tick:step,input:game.input,
-      draw:()=>render.draw(game.s),frame:app.app.frame,hold,ready:Promise.resolve()};
-    if(held)debug.ready=new Promise(done=>raf(()=>raf(()=>{parking=held;done();})));
+      draw:()=>render.draw(game.s),frame:app.app.frame,hold,
+      ready:held?new Promise(done=>raf(()=>raf(()=>{parking=held;done();}))):Promise.resolve()};
     globalThis.game.debug=debug;
   });
 };

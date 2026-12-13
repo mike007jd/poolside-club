@@ -1,8 +1,10 @@
-import {el,esc,cx,pct,num} from '../dom.js';
+import {el,esc,cx,pct,num,setText as set} from '../dom.js';
 import {icon} from '../icons.js';
 
 export const guide=`<div class="aim" hidden><i></i><b></b></div><div class="aim-fx" hidden></div>`;
-const set=(node,value)=>{if(node.textContent!==String(value))node.textContent=value;};
+export const pauseKey=`<button class="tap hud-pause" data-act="pause" aria-label="暂停">${icon('pause')}</button>`;
+// 行内样式按上次写入的原串比较（读回 style 会被规范化），值没变就不写。
+const style=(e,key,node,prop,value)=>{if(e[key]!==value){e[key]=value;node.style.setProperty(prop,value);}};
 const cache=new WeakMap();
 function elements(node){
   let result=cache.get(node);
@@ -14,13 +16,13 @@ function elements(node){
   return result;
 }
 export function updateGuide(node,mark,feedback){
-  const {aim,label,fx}=elements(node);
+  const e=elements(node),{aim,label,fx}=e;
   if(!aim)return;
   if(aim.hidden===!!mark)aim.hidden=!mark;
   if(mark){
     const cls=cx('aim','aim-'+(mark.side<0?'left':mark.side>0?'right':'wall'),mark.stroke&&'aim-stroke',mark.ready&&'ready',mark.perfect&&'perfect');
     if(aim.className!==cls)aim.className=cls;
-    aim.style.setProperty('--aim',mark.scale.toFixed(3));
+    style(e,'_aim',aim,'--aim',mark.scale.toFixed(3));
     set(label,mark.label);
   }
   if(fx.hidden===!!feedback)fx.hidden=!feedback;
@@ -33,7 +35,7 @@ export function updateGuide(node,mark,feedback){
 export function renderRaceHud(d){
   return el(`<div class="scr hud racing">
   <div class="hud-tl">
-    <button class="tap hud-pause" data-act="pause" aria-label="暂停">${icon('pause')}</button>
+    ${pauseKey}
     <div class="race-read">
       <div class="race-metric"><b class="n" data-read="value">${num(d.primary)}</b><small>${esc(d.unit)}</small></div>
       <span data-read="detail">${esc(d.detail)}</span>
@@ -53,9 +55,9 @@ export function renderRaceHud(d){
 export function updateRaceHud(node,d){
   const e=elements(node);
   set(e.value,num(d.primary));set(e.time,d.time);set(e.speed,d.speed);set(e.gear,d.gear);set(e.detail,d.detail);
-  e.progress.style.transform='scaleX('+d.progress.toFixed(4)+')';
-  e.stamina.style.transform='scaleX('+d.stamina.toFixed(3)+')';
-  if(e.ghost)e.ghost.style.left=pct(d.ghost,1);
+  style(e,'_progress',e.progress,'transform','scaleX('+d.progress.toFixed(4)+')');
+  style(e,'_stamina',e.stamina,'transform','scaleX('+d.stamina.toFixed(3)+')');
+  if(e.ghost)style(e,'_ghost',e.ghost,'left',pct(d.ghost,1));
   node.classList.toggle('low',d.stamina<.2);
   node.classList.toggle('urgent',d.urgent);
   node.classList.toggle('finished',d.done);

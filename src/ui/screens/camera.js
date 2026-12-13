@@ -1,8 +1,7 @@
 import {el,cx,esc} from '../dom.js';
 import {icon} from '../icons.js';
-import {board,btn} from '../parts.js';
+import {board,btn,backKey as back} from '../parts.js';
 
-const back=`<button class="tap ibtn cam-back" data-act="close" aria-label="返回">${icon('back')}</button>`;
 export function renderCamera(d){
   return el(`<div class="scr viewfinder">
     ${back}

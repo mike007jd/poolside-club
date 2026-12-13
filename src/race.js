@@ -119,8 +119,9 @@ function ghostDistance(r){
   const ms=r.elapsed*1000;
   if(r.target)return Math.min(r.meters,r.meters*ms/r.target.score);
   if(!r.ghost.length)return 0;
-  const i=r.ghost.findIndex(t=>t>ms);
-  if(i<0)return r.meters;
+  let i=0;
+  while(i<r.ghost.length&&!(r.ghost[i]>ms))i++;
+  if(i===r.ghost.length)return r.meters;
   const start=r.ghost[i-1]||0;
   return (i+(ms-start)/Math.max(1,r.ghost[i]-start))*STEP;
 }
@@ -155,4 +156,4 @@ function tick(s,previous,dt){
     r.score=Math.round(r.elapsed*1000);
   }
 }
-module.exports={MAX_SPEED,MIN_RACE_METRES,validRecord,EVENTS,BOARDS,MEDALS,DAY_SECONDS,HIT,CENTER,STEP,course,targetFor,medalTarget,ghostDistance,activeTarget,better,medal,scoreText,begin,collect,canKick,push,tick};
+module.exports={MAX_SPEED,MIN_RACE_METRES,validRecord,EVENTS,BOARDS,MEDALS,DAY_SECONDS,HIT,CENTER,course,targetFor,medalTarget,ghostDistance,activeTarget,better,medal,scoreText,begin,collect,canKick,push,tick};

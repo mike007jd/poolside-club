@@ -2,6 +2,8 @@
 const {TAU,ring,plus,tone,times}=require('./geometry.js');
 const {sin,cos,PI}=Math;
 const white=0xfff6db,blue=0x246372,trim=0x214857,red=0xc63b26,sand=0xc69964;
+// A point at t along a line from a to b that sags by `sag` metres at the middle.
+const hang=(a,b,sag,t)=>a.map((x,j)=>x+(b[j]-x)*t-(j===1?sag*sin(PI*t):0));
 
 function boathouse({box,rod,surface,oval}){
   const angle=5.65;
@@ -12,7 +14,7 @@ function boathouse({box,rod,surface,oval}){
   function rope(a,b,sag,size,color){
     let last=a;
     for(let i=1;i<=7;i++){
-      const t=i/7,p=a.map((x,j)=>x+(b[j]-x)*t-(j===1?sag*sin(PI*t):0));
+      const p=hang(a,b,sag,i/7);
       rod(6,color,last,p,size,size,4);last=p;
     }
   }
@@ -99,7 +101,7 @@ function boathouse({box,rod,surface,oval}){
   rope(a,b,.67,.009,white);
   for(let i=0;i<13;i++){
     const t=(i+1)/14;
-    const p=a.map((x,j)=>x+(b[j]-x)*t-(j===1?.67*sin(PI*t):0));
+    const p=hang(a,b,.67,t);
     surface(18,[red,white,0xf9bf32,0x299baa][i%4],2,1,(u,v)=>{
       const x=.36*(v-.5)*(1-u);
       return plus(p,-.136*u,x*.48-.31*u,x-.08*u);

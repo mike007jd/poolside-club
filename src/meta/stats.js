@@ -33,7 +33,6 @@ const LENGTH_TIMES={
 const QUICK=[2,3,4];
 SWIFT.forEach((_,i)=>{KEYS['swift'+i]='max';KEYS['fleet'+i]='sum';});
 BRISK.forEach((_,i)=>{KEYS['brisk'+i]='max';KEYS['pulse'+i]='sum';});
-const EVENTS=['enter','leave','distance','time','speed','stroke','breath','turn','length','kick','glide','note','sighting','float','buy','equip','task','race'];
 function normalize(raw){
   const o=obj(raw),out={};
   for(const k of SCOPES)out[k]=counters(o[k]);
@@ -167,4 +166,4 @@ function createStats(state){
     resetDay(){state.day={};},resetWeek(){state.week={};},
     get continuous(){return streak;}};
 }
-module.exports={createStats,normalize,KEYS,SCOPES,EVENTS,SWIFT,BRISK,LENGTH_TIMES,QUICK};
+module.exports={createStats,normalize,KEYS,SCOPES,SWIFT,BRISK,LENGTH_TIMES,QUICK};

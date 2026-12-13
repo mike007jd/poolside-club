@@ -85,7 +85,10 @@ async function bundle({config={},playtest=false,dev=false,minify=true}={}){
 const PLAYTEST_MARKS=['本地试玩 · 广告测试','模拟激励广告','模拟插屏广告','模拟 TapTap 账号'];
 // 句柄对象的 kind 字段，压缩后仍在。
 const DEV_MARKS=['poolside-frame-stepper'];
-function fixtureMarks(){
+// 源码在一次进程内不变：只扫一遍 src，发行构建和 check.cjs 多次调 forbidden() 共用结果。
+let marks;
+function fixtureMarks(){return marks??=scanFixtureMarks();}
+function scanFixtureMarks(){
   const fixtures=path.join(src,'ui','fixtures.js'),text=fs.readFileSync(fixtures,'utf8');
   const others=[];
   (function walk(dir){

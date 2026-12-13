@@ -199,4 +199,4 @@ function* land(T){
   boathouse(b);yield b.finish();
   boats(b);yield b.finish();
 }
-module.exports={R,ground,shore,land};
+module.exports={R,ground,land};

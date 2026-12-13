@@ -2,13 +2,12 @@
 // One pressure cycle, independent of which side the finger lands on.
 // A short tap completes the whole stroke. Release at the end of the catch
 // for a stronger kick after the hands have cleared the face.
-const {gate}=require('./turn.js');
+const {gate,pulse,atWall}=require('./turn.js');
 const CYCLE=1.64,READY=1.28,BEAT=.62,GOOD=.2,PERFECT=.1,DRIVE=.84;
-const pulse=u=>u>0&&u<1?Math.sin(Math.PI*u)**2:0;
 const make=()=>({at:-10,holding:null,grade:0,kicked:true,step:0,cue:null});
 function catchWater(s,id,emit,track){
   const b=s.scull,interval=s.time-b.at;
-  if(interval<READY||!s.venue.loop&&s.advance>s.venue.length-1.04)return false;
+  if(interval<READY||atWall(s))return false;
   s.chain=interval<2.8?s.chain+1:1;
   s.pace.spm=s.chain>1?60/interval:0;
   b.at=s.time;b.grade=0;b.holding=id;b.kicked=false;b.cue=null;
@@ -48,11 +47,11 @@ function step(s,emit,track){
   b.step=t<.37?1:t<.55?2:t<.75?3:0;
   return 3.49*pulse((t-.062)/.354)+(5.36+1.98*b.grade)*pulse((age-DRIVE)/.4);
 }
-function breath(s){
+function breath(s,out={}){
   const age=s.time-s.scull.at;
-  const lift=gate(.12,.49,age)*(1-gate(.58,.94,age));
-  const glide=gate(.65,1.07,age)*(1-gate(1.63,2.34,age));
-  return {lift,glide};
+  out.lift=gate(.12,.49,age)*(1-gate(.58,.94,age));
+  out.glide=gate(.65,1.07,age)*(1-gate(1.63,2.34,age));
+  return out;
 }
 function aim(s){
   const b=s.scull,age=s.time-b.at;

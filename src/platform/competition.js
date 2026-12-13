@@ -127,4 +127,4 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
   }
   return {available,load,submit,open,invite,canInvite,copy,listen};
 }
-module.exports={createCompetitionHost,scoreRow};
+module.exports={createCompetitionHost};

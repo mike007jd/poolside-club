@@ -3,7 +3,7 @@
 // 纯函数，不碰 DOM、不改状态，Node 里可测（check.cjs 的 testModel / testScreens）。
 const {unlockHint}=require('../venues.js');
 const {nextDay,dayOf}=require('../meta/calendar.js');
-const {PLACEMENT}=require('../meta/ads.js');
+const {PLACEMENT,salePrice}=require('../meta/ads.js');
 const {FIRST_NAIL}=require('../meta/index.js');
 const FACES=require('../avatars.js');
 const Tasks=require('./tasks.js');
@@ -185,7 +185,7 @@ function item(club,i){
   return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,price:i.price||0,owned:i.owned,equipped:i.equipped,
     // was：八折生效时的原价（没有折扣为 0）；discount：现在能看广告拿今天的八折。
     was:i.was||0,discount:i.onSale&&!i.owned&&!club.offer('shop_discount'),wished:i.wished,
-    discounted:i.onSale?Math.round(i.price*PLACEMENT.shop_discount.reward.discount):0,
+    discounted:i.onSale?salePrice(i.price):0,
     // trial：现在能不能看广告试戴；trying：已经试戴上了，下次入馆生效。
     trial:!i.owned&&!i.trial&&!club.offer('try_on',{item:i.id}),trying:i.trial,
     source:src[0],go:src[1],desc:i.trial?'试戴中，下次入馆时戴上，离馆后归还':'',...swatch(i)};

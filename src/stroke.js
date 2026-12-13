@@ -2,7 +2,7 @@
 const {sin,cos,PI}=Math;
 const {fingers}=require('./digits.js');
 const {displacement}=require('./reef-route.js');
-const {toPool,gate}=require('./turn.js');
+const {toPool,gate,pulse:bump}=require('./turn.js');
 function curve(nodes,t){
   let j=1;while(j<nodes.length-1&&t>nodes[j][0])j++;
   const a=nodes[j-1],b=nodes[j],m=nodes[Math.max(j-2,0)],n=nodes[Math.min(j+1,nodes.length-1)];
@@ -32,7 +32,6 @@ const frames=[
  [.949,.158,-.052,.428,.056,.056,.147,.224,-.049,.123],
  [1,   .165,-.041,.405,.052,.028,.14,.237,-.058,.108]
 ];
-const bump=u=>u>0&&u<1?sin(PI*u)**2:0;
 // Symmetrical catch. The wrists turn out first. Elbows stay high until the
 // palms sweep towards each other, then follow the wrists into a long glide.
 const sculling=[
@@ -49,6 +48,13 @@ const sculling=[
   [.81, .087,-.094,.463, .03, .034, .065,.169,-.117,.153],
   [1,   .089,-.09, .456, .018,.035, .089,.177,-.112,.15]
 ];
+const afterKick=[
+  [1.915,.012,-.138,.466,.033,-.081,.017,.115,-.186,.166],
+  [2.78,.013,-.149,.458,.034,-.073,.029,.113,-.182,.154],
+  [3.13,.044,-.134,.437,.138,-.023,.169,.128,-.158,.125],
+  [3.53,.116,-.196,.392,.194,.043,.248,.207,-.197,.096],
+  [3.84,.121,-.231,.369,.148,-.034,.132,.209,-.22,.084]
+];
 const pivot=[
   [0,    .1,-.091,.45,.04,.07,.09,.21,-.104,.16],
   [.37, .139,-.068,.497,.035,-.202,.074,.209,-.117,.183],
@@ -58,17 +64,8 @@ const pivot=[
   [1.2, .167,-.171,.282,.112,.384,-.511,.298,-.136,-.024],
   [1.47,.061,-.117,.42,.047,.057,-.156,.181,-.151,.127],
   [1.71,.013,-.138,.461,.033,-.081,.017,.115,-.186,.166],
-  ...turnsAfterKick()
+  ...afterKick
 ];
-function turnsAfterKick(){
-  return [
-    [1.915,.012,-.138,.466,.033,-.081,.017,.115,-.186,.166],
-    [2.78,.013,-.149,.458,.034,-.073,.029,.113,-.182,.154],
-    [3.13,.044,-.134,.437,.138,-.023,.169,.128,-.158,.125],
-    [3.53,.116,-.196,.392,.194,.043,.248,.207,-.197,.096],
-    [3.84,.121,-.231,.369,.148,-.034,.132,.209,-.22,.084]
-  ];
-}
 function crawl(s,a,brace,d,relax){
   const {side,phase:t}=a,p=curve(frames,t);
   const pull=bump((t-.07)/.51),extension=bump((t-.695)/.296);
@@ -153,7 +150,7 @@ const turns=[
   [1.18,.234,-.169,.238,.316,.461,.673,.345,-.055,-.027],
   [1.44,.082,-.121,.382,.198,.128,.221,.18,-.108,.105],
   [1.7,.017,-.143,.441,.045,-.096,.053,.127,-.189,.145],
-  ...turnsAfterKick()
+  ...afterKick
 ];
 function probe(s,i,p,t){
   const arm=s.arms[i],a=arm.side;

@@ -1,7 +1,7 @@
 'use strict';
 // A small staffed pool. Visits, books and the cash drawer are all local game data,
 // distinct from the real swimmers on the TapTap boards.
-const {int,obj,counters}=require('./profile.js');
+const {int,whole,obj,counters}=require('./profile.js');
 const {hash}=require('./calendar.js');
 const cafe=require('./cafe.js');
 const {VENUES}=require('../venues.js');
@@ -74,7 +74,7 @@ function createHouse(state,read){
     return groups.map((group,index)=>{
       const g=group[index===0&&state.firstDay===day?0:hash(day,'visitors',index)%group.length];
       const times=state.friends[g.face]||0,tier=times>=6?3:times>=3?2:times>=1?1:0;
-      const value=Math.min(g.goal,Math.floor(read('day.'+g.stat)+1e-7));
+      const value=Math.min(g.goal,whole(read('day.'+g.stat)));
       const served=!!state.served[g.face],full=occupied()>=seats();
       const drink=served?order(day,g.face):null;
       return {...g,value,served,drink,tier,times,full,ready:value>=g.goal&&!served&&!full,reward:g.pay+tier*10};
@@ -121,7 +121,7 @@ function createHouse(state,read){
   }
   function album(){
     return CARDS.map(card=>{
-      const value=Math.min(card.goal,Math.floor((read(card.key)||0)+1e-7));
+      const value=Math.min(card.goal,whole(read(card.key)));
       return {...card,value,collected:state.cards[card.id]!=null,date:state.cards[card.id],ready:value>=card.goal&&state.cards[card.id]==null};
     });
   }
@@ -148,8 +148,8 @@ function createHouse(state,read){
       fish:state.fish,choices:FISH.slice(0,state.levels.tank+1),cover:state.cover,stamps:count(),
       night:state.night,nightNeed:NIGHT_STAMPS,canMix:guests.some(g=>g.drink&&!g.drink.receipt),canServe:guests.filter(g=>g.ready).length};
   }
-  return {nextDay,serve,order,finishDrink,extra,upgrade,select,collect,album,info,returns,
+  return {nextDay,serve,order,finishDrink,extra,upgrade,select,collect,album,info,
     withdraw(){const coins=state.cash;state.cash=0;return coins;},
     ready:day=>state.cash>0||visitors(day).some(g=>g.ready||g.drink&&!g.drink.receipt)||album().some(c=>c.ready)};
 }
-module.exports={normalize,createHouse,CARDS,FISH,GUESTS,FACILITIES,NIGHT_STAMPS};
+module.exports={normalize,createHouse,CARDS,GUESTS,FACILITIES};

@@ -2,10 +2,9 @@
 // Seven local club days, independent of the leaderboard's Monday reset.
 // The current day is always read from the live distance counters.
 const {VENUES,venue}=require('../venues.js');
-const {obj,int}=require('./profile.js');
+const {obj,int,whole}=require('./profile.js');
 const GOALS=[100,300,600,1000],REWARDS=[30,50,70,100];
 const goal=value=>GOALS.includes(value)?value:GOALS[0];
-const whole=n=>int(n+1e-7);
 function normalize(raw){
   const o=obj(raw),past=[];
   for(const item of Array.isArray(o.past)?o.past.slice(-6):[]){

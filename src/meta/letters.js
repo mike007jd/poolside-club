@@ -1,7 +1,7 @@
 'use strict';
 // The first time each guest is received, they write back the following club morning.
 // No expiry or streak reset. A visit is free to retry until the specific request is met.
-const {obj}=require('./profile.js');
+const {obj,whole}=require('./profile.js');
 const {venue}=require('../venues.js');
 const LETTERS=[
   ['beam','reef',1,'海龟也会等人','sightings',2,'同一圈遇见两种海洋动物',
@@ -66,7 +66,7 @@ function mailbox(state,guests,read){
     const ready=entry.day<=day,complete=entry.done!=null;
     return {...def,...entry,name:guests.find(g=>g.face===face).name,place:venue(def.venue).name,
       ready,complete,unread:ready&&!entry.opened,due:complete&&!entry.claimed,
-      progress:Math.min(def.goal,Math.floor((read('session.'+def.stat+':'+def.venue)||0)+1e-7))};
+      progress:Math.min(def.goal,whole(read('session.'+def.stat+':'+def.venue)))};
   }
   function open(face,day){
     if(!letter(face,day)?.unread)return false;

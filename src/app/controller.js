@@ -28,6 +28,8 @@ const Tasks=require('./tasks.js');
 const {GALLERY,venue:findVenue,unlockHint}=require('../venues.js');
 // 每一步能主动取消，超时后另给重试入口。
 const LOAD_TIMEOUT=25000;
+// 按日结算的双倍领取，和弹窗跨日作废时的提示。
+const DAILY_CLAIMS={task_double:'任务已刷新',distance_double:'泳历已更新，请重新领取',house_double:'营收已更新，请重新领取'};
 
 function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const s=game.s,preview=!!club.preview;
@@ -224,8 +226,6 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   function loadMessage(what,v){
     const [kind,id]=what.split(':');
-    if(kind==='camera')return {text:'准备取景 · '+v.name,hint:'拖动画面调整取景角度'};
-    if(kind==='fitting')return {text:'正在准备试衣镜',hint:'左右拖动，转动手腕看细节'};
     if(kind==='venue')return {text:'正在前往 · '+v.name,hint:v.hint};
     const race=kind==='race'?id:s.race?.id;
     const breast=focus?.breast??club.ledger.breast;
@@ -233,13 +233,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       !v.loop&&!club.read('all.turns')?'转身时，等双圈重合再轻点蹬壁':v.hint;
     return {text:'准备入水 · '+v.name,hint};
   }
-  function ready(what,steps,then){
+  // message：调用方自带的加载提示（取景、试衣镜），没有就按场馆和泳姿给。
+  function ready(what,steps,then,message){
     if(loading&&loading.what===what)return;
     const token=++serial,list=steps.slice();
     endLoading('replaced');retry=null;
     function failed(reason='error'){
       endLoading(reason);
-      const again=()=>ready(what,steps,then);
+      const again=()=>ready(what,steps,then,message);
       if(host.suspended&&host.suspended()){retry=again;refresh();return;}
       pop('renderLoadFail',{title:'载入失败',text:'场馆没有取到，检查网络后再试一次。',ok:'重试',cancel:'取消',act:'retry'},
         {retry:again,cancel(){selected=s.venue.id;}});
@@ -250,7 +251,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         const [v,swim]=list[0],work=view.prepare&&view.prepare(v,swim);
         if(work){
           const fresh=!loading,at=now();
-          if(fresh)loading={what,token,start:at,venue:v.id,total:steps.length,message:loadMessage(what,v)};
+          if(fresh)loading={what,token,start:at,venue:v.id,total:steps.length,message:message||loadMessage(what,v)};
           loading.done=steps.length-list.length;loading.at=at;
           loading.expire=()=>{if(serial===token){serial++;failed('timeout');}};
           // 第一步由发起它的那次操作收尾时画出来；之后每做完一步在这里推进度。
@@ -405,10 +406,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   // 能看广告把金币翻倍的领取（成就、每周任务、活跃宝箱；小额的不问，见 ads.js 的 min）。双倍是发奖本身：要在领取之前问。
   // due 是不看广告会到手的奖励，claim() 照常领并返回到手的；of 把看完广告的返回值换成到手的奖励。
   function claimOrDouble(title,due,id,arg,claim,of=r=>r){
-    const claimDay=club.today,calendar=id==='task_double'||id==='house_double'||id==='distance_double';
+    const claimDay=club.today,calendar=DAILY_CLAIMS[id];
     function stale(){
       if(!calendar||claimDay===club.today)return false;
-      say(id==='task_double'?'任务已刷新':id==='distance_double'?'泳历已更新，请重新领取':'营收已更新，请重新领取');return true;
+      say(calendar);return true;
     }
     const take=()=>{if(stale())return;const r=claim();if(r)granted(title,r);};
     if(club.offer(id,arg)){take();return;}
@@ -668,7 +669,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       open:arg=>{if(arg==='settings')open('settings');},
       leave(){
         if(preview){leave();return;}
-        const visit=club.session(),w=club.wallet(),trial=M.pause(s,club).trial;
+        const visit=club.session(),w=club.wallet(),trial=visit.paid==='pass';
         const mail=club.invitation();
         const note=mail?(mail.progress>=mail.goal?'邀约达成，离馆后可读回信。':'邀约未完成，下次可免券重试。'):visit.event?'中途离开保留里程，不计比赛成绩。':!visit.started?'还没划水，本次不消耗泳券或试游资格。':
           trial?'试游只有这一次。':w.vip?'':'再入馆要用 1 张泳券。';
@@ -876,9 +877,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         if(top()?.id==='rank')loadRank(top().tab);
         refresh();return;
       }
-      if(top()?.id==='tasks'||top()?.id==='checkin')refresh();
-      // 每秒一次：大厅的宝箱倒计时，和开着的领取弹窗里的冷却倒计时。
-      if(pops[0]&&typeof pops[0].data==='function')refresh();
+      // 每秒一次：任务与签到面板、大厅的宝箱倒计时，和开着的领取弹窗里的冷却倒计时。
+      if(top()?.id==='tasks'||top()?.id==='checkin'||pops[0]&&typeof pops[0].data==='function')refresh();
       else if(base==='lobby'&&!panels.length&&!pops.length)drawLobby();
     }
   }

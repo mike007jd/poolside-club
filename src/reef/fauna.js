@@ -3,19 +3,21 @@ const {photograph}=require('./portrait.js');
 const forms=require('./animals.js');
 const skin=require('./skin.js');
 const {R}=require('./terrain.js');
-const {FAUNA,jump}=require('../reef-route.js');
+const {FAUNA,jump,breaker}=require('../reef-route.js');
 const {sequence}=require('./geometry.js');
 const {sin,cos,atan2,PI}=Math;
+const DOLPHIN_AT=FAUNA.find(f=>f.id==='dolphin').at;
 function fauna(T,mat,shaders){
   const solid=mat(skin.vertex,shaders.root+skin.fragment);
   const glow=mat(skin.vertex,shaders.root+skin.fragment);
   Object.assign(glow,{blending:2,premultipliedAlpha:true,transparent:true,depthWrite:false});
-  const layer=new T.Scene(),geos=new Set();
+  const layer=new T.Scene();
   const random=sequence(2854);
   const models={turtle:forms.turtle(T),dolphin:forms.cetacean(T,false),ray:forms.manta(T),
     jelly:forms.jellyfish(T),whale:forms.cetacean(T,true),school:forms.yellowtail(T)};
+  const geos=new Set(Object.values(models));
   // Account for shader-driven fin and tentacle movement when testing against the camera.
-  for(const geo of Object.values(models)){
+  for(const geo of geos){
     geo.computeBoundingSphere();geo.boundingSphere.radius*=1.4;
   }
   const groups=FAUNA.map(f=>{
@@ -27,7 +29,7 @@ function fauna(T,mat,shaders){
       m.scale.set(size,size,size);
       m.userData.phase=random()*6.28;
       m.userData.rise=random();
-      layer.add(m);geos.add(m.geometry);return m;
+      layer.add(m);return m;
     });
     return {f,meshes};
   });
@@ -42,6 +44,7 @@ function fauna(T,mat,shaders){
     layer.add(m);
     return m;
   });
+  const leap={},wake={};
   let sparks;
   function update(s,uniforms){
     if(uniforms.night.value){
@@ -58,14 +61,11 @@ function fauna(T,mat,shaders){
       bird.position.set(x*cos(theta)-z*sin(theta)-R,height+.51*sin(a*.86),s.z+x*sin(theta)+z*cos(theta));
       bird.rotation.set(.17+.16*cos(a),a+PI/2-theta,.057*cos(a*.86),'YZX');
     }
-    const d=FAUNA.find(f=>f.id==='dolphin').at-s.advance;
+    const d=DOLPHIN_AT-s.advance;
     const wakes=uniforms.breakers.value;
     for(let j=0;j<4;j++){
-      const side=j%2?1:-1,i=j>>1;
-      const a=(d+.998-1.59*i)/R,r=R+2.42*side;
-      const dt=t-s.dolphinAt-1.27-i*.69-.578*side;
-      const age=s.dolphinLap!==s.lengths||dt<0||Math.abs(d)>18?8:dt%4.4;
-      wakes[j].set(r*cos(a)-R,s.z-r*sin(a),age,side===1?1:.68);
+      const b=breaker(s,d,j,R,wake);
+      wakes[j].set(b.x,b.z,s.dolphinLap!==s.lengths||b.age<0||Math.abs(d)>18?8:b.age%4.4,b.strength);
     }
     const shade=uniforms.reefShade.value;
     shade.w=0;
@@ -86,7 +86,7 @@ function fauna(T,mat,shaders){
           y=-1.58+.167*sin(1.22*t)-1.06*Math.exp(-((gap+along)**2)*.31);
           pitch=.148*cos(1.22*t);bank=.115*sin(a);
         }else if(f.id==='dolphin'){
-          const leap=jump(s,i);
+          jump(s,i,leap);
           dr=leap.offset;along=leap.along;y=leap.y;
           yaw=leap.yaw;pitch=leap.pitch;bank=.093*sin(t*3);
         }else if(f.id==='ray'){

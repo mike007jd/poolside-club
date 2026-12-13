@@ -190,19 +190,18 @@ function companions(T,mat){
     const wall=s.venue.loop?0:Math.min(1,Math.max(0,(3.8+s.advance-s.venue.length)/2.35));
     if(wall>=1)return false;
     const course=t*.71+.21*Math.sin(.46*t);
-    const sway=.75*sin(course);
-    school.forEach((m,i)=>{
-      const schoolOffset=i?sin(4.2*i)*.35:0;
+    const sway=.75*sin(course),away=wall*wall*(sway>0?1:-1);
+    for(let i=0;i<school.length;i++){
+      const m=school[i],schoolOffset=i?sin(4.2*i)*.35:0;
       const a=course+schoolOffset+.09*sin(3*t+i);
       const d=(id===2?1.64:1.32)+.27*cos(a*1.85)+i*.14;
-      const away=wall*wall*(sway>0?1:-1);
       const x=.78*sin(a)+schoolOffset+away*1.29;
       const y=-(id===2?.46:.29)-.11*sin(t*1.63+i*.37)-i*.032-wall*.24;
       const forward=Math.max(.21,.28+speed*.78-.27*sin(a*1.85));
       const yaw=Math.atan2(.63*cos(a)+.95*away,forward);
       m.position.set(x*s.heading-(s.venue.loop?.23*d:0),y+Math.min(0,s.y+.12),s.z-d*s.heading);
       m.rotation.set(-.084*cos(t*1.63+i*.37),s.body-yaw+(s.venue.loop?.2:0),.14*sin(a)+.09*away,'YXZ');
-    });
+    }
     return true;
   }
   return {layer,update,dispose(){for(const g of models)g?.dispose();}};

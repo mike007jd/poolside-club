@@ -172,4 +172,4 @@ function audioBank(assets,win=window){
   }
   return {play,layers,stop,pause,resume,unlock,dispose,depth,step,warm:effects.warm,warmStart:()=>effects.warm(FIRST)};
 }
-module.exports={audioBank,samples};
+module.exports={audioBank};

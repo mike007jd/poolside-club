@@ -28,10 +28,12 @@ function createProfile(host,{preview=false,normalize=x=>x,interval=2000}={}){
 // Shared sanitizers for module normalizers.
 const num=n=>Number.isFinite(n)?Math.max(0,n):0;
 const int=n=>Math.floor(num(n));
+// A counted total in whole units: summed decimals must not fall just short of a goal.
+const whole=n=>int(n+1e-7);
 const obj=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:{};
 function counters(o){
   const out={};
   for(const [k,v] of Object.entries(obj(o)))if(Number.isFinite(v)&&v>=0)out[k]=v;
   return out;
 }
-module.exports={createProfile,VERSION,storageKey,num,int,obj,counters};
+module.exports={createProfile,VERSION,storageKey,num,int,whole,obj,counters};

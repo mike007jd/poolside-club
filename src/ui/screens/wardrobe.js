@@ -12,7 +12,7 @@
 import {el,esc,num,cx} from '../dom.js';
 import {icon} from '../icons.js';
 import {gearArt,gearHero,nailArt} from '../art.js';
-import {btn,badge,bar,rtag,wallet,board} from '../parts.js';
+import {btn,badge,bar,rtag,wallet,board,backKey} from '../parts.js';
 
 const bare=g=>g.slot==='nail'&&!g.color||g.id==='watch_none';
 // 各槽位的说法
@@ -94,7 +94,7 @@ export function renderFitting({item:g,coins,many,zoom}){
     :g.price?btn(g.wished?'取消心愿':'设心愿',{kind:'plain',act:'wish',arg:g.id,ic:'heart',sub:'差 '+icon('coin')+num(g.price-coins)})
     :`<span class="fit-note">${esc(g.source)}</span>`;
   return el(`<div class="scr fitting">
-    <button class="tap ibtn cam-back" data-act="close" aria-label="返回">${icon('back')}</button>
+    ${backKey}
     <div class="finder-top">${btn(zoom===1?'放大':'还原',{act:'zoom',kind:'plain'})}</div>
     <b class="fit-title">${esc(g.name)}</b>
     ${many?`<button class="tap ibtn fit-prev" data-act="change" data-arg="prev" aria-label="上一件">${icon('back')}</button>

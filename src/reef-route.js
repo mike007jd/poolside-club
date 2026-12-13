@@ -25,16 +25,28 @@ function dive(s,pointers,dt,emit){
 function displacement(depth){
   return DEPTH*depth*depth*(3-2*depth);
 }
-function jump(s,i){
+// Renderers can supply their own working pose. Separate queries keep separate results.
+function jump(s,i,out={}){
   // Approach from below the surface so the first leap never resets a dolphin in mid-air.
   const drift=s.dolphinLap!==s.lengths&&s.advance<15?-.45*Math.min(1,15-s.advance):null;
   const t=(drift??s.time-s.dolphinAt)-i*.69;
   const q=((t+9.73)%4.4)-2.2,a=q*Math.PI/2.2;
   const parabola=1.64-4.905*q*q,recovery=Math.exp(Math.min(0,(parabola+.62)/1.52));
-  const y=parabola>-.62?parabola:-.62-1.52*(1-recovery);
-  return {q,y,offset:3.3*Math.sin(a),along:1.48*Math.cos(a)-1.59*i,
-    yaw:Math.atan2(-1.48*Math.sin(a),3.3*Math.cos(a)),
-    pitch:Math.atan2(-9.81*q*recovery,Math.hypot(3.3*Math.cos(a),1.48*Math.sin(a))*Math.PI/2.2)};
+  const sin=Math.sin(a),cos=Math.cos(a);
+  out.q=q;out.y=parabola>-.62?parabola:-.62-1.52*(1-recovery);
+  out.offset=3.3*sin;out.along=1.48*cos-1.59*i;
+  out.yaw=Math.atan2(-1.48*sin,3.3*cos);
+  out.pitch=Math.atan2(-9.81*q*recovery,Math.hypot(3.3*cos,1.48*sin)*Math.PI/2.2);
+  return out;
+}
+// Four waves break behind the two dolphins; the surface splashes and the shader rings share this layout.
+const waveAge=(s,j)=>s.time-s.dolphinAt-1.27-(j>>1)*.69-.578*(j%2?1:-1);
+function breaker(s,gap,j,radius,out={}){
+  const side=j%2?1:-1,i=j>>1;
+  const a=(gap+.998-1.59*i)/radius,r=radius+2.42*side;
+  out.x=r*Math.cos(a)-radius;out.z=s.z-r*Math.sin(a);
+  out.age=waveAge(s,j);out.strength=side===1?1:.68;
+  return out;
 }
 function observe(s,oldLap,emit,track,discover){
   if(!s.reef||s.race||s.mode!=='swim')return;
@@ -51,18 +63,14 @@ function observe(s,oldLap,emit,track,discover){
     }
     if(f.id==='dolphin'&&gap<=14&&gap>0){
       if(s.dolphinLap!==s.lengths){s.dolphinLap=s.lengths;s.dolphinAt=s.time;s.breakers=[];s.breachAt=-1;}
-      const elapsed=s.time-s.dolphinAt;
       for(let j=0;j<4;j++){
-        const side=j%2?1:-1,i=j>>1;
-        const age=elapsed-1.27-i*.69-.578*side;
-        const count=Math.floor(age/4.4);
+        const count=Math.floor(waveAge(s,j)/4.4);
         if(count<0||s.breakers[j]===count)continue;
         s.breakers[j]=count;
-        const radius=s.venue.length/(Math.PI*2),a=(gap+.998-1.59*i)/radius;
-        const x=(radius+2.42*side)*Math.cos(a)-radius,z=s.z-(radius+2.42*side)*Math.sin(a);
-        s.water.breakSurface?.(s.time,x,z,side===1?1:.68);
+        const b=breaker(s,gap,j,s.venue.length/(Math.PI*2));
+        s.water.breakSurface?.(s.time,b.x,b.z,b.strength);
       }
-      const cycle=Math.floor((elapsed+2.84)/4.4);
+      const cycle=Math.floor((s.time-s.dolphinAt+2.84)/4.4);
       if(cycle>0&&cycle!==s.breachAt){s.breachAt=cycle;emit('breach',.57);}
     }
     if(gap>f.near||gap<.2||s.seen.includes(f.id))continue;
@@ -76,7 +84,8 @@ function observe(s,oldLap,emit,track,discover){
 function hint(s){
   if(s.mode==='idle')return s.scull?'点一下游蛙泳 · 长按一秒下潜':'左右轻点划水 · 长按下潜，松开上浮';
   if(s.holding&&s.depth>.94&&s.speed<.46&&s.distance<14)return '按住左右滑动 · 水下也能前进';
-  const next=FAUNA.find(f=>f.at-s.advance>.3&&!s.seen.includes(f.id));
+  let next;
+  for(const f of FAUNA)if(f.at-s.advance>.3&&!s.seen.includes(f.id)){next=f;break;}
   if(!next||s.sighting&&s.time-s.sighting.at<2.25||s.advance<3&&s.dove)return '';
   const close=next.at-s.advance<next.near+5;
   if(!close)return '';
@@ -84,4 +93,4 @@ function hint(s){
   if(!next.surface&&!s.holding&&s.depth<.1)return '长按下潜 · '+next.name+'在前面';
   return '';
 }
-module.exports={jump,FAUNA,DEPTH,reefState,dive,observe,displacement,hint};
+module.exports={jump,breaker,FAUNA,DEPTH,reefState,dive,observe,displacement,hint};

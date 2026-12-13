@@ -15,7 +15,7 @@
 .pcard-row{display:flex;align-items:center;gap:.5rem;font-size:1.15rem;line-height:1}
 .pcard-row .bar{width:4.6rem;height:.3rem;background:rgba(255,255,255,.3)}
 .lob-top .pill+.pill{margin-left:-.7rem}
-.lob-banner{position:relative;display:flex;align-items:center;gap:.6rem;flex:0 1 auto;min-width:0;height:4.4rem;font:700 1.25rem/1.5 var(--font);color:#fff;text-shadow:var(--ts);white-space:nowrap}
+.lob-banner{position:relative;display:flex;align-items:center;gap:.85rem;flex:0 1 auto;min-width:7rem;margin-left:auto;height:4.4rem;font:700 1.45rem/1.5 var(--font);color:#fff;text-shadow:var(--ts);white-space:nowrap}
 .lob-banner>span{overflow:hidden;text-overflow:ellipsis;padding:.8rem .6rem;margin:-.8rem -.6rem}
 @container (max-width:51rem){
   .pcard-row .bar{width:3rem}
@@ -31,7 +31,7 @@
 .lob-nav{grid-column:1;grid-row:2;min-width:0;display:flex;margin-left:-1.5rem}
 .lob-nav .nav{min-width:0}
 @media(max-aspect-ratio:2/1){.pc .lob-nav{margin-left:-.8rem}}
-.join{grid-column:2;grid-row:2;display:flex;justify-content:flex-end}
+.join{grid-column:2;grid-row:2;display:flex;justify-content:flex-end;gap:1rem}
 /* 场馆标题：一行字。馆名最大，后面只跟池长和个人最佳两个数 */
 .vsel-head{display:flex;align-items:baseline;gap:1.2rem;min-width:0;text-shadow:var(--ts);white-space:nowrap}
 .vsel-name{flex:none;font:800 2.9rem/1 var(--font);letter-spacing:.16rem}
@@ -99,7 +99,7 @@
 .join-btn:active,.join-btn.is-press{transform:scale(.97)}
 .join-go{background:var(--acc);color:var(--acc-ink);animation:pc-ping 2.4s ease-out infinite}
 .join-main{font:800 2rem/1 var(--font)}
-.join-word{font-size:2.6rem;letter-spacing:.5rem;margin-right:-.5rem}
+.join-word{font-size:2.1rem;letter-spacing:.18rem;margin-right:-.18rem}
 .join-cost{position:relative;display:inline-flex;align-items:center;gap:.2rem;margin-left:.5rem;padding-left:1.3rem;font-size:1.6rem;line-height:1}
 .join-cost::before{content:"";position:absolute;left:0;top:-.4rem;bottom:-.4rem;width:.15rem;background:rgba(var(--acc-ink-rgb),.28);transform:skewX(-14deg)}
 .join-cost .ic{font-size:1.9rem}
@@ -271,7 +271,7 @@
 .sopt-b{position:relative;display:flex;align-items:center;justify-content:center;width:4.4rem;height:4.4rem;border-radius:.5rem;color:#fff}
 .sopt-b .art{width:2.2rem;height:3rem}
 .sopt-b.on{background:var(--face2);box-shadow:inset 0 -.2rem 0 #fff}
-.sgo{flex:none}
+.sgo{flex:none;display:flex;align-items:center;gap:1rem}
 .sgo .btn{min-width:20rem}
 /* ============ 9. 暂停 / 设置 ============ */
 .pause .board-body{align-items:center;justify-content:center;gap:4rem}

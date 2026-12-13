@@ -1,12 +1,7 @@
 /* 泳赛。入口只占大厅顶栏和入水键旁，榜单与战报在水外看。 */
-.pc .lob-banner{margin-left:auto;font-size:1.45rem;gap:.85rem;min-width:7rem}
-.pc .join{gap:1rem}
-.pc .join-word{font-size:2.1rem;letter-spacing:.18rem;margin-right:-.18rem}
 .race-link{display:flex;align-items:center;justify-content:center;gap:.65rem;height:5rem;min-width:8.5rem;font-size:1.7rem;font-weight:800;letter-spacing:.15rem;
   background:var(--plate2);color:#fff;border-radius:.5rem}
 .race-link .ic{font-size:2.1rem}
-.pc .sgo{display:flex;align-items:center;gap:1rem}
-.pc .sgo .btn-plain{min-width:12rem}
 .evt-wrap,.finish-sheet{display:grid;width:100%;max-width:78rem;margin:auto;height:100%;max-height:32rem;align-self:center;
   grid-template-columns:31% minmax(0,1fr);grid-template-rows:minmax(0,1fr) 4.5rem;gap:1.2rem 1.6rem}
 .evt-list{display:flex;flex-direction:column;justify-content:space-between;gap:.65rem}
@@ -107,7 +102,7 @@
 .race-metric .ic{align-self:center;font-size:1.9rem}
 .race-metric small{font-size:1.25rem;color:var(--txs)}
 .race-speed .race-metric>b{font-size:2.7rem}
-.race-speed .race-metric{align-items:baseline;gap:.4rem;padding-top:.3rem}
+.race-speed .race-metric{gap:.4rem;padding-top:.3rem}
 .race-speed .race-metric span{margin-left:.4rem}
 .race-power{display:inline-flex;gap:.6rem;align-items:center;font-size:1.12rem;color:var(--txs)}
 .race-power i,.race-line{display:block;width:7.2rem;position:relative;height:.35rem;background:rgba(255,255,255,.27);box-shadow:0 0 .35rem #0004}
@@ -139,7 +134,7 @@
 .aim-fx b{display:block;animation:pc-rise 1s ease-out both}
 .aim-fx.perfect{color:var(--acc)}
 .aim.aim-stroke{top:40%;width:3.7rem;height:3.7rem;line-height:3.4rem;font-size:1.2rem}
-.aim-fx.aim-stroke{top:39%;font-size:1.5rem}
+.aim-fx.aim-stroke{font-size:1.5rem}
 @media(max-width:700px){
   .race-speed{right:calc(var(--capx) + .65rem)}
   .race-clock{width:11rem}

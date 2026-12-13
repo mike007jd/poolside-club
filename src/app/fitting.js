@@ -22,7 +22,7 @@ function createFitting({s,club,view,top,open,close,ready,record}){
       s.fitting={id,slot,at:last?.at??s.time,zoom:last?.zoom||1,angle:last?.angle||0};
       view.invalidate?.();finger=null;
       record('fitting',{item:id,slot,owned:item.owned});
-    });
+    },{text:'正在准备试衣镜',hint:'左右拖动，转动手腕看细节'});
   }
   function screen(p){
     const {items,coins}=selection(p);

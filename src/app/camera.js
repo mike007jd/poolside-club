@@ -23,7 +23,7 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
     if(!album||s.race||s.stage!=='paused')return;
     ready('camera',[[s.venue,false],[s.venue,true]],()=>{
       fingers.clear();s.photo=frame();redraw();open('camera');album.open();
-    });
+    },{text:'准备取景 · '+s.venue.name,hint:'拖动画面调整取景角度'});
   }
   function photos(){
     if(!album||shooting)return;

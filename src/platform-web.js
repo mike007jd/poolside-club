@@ -61,14 +61,14 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     player.dismiss();
     app.act(act,arg);
   },observeOffers);
-  const thumb=id=>{try{return assets.url('thumb_'+id);}catch(_){return '';}};
+  const assetUrl=prefix=>id=>{try{return assets.url(prefix+id);}catch(_){return '';}};
   const competition=createCompetitionHost(window,{leaderboards,shareTemplate});
   const photos=preview?null:createPhotos(window,playtest);
   const app=createApp({club,game,ui,screens,view:render,sound,host:{
     library,event:analytics.event,photos,archive,shortcuts:preview?null:shortcuts(window),
     canSave:canSave(window),
     saveReport:async report=>saveJpeg(window,await render.poster(report),'晴湾泳社-'+report.title+'-'+report.date+'.jpg'),
-    thumb,card:id=>{try{return assets.url('card_'+id);}catch(_){return '';}},competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
+    thumb:assetUrl('thumb_'),card:assetUrl('card_'),competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
     suspended:()=>paused||document.hidden,player:()=>player.get()
   }});
   if(!preview)player.start();
