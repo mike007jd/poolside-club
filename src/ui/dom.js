@@ -35,3 +35,34 @@ export const pct=(v,max)=>Math.max(0,Math.min(100,max?v/max*100:0)).toFixed(1)+'
 
 /** 条件类名拼接。 */
 export const cx=(...a)=>a.filter(Boolean).join(' ');
+
+/**
+ * 数字跳动。带 data-count 的元素从 data-from（默认 0）数到 data-count：data-delay / data-dur 毫秒，data-prefix 前缀，data-fixed 小数位。
+ * 标记里写的就是终值，所以不跑脚本、关动效、截静帧时看到的都是准确的数。
+ * motion.on 为 false（宿主关了动效，或系统设置了减弱动效）时不跳。
+ */
+export const motion={on:!(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion:reduce)').matches)};
+const shown=(n,v)=>(n.dataset.prefix||'')+(n.dataset.fixed?v.toFixed(+n.dataset.fixed):num(Math.round(v)));
+/** 把 root 里所有跳动的数字摆到第 ms 毫秒的样子（预览逐帧看用；正常播放由 runCounts 驱动）。 */
+export function countFrame(root,ms){
+  let busy=false;
+  root.querySelectorAll('[data-count]').forEach(n=>{
+    const to=+n.dataset.count,from=+n.dataset.from||0,delay=+n.dataset.delay||0,dur=+n.dataset.dur||700;
+    const k=Math.max(0,Math.min(1,(ms-delay)/dur));
+    if(k<1)busy=true;
+    n.textContent=shown(n,from+(to-from)*(1-Math.pow(1-k,3)));
+  });
+  return busy;
+}
+/** 节点挂上页面后开始跳。 */
+export function runCounts(root){
+  if(!motion.on||typeof requestAnimationFrame!=='function'||!root.querySelector('[data-count]'))return root;
+  let t0=0;
+  const step=t=>{
+    if(!motion.on)return void countFrame(root,1e9);
+    if(!t0)t0=t;
+    if(countFrame(root,t-t0)&&(root.isConnected||t-t0<200))requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  return root;
+}

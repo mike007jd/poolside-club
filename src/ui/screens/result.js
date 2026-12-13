@@ -1,38 +1,26 @@
-// 离馆结算。左边一张场馆照片（压在亚克力相框里），右边三项成绩 + 收益 + 两个领取按钮。
-// 动作：claim-result（普通领取）/ double-result（看广告翻倍）
-import {el,esc,num,clock,cx} from '../dom.js';
+// 离馆结算。左边一张不加框的场馆照片，右边从上到下：这次游了多远（全屏最大的一个数）、三项小成绩、拿到的金币和经验、领取。
+// 气氛靠数字自己跳上去和实物图，不靠光效：里程和金币入场时从 0 数到终值，经验条从领取前的位置长到领取后。
+// 动作：claim-result（普通领取）/ double-result（看广告翻倍，d.canDouble 为真才有）
+import {el,esc,num,clock,pct,cx,runCounts} from '../dom.js';
 import {icon} from '../icons.js';
-import {btn,bar,board} from '../parts.js';
+import {btn,count,board} from '../parts.js';
 
-const stat=(ic,label,value,unit,isNew)=>`<div class="${cx('rstat',isNew&&'new')}">${icon(ic)}<span class="rstat-l">${label}</span><b class="rstat-v n">${value}<small>${unit}</small></b>${isNew?'<i class="rstat-new">新纪录</i>':''}</div>`;
+const stat=(value,unit,label,isNew)=>`<div class="${cx('res-stat',isNew&&'new')}"><b class="n">${value}<small>${unit}</small></b><span>${label}${isNew?'<i class="res-new">新纪录</i>':''}</span></div>`;
 
 export function renderResult(d){
   const L=d.level,after=L.xp+L.gained,up=after>=L.xpNext,rec=d.records||{};
-  const anyNew=rec.distance||rec.topSpeed;
-  return el(board({
-    cls:'result',title:'离馆结算',ic:'exit',sub:`${d.venue.name} · 游了 ${clock(d.seconds)}`,close:'',
-    body:`<div class="rcard">
-  <div class="rcard-photo" style="background-image:url('${esc(d.venue.thumb)}')"></div>
-  <b class="rcard-name">${esc(d.venue.name)}</b>
-  ${anyNew?`<i class="rstamp">${icon('crown')}新纪录</i>`:''}
-</div>
-<div class="rmain">
-  <div class="rstats">
-    ${stat('dist','本次里程',num(d.distance),'m',rec.distance)}
-    ${stat('laps','趟数',num(d.laps),'趟',false)}
-    ${stat('speed','最高速度',d.topSpeed.toFixed(1),'m/s',rec.topSpeed)}
+  return runCounts(el(board({
+    cls:'result',title:'离馆结算',close:'',
+    body:`<div class="res-photo" style="background-image:url('${esc(d.venue.thumb)}')"><b>${esc(d.venue.name)}</b></div>
+<div class="res-main">
+  <div class="res-hero">${count(d.distance,{cls:'res-dist',dur:900})}<span class="res-unit">m</span>${rec.distance?'<i class="res-new">新纪录</i>':''}</div>
+  <div class="res-stats">${stat(num(d.laps),'','趟数')}${stat(d.topSpeed.toFixed(1),'m/s','最高速度',rec.topSpeed)}${stat(clock(d.seconds),'','时长')}</div>
+  <div class="res-gain">
+    <div class="res-coin">${icon('coin')}${count(d.coins,{prefix:'+',delay:350,dur:900})}</div>
+    <div class="res-xp">${icon('xp')}<b class="n">+${num(d.xp)}</b>
+      <span class="res-lv"><b class="n">Lv.${L.level}</b><span class="bar"><i class="bar-fill" style="width:${pct(Math.min(after,L.xpNext),L.xpNext)};--from:${pct(L.xp,L.xpNext)}"></i></span>${up?'<i class="res-up">升级</i>':''}</span></div>
   </div>
-  <div class="rgain">
-    <div class="rgain-coin">${icon('coin')}<b class="n">+${num(d.coins)}</b></div>
-    <div class="rgain-xp">
-      <div class="rgain-xp-top">${icon('xp')}<b class="n">+${num(d.xp)}</b><span class="rgain-lv">泳社 ${L.level} 级</span>${up?`<i class="rgain-up">升级！</i>`:''}</div>
-      ${bar(Math.min(after,L.xpNext),L.xpNext,{kind:'xp',cls:'bar-tall',text:up?`${L.xpNext}/${L.xpNext}`:`${after}/${L.xpNext}`})}
-    </div>
-  </div>
-  <div class="ract">
-    ${btn('领取',{kind:'mint',act:'claim-result',size:'lg',sub:icon('coin')+num(d.coins)})}
-    ${d.canDouble?btn('翻倍领取',{kind:'grape',ad:true,act:'double-result',size:'lg',wide:true,sub:icon('coin')+num(d.coins*2),cls:'ract-double'}):''}
-  </div>
+  <div class="res-acts">${btn('领取',{kind:d.canDouble?'plain':'main',act:'claim-result',size:'lg',wide:!d.canDouble,sub:icon('coin')+num(d.coins)})}${d.canDouble?btn('翻倍领取',{ad:true,act:'double-result',size:'lg',wide:true,sub:icon('coin')+num(d.coins*2)}):''}</div>
 </div>`
-  }));
+  })));
 }

@@ -1,17 +1,16 @@
-// 假数据。这里的每个导出就是对应界面函数的入参，也是对「运营层要给界面什么」的提议：
+// 假数据。这里的每个导出就是对应界面函数的入参，也是对「运营层要给界面什么」的约定：
 // 尽量扁平，状态用字符串枚举，数量/进度给原始数值，文案由界面拼。
 // 资源路径（thumb）相对于宿主页面，接入时换成构建产物里的地址即可。
+// 标了「可选」的字段缺省（null / undefined）时，界面里对应的那一块整块不出，版面照样成立。
 
 // ——— 公共片段 ———
 export const player={
-  name:'阿澈',
+  name:'阿澈',            // 可选：没有昵称时头像旁只有等级和经验条
   hand:'female',          // 'male' | 'female'
-  skin:'#f7cba4',         // 肤色（预留）
-  nail:'',                // 甲色（预留，空 = 默认）
-  level:12,xp:340,xpNext:500,
-  title:'晨泳会员'
+  level:12,xp:340,xpNext:500
 };
-export const walletData={coins:1280,tickets:3};
+// addCoin / addTicket 可选：为真时金币 / 泳券旁有「+」入口（点了上报 topup）；现在没有可领的途径（广告不可用等）就别给
+export const walletData={coins:1280,tickets:3,addCoin:true,addTicket:true};
 
 // 场馆 state: 'open' 已解锁 | 'trial' 可看广告试游 | 'locked' 未解锁
 // best 为该馆单次最远里程（m），0 = 还没游过
@@ -24,35 +23,45 @@ export const venues=[
   {id:'canyon', name:'赤岩温泉',length:40, loop:false,state:'locked',best:0,   unlock:'累计游满 5,000 m',thumb:'venues/thumbs/canyon.webp',hint:'连划八次，让霞光穿过峡谷'}
 ];
 
-// 腕饰。id / 名称 / 稀有度 / 价格与运营层 src/meta/shop.js 的目录一致。slot: 'band' 手环 | 'watch' 手表；rarity 1–5。
-// ready: 运营层里有没有模型（没有的只展示剪影和「即将上架」，不能买、不能试戴）。
-// price 为金币价；source 非空表示不卖、只能从别处获得，go 是「去看看」要打开的界面。
-// 图片按 id 对应 src/ui/img/band-<id>.webp，界面不再需要 shape / colors。
-// 月井玉镯在运营层里还没有模型，这里标成 ready 只为了演示传说级的质感。
-const G=(id,slot,name,rarity,price,o={})=>({id,slot,name,rarity,price,ready:true,owned:false,equipped:false,isNew:false,trial:true,source:'',go:'',desc:'',...o});
-const SOON={ready:false,trial:false};
+// 腕饰与美甲。字段跟运营层 shop.list() 的返回一致：
+//   slot 'band' 手环 | 'watch' 手表 | 'nail' 美甲；rarity 1–5；ready 有没有模型（没有的只给剪影和「即将上架」）
+//   source 'starter'|'shop'|'signin'|'achievement'|'level'|'chest'；price 金币价，不卖的为 null
+//   owned / equipped；trial 正在试戴的就是这件；look 美甲带 {nail,color}，界面用 color 画甲片
+// 界面另外认的可选字段：canTry 现在能看广告试戴（广告不可用就别给）；desc 一句介绍；isNew 新品角标。
+// 手环的图按 id 对应 src/ui/img/band-<id>.webp。月井玉镯在运营层里还没有模型，这里标成 ready 只为了演示传说级的质感。
+const G=(id,slot,name,rarity,source,price,o={})=>({id,slot,name,rarity,source,price:source==='shop'?price:null,ready:true,owned:false,equipped:false,trial:false,look:null,canTry:source!=='starter',isNew:false,desc:'',...o});
+const SOON={ready:false,canTry:false};
+const N=(id,name,rarity,source,price,nail,color,o={})=>G('nail_'+id,'nail',name,rarity,source,price,{look:{nail,color},...o});
 export const gear=[
-  G('deep_weave',  'band','深海织带',1,0,   {owned:true,trial:false,desc:'入社时发的第一条手环，尼龙织带，耐泡。'}),
-  G('coral_cord',  'band','珊瑚红绳',1,60,  {owned:true,equipped:true,trial:false,desc:'编绳上穿着一颗小金珠，划水时会轻轻晃。'}),
-  G('jade_ring',   'band','碧玉金环',2,180, {owned:true,trial:false,desc:'温润的玉色，在水下偏青。'}),
-  G('tide_chain',  'band','潮汐银链',2,360, {desc:'链节会把水面的光切成碎片。'}),
-  G('corona',      'band','日冕腕甲',3,0,   {source:'七日签到第七天赠送',go:'checkin',desc:'落日湾限定配色，出水时最亮。'}),
-  G('aurora_trail','band','极光星轨',4,1400,{isNew:true,desc:'阳极紫的腕环上嵌着一道会发光的星轨。'}),
-  G('moon_well',   'band','月井玉镯',5,3600,{isNew:true,desc:'白玉缠金丝，正中一颗月光石。'}),
-  G('shell_braid', 'band','贝壳编绳',1,40,  SOON),
-  G('sea_glass',   'band','海玻璃串',2,240, SOON),
-  G('lantern_cord','band','渔火绳结',2,0,   {...SOON,source:'活跃宝箱掉落',go:'tasks'}),
-  G('ember_thread','band','赤岩焰绳',3,820, SOON),
-  G('lighthouse',  'band','灯塔铜环',3,0,   {...SOON,source:'成就奖励',go:'achievements'}),
-  G('koi_scale',   'band','锦鲤鳞环',4,0,   {...SOON,source:'泳社等级奖励'}),
-  G('dive_basic',     'watch','浅滩潜水表',  1,80,  SOON),
-  G('lap_timer',      'watch','计圈秒表',    2,260, SOON),
-  G('rain_dial',      'watch','听雨表盘',    3,720, SOON),
-  G('reef_chrono',    'watch','珊瑚计时码表',3,0,   {...SOON,source:'活跃宝箱掉落',go:'tasks'}),
-  G('abyss_gauge',    'watch','深海压力表',  4,1800,SOON),
-  G('aurora_compass', 'watch','极光罗盘表',  4,0,   {...SOON,source:'成就奖励',go:'achievements'}),
-  G('tide_tourbillon','watch','潮汐陀飞轮',  5,4800,SOON),
-  G('dawn_regatta',   'watch','晨赛冠军表',  5,0,   {...SOON,source:'泳社等级奖励'})
+  G('deep_weave',  'band','深海织带',1,'starter',0,{owned:true,desc:'入社时发的第一条手环，尼龙织带，耐泡。'}),
+  G('coral_cord',  'band','珊瑚红绳',1,'shop',60,  {owned:true,equipped:true,desc:'编绳上穿着一颗小金珠，划水时会轻轻晃。'}),
+  G('jade_ring',   'band','碧玉金环',2,'shop',180, {owned:true,desc:'温润的玉色，在水下偏青。'}),
+  G('tide_chain',  'band','潮汐银链',2,'shop',360, {desc:'链节会把水面的光切成碎片。'}),
+  G('corona',      'band','日冕腕甲',3,'signin',660,{desc:'落日湾限定配色，出水时最亮。'}),
+  G('aurora_trail','band','极光星轨',4,'shop',1400,{isNew:true,desc:'阳极紫的腕环上嵌着一道会发光的星轨。'}),
+  G('moon_well',   'band','月井玉镯',5,'shop',3600,{isNew:true,desc:'白玉缠金丝，正中一颗月光石。'}),
+  G('shell_braid', 'band','贝壳编绳',1,'shop',40,  SOON),
+  G('sea_glass',   'band','海玻璃串',2,'shop',240, SOON),
+  G('lantern_cord','band','渔火绳结',2,'chest',200,SOON),
+  G('ember_thread','band','赤岩焰绳',3,'shop',820, SOON),
+  G('lighthouse',  'band','灯塔铜环',3,'achievement',600,SOON),
+  G('koi_scale',   'band','锦鲤鳞环',4,'level',1200,SOON),
+  G('dive_basic',     'watch','浅滩潜水表',  1,'shop',80,  SOON),
+  G('lap_timer',      'watch','计圈秒表',    2,'shop',260, SOON),
+  G('rain_dial',      'watch','听雨表盘',    3,'shop',720, SOON),
+  G('reef_chrono',    'watch','珊瑚计时码表',3,'chest',700,SOON),
+  G('abyss_gauge',    'watch','深海压力表',  4,'shop',1800,SOON),
+  G('aurora_compass', 'watch','极光罗盘表',  4,'achievement',1500,SOON),
+  G('tide_tourbillon','watch','潮汐陀飞轮',  5,'shop',4800,SOON),
+  G('dawn_regatta',   'watch','晨赛冠军表',  5,'level',3000,SOON),
+  N('nude',   '裸粉',  1,'starter',0, 'nude',   '#e9a3a6',{owned:true,equipped:true}),
+  N('tea',    '奶茶',  2,'shop',180,  'tea',    '#b08b7e',{owned:true}),
+  N('red',    '正红',  2,'shop',280,  'red',    '#cc2a31'),
+  N('haze',   '雾霾蓝',2,'shop',360,  'haze',   '#8fa3b8'),
+  N('green',  '墨绿',  3,'shop',660,  'green',  '#1f5143'),
+  N('cherry', '车厘子',3,'shop',780,  'cherry', '#7d1a2e'),
+  N('pearl',  '珠光白',4,'shop',1400, 'pearl',  '#f1ece6',{isNew:true}),
+  N('mermaid','人鱼姬',4,'shop',1800, 'mermaid','#4fc4b4',{isNew:true})
 ];
 const gearById=id=>gear.find(g=>g.id===id);
 
@@ -65,10 +74,11 @@ export const lobby={
   venues,
   selected:'sunset',            // 当前选中的馆
   // 各入口的角标：true = 红点，数字 = 数字角标，字符串 = 文字小旗，0/false = 无
+  // rank 可选：为 null / undefined 时主界面没有排行入口
   badges:{checkin:true,tasks:3,achievements:5,rank:0,shop:'新品',locker:0,settings:0},
-  // 免费宝箱。state: 'ready' 可直接领 | 'ad' 看广告领 | 'wait' 冷却中
+  // 免费宝箱（可选，没有就不出）。state: 'ready' 可直接领 | 'ad' 看广告领 | 'wait' 冷却中
   chest:{state:'ad',coins:60,seconds:0,left:3},
-  // 顶部中间的活动横幅（可为空）
+  // 顶部中间的活动横幅（可选）
   banner:{text:'周末双倍经验',seconds:93600}
 };
 
@@ -79,16 +89,18 @@ export const hud={
   lap:{index:6,value:3,length:25},   // 第几趟、这一趟游了多少
   coins:26,                     // 本次已得金币
   combo:12,                     // 连划数，<3 不显示
-  // 速度/划频表：value 当前速度，max 表盘上限，best 本次最高；spm 划频（次/分）
-  // zone: 'glide' 滑行 | 'cruise' 巡航 | 'sprint' 冲刺
-  speed:{value:1.8,max:3,best:2.4,spm:46,zone:'cruise'},
+  // 速度，对应 game.s.pace：value 当前速度，max 表盘上限，best 本次最高，spm 划频（次/分）
+  // zone 挡位: 'glide' 滑行 | 'cruise' 巡航 | 'boost' 加速 | 'sprint' 冲刺
+  // 可选：stamina 冲刺体力 0–1；rhythm 节奏 0–1；winded 岔气中；cruise 巡航的速度上限（默认 2.24）
+  speed:{value:1.8,max:3.3,best:2.4,spm:46,zone:'cruise',stamina:1,rhythm:.5,winded:false},
   task:{name:'每日 · 游满 200 m',value:128,goal:200},
   hint:'',                      // 操作提示（顶部速度表下方），空则不显示
-  // 即时反馈（界面只负责样式，何时弹由运营层决定）
+  // 即时反馈（界面只负责样式，何时弹由运营层决定）。正中的几种同一时刻只留一条：
+  //   perfect 节奏完美 | sprint 进入冲刺 | winded 岔气 | rushed 乱点 | combo 其他夸奖（自带 text）
   feedback:[
     {kind:'achievement',name:'左右开弓 Ⅲ',text:'连划 32 次',reward:{kind:'coin',amount:10}},
     {kind:'coin',amount:1},
-    {kind:'combo',text:'节奏完美'},
+    {kind:'perfect'},
     {kind:'record',text:'本馆新纪录'}
   ]
 };
@@ -101,18 +113,20 @@ export const result={
   previousBest:1250,
   coins:262,xp:180,
   level:{level:12,xp:340,xpNext:500,gained:180},  // 领取前的等级与经验，界面自己算是否升级
-  canDouble:true                 // 是否提供「看广告金币翻倍」
+  canDouble:true                 // 可选：现在能不能看广告把金币翻倍
 };
 
 // ——— 4. 商店 / 更衣室 ———
-// mode: 'shop' 显示全部并突出价格；'locker' 只看已拥有并多一个「选手」槽位
+// mode: 'shop' 显示全部并突出价格；'locker' 只看已拥有并多一个「选手」入口
+// slots 跟 shop().slots 一致：optional 的槽位可以空着（多一张「不戴 / 不涂」，上报 unequip）；badge 可选
+// 商店里一个槽位没有 ready 的商品就不出页签（手表现在就是这样）
 export const wardrobe={
   mode:'shop',
   wallet:walletData,
-  player,
   slots:[
-    {id:'band', name:'手环',icon:'band', badge:2},
-    {id:'watch',name:'手表',icon:'watch',badge:0}
+    {id:'band', name:'手环',badge:2},
+    {id:'watch',name:'手表',optional:true,badge:0},
+    {id:'nail', name:'美甲',optional:true,badge:2}
   ],
   slot:'band',
   items:gear,
@@ -192,7 +206,7 @@ export const tasks={
   tabs:[{id:'daily',name:'每日',badge:2},{id:'weekly',name:'每周',badge:0}],
   tab:'daily',
   resetSeconds:18230,
-  swapsLeft:2,                   // 今天还能看广告换几条
+  swapsLeft:2,                   // 今天还能看广告换几条；广告不可用给 0
   activity:{
     value:60,max:100,
     nodes:[
@@ -219,7 +233,7 @@ export const tasks={
 // state: 'done' 已领 | 'today' 今日可领 | 'claimed' 今日已领 | 'future' 未到
 export const checkin={
   streak:3,
-  canDouble:true,
+  canDouble:true,                // 可选：今天能不能看广告双倍（物品不翻倍，界面自己会挡）
   days:[
     {day:1,state:'done',  reward:{kind:'coin',amount:50}},
     {day:2,state:'done',  reward:{kind:'ticket',amount:1}},
@@ -232,18 +246,11 @@ export const checkin={
 };
 
 // ——— 8. 选手 ———
-// first: 首次进入（不能关闭，只能确认）。肤色、美甲是预留位，locked 的显示为「敬请期待」。
+// first: 首次进入（不能关闭，只能确认）。options 跟 club.hands() 一致，desc 可选。
 export const swimmer={
   first:true,
   selected:'female',
-  options:[
-    {id:'male',  name:'男手',desc:'手掌宽，划水声更沉'},
-    {id:'female',name:'女手',desc:'手指修长，入水更轻'}
-  ],
-  skin:'s2',
-  skins:[{id:'s1',color:'#fde0c6',locked:false},{id:'s2',color:'#f7cba4',locked:false},{id:'s3',color:'#dba677',locked:true},{id:'s4',color:'#a9704a',locked:true},{id:'s5',color:'#6f4630',locked:true}],
-  nail:'n0',
-  nails:[{id:'n0',color:'',name:'素甲',locked:false},{id:'n1',color:'#ff5a7a',name:'珊瑚',locked:true},{id:'n2',color:'#35c2ee',name:'泳池',locked:true},{id:'n3',color:'#ffc526',name:'日光',locked:true}]
+  options:[{id:'male',name:'男手'},{id:'female',name:'女手'}]
 };
 
 // ——— 9. 暂停 / 设置 / 弹出 ———
@@ -253,34 +260,43 @@ export const pause={
   task:{name:'每日 · 游满 200 m',value:128,goal:200},
   trial:false                    // 试游中不显示离馆结算
 };
+// 每一项都是开关；值为 undefined 的那一行不出（vibrate、quality / qualities、version、playerId 都是可选的）
 export const settings={
-  music:70,ambient:100,          // 0–100
-  vibrate:true,calm:false,
+  music:true,ambient:true,calm:false,
+  vibrate:true,
   quality:'high',                // 'low' | 'mid' | 'high'
   qualities:[{id:'low',name:'流畅'},{id:'mid',name:'均衡'},{id:'high',name:'高清'}],
   version:'0.6.0',playerId:'SW-204815'
 };
-// 奖励弹出。kind: 'reward' 普通获得 | 'gear' 获得腕饰 | 'levelup' 升级
+// 领奖演出。kind: 'reward' 普通获得 | 'gear' 获得腕饰或美甲 | 'levelup' 升级 | 'unlock' 新场馆开放 | 'vip' 永久畅游
+// canDouble 可选：现在能不能看广告双倍
 export const popReward={kind:'reward',title:'领取成功',rewards:[{kind:'coin',amount:120},{kind:'ticket',amount:1},{kind:'xp',amount:60}],canDouble:true};
-export const popGear={kind:'gear',title:'新腕饰',gear:gearById('moon_well'),rewards:[]};
-export const popLevel={kind:'levelup',title:'泳社升级',level:13,rewards:[{kind:'coin',amount:200},{kind:'ticket',amount:2}],unlocks:['悬海站 离解锁还差 1 级']};
+export const popChest={kind:'reward',title:'活跃宝箱',rewards:[{kind:'coin',amount:50}]};
+export const popGear={kind:'gear',title:'获得腕饰',gear:gearById('moon_well'),rewards:[]};
+export const popNail={kind:'gear',title:'获得美甲',gear:gearById('nail_mermaid'),rewards:[]};
+export const popLevel={kind:'levelup',title:'泳社升级',level:13,rewards:[{kind:'coin',amount:200},{kind:'ticket',amount:2}],unlocks:['再升 1 级开放悬海站']};
+export const popUnlock={kind:'unlock',title:'新场馆开放',venue:{id:'station',name:'悬海站',thumb:'venues/thumbs/station.webp'},rewards:[]};
+export const popVip={kind:'vip',title:'永久畅游',text:'以后入水不再用泳券',rewards:[]};
+// 等待（广告加载中）
+export const busy={text:'广告加载中'};
 // 确认框。tone: 'normal' | 'danger'
 export const confirm={title:'现在离馆？',text:'已游 128 m。再入馆要用 1 张泳券。',ok:'离馆结算',cancel:'继续游',tone:'normal',act:'leave'};
-export const confirmBuy={title:'买下潮汐银链？',text:'',ok:'购买',cancel:'再看看',tone:'normal',act:'buy',cost:{kind:'coin',amount:360},gear:gearById('tide_chain')};
-// 金币 / 泳券的「+」入口。offers 里 ad 为 true 的是看广告领取，left/max 是今日剩余次数
+export const confirmBuy={title:'确认购买',text:'',ok:'购买',cancel:'再看看',tone:'normal',act:'buy',cost:{kind:'coin',amount:360},gear:gearById('tide_chain')};
+// 金币 / 泳券的「+」入口。ad 为 true 的是看广告领取（广告不可用时别把这条给进来）；left/max 是今日剩余次数，max 为 0 表示不限
 export const topup={
   kind:'coin',
   offers:[
-    {id:'ad_coin',  ad:true, reward:{kind:'coin',amount:60},  left:3,max:5,note:'今日还可领 3 次'},
-    {id:'ad_coin_big',ad:true,reward:{kind:'coin',amount:200},left:0,max:1,note:'每天 1 次'},
-    {id:'ad_ticket',ad:true, reward:{kind:'ticket',amount:3}, left:1,max:2,note:'今日还可领 1 次'},
-    {id:'swap',     ad:false,reward:{kind:'ticket',amount:1}, cost:{kind:'coin',amount:300},left:0,max:0,note:'用金币换'}
+    {id:'ad_coin',  ad:true, reward:{kind:'coin',amount:60},  left:3,max:5},
+    {id:'ad_coin_big',ad:true,reward:{kind:'coin',amount:200},left:0,max:1},
+    {id:'ad_ticket',ad:true, reward:{kind:'ticket',amount:3}, left:1,max:2},
+    {id:'swap',     ad:false,reward:{kind:'ticket',amount:1}, cost:{kind:'coin',amount:300},left:0,max:0}
   ]
 };
 // 飘字提示。tone: '' | 'good' | 'warn'
-export const toasts=[{text:'金币不够，还差 520',tone:'warn',icon:'coin'},{text:'已佩戴 珊瑚红绳',tone:'good',icon:'check'},{text:'今天的广告看完了，明天再来'}];
+// 运营层的通知里，任务完成、宝箱可开、成就升档这类不打断的走提示条；升级、新场馆、获得物品、VIP 走领奖演出
+export const toasts=[{text:'金币不够，还差 520',tone:'warn',icon:'coin'},{text:'每日任务完成，可领取',tone:'good',icon:'tasks'},{text:'广告还没准备好，稍后再试'}];
 
-// ——— 排行榜（主界面入口需要落点，先给最小形状） ———
+// ——— 排行榜（暂不露出） ———
 export const rank={
   tabs:[{id:'week',name:'本周里程'},{id:'total',name:'总里程'},{id:'speed',name:'最高速度'}],
   tab:'week',unit:'m',resetSeconds:273600,

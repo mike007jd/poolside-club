@@ -10,11 +10,9 @@ import * as FX from './ui/fixtures.js';
 
 const q=new URLSearchParams(location.search);
 const S={screen:q.get('screen')||'lobby',state:q.get('state')||'',venue:q.get('venue')||'sunset',bg:q.get('bg')||'live',inset:+q.get('inset')||0,bottom:+q.get('bottom')||0,chrome:q.get('chrome')!=='0',still:q.get('still')==='1',
-  capsule:q.get('capsule')||'',hands:q.get('hands')==='1',look:q.get('look')||'',t:q.has('t')?+q.get('t'):null,press:q.get('press')||''};
-// look=v2：备选外观（暖金、徽章体图标、圆徽章场馆）；vsel=pin|photo、icons=line|badge 可单独覆盖其中一项
-if(S.look)UI.setLook(S.look);
-if(q.get('vsel'))UI.look.venues=q.get('vsel');
-if(q.get('icons'))UI.look.icons=q.get('icons');
+  capsule:q.get('capsule')||'',hands:q.get('hands')==='1',t:q.has('t')?+q.get('t'):null,press:q.get('press')||''};
+// 截静帧和逐帧看的时候，跳动的数字不自己跑：still 直接是终值，t= 由 freeze() 摆到那一刻
+if(S.still||S.t!=null)UI.motion.on=false;
 let F;
 const reset=()=>{F=JSON.parse(JSON.stringify({...FX}));};
 reset();
@@ -25,94 +23,147 @@ const venueOf=id=>F.venues.find(v=>v.id===id)||F.venues[0];
 const lobbyData=()=>{const d=F.lobby;d.selected=S.venue;return d;};
 const hudData=()=>{const d=F.hud,v=venueOf(S.venue);d.venue={id:v.id,name:v.name,length:v.length,loop:v.loop};d.lap.length=v.length;d.lap.value=Math.min(d.lap.value,v.length);return d;};
 
+// 广告不可用时各界面拿到的数据：所有「看广告」的入口都靠各自的数据标志关掉，界面不会留下点了没反应的按钮
+function noAds(){
+  F.walletData.addCoin=F.walletData.addTicket=false;
+  [F.lobby,F.wardrobe].forEach(d=>{d.wallet.addCoin=d.wallet.addTicket=false;});
+  F.lobby.chest=null;F.lobby.venues.forEach(v=>{if(v.state==='trial')v.state='locked';});
+  F.result.canDouble=false;F.checkin.canDouble=false;F.tasks.swapsLeft=0;F.popReward.canDouble=false;
+  F.gear.forEach(g=>g.canTry=false);F.wardrobe.items.forEach(g=>g.canTry=false);
+  F.topup.offers=F.topup.offers.filter(o=>!o.ad);
+}
+// 真实首发状态：没有昵称、活动横幅、排行入口、金币旁的「+」、震动和画质设置
+function launch(){
+  delete F.lobby.player.name;F.lobby.banner=null;delete F.lobby.badges.rank;F.lobby.wallet.addCoin=false;
+  ['vibrate','quality','qualities','version','playerId'].forEach(k=>delete F.settings[k]);
+}
+const lobbyBase=()=>UI.renderLobby(lobbyData());
+
 // 每个界面：name 显示名；states 变体；view() 返回各层节点 {base, panel, pop}
 const SCREENS={
-  lobby:{name:'主界面',states:['','asis','trial','locked','noticket','vip','wait'],view(st){
+  lobby:{name:'主界面',states:['','asis','trial','locked','noticket','vip','wait','launch','noads','noads-noticket','launch-locked'],view(st){
+    if(/^launch/.test(st))launch();
+    if(/^noads/.test(st)){launch();noAds();}
     const d=lobbyData(),v=d.venues.find(x=>x.id===S.venue)||d.venues[0];   // 改的是大厅自己那份场馆数据
-    if(st!=='asis'){v.state=st==='trial'?'trial':st==='locked'?'locked':'open';if(v.state!=='open'&&!v.unlock)v.unlock='泳社 14 级解锁';if(v.state==='open'&&!v.best&&st==='')v.best=860;}
-    if(st==='noticket')d.wallet.tickets=0;
+    if(st!=='asis'){v.state=st==='trial'?'trial':/locked/.test(st)?'locked':'open';if(v.state!=='open'&&!v.unlock)v.unlock='泳社 14 级解锁';if(v.state==='open'&&!v.best&&st==='')v.best=860;}
+    if(/noticket/.test(st))d.wallet.tickets=0;
     if(st==='vip')d.vip=true;
     if(st==='wait')d.chest={state:'wait',coins:60,seconds:5025,left:2};
     return {base:UI.renderLobby(d)};
   }},
-  // 默认态只看常驻的东西；intro 是刚入水（任务条亮几秒）；feedback 把五种偶发反馈一次全摆出来；sprint 带上可选的冲刺余量
-  hud:{name:'泳中 HUD',states:['','feedback','intro','hint','sprint'],view(st){
-    const d=hudData();
-    if(st==='hint'){d.hint='左右交替轻点，或向下划水';d.combo=0;d.speed={...d.speed,value:0,spm:0,zone:'glide'};}
-    if(st==='sprint'){d.combo=38;d.speed={...d.speed,value:2.7,spm:68,zone:'sprint',best:2.7,reserve:.62};}
+  // 默认态只看常驻的东西；intro 是刚入水（任务条亮几秒）；feedback 把几种偶发反馈一次全摆出来；
+  // glide / boost / sprint / winded 是四个挡位和岔气；fx-* 是正中的一次性事件；bare 是数据里没给节奏和体力
+  hud:{name:'泳中 HUD',states:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','bare'],view(st){
+    const d=hudData(),sp=o=>{d.speed={...d.speed,...o};};
+    if(st==='hint'){d.hint='左右交替轻点，或向下划水';d.combo=0;sp({value:0,spm:0,zone:'glide',rhythm:0});}
+    if(st==='glide'){d.combo=0;sp({value:.9,spm:0,zone:'glide',rhythm:.17});}
+    if(st==='boost'){d.combo=21;sp({value:2.5,spm:58,zone:'boost',best:2.5,rhythm:.83,stamina:.9});}
+    if(st==='sprint'||st==='fx-sprint'){d.combo=38;sp({value:3.1,spm:74,zone:'sprint',best:3.1,rhythm:1,stamina:.62});}
+    if(st==='winded'||st==='fx-winded'){d.combo=0;sp({value:1.4,spm:30,zone:'cruise',best:3.1,rhythm:0,stamina:.08,winded:true});}
+    if(st==='fx-rushed'){d.combo=0;sp({value:1.5,spm:96,zone:'cruise',rhythm:0});}
+    if(st==='bare'){delete d.speed.stamina;delete d.speed.rhythm;delete d.speed.winded;}
     const base=UI.renderHud(d);
     base.querySelectorAll('.fx').forEach(n=>n.remove());
     if(st==='intro')UI.hudFeedback(base,{kind:'task',...d.task},{sticky:true});
     if(st==='feedback')d.feedback.concat({kind:'task',...d.task}).forEach(f=>UI.hudFeedback(base,f,{sticky:true}));
+    if(/^fx-/.test(st))UI.hudFeedback(base,{kind:st.slice(3)},{sticky:true});
     return {base};
   }},
-  result:{name:'离馆结算',states:['','plain','levelup'],view(st){
+  result:{name:'离馆结算',states:['','plain','levelup','noads'],view(st){
+    if(st==='noads')noAds();
     const d=F.result,v=venueOf(S.venue);d.venue={id:v.id,name:v.name,thumb:v.thumb};
     if(st==='plain'){d.records={distance:false,topSpeed:false};d.distance=310;d.laps=12;d.coins=62;d.xp=40;d.level.gained=40;}
     if(st==='levelup'){d.xp=260;d.level.gained=260;}
     return {panel:UI.renderResult(d)};
   }},
-  shop:{name:'商店',states:['','legend','watch','afford','source','owned','soon'],view(st){
+  shop:{name:'商店',states:['','legend','afford','source','owned','soon','nail','nail-owned','nail-worn','nail-bare','watch','trying','noads','poor'],view(st){
+    if(st==='noads'||st==='poor')noAds();
     const d=F.wardrobe;d.mode='shop';
-    if(st==='legend')d.selected='moon_well';
-    if(st==='watch'){d.slot='watch';d.selected='tide_tourbillon';}
+    const it=id=>d.items.find(g=>g.id===id);
+    if(st==='legend'||st==='poor')d.selected='moon_well';
+    if(st==='watch'){Object.assign(it('dive_basic'),{ready:true,canTry:true});d.slot='watch';d.selected='dive_basic';}
     if(st==='afford')d.selected='tide_chain';
     if(st==='source')d.selected='corona';
     if(st==='owned')d.selected='jade_ring';
     if(st==='soon')d.selected='sea_glass';
-    return {base:UI.renderLobby(lobbyData()),panel:UI.renderWardrobe(d)};
+    if(st==='trying'){it('aurora_trail').trial=true;}
+    if(/^nail/.test(st)){d.slot='nail';d.selected=st==='nail-owned'?'nail_tea':st==='nail-worn'?'nail_nude':'nail_mermaid';}
+    if(st==='nail-bare'){it('nail_nude').equipped=false;d.selected='nail_red';}
+    return {base:lobbyBase(),panel:UI.renderWardrobe(d)};
   }},
-  locker:{name:'更衣室',states:['','watch'],view(st){
+  locker:{name:'更衣室',states:['','nail','nail-bare'],view(st){
     const d=F.wardrobe;d.mode='locker';
-    if(st==='watch')d.slot='watch';
+    if(/^nail/.test(st)){d.slot='nail';d.selected='';}
+    if(st==='nail-bare')d.items.find(g=>g.id==='nail_nude').equipped=false;
     if(!d.items.some(g=>g.id===d.selected&&g.owned&&g.slot===d.slot))d.selected=st===''?'jade_ring':'';
-    return {base:UI.renderLobby(lobbyData()),panel:UI.renderWardrobe(d)};
+    return {base:lobbyBase(),panel:UI.renderWardrobe(d)};
   }},
-  achievements:{name:'成就',states:['','secret','mid','skill'],view(st){
+  achievements:{name:'成就',states:['','secret','mid','skill','quiet'],view(st){
     const d=F.achievements;
     if(st==='secret')d.tab='secret';
     if(st==='skill')d.tab='skill';
+    if(st==='quiet'){d.rows.forEach(r=>{if(r.state==='claim')r.state='doing';});d.claimTotal.amount=0;d.tabs.forEach(t=>t.badge=0);}
     const panel=UI.renderAchievements(d);
     if(st==='mid')requestAnimationFrame(()=>{const s=panel.querySelector('.scroll');if(s)s.scrollTop=s.scrollHeight*.45;});
-    return {base:UI.renderLobby(lobbyData()),panel};
+    return {base:lobbyBase(),panel};
   }},
-  tasks:{name:'任务',states:['','weekly'],view(st){
+  tasks:{name:'任务',states:['','weekly','noads'],view(st){
+    if(st==='noads')noAds();
     const d=F.tasks;
     if(st==='weekly'){d.tab='weekly';d.resetSeconds=273600;d.activity.value=20;d.activity.nodes.forEach((n,i)=>n.state=i?'locked':'ready');d.list=d.list.slice(2,6).map(t=>({...t,name:t.name.replace('200','3,000').replace('100','1,000')}));}
-    return {base:UI.renderLobby(lobbyData()),panel:UI.renderTasks(d)};
+    return {base:lobbyBase(),panel:UI.renderTasks(d)};
   }},
-  checkin:{name:'签到',states:['','claimed','day7'],view(st){
+  checkin:{name:'签到',states:['','claimed','day7','noads'],view(st){
+    if(st==='noads')noAds();
     const d=F.checkin;
     if(st==='claimed')d.days[3].state='claimed';
     if(st==='day7')d.days.forEach((x,i)=>x.state=i<6?'done':'today');
-    return {base:UI.renderLobby(lobbyData()),panel:UI.renderCheckin(d)};
+    return {base:lobbyBase(),panel:UI.renderCheckin(d)};
   }},
-  swimmer:{name:'选手',states:['','edit'],view(st){
+  swimmer:{name:'选手',states:['','edit','male'],view(st){
     const d=F.swimmer;if(st!=='keep')d.first=st!=='edit';
+    if(st==='male')d.selected='male';
     return {panel:UI.renderSwimmer(d)};
   }},
-  pause:{name:'暂停',states:['','trial'],view(st){
+  pause:{name:'暂停',states:['','trial','notask'],view(st){
     const d=F.pause,v=venueOf(S.venue);d.venue={id:v.id,name:v.name};d.trial=st==='trial';
+    if(st==='notask')d.task=null;
     return {base:UI.renderHud(hudData()),panel:UI.renderPause(d)};
   }},
-  settings:{name:'设置',states:[''],view(){return {base:UI.renderLobby(lobbyData()),panel:UI.renderSettings(F.settings)};}},
-  reward:{name:'奖励弹出',states:['','gear','levelup','single'],view(st){
-    const d=st==='gear'?F.popGear:st==='levelup'?F.popLevel:F.popReward;
+  settings:{name:'设置',states:['','launch'],view(st){
+    if(st==='launch')launch();
+    return {base:lobbyBase(),panel:UI.renderSettings(F.settings)};
+  }},
+  reward:{name:'领奖演出',states:['','single','chest','gear','nail','levelup','unlock','vip','noads'],view(st){
+    if(st==='noads')noAds();
+    const d={gear:F.popGear,nail:F.popNail,levelup:F.popLevel,unlock:F.popUnlock,vip:F.popVip,chest:F.popChest}[st]||F.popReward;
     if(st==='single'){d.rewards=d.rewards.slice(0,1);d.canDouble=false;}
-    return {base:UI.renderLobby(lobbyData()),pop:UI.renderReward(d)};
+    return {base:lobbyBase(),pop:UI.renderReward(d)};
   }},
-  confirm:{name:'确认框',states:['','buy'],view(st){
-    return st==='buy'?{base:UI.renderLobby(lobbyData()),panel:UI.renderWardrobe(F.wardrobe),pop:UI.renderConfirm(F.confirmBuy)}
-      :{base:UI.renderHud(hudData()),pop:UI.renderConfirm(F.confirm)};
+  confirm:{name:'确认框',states:['','buy','nail','danger'],view(st){
+    if(st==='buy'||st==='nail'){
+      const d=F.confirmBuy;
+      if(st==='nail'){d.gear=F.gear.find(g=>g.id==='nail_red');d.cost.amount=280;F.wardrobe.slot='nail';F.wardrobe.selected='nail_red';}
+      return {base:lobbyBase(),panel:UI.renderWardrobe(F.wardrobe),pop:UI.renderConfirm(d)};
+    }
+    const d=F.confirm;if(st==='danger')d.tone='danger';
+    return {base:UI.renderHud(hudData()),pop:UI.renderConfirm(d)};
   }},
-  topup:{name:'领金币/泳券',states:['','ticket'],view(st){
-    const d=F.topup;d.kind=st==='ticket'?'ticket':'coin';
-    return {base:UI.renderLobby(lobbyData()),pop:UI.renderTopup(d)};
+  topup:{name:'领金币/泳券',states:['','ticket','noads','empty'],view(st){
+    if(st==='noads')noAds();
+    const d=F.topup;d.kind=st==='ticket'||st==='noads'?'ticket':'coin';
+    if(st==='empty')d.offers=[];
+    return {base:lobbyBase(),pop:UI.renderTopup(d)};
   }},
-  rank:{name:'排行榜',states:[''],view(){return {base:UI.renderLobby(lobbyData()),panel:UI.renderRank(F.rank)};}},
+  busy:{name:'等待',states:[''],view(){return {base:lobbyBase(),pop:UI.renderBusy(F.busy)};}},
+  rank:{name:'排行榜',states:['','speed'],view(st){
+    const d=F.rank;
+    if(st==='speed'){d.tab='speed';d.unit='m/s';d.rows.forEach((r,i)=>r.value=3.2-i*.07);d.me.value=2.4;}
+    return {base:lobbyBase(),panel:UI.renderRank(d)};
+  }},
   toasts:{name:'飘字',states:[''],view(){
     setTimeout(()=>F.toasts.forEach(t=>{const n=ui.toast(t.text,{tone:t.tone,ic:t.icon,hold:0});n.style.animationPlayState='paused';n.style.animationDelay='-.5s';}),30);
-    return {base:UI.renderLobby(lobbyData())};
+    return {base:lobbyBase()};
   }}
 };
 
@@ -136,7 +187,7 @@ function render(){
   }
   const p=new URLSearchParams();
   p.set('screen',S.screen);if(S.state)p.set('state',S.state);p.set('venue',S.venue);
-  if(S.bg!=='live')p.set('bg',S.bg);if(S.inset)p.set('inset',S.inset);if(S.bottom)p.set('bottom',S.bottom);if(S.capsule)p.set('capsule',S.capsule);if(S.hands)p.set('hands','1');if(S.look)p.set('look',S.look);
+  if(S.bg!=='live')p.set('bg',S.bg);if(S.inset)p.set('inset',S.inset);if(S.bottom)p.set('bottom',S.bottom);if(S.capsule)p.set('capsule',S.capsule);if(S.hands)p.set('hands','1');
   if(!S.chrome)p.set('chrome','0');if(S.still)p.set('still','1');if(S.t!=null)p.set('t',S.t);if(S.press)p.set('press',S.press);
   history.replaceState(null,'','?'+p);
   drawer();
@@ -148,6 +199,7 @@ const HANDS=`<svg class="pv-hands" viewBox="0 0 640 360" preserveAspectRatio="no
 function freeze(){
   if(S.press)document.querySelectorAll(S.press).forEach(n=>n.classList.add('is-press'));
   if(S.t==null)return;
+  UI.countFrame(document.getElementById('ui'),S.t);
   requestAnimationFrame(()=>document.getAnimations().forEach(a=>{try{a.pause();a.currentTime=S.t;}catch(e){}}));
 }
 function go(screen,state=''){if(SCREENS[screen]){S.screen=screen;S.state=state;reset();render();}}
@@ -171,11 +223,11 @@ function onAct(act,arg){
   if(act==='buy')return go('confirm','buy');
   if(act==='tab'){const d=F[S.screen];if(d&&d.tabs){d.tab=arg;return rerender();}}
   if(act==='pick'){F.swimmer.selected=arg;return rerender();}
-  if(act==='skin'){F.swimmer.skin=arg;return rerender();}
+  if(act==='unequip'){w.items.forEach(x=>{if(x.slot===arg)x.equipped=false;});return rerender();}
   if(act==='toggle'){F.settings[arg]=!F.settings[arg];return rerender();}
   if(act==='quality'){F.settings.quality=arg;return rerender();}
   if(/^claim/.test(act)||act==='chest'||act==='checkin')return ui.show('pop',UI.renderReward(F.popReward));
-  if(act==='ok'||act==='double')return ui.show('pop',null);
+  if(act==='ok'||act==='double'||act==='offer')return ui.show('pop',null);
   function rerender(){
     // 保持当前变体之外的数据改动：直接用现有 F 重画，不走 reset
     const def=SCREENS[S.screen],v=def.view('keep');

@@ -1,5 +1,5 @@
 // 界面审计的跑批：用本机 Chrome（无头）打开预览页，逐个视口、逐个画面量覆盖面积、查压线，并可顺手落盘截图。
-//   node tools/ui-preview-audit.cjs <预览地址> [--shots <目录>] [--json <文件>] [--only lobby|hud|shop] [--list]
+//   node tools/ui-preview-audit.cjs <预览地址> [--shots <目录>] [--json <文件>] [--only <界面>[,<界面>]] [--list]
 //   例：node tools/ui-preview-audit.cjs http://localhost:4173/ui-look-c/ --shots /Volumes/T5/out/poolside-club/ui-look-c/shots
 // 需要全局装有 playwright（npm i -g playwright）和本机的 Google Chrome。量法见 tools/ui-preview-audit.js。
 'use strict';
@@ -16,13 +16,41 @@ const shots=flag('--shots'),jsonOut=flag('--json'),only=flag('--only'),list=args
 
 // 后两个是附加的最紧情形：16:9 再扣两侧刘海；小屏带刘海和底部横条（iPhone 横屏）
 const VIEWS=[{w:1280,h:576},{w:1280,h:720},{w:760,h:360},{w:1280,h:720,inset:44},{w:760,h:360,inset:44,bottom:21}];
+// 全部界面的全部状态。noads = 广告不可用；launch = 真实首发状态（没有昵称、横幅、排行入口、「+」、震动和画质）
 const CASES={
-  lobby:['','trial','locked','noticket','vip','wait','@v2','locked@v2','trial@v2'],   // @v2：备选外观（look=v2）
-  hud:['','feedback','intro','hint','sprint'],
-  shop:['','legend','watch','afford','source','owned','soon']
+  lobby:['','trial','locked','noticket','vip','wait','launch','noads','noads-noticket','launch-locked'],
+  hud:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','bare'],
+  result:['','plain','levelup','noads'],
+  shop:['','legend','afford','source','owned','soon','nail','nail-owned','nail-worn','nail-bare','watch','trying','noads','poor'],
+  locker:['','nail','nail-bare'],
+  achievements:['','secret','mid','skill','quiet'],
+  tasks:['','weekly','noads'],
+  checkin:['','claimed','day7','noads'],
+  swimmer:['','edit','male'],
+  pause:['','trial','notask'],
+  settings:['','launch'],
+  reward:['','single','chest','gear','nail','levelup','unlock','vip','noads'],
+  confirm:['','buy','nail','danger'],
+  topup:['','ticket','noads','empty'],
+  busy:[''],
+  rank:['','speed'],
+  toasts:['']
 };
 // 有意叠放的（同一单元内）：红点、数字角标、文字小旗压在图标角上；选中勾压在卡片角上
-const WHITE=['.dot','.flag','.tag','.gcard-check','.vpin-st'];   // .vpin-st：场馆徽章右下角的锁 / 播放标
+const WHITE=['.dot','.flag','.tag','.gcard-check','.scard-ok'];
+const SHOTS=[
+  ['lobby','lobby',''],['lobby-launch','lobby','launch'],['lobby-noads','lobby','noads'],['lobby-canyon','lobby','asis','&venue=canyon'],['lobby-rain','lobby','','&venue=rain'],
+  ['hud','hud',''],['hud-hands','hud','','&hands=1'],['hud-feedback','hud','feedback','&hands=1'],['hud-boost','hud','boost'],['hud-sprint','hud','fx-sprint','&hands=1'],['hud-winded','hud','fx-winded','&hands=1'],['hud-rushed','hud','fx-rushed'],['hud-canyon','hud','','&venue=canyon'],
+  ['result','result',''],['result-plain','result','plain'],['result-noads','result','noads'],
+  ['shop','shop',''],['shop-legend','shop','legend'],['shop-nail','shop','nail'],['shop-noads','shop','poor'],
+  ['locker','locker',''],['locker-nail','locker','nail'],
+  ['achievements','achievements',''],['tasks','tasks',''],['tasks-noads','tasks','noads'],
+  ['checkin','checkin',''],['checkin-day7','checkin','day7'],
+  ['swimmer','swimmer',''],['pause','pause',''],['settings','settings',''],['settings-launch','settings','launch'],
+  ['reward','reward',''],['reward-gear','reward','gear'],['reward-nail','reward','nail'],['reward-levelup','reward','levelup'],['reward-unlock','reward','unlock'],['reward-vip','reward','vip'],
+  ['confirm','confirm',''],['confirm-buy','confirm','buy'],['topup','topup',''],['topup-ticket','topup','ticket'],['busy','busy',''],
+  ['rank','rank',''],['toasts','toasts','']
+];
 const audit=fs.readFileSync(path.join(__dirname,'ui-preview-audit.js'),'utf8');
 
 (async()=>{
@@ -37,15 +65,18 @@ const audit=fs.readFileSync(path.join(__dirname,'ui-preview-audit.js'),'utf8');
       await page.waitForTimeout(120);
     };
     for(const [screen,states] of Object.entries(CASES)){
-      if(only&&only!==screen)continue;
+      if(only&&!only.split(',').includes(screen))continue;
       for(const state of states){
-        const [st,alt]=state.split('@');
-        await open(screen,st,alt?'&look='+alt:'');
+        await open(screen,state);
         await page.addScriptTag({content:audit});
         const r=await page.evaluate(o=>window.__uiAudit(o),{hands:screen==='hud',whitelist:WHITE});
+        // 两条机械断言：没有取不到的图标；广告不可用的状态里一个广告标都不剩
+        const extra=await page.evaluate(()=>({missing:document.querySelectorAll('#ui .ic-missing').length,ads:document.querySelectorAll('#ui .adtag').length}));
+        if(extra.missing)r.issues.push({type:'icon',a:extra.missing+' 个图标取不到'});
+        if(/noads|poor/.test(state)&&extra.ads)r.issues.push({type:'ad',a:extra.ads+' 个广告入口还在'});
         const row={view:`${v.w}x${v.h}${v.inset?'+刘海'+v.inset:''}${v.bottom?'+底'+v.bottom:''}`,screen,state:state||'默认',coverage:r.coverage,units:r.units,issues:r.issues,acts:r.acts};
         // 逐像素对比：有界面 / 无界面（只对主界面和 HUD 做）
-        if(screen!=='shop'&&!v.inset&&['','feedback','@v2'].includes(state)){
+        if((screen==='lobby'||screen==='hud')&&!v.inset&&['','feedback','launch'].includes(state)){
           const a=(await page.screenshot()).toString('base64');
           await page.addStyleTag({content:'#ui{visibility:hidden!important}'});
           const b=(await page.screenshot()).toString('base64');
@@ -57,21 +88,8 @@ const audit=fs.readFileSync(path.join(__dirname,'ui-preview-audit.js'),'utf8');
     if(shots&&v.w===1280&&v.h===576&&!v.inset){
       fs.mkdirSync(shots,{recursive:true});
       const snap=async(name,screen,state,extra)=>{await open(screen,state,extra);await page.screenshot({path:path.join(shots,name+'.png')});};
-      await snap('lobby','lobby','');
-      await snap('hud','hud','');
-      await snap('hud-hands','hud','','&hands=1');
-      await snap('hud-feedback','hud','feedback','&hands=1');
-      await snap('hud-sprint','hud','sprint');
-      await snap('shop','shop','');
-      await snap('shop-legend','shop','legend');
-      await snap('lobby-rain','lobby','','&venue=rain');
-      await snap('lobby-canyon','lobby','asis','&venue=canyon');
-      await snap('hud-canyon','hud','','&venue=canyon');
-      fs.mkdirSync(path.join(shots,'v2'),{recursive:true});
-      await snap('v2/lobby','lobby','','&look=v2');
-      await snap('v2/lobby-canyon','lobby','asis','&venue=canyon&look=v2');
-      await snap('v2/hud-sprint','hud','sprint','&look=v2');
-      await snap('v2/shop-legend','shop','legend','&look=v2');
+      // 每个界面一张（文件名即界面名），外加值得单看的状态
+      for(const [name,screen,state,extra] of SHOTS)await snap(name,screen,state,extra);
     }
     await ctx.close();
   }

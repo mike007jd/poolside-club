@@ -8,9 +8,8 @@
 // 图片都在 img/ 下，由 ui.css 用相对路径引用，脚本里不出现图片地址。
 import {el,esc} from './dom.js';
 import {icon} from './icons.js';
-import {look} from './look.js';
 
-export {look,setLook} from './look.js';
+export {motion,countFrame,runCounts} from './dom.js';
 
 export * from './screens/lobby.js';
 export * from './screens/wardrobe.js';
@@ -26,7 +25,6 @@ export * from './screens/rank.js';
 
 export function createUI(root,emit=()=>{}){
   root.classList.add('pc');
-  if(look.cls)root.classList.add(look.cls);
   root.innerHTML='<div class="pc-layer" data-layer="base"></div><div class="pc-layer" data-layer="panel"></div><div class="pc-layer" data-layer="pop"></div><div class="toasts"></div>';
   const layers={};
   root.querySelectorAll('[data-layer]').forEach(n=>layers[n.dataset.layer]=n);

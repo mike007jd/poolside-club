@@ -1,41 +1,40 @@
-// 每日 / 每周任务：上面是活跃度泳道线和 5 个宝箱节点，下面固定两列任务条。
-// 页签在页眉左侧，刷新倒计时写在标题下面（右上角留给宿主胶囊）。
-// 动作：tab(daily|weekly) / claim-task(<id>) / go(<跳转>) / swap(<id>，看广告换一条) / claim-node(<活跃度>) / close
+// 每日 / 每周任务：上面一条活跃度线，线上 5 个宝箱节点；下面两列任务条。页签在页眉左侧。
+// 可领取的任务行和能开的宝箱各有一枚强调色标记，其余都是中性的。
+// 动作：tab(daily|weekly) / claim-task(<id>) / go(<跳转>) / swap(<id>，看广告换一条，d.swapsLeft>0 才有) / claim-node(<活跃度>) / close
 import {el,esc,num,clock,pct,cx} from '../dom.js';
-import {icon} from '../icons.js';
+import {icon,glyph} from '../icons.js';
 import {chestArt} from '../art.js';
 import {btn,badge,bar,gain,board} from '../parts.js';
 
 const fmt=v=>Number.isInteger(v)?num(v):String(v);
 
 function node(n,max){
-  const tip=`${icon(n.reward.kind==='ticket'?'ticket':n.reward.kind)}${n.reward.amount}`;
-  const inner=`${n.state==='ready'?'<i class="rays"></i>':''}${chestArt(n.tier,n.state==='opened')}<b class="tnode-at n">${n.at}</b><span class="tnode-tip n">${tip}</span>${n.state==='opened'?`<i class="tnode-ok">${icon('check')}</i>`:''}`;
+  const inner=`<span class="tnode-art">${chestArt(n.tier,n.state==='opened')}</span><b class="tnode-at n">${n.at}</b>`;
   return n.state==='ready'
     ?`<button class="tap tnode ready" style="left:${pct(n.at,max)}" data-act="claim-node" data-arg="${n.at}">${inner}</button>`
     :`<span class="tnode ${n.state}" style="left:${pct(n.at,max)}">${inner}</span>`;
 }
 
 function task(t,swaps){
-  const side=t.state==='claim'?btn('领取',{kind:'mint',size:'sm',act:'claim-task',arg:t.id})
+  const side=t.state==='claim'?btn('领取',{size:'sm',act:'claim-task',arg:t.id})
     :t.state==='done'?`<i class="tdone">${icon('check')}</i>`
-    :`${t.swap&&swaps>0?`<button class="tap tswap" data-act="swap" data-arg="${t.id}" aria-label="看广告换一条">${icon('refresh')}<i class="adtag"></i></button>`:''}${t.go?btn('前往',{kind:'aqua',size:'sm',act:'go',arg:t.go}):''}`;
-  return `<li class="${cx('trow',t.state)}"><span class="trow-ic">${icon(t.icon)}</span>
-<span class="trow-main"><b class="trow-name">${esc(t.name)}</b>
-  <span class="trow-sub">${bar(t.value,t.goal,{kind:t.state==='doing'?'':'sun',text:fmt(Math.min(t.value,t.goal))+' / '+fmt(t.goal)})}${gain(t.reward.kind,t.reward.amount,'+')}${gain('bolt',t.points,'+')}</span></span>
+    :`${t.swap&&swaps>0?`<button class="tap tswap" data-act="swap" data-arg="${t.id}" aria-label="看广告换一条"><i class="adtag"></i>${icon('refresh')}</button>`:''}${t.go?btn('前往',{kind:'plain',size:'sm',act:'go',arg:t.go}):''}`;
+  return `<li class="${cx('trow',t.state)}"><span class="trow-ic">${glyph(t.icon)}</span>
+<span class="trow-main"><span class="trow-top"><b class="trow-name">${esc(t.name)}</b><span class="trow-val n">${fmt(Math.min(t.value,t.goal))}/${fmt(t.goal)}</span></span>
+  <span class="trow-prog">${bar(t.value,t.goal,{kind:t.state==='doing'?'':'acc'})}<span class="trow-gain">${gain(t.reward.kind,t.reward.amount,'+')}${gain('bolt',t.points,'+')}</span></span></span>
 <span class="trow-side">${side}</span></li>`;
 }
 
 export function renderTasks(d){
-  const a=d.activity,weekly=d.tab==='weekly';
+  const a=d.activity,RANK={claim:0,doing:1,done:2};
   return el(board({
-    cls:'tasks',title:'任务',ic:'tasks',sub:`${clock(d.resetSeconds)} 后刷新`,
+    cls:'tasks',title:'任务',
     tools:`<span class="htabs">${d.tabs.map(t=>`<button class="${cx('tap htab',t.id===d.tab&&'on')}" data-act="tab" data-arg="${t.id}">${esc(t.name)}${badge(t.badge)}</button>`).join('')}</span>`,
     body:`<div class="tact">
-  <div class="tact-score">${icon('bolt')}<span><small>${weekly?'本周':'今日'}活跃</small><b class="n">${a.value}<i>/${a.max}</i></b></span></div>
-  <div class="tact-track"><span class="bar bar-rope bar-tall"><i class="bar-fill" style="width:${pct(a.value,a.max)}"></i></span>${a.nodes.map(n=>node(n,a.max)).join('')}</div>
+  <div class="tact-score">${icon('bolt')}<b class="n">${a.value}<i>/${a.max}</i></b></div>
+  <div class="tact-track"><span class="bar"><i class="bar-fill" style="width:${pct(a.value,a.max)}"></i></span>${a.nodes.map(n=>node(n,a.max)).join('')}</div>
+  <span class="tact-reset n">${clock(d.resetSeconds)} 后刷新</span>
 </div>
-<ul class="tlist scroll">${d.list.slice().sort((x,y)=>({claim:0,doing:1,done:2}[x.state]-{claim:0,doing:1,done:2}[y.state])).map(t=>task(t,d.swapsLeft)).join('')}</ul>
-${d.swapsLeft>0?`<p class="tfoot"><i class="adtag"></i> 不想做的任务可以看广告换一条，今天还能换 <b class="n">${d.swapsLeft}</b> 次</p>`:''}`
+<ul class="tlist scroll">${d.list.slice().sort((x,y)=>RANK[x.state]-RANK[y.state]).map(t=>task(t,d.swapsLeft)).join('')}</ul>`
   }));
 }

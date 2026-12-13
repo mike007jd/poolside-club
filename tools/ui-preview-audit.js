@@ -121,8 +121,9 @@ function audit(opt){
         const rg=document.createRange();rg.selectNodeContents(n);
         for(const q of rg.getClientRects()){
           let t=fromDom(q);const cut=Math.max(0,(t.b-t.t-fs)/2);
-          t=isect(R(t.l,t.t+cut,t.r,t.b-cut),c2);
-          if(ok(t))atoms.push({kind:'text',el,r:t,node:n});
+          const whole=R(t.l,t.t+cut,t.r,t.b-cut);
+          t=isect(whole,c2);
+          if(ok(t))atoms.push({kind:'text',el,r:t,node:n,whole});
         }
       }
     }
@@ -203,9 +204,10 @@ function audit(opt){
   const capZ=capR?R(capR.l-.4*rem,0,W,capR.b+.4*rem):null;
   atoms.filter(content).forEach(a=>{
     if(a.r.l<EDGE-.25||a.r.t<EDGE-.25||W-a.r.r<EDGE-.25||H-a.r.b<EDGE-.25){
-      const full=a.kind==='text'?a.r:fromDom(a.el.getBoundingClientRect());
-      // 被滚动容器裁掉一截的内容不算贴边
-      if(Math.abs(area(full)-area(a.r))<2)add('bounds',a.el,null,{px:px(Math.min(a.r.l,a.r.t,W-a.r.r,H-a.r.b))});
+      const full=a.kind==='text'?a.whole:fromDom(a.el.getBoundingClientRect());
+      // 被滚动容器裁掉一截的内容不算贴边；还能往下滚的列表里，只是贴着底边（那里有渐隐）的内容也不算
+      const sc=a.el.closest('.scroll'),more=sc&&sc.scrollHeight>sc.clientHeight+1&&a.r.l>=EDGE-.25&&a.r.t>=EDGE-.25&&W-a.r.r>=EDGE-.25;
+      if(!more&&Math.abs(area(full)-area(a.r))<2)add('bounds',a.el,null,{px:px(Math.min(a.r.l,a.r.t,W-a.r.r,H-a.r.b))});
     }
     if(capZ&&ok(isect(a.r,capZ)))add('capsule',a.el,null,{});
   });
