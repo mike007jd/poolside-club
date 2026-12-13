@@ -129,6 +129,9 @@ const SCREENS={
     if(st==='weekly'||d.tab==='weekly'){d.tab='weekly';d.resetSeconds=273600;d.swapsLeft=0;d.list=F.weeklyTasks;}
     return {base:lobbyBase(),panel:UI.renderTasks(d)};
   }},
+  logbook:{name:'我的泳历',states:['','empty','past','done','photo'],view(st){
+    return {base:lobbyBase(),panel:UI.renderLogbook(F.logbook[st]||F.logbook.today)};
+  }},
   checkin:{name:'签到',states:['','claimed','day7','noads'],view(st){
     if(st==='noads')noAds();
     const d=F.checkin;
@@ -193,7 +196,7 @@ const SCREENS={
     if(st==='noads')F.podium.sponsor=0;
     return {panel:UI.renderPodium(F.podium)};
   }},
-  report:{name:'战报',states:[''],view(){return {panel:UI.renderReport(F.report)};}},
+  report:{name:'战报',states:['','log'],view(st){return {panel:UI.renderReport(st==='log'?F.logCard:F.report)};}},
   club:{name:'泳社',states:['','build','album'],view(st){return {panel:UI.renderClubhouse({...F.club,tab:st||'guests'})};}},
   letters:{name:'泳友来信',states:['','tomorrow','gift','read'],view(st){return {panel:UI.renderLetters(F.letters[this.states.indexOf(st)])};}},
   postcards:{name:'水景册',states:[''],view(){return {panel:UI.renderPostcards(F.postcards)};}},
@@ -263,6 +266,8 @@ function onAct(act,arg){
   if(act==='open'&&OPEN[arg])return go(OPEN[arg]);
   if(act==='close'||act==='cancel')return go(['pause'].includes(S.screen)||S.screen==='confirm'&&!S.state?'hud':S.screen==='confirm'?'shop':'lobby');
   if(act==='venue'){S.venue=arg;return S.screen==='lobby'?(S.state='asis',render()):render();}
+  if(act==='logbook')return go('logbook');
+  if(act==='card'&&S.screen==='logbook')return go('report','log');
   if(act==='style'){F.lobby.breast=!F.lobby.breast;return rerender();}
   if(act==='banner')return go('events');
   if(act==='join'||act==='resume'||act==='trial'||act==='first-swim')return go('hud');

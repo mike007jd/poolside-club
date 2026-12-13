@@ -54,16 +54,18 @@ export function renderPodium(d){
 }
 
 export function renderReport(d){
-  return el(board({cls:'report',title:'泳赛战报',body:`
+  const log=d.id==='log';
+  return el(board({cls:'report',title:log?'我的泳历':'泳赛战报',body:`
     <div class="report-image" style="${photo(d.photo)}">
       <div class="report-top"><b>晴湾泳社</b><span class="n">${d.date}</span></div>
       <div class="report-title">${esc(d.title)}${d.medal?' · '+esc(d.medal):''}</div>
       <b class="report-value n">${esc(d.score)}<small>${d.unit}</small></b>
+      ${log?`<span class="report-sub">${esc(d.summary)}</span>`:''}
       <div class="report-bottom">${icon('stroke')}<b>${esc(d.player)}</b><span>${esc(d.venue)}</span></div>
     </div>
     <div class="report-acts">
-      ${d.canSave?btn(d.saving?'正在保存…':'导出战报',{kind:d.canInvite?'plain':'main',act:'save-report',disabled:d.saving,ic:'camera'}):'<span>截屏留念，约泳友来挑战</span>'}
-      ${btn('复制战报',{kind:d.canInvite||d.canSave?'plain':'main',act:'copy'})}
+      ${d.canSave?btn(d.saving?'正在保存…':log?'导出泳历卡':'导出战报',{kind:d.canInvite?'plain':'main',act:'save-report',disabled:d.saving,ic:'camera'}):'<span>截屏留念，约泳友来挑战</span>'}
+      ${btn(log?'复制泳历':'复制战报',{kind:d.canInvite||d.canSave?'plain':'main',act:'copy'})}
       ${d.canInvite?btn('邀请泳友',{act:'invite'}):''}
     </div>`}));
 }

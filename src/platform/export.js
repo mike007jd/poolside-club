@@ -9,13 +9,15 @@ function base64(win,blob){
     reader.readAsDataURL(blob);
   });
 }
-function canSave(tap){
+const shareFiles=win=>!!(win.File&&win.navigator?.canShare&&win.navigator?.share);
+const canSave=win=>!win.tap||nativeAlbum(win.tap)||shareFiles(win);
+function nativeAlbum(tap){
   return !!tap?.env?.USER_DATA_PATH&&typeof tap.getFileSystemManager==='function'&&typeof tap.saveImageToPhotosAlbum==='function';
 }
 async function saveAlbum(win,blob){
   const tap=win.tap;
   try{
-    if(!blob||!canSave(tap))return false;
+    if(!blob||!nativeAlbum(tap))return false;
     const fs=tap.getFileSystemManager();
     if(!fs?.writeFile||!fs.unlink)return false;
     const nonce=Date.now()+'-'+Math.random().toString(36).slice(2);
@@ -29,11 +31,11 @@ async function saveAlbum(win,blob){
 }
 function saveJpeg(win,blob,name,src){
   if(!blob)return false;
-  if(canSave(win.tap))return saveAlbum(win,blob);
+  if(nativeAlbum(win.tap))return saveAlbum(win,blob);
   try{
-    if(win.navigator?.canShare&&win.navigator.share&&win.File){
+    if(win.tap&&shareFiles(win)){
       const files=[new win.File([blob],name,{type:'image/jpeg'})];
-      if(win.navigator.canShare({files}))return win.navigator.share({files}).then(()=>true,e=>e.name==='AbortError');
+      if(win.navigator.canShare({files}))return win.navigator.share({files}).then(()=>true,e=>e.name==='AbortError'?null:false);
     }
     if(win.tap)return false;
     const link=win.document.createElement('a');

@@ -234,7 +234,10 @@
 .result .board-body{gap:2.4rem}
 .res-photo{position:relative;flex:0 1 36%;max-width:30rem;border-radius:.5rem;background:#27495a center/cover no-repeat;overflow:hidden;animation:pc-fade .4s ease both}
 .res-photo::before{content:"";position:absolute;left:0;right:0;bottom:0;height:45%;background:linear-gradient(0deg,rgba(var(--ts-rgb),.75),rgba(var(--ts-rgb),0))}
-.res-photo b{position:absolute;left:1.4rem;bottom:1.3rem;font:800 2rem/1 var(--font);letter-spacing:.2rem;white-space:nowrap}
+.res-log{display:flex;position:absolute;left:0;bottom:0;right:0;flex-direction:column;gap:.9rem;padding:1.35rem;align-items:flex-start;color:white;text-shadow:var(--ts)}
+.res-log b{font:800 2rem/1 var(--font);letter-spacing:.2rem;white-space:nowrap}
+.res-log span{display:flex;align-items:center;gap:.6rem;font-size:1.36rem}
+.res-log .ic{font-size:1.65rem}
 .res-main{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:1.2rem}
 .res-hero{display:flex;align-items:baseline;gap:.6rem;flex:none}
 .res-dist{font-size:6.4rem;line-height:.95;font-style:italic;padding-right:.3rem}

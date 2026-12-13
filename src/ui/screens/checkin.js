@@ -3,7 +3,7 @@
 // 双倍只给金币和券，收藏品和经验各一份。
 import {el,esc,compact,cx} from '../dom.js';
 import {icon} from '../icons.js';
-import {btn,rewardArt,rtag,board} from '../parts.js';
+import {btn,rewardArt,rtag,board,badge} from '../parts.js';
 
 function cell(x,big,island){
   const got=x.state==='done'||x.state==='claimed',g=x.reward.kind==='gear'&&x.reward.gear;
@@ -20,6 +20,7 @@ export function renderCheckin(d){
   const more=extra.coins?'+'+extra.coins+' 金币'+(extra.tickets?'、'+extra.tickets+' 券':''):'';
   return el(board({
     cls:'checkin',title:'七日签到',
+    tools:`<button class="tap htab log-top" data-act="logbook">${icon('checkin')} 我的泳历${badge(d.progress)}</button>`,
     body:`<div class="${cx('cweek',d.previewIsland&&'cweek-island')}">${d.days.map(x=>cell(x,x===big,x.day===2&&d.previewIsland&&d.island)).join('')}</div>
 <div class="cfoot"><span class="cfoot-t">${d.next||`连续 <b class="n">${d.streak}</b> 天 · 累签不重置`}</span>${today
   ?(d.canDouble?btn('领取',{kind:'plain',act:'checkin',size:'lg'})+btn('再加一份',{ad:'signin_double',act:'checkin-double',size:'lg',sub:more}):btn('领取',{act:'checkin',size:'lg'}))

@@ -11,6 +11,7 @@ const S=require('./stats.js'),A=require('./achievements.js'),T=require('./tasks.
 const G=require('./signin.js'),P=require('./shop.js'),L=require('./level.js'),D=require('./ads.js');
 const C=require('./competition.js'),H=require('./clubhouse.js');
 const Mail=require('./letters.js');
+const Log=require('./logbook.js');
 const {course}=require('../race.js');
 const {FAUNA}=require('../reef-route.js');
 const {validQuality}=require('../platform/quality.js');
@@ -22,7 +23,7 @@ const BOOST=D.PLACEMENT.swim_boost.reward;
 // Keep the opening clean. A real swim of 50 m or two shorter swims introduces optional rewards.
 const EARLY_VISITS=2;
 const PLAY=new Set(['sample','pause','kick','glide','distance','time','speed','stroke','breath','turn','length','note','sighting','float']);
-const TARGETED=new Set(['letter_double','group_order','task_swap','venue_trial','try_on','achievement_double','task_double']);
+const TARGETED=new Set(['distance_double','letter_double','group_order','task_swap','venue_trial','try_on','achievement_double','task_double']);
 // Lacquer put on the first time a hand type is picked: an item every profile owns.
 const FIRST_NAIL={female:'nail_nude'};
 const META_KEYS=['level','meta.venues','meta.notes','shop.owned','shop.rare','shop.band','signin.total','signin.best'];
@@ -37,7 +38,7 @@ function normalize(raw){
     letter:Mail.LETTERS.some(x=>x.face===v.letter&&x.venue===o.active)?v.letter:'',
     breast:typeof v.breast==='boolean'?v.breast:!!set.breast};
   return {
-    day:Number.isFinite(o.day)?o.day:null,week:Number.isFinite(o.week)?o.week:null,
+    day:Number.isSafeInteger(o.day)&&Math.abs(o.day)<1e8?o.day:null,week:Number.isSafeInteger(o.week)?o.week:null,
     coins:int(o.coins),tickets:int(o.tickets),
     active:findVenue(o.active)?o.active:'',passes,visit,competition:C.normalize(o.competition),house:H.normalize(o.house),letters:Mail.normalize(o.letters),
     // Lifetime distance where the bonus ends. Stops, venue changes and midnight keep the unused metres.
@@ -51,7 +52,7 @@ function normalize(raw){
     settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,zen:!!set.zen,breast:!!set.breast,
       vibrate:set.vibrate!==false,quality:validQuality(set.quality)?set.quality:'auto'},
     stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
-    tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
+    log:Log.normalize(o.log),tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
   };
 }
 // True for stat keys an achievement or task may reference.
@@ -71,6 +72,7 @@ function createClub(host={},preview=false){
   const stats=S.createStats(d.stats),level=L.createLevel(d.level),shop=P.createShop(d.shop);
   const competition=C.createCompetition(d.competition),house=H.createHouse(d.house,read);
   const mail=Mail.mailbox(d.letters,H.GUESTS,read);
+  const journal=Log.logbook(d.log,read);
   const signin=G.createSignin(d.signin),ads=D.createAds(d.ads);
   function read(key){
     switch(key){
@@ -106,6 +108,7 @@ function createClub(host={},preview=false){
     // (Setting it forwards cannot be told from waiting without a server.)
     if(d.week==null||week>d.week){d.week=week;stats.resetWeek();tasks.rollWeek(week);competition.nextWeek();}
     if(d.day==null||today>d.day){
+      journal.next(d.day,today);
       house.nextDay(today);
       d.day=today;stats.resetDay();ads.rollDay();tasks.rollDay(today);competition.nextDay();
       if(d.tickets<TICKET_CAP)d.tickets=TICKET_CAP;
@@ -293,6 +296,22 @@ function createClub(host={},preview=false){
     if(!r)return null;
     const reward=grant(r,mult,1);save();return reward;
   }
+  function setGoal(target){
+    roll();
+    if(preview||pending||d.active||!journal.set(target))return false;
+    save();return true;
+  }
+  function takeGoal(day,target,mult){
+    const value=journal.take(day,target,d.day);
+    return value?grant({coins:value},mult):null;
+  }
+  function claimGoal(day,target){
+    roll();
+    if(preview||pending||d.active)return null;
+    const reward=takeGoal(day,target,1);
+    if(reward)save();
+    return reward;
+  }
   function claimLevel(){
     const list=level.claim().map(c=>({level:c.level,reward:grant(c.reward)}));
     if(list.length)save();
@@ -437,6 +456,7 @@ function createClub(host={},preview=false){
       case 'tickets':return ads.vip?'vip':d.tickets>=TICKET_CAP?'full':null;
       case 'house_double':return d.house.cash?null:'none';
       case 'group_order':return arg.day===d.day&&house.extra(arg.face,D.PLACEMENT.group_order.reward.cups)?null:'invalid';
+      case 'distance_double':return journal.available(arg.day,arg.goal,d.day)?null:'invalid';
       case 'letter_double':return mail.letter(arg.face,d.day)?.due?null:'invalid';
       case 'race_sponsor':return settlement?.event&&settlement.sponsor?null:'none';
       case 'swim_sponsor':return settlement?.sponsor&&!settlement.event?null:'none';
@@ -466,6 +486,7 @@ function createClub(host={},preview=false){
     switch(id){
       case 'tickets':return grant({tickets:3});
       case 'house_double':return grant({coins:house.withdraw()},2);
+      case 'distance_double':return takeGoal(arg.day,arg.goal,2);
       case 'letter_double':return grant({coins:mail.claim(arg.face,d.day)},2);
       case 'group_order':return grant({coins:house.extra(arg.face,D.PLACEMENT.group_order.reward.cups,true)});
       case 'swim_sponsor':
@@ -588,6 +609,7 @@ function createClub(host={},preview=false){
     achievements:()=>achievements.list().map(({pending,...a})=>({...a,reward:payable(a.reward),due:pending.map(payable).reduce((n,r)=>
       ({coins:n.coins+(r.coins||0),xp:n.xp+(r.xp||0),items:r.item?n.items.concat(r.item):n.items}),{coins:0,xp:0,items:[]})})),
     tasks:()=>(roll(),{...tasks.list(),swapLeft:ads.left('task_swap')}),
+    logbook:()=>{roll();return journal.view(d.day);},setGoal,claimGoal,
     signin:()=>{
       roll();const g=signin.status(d.day);
       // Keep first-cycle gifts visible on their claimed days. Duplicates pay coins on subsequent cycles.

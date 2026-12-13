@@ -64,7 +64,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   const photos=preview?null:createPhotos(window,playtest);
   const app=createApp({club,game,ui,screens,view:render,sound,host:{
     library,event:analytics.event,photos,archive,shortcuts:preview?null:shortcuts(window),
-    canSave:canSave(window.tap)||!window.tap||!!window.navigator?.share,
+    canSave:canSave(window),
     saveReport:async report=>saveJpeg(window,await render.poster(report),'晴湾泳社-'+report.title+'-'+report.date+'.jpg'),
     thumb,card:id=>{try{return assets.url('card_'+id);}catch(_){return '';}},competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
     suspended:()=>paused||document.hidden,player:()=>player.get()

@@ -1340,7 +1340,7 @@ async function testBundle(){
   assert.equal(extra(),'failed');assert.equal(requests,1);
   assert.equal(extra(true),'loading');extra(true);await Promise.resolve();
   assert.equal(extra(),'ready');assert.equal(updates,2);assert.equal(requests,2);assert.equal(kit.renderTasks(),42);
-  for(const file of ['wardrobe','achievements','tasks','checkin','avatar','rank','clubhouse','camera','cafe']){
+  for(const file of ['wardrobe','achievements','tasks','checkin','avatar','rank','clubhouse','camera','cafe','logbook']){
     const path='src/ui/screens/'+file+'.js';
     assert(!release.inputs.includes(path)&&panels.inputs.includes(path),path);
   }
@@ -2552,6 +2552,7 @@ async function run(){
   await require('./tests/archive.cjs')(visit);
   await require('./tests/clubhouse.cjs')();
   await require('./tests/letters.cjs')(visit);
+  await require('./tests/logbook.cjs')(visit);
   require('./tests/goals.cjs')(visit);
   await require('./tests/cafe.cjs')(visit);
   await require('./tests/fitting.cjs')(visit);

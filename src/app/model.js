@@ -92,7 +92,7 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     vip:w.vip,ticketCost:on.free?0:1,breast:club.ledger.breast,
     venues,selected:on.id,
     // 成就红点数的是可领的条目（一次领取会把同一条里攒下的各档一起领走），和成就面板页签上的数字一致。
-    badges:{checkin:!!b.signin,tasks:b.tasks+b.chests,achievements:club.achievements().filter(a=>a.claimable).length,rank:0,shop:0,locker:0,club:club.houseReady(),settings:0},
+    badges:{checkin:!!b.signin||!!club.logbook().due,tasks:b.tasks+b.chests,achievements:club.achievements().filter(a=>a.claimable).length,rank:0,shop:0,locker:0,club:club.houseReady(),settings:0},
     chest:chest(club,now),boost:boost(club),
     banner:mail?{text:mail.name+(mail.due?'的回礼':'来信了'),mail:mail.face}:
       {text:club.standings().daily?'今日追光 · '+club.standings().daily+' 分':'今日追光 · 60 秒'},

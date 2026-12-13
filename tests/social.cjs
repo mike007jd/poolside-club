@@ -5,7 +5,7 @@ const {dayOf}=require('../src/meta/calendar.js');
 const {activeTarget,targetFor}=require('../src/race.js');
 const {rank,report}=require('../src/app/competition.js');
 const {createCompetitionHost}=require('../src/platform/competition.js');
-const {saveJpeg}=require('../src/platform/export.js');
+const {saveJpeg,canSave}=require('../src/platform/export.js');
 const {shortcuts}=require('../src/platform/native.js');
 
 async function goals(visit){
@@ -76,6 +76,16 @@ async function goals(visit){
   assert.equal(card.value,score);
 }
 async function photos(){
+  let shares=0,downloads=0;
+  const share={File,navigator:{canShare:()=>true,share:async()=>{shares++;throw {name:'AbortError'};}},
+    document:{createElement:()=>({click:()=>downloads++})}};
+  assert(!canSave({tap:{},navigator:{share(){}}}));
+  assert(canSave(share)&&canSave({...share,tap:{}}));
+  const jpeg=new Blob(['ok'],{type:'image/jpeg'});
+  assert.equal(await saveJpeg(share,jpeg,'swim.jpg','blob:local'),true);
+  assert.deepEqual([downloads,shares],[1,0]);
+  assert.equal(await saveJpeg({...share,tap:{}},jpeg,'swim.jpg'),null);
+  assert.deepEqual([downloads,shares],[1,1]);
   const events=[];
   let fail='',name;
   const file={

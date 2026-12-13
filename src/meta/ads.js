@@ -9,6 +9,7 @@ const {obj,int,num}=require('./profile.js');
 const VIP_ADS=15;
 const PLACEMENTS=[
   // id, type, daily cap, cooldown seconds (minimum gap for interstitials), reward description
+  ['distance_double','rewarded',1,0,{double:'distance'},'达成个人里程目标后，泳历奖励双倍'],
   ['letter_double','rewarded',1,0,{double:'letter'},'完成泳友邀约后，回信礼金双倍'],
   ['group_order','rewarded',3,0,{cups:3},'完成调饮后接团购，额外收三杯小费'],
   ['house_double','rewarded',1,0,{double:'coffee'},'咖啡吧营收双倍'],
@@ -16,7 +17,7 @@ const PLACEMENTS=[
   ['tickets','rewarded',5,0,{tickets:3},'补充 3 张泳券'],
   ['swim_sponsor','rewarded',10,0,{min:40,cap:300},'游满 50 米，离馆赞助 40–300 金币'],
   ['swim_boost','rewarded',6,0,{boost:2,meters:1000},'接下来 1,000 米里程金币 ×2，可跨馆'],
-  ['free_chest','rewarded',8,600,{coins:[100,140]},'免费宝箱：随机金币'],
+  ['free_chest','rewarded',7,600,{coins:[100,140]},'免费宝箱：随机金币'],
   ['signin_double','rewarded',1,0,{double:'signin'},'签到金币与泳券双倍（经验、腕饰不翻倍）'],
   ['task_double','rewarded',6,0,{double:'task',min:20},'任务与活跃宝箱金币双倍（20 枚起，经验不翻倍）'],
   ['achievement_double','rewarded',6,0,{double:'achievement',min:20},'成就奖励金币双倍（一次领取 20 枚起，可一键全领，经验不翻倍）'],

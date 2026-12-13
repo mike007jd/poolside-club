@@ -7,7 +7,9 @@ async function poster(win,report){
   const canvas=win.document.createElement('canvas'),w=1280,h=720,left=64,right=w-left;
   canvas.width=w;canvas.height=h;
   const c=canvas.getContext('2d',{alpha:false});
-  c.drawImage(image,0,0,w,h);
+  const scale=Math.max(w/image.naturalWidth,h/image.naturalHeight);
+  const sw=w/scale,sh=h/scale;
+  c.drawImage(image,(image.naturalWidth-sw)/2,(image.naturalHeight-sh)/2,sw,sh,0,0,w,h);
   const shade=c.createLinearGradient(0,0,0,h);
   for(const [offset,a] of [[0,.33],[.3,.06],[.55,.25],[1,.88]])shade.addColorStop(offset,'rgba(3,14,24,'+a+')');
   c.fillStyle=shade;c.fillRect(0,0,w,h);

@@ -1,6 +1,6 @@
 'use strict';
 const {venue}=require('../venues.js');
-const {dayOf}=require('../meta/calendar.js');
+const {dayOf,dateText}=require('../meta/calendar.js');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const frame=()=>({yaw:0,pitch:0,zoom:1,hands:true});
 
@@ -16,7 +16,7 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
   };
   function items(){
     return album.list().map(item=>({...item,name:venue(item.venue)?.name||'晴湾泳社',
-      date:new Date(dayOf(item.at)*86400000).toISOString().slice(0,10).replace(/-/g,'.')}));
+      date:dateText(dayOf(item.at))}));
   }
   function start(){
     if(!album||s.race||s.stage!=='paused')return;
@@ -58,7 +58,7 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
       close,
       clean(){top().clean=!top().clean;},
       async export(){
-        if(!await album.exportPhoto(top().key))say('宿主不支持导出，点照片隐藏按钮后可截屏');
+        if(await album.exportPhoto(top().key)===false)say('宿主不支持导出，点照片隐藏按钮后可截屏');
       },
       remove(){
         const id=top().key;

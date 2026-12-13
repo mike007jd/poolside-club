@@ -7,6 +7,7 @@ import * as M from '../app/model.js';
 import * as Cup from '../app/competition.js';
 import {course,medalTarget} from '../race.js';
 import * as House from '../app/clubhouse.js';
+import {logPage,souvenir} from '../app/logbook.js';
 import {letterPanel} from '../app/letters.js';
 import {LETTERS} from '../meta/letters.js';
 
@@ -55,7 +56,7 @@ export const result={
   previousBest:1250,
   coins:262,xp:180,
   level:{level:12,from:12,xp:520,xpNext:4050,start:340},
-  sponsor:65,boostCoins:20
+  sponsor:65,boostCoins:20,letter:'beam',goal:mock.logbook().today
 };
 
 // ——— 5. 成就 ———
@@ -145,7 +146,19 @@ const errandClub=createClub({now:()=>now,showAd:()=>false,load:()=>({
 export const tasks=M.tasks(errandClub,{now});
 export const weeklyTasks=M.tasks(errandClub,{now,tab:'weekly'}).list;
 
-export const checkin={...M.checkin(mock),island:thumb('reef')};
+const diary=createClub({now:()=>now,load:()=>({v:VERSION,day,hand:'female',
+  stats:{all:{meters:10657},day:{meters:1252,'meters:baths':901,seconds:617,strokes:938,chain:66}},
+  log:{goal:1000,past:[723,0,3502,622,44,4514].map((metres,i)=>({day:day-6+i,metres,seconds:Math.ceil(metres*.46),
+    strokes:Math.ceil(metres*.91),chain:18,venue:'aurora',goal:600,claimed:i<2}))}
+})});
+const scenic=id=>photo({id:id+'_0'});
+export const logbook={
+  today:logPage(diary,{},scenic),past:logPage(diary,{day:day-1},scenic),
+  empty:logPage(createClub({now:()=>now}),{},scenic),done:logPage(diary,{day:day-6},scenic),
+  photo:logPage(diary,{frame:1},scenic,[{at:now,venue:'baths',src:photo({id:'baths_1'})}])
+};
+export const logCard={...souvenir(logbook.photo,player),canSave:true};
+export const checkin={...M.checkin(mock),island:thumb('reef'),progress:diary.logbook().due};
 
 // ——— 8. 选手 ———
 // first: 首次进入（不能关闭，只能确认）。options 跟 club.hands() 一致，desc 可选。

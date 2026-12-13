@@ -22,6 +22,7 @@ const {BOARDS,course,activeTarget,medalTarget}=require('../race.js');
 const {createFitting}=require('./fitting.js');
 const {archivePanel}=require('./archive.js');
 const {letterPanel}=require('./letters.js');
+const {journalPanel}=require('./logbook.js');
 const {createHud}=require('./hud.js');
 const Tasks=require('./tasks.js');
 const {VENUES,venue:findVenue}=require('../venues.js');
@@ -88,6 +89,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const top=()=>panels[panels.length-1];
   const close=()=>{panels.pop();};
   const camera=cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh});
+  const logbook=journalPanel({club,open,close,top,scenic,host,claimOrDouble,refresh,record});
   const letters=letterPanel({club,top,open,close,join,record,image,claimOrDouble});
   const archive=archivePanel({cloud:host.archive,club,top,open,close,pop,refresh,say});
   const fitting=createFitting({s,club,view,top,open,close,ready,record});
@@ -96,6 +98,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const PANELS={
     archive:archive.screen,
     letters:letters.screen,
+    logbook:logbook.screen,
     fitting:fitting.screen,
     bar:bar.screen,
     ...camera.controls,
@@ -113,10 +116,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     locker:p=>['renderWardrobe',M.wardrobe(club,{mode:'locker',slot:p.slot,selected:p.selected})],
     achievements:p=>['renderAchievements',M.achievements(club,{tab:p.tab})],
     tasks:p=>['renderTasks',M.tasks(club,{tab:p.tab,now:now()})],
-    checkin:()=>['renderCheckin',{...M.checkin(club),island:scenic('reef'),desktop:shortcuts?.desktop}],
+    checkin:()=>['renderCheckin',{...M.checkin(club),island:scenic('reef'),desktop:shortcuts?.desktop,progress:club.logbook().due}],
     pause:()=>['renderPause',{...M.pause(s,club),camera:!!host.photos&&!s.race}],
     // 结算数据在离馆那一刻定格，只有「能否翻倍」跟着广告状态变。
-    result:p=>['renderResult',{...p.data,sponsor:club.offer('swim_sponsor')?0:p.data.sponsor}]
+    result:p=>['renderResult',{...p.data,goal:club.logbook().today,sponsor:club.offer('swim_sponsor')?0:p.data.sponsor}]
   };
   function refresh(){
     // 广告播放中各个点位都答「正忙」，这时重画会把试游、双倍这些入口闪成不可用：等它结束（结束时必有一次刷新）。
@@ -372,10 +375,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   // 能看广告把金币翻倍的领取（成就、每周任务、活跃宝箱；小额的不问，见 ads.js 的 min）。双倍是发奖本身：要在领取之前问。
   // due 是不看广告会到手的奖励，claim() 照常领并返回到手的；of 把看完广告的返回值换成到手的奖励。
   function claimOrDouble(title,due,id,arg,claim,of=r=>r){
-    const claimDay=club.today,calendar=id==='task_double'||id==='house_double';
+    const claimDay=club.today,calendar=id==='task_double'||id==='house_double'||id==='distance_double';
     function stale(){
       if(!calendar||claimDay===club.today)return false;
-      say(id==='task_double'?'任务已刷新':'营收已更新，请重新领取');return true;
+      say(id==='task_double'?'任务已刷新':id==='distance_double'?'泳历已更新，请重新领取':'营收已更新，请重新领取');return true;
     }
     const take=()=>{if(stale())return;const r=claim();if(r)granted(title,r);};
     if(club.offer(id,arg)){take();return;}
@@ -482,6 +485,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   const PANEL={
     archive:archive.actions,
+    logbook:logbook.actions,
     letters:letters.actions,
     bar:bar.actions,
     ...camera.actions,
@@ -586,13 +590,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         try{saved=await host.saveReport(p.data);}catch(_){}
         p.saving=false;
         if(top()===p){
-          say(saved?'已导出战报':'未能保存，可以截屏留念',saved?'good':'warn');
+          if(saved!==null)say(saved?(p.data.id==='log'?'已导出泳历卡':'已导出战报'):'未能保存，可以截屏留念',saved?'good':'warn');
           refresh();
         }
       },
-      copy(){network?.copy(top().data.message).then(ok=>say(ok?'战报已复制':'可截屏保存战报'));},
+      copy(){network?.copy(top().data.message).then(ok=>say(ok?'已复制':'可截屏保存战报'));},
       invite(){
         const {id:mode,value,day}=top().data;
+        if(!top().data.canInvite)return;
         if(mode==='daily'&&club.today!==day){say('今日追光已换场，请使用今天的战报');return;}
         network?.invite(mode,value,day).then(ok=>{
           record('share_panel',{mode,opened:ok});
@@ -636,6 +641,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       }
     },
     result:{
+      logbook:logbook.enter,
       mail:letters.enter,
       club(){open('club');},
       'claim-result'(){club.dismiss();close();},
@@ -708,7 +714,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       }
     },
     checkin:{
-      ...common,
+      ...common,logbook:logbook.enter,
       desktop(){openShortcut('desktop');},
       checkin(){signed(club.signIn(),false);},
       'checkin-double'(){ad('signin_double',{},c=>signed(c,true));}

@@ -1,4 +1,5 @@
 'use strict';
+const {dateText}=require('../meta/calendar.js');
 const {venue}=require('../venues.js');
 const {BOARDS,MEDALS,scoreText,course,targetFor,activeTarget,better}=require('../race.js');
 
@@ -77,7 +78,7 @@ function report(club,id,thumb,player,result){
   const record=result?.event?.id===id?result.event:null;
   const value=record?.score||club.standings()[id];
   const day=record?.day??event?.bestDay??club.today;
-  const date=new Date(day*86400000).toISOString().slice(0,10).replace(/-/g,'.');
+  const date=dateText(day);
   const v=venue(record?result.venue:event?.venue||(id==='chain'?'aurora':'sunset'));
   const score=scoreText(id,value),title=event?.name||b.title;
   const tier=record?.tier??event?.medal;

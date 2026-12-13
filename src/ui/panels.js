@@ -3,6 +3,7 @@ export * from './screens/wardrobe.js';
 export * from './screens/achievements.js';
 export * from './screens/tasks.js';
 export * from './screens/checkin.js';
+export * from './screens/logbook.js';
 export * from './screens/avatar.js';
 export * from './screens/rank.js';
 export * from './screens/clubhouse.js';

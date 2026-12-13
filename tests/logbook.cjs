@@ -1,0 +1,81 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {fresh}=require('../tools/economy.cjs');
+const {createClub}=require('../src/meta/index.js');
+const {logPage,souvenir}=require('../src/app/logbook.js');
+const {dayOf}=require('../src/meta/calendar.js');
+const {GOALS}=require('../src/meta/logbook.js');
+function swim(c,m,venue='sunset'){
+  assert(c.admit(venue));
+  c.track('distance',{meters:m});
+  c.track('time',{dt:m/2,moving:true});
+  c.track('stroke',{hand:'right',chain:1});
+  c.leave();
+}
+async function verify(visit){
+  const w=fresh({ads:true}),c=w.club;
+  c.setHand('female');
+  assert.equal(c.logbook().active,0);
+  assert(!c.setGoal(250)&&!c.setGoal('1000'));
+  for(const n of [...GOALS].reverse())assert(c.setGoal(n));
+  const start=c.today;
+  swim(c,103);
+  assert.equal(c.logbook().today.metres,103);
+  const args={day:start,goal:100};
+  assert(c.ads().find(p=>p.id==='distance_double').ready);
+  assert.equal(c.offer('distance_double',args),null);
+  assert(c.setGoal(300)&&!c.logbook().today.due);
+  assert(!c.claimGoal(start,100)&&!(await c.watch('distance_double',args)).ok);
+  swim(c,113);swim(c,281,'rain');
+  const book=c.logbook();
+  assert.equal(book.active,1);assert.equal(book.total,497);
+  assert.equal(book.today.venue,'rain');assert.equal(book.due,1);
+  const photo=logPage(c,{frame:1},id=>id,[{at:w.now,venue:'sunset',src:'wrong'},
+    {at:w.now,venue:'rain',src:'mine'},{at:w.now-86400000,venue:'rain',src:'old'}]);
+  assert.equal(photo.photo,'mine');assert.equal(souvenir(photo).value,497);
+  assert.equal(souvenir(photo).canInvite,undefined);
+  w.wait(86400);c.flush();
+  assert.equal(c.logbook().today.goal,300);
+  assert(c.setGoal(600));swim(c,700);
+  const other=createClub(w.host);
+  const reward={day:start,goal:300};
+  assert.equal(other.logbook().due,2);
+  const previous=other.coins;
+  w.host.showAd=()=>false;
+  assert(!(await other.watch('distance_double',reward)).ok);
+  assert.equal(other.coins,previous);assert.equal(other.logbook().due,2);
+  w.host.showAd=()=>true;
+  assert((await other.watch('distance_double',reward)).ok);
+  assert.equal(other.coins,previous+100);
+  assert(!other.claimGoal(start,300)&&!(await other.watch('distance_double',reward)).ok);
+  assert.equal(other.offer('distance_double',{day:start+1,goal:600}),'cap');
+  assert.equal(other.claimGoal(start+1,600).coins,70);
+  assert(!other.setGoal(1000)&&!other.claimGoal(start+1,600));
+  w.wait(86400*5);
+  const restored=createClub(w.host);
+  assert.equal(restored.logbook().days[0].day,start);
+  assert.equal(restored.logbook().total,1197);
+  assert.equal(restored.logbook().due,0);
+  w.wait(86400);
+  assert.equal(restored.logbook().total,700);
+  w.wait(86400);assert.equal(restored.logbook().total,0);
+  assert(!restored.claimGoal(start,300));
+  const b=fresh({ads:true,start:Date.UTC(2026,1,1,15,59,56)}),x=b.club;
+  x.setHand('female');swim(x,130);const day=x.today;
+  b.host.showAd=()=>{b.wait(10);assert(!x.setGoal(300)&&!x.claimGoal(day,100));return true;};
+  assert((await x.watch('distance_double',{day,goal:100})).ok);
+  assert.equal(dayOf(b.now),day+1);
+  assert(!x.logbook().due&&x.logbook().days[5].claimed);
+  assert(x.logbook().today.metres===0&&!x.logbook().today.claimed);
+  if(visit){
+    const w=fresh(),k=w.club;k.setHand('male');swim(k,140);
+    const t=visit(k);t.ok();t.press('open','checkin');t.press('logbook');
+    assert.equal(t.view.panel,'logbook');t.press('card');
+    assert.equal(t.layer('panel').d.id,'log');assert.equal(t.layer('panel').d.value,140);
+    t.press('close');const before=k.coins;t.press('collect');
+    assert.equal(k.coins,before+30);t.ok();assert(k.logbook().today.claimed);
+  }
+  console.log('Verified rolling seven-day swim logs, personal images, delayed claims, changed targets and midnight payouts');
+}
+module.exports=verify;
+if(require.main===module)verify().catch(e=>{console.error(e);process.exitCode=1;});
