@@ -1,6 +1,4 @@
 /* 泳社和水景册 */
-.lob-bottom .nav{width:clamp(4.4rem,6.5vw,5.4rem)}
-.photo-goto{position:absolute;left:1.3rem;top:1.3rem;min-height:4rem;padding:0 1.3rem;border-radius:.5rem;background:var(--plate2)}
 .house-wrap,.page-wrap,.album{width:100%;max-width:76rem;height:100%;max-height:32rem;display:flex;gap:1.65rem;margin:auto;min-height:0}
 .house-counter,.page-picture,.place-cover{position:relative;background-position:center;background-size:cover;border-radius:.65rem;display:flex;overflow:hidden;text-shadow:var(--ts)}
 .house-counter{flex:0 0 35%;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding:1.7rem;gap:1rem}
@@ -65,7 +63,6 @@
 .full-card b{font-size:3.5rem;font-weight:850;letter-spacing:.25rem}
 .full-card section>span{font-size:1.45rem;line-height:1.6}
 @media(max-aspect-ratio:2/1){
-  .pc .lob-nav{margin-left:-.8rem}
   .house-counter{flex-basis:31%;padding:1.3rem}
   .house-wrap{gap:1.24rem}
   .house-brand span{font-size:2.35rem}
@@ -78,13 +75,6 @@
   .page-aside{flex-basis:38%}
   .fish-switch .htab{padding:0 .64rem}
 }
-
-.zen .hud-pause{opacity:.42}
-.zen .hud-pause:active{opacity:1}
-.zen .hud-tl{top:1rem}
-.pc .slist{overflow-y:auto;touch-action:pan-y}
-@media(max-height:360px){.pc .slist{gap:.7rem}.pc .srow{min-height:4.4rem}}
-
 
 /* 自由泳取景，拖动直接交给场景层。宿主胶囊处留空。 */
 .cam-back,.finder-top,.finder-bottom,.finder-right,.print-actions{position:absolute;display:flex;align-items:center;gap:.85rem}
@@ -184,7 +174,6 @@
 .log-goals .on:before{background:var(--face2);box-shadow:inset 0 0 0 .12rem white}
 .log-foot>.btn{height:5rem;min-width:11rem;font-size:1.46rem;padding:0 1rem}
 .log-status .ic{font-size:1.7rem}
-.report-sub{display:block;font-size:1.22rem}
 @media(max-aspect-ratio:19/10){
   .log-wrap{gap:1.4rem}
   .log-photo{flex-basis:30%;padding:1.2rem}

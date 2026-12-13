@@ -10,7 +10,10 @@
      字     白字为主，次要信息降透明度；数字用窄体。直接压在画面上的字带一层软投影（--ts）
      图标   入口和控制符号是同一套单色粗线字形（currentColor）；金币、泳券、宝箱、腕饰是写实位图，不加底托
    主界面和泳中 HUD 不用 backdrop-filter（盖在 WebGL 画布上每帧都要重算），只有整屏面板用。 */
-html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw)}
+html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
+  --font:"PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --num:"DIN Alternate","Bahnschrift","Roboto Condensed","Roboto","Helvetica Neue",var(--font);
+}
 
 .pc{
   --ink:#070d12;--bg-rgb:7,13,18;--shade-rgb:0,10,16;--ts-rgb:0,8,14;
@@ -19,8 +22,6 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw)}
   --tx:#fff;--tx2:rgba(255,255,255,.68);--tx3:rgba(255,255,255,.42);--txs:rgba(255,255,255,.84);   /* --txs：压在 3D 画面上的次要文字，比面板里的 --tx2 实一些 */
   --veil:rgba(4,9,13,.5);--plate:rgba(var(--bg-rgb),.46);--plate2:rgba(var(--bg-rgb),.66);--face:rgba(255,255,255,.07);--face2:rgba(255,255,255,.13);--line:rgba(255,255,255,.16);
   --ts:0 .06rem .18rem rgba(var(--ts-rgb),.66),0 0 .7rem rgba(var(--ts-rgb),.42);
-  --font:"PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif;
-  --num:"DIN Alternate","Bahnschrift","Roboto Condensed","Roboto","Helvetica Neue",var(--font);
   --inset:0px;--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);
   /* 宿主右上角的菜单胶囊（TapTap 横屏）。单位是真实像素，不随界面缩放。
      默认按 88×34、离安全区上边和右边各 16 估；拿到宿主给的矩形后调 createUI().setCapsule(rect) 覆盖，没有胶囊的平台传 null。

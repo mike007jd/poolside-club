@@ -4,6 +4,7 @@
 // CSS 以 ui/ 为基准编译，page.cjs 内联时改写图片路径，界面图片原样放在 ui/img/。
 'use strict';
 const fs=require('fs'),path=require('path'),esbuild=require('esbuild');
+const {deflateRawSync}=require('node:zlib');
 const root=path.join(__dirname,'..'),src=path.join(root,'src');
 const IMAGE=/\.(webp|png|jpe?g|gif|svg|avif)$/i;
 
@@ -18,12 +19,12 @@ const common={bundle:true,write:false,charset:'utf8',legalComments:'none',logLev
 const inflateLicense=fs.readFileSync(path.join(root,'libs','tiny-inflate.js'),'utf8').match(/^\/\*[\s\S]*?\*\//)[0].replace(/^\/\*/,'/*!');
 const imageLoaders=Object.fromEntries(['.webp','.png','.jpg','.jpeg','.gif','.svg','.avif'].map(e=>[e,'file']));
 
-// The HTML decoder supplies PoolAssets. Only the channel flags and script names remain here.
+// The HTML decoder supplies PoolPage.assets. Only the channel flags and script names remain here.
 // 试玩版在入口前多一行模拟广告宿主；发行入口里没有这一行，playtest.cjs 不会进入发行脚本。
 // 开发版（dev）把 boot 函数交给逐帧步进句柄 tools/debug-handle.cjs，取景工具 tools/closeup.cjs 靠它定格；
 // 发行入口同样没有这一层，句柄不会进入发行脚本。
 function entry(config,playtest,dev){
-  const boot="require('./platform-web.js').boot({..."+JSON.stringify({...config,playtest:!!playtest})+",assets:PoolAssets})";
+  const boot="require('./platform-web.js').boot({..."+JSON.stringify({...config,playtest:!!playtest})+",assets:PoolPage.assets})";
   return (playtest?"require('../playtest.cjs')();\n":'')+(dev?"require('../tools/debug-handle.cjs')(()=>"+boot+')':boot)+';';
 }
 // 返回 {js, inputs, files}；files 是 JS 里 import 的图片（相对产物根目录的路径与内容）。
@@ -37,11 +38,16 @@ async function script(contents,{minify=true,globalName,dir=src}={}){
   const inputs=Object.keys(out.metafile.inputs);
   return {js:(inputs.includes('libs/tiny-inflate.js')?inflateLicense+'\n':'')+js.text,inputs,files};
 }
-// dir 下的 ui/ui.css 与 ui/screens.css 合成一份；图片 url() 保持原样，由 uiImages() 复制到产物的 ui/img/。
-async function styles({minify=true,dir=src}={}){
+// 首屏和附加面板各一份样式。两份都以 ui/ 为基准编译，写入页面时改为相对页面的路径。
+async function styles({minify=true,dir=src,files=['ui','screens','competition']}={}){
   const out=await esbuild.build({...common,minify,external:['*.webp','*.png','*.jpg','*.jpeg','*.gif','*.svg','*.avif'],
-    stdin:{contents:"@import './ui/ui.css';\n@import './ui/screens.css';\n@import './ui/competition.css';\n@import './ui/clubhouse.css';\n@import './ui/cafe.css';",resolveDir:dir,sourcefile:'ui-bundle.css',loader:'css'}});
+    stdin:{contents:files.map(f=>"@import './ui/"+f+".css';").join('\n'),resolveDir:dir,sourcefile:'ui-bundle.css',loader:'css'}});
   return out.outputFiles[0].text;
+}
+function sheetData(css,assets){
+  const paths=css.replace(/url\((["']?)img\//g,'url($1ui/img/');
+  const bytes=Buffer.from(JSON.stringify([paths,assets]));
+  return JSON.stringify([deflateRawSync(bytes,{level:9}).toString('base64'),bytes.length]);
 }
 // dir/ui/img 下的界面图片（目录可能还不存在或正被写入：缺失时为空，跳过点开头的临时文件）。
 function uiImages(dir=src){
@@ -58,8 +64,10 @@ function uiImages(dir=src){
   })(base);
   return list;
 }
-function panelScript(){
-  return script("module.exports=require('./ui/panels.js');",{globalName:'PoolPanels'});
+async function panelScript(){
+  const [extra,css]=await Promise.all([script("module.exports=require('./ui/panels.js');",{globalName:'PoolPanels'}),
+    styles({files:['panels','clubhouse','cafe']})]);
+  return {...extra,js:'PoolPage.install('+sheetData(css)+');\n'+extra.js};
 }
 async function worldScript({minify=true}={}){
   return script(`module.exports={T:require('libs/three.js'),...require('./render.js'),
@@ -100,4 +108,4 @@ function forbidden(code){
   for(const m of fixtureMarks())if(code.includes(m))found.push('界面假数据 fixtures.js：'+m);
   return found;
 }
-module.exports={bundle,worldScript,panelScript,script,styles,uiImages,entry,forbidden,inflateLicense,PLAYTEST_MARKS,DEV_MARKS};
+module.exports={bundle,worldScript,panelScript,script,styles,sheetData,uiImages,entry,forbidden,inflateLicense,PLAYTEST_MARKS,DEV_MARKS};

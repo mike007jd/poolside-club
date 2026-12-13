@@ -1,5 +1,5 @@
 'use strict';
-const {deflateRawSync}=require('node:zlib');
+const {sheetData,inflateLicense}=require('./bundle.cjs');
 const esbuild=require('esbuild');
 const {storageKey,VERSION}=require('../src/meta/profile.js');
 const {VENUES}=require('../src/venues.js');
@@ -8,20 +8,32 @@ const {AVATARS,BY_HAND}=require('../src/avatars.js');
 // A WebView's local file server need not provide HTTP compression. Keep the UI in
 // the first navigation. Unpack the stylesheet and asset index as data.
 function stylesheet(css,assets={}){
-  const paths=css.replace(/url\((["']?)img\//g,'url($1ui/img/');
-  const bytes=Buffer.from(JSON.stringify([paths,assets]));
-  const data=deflateRawSync(bytes,{level:9}).toString('base64');
-  const {outputFiles}=esbuild.buildSync({write:false,bundle:true,minify:true,format:'iife',globalName:'PoolAssets',target:'es2020',
+  const {outputFiles}=esbuild.buildSync({write:false,bundle:true,minify:true,format:'iife',globalName:'PoolPage',target:'es2020',
     stdin:{resolveDir:__dirname,contents:`
       const inflate=require('../libs/tiny-inflate.js');
-      const style=document.createElement('style');
-      const data=Uint8Array.from(atob('${data}'),c=>c.charCodeAt(0));
-      const [css,assets]=JSON.parse(new TextDecoder().decode(inflate(data,new Uint8Array(${bytes.length}))));
-      style.textContent=css;
-      document.head.appendChild(style);
-      module.exports=assets;
+      function install([encoded,size]){
+        const raw=atob(encoded),data=new Uint8Array(raw.length);
+        for(let i=0;i<data.length;i++)data[i]=raw.charCodeAt(i);
+        const [css,assets]=JSON.parse(new TextDecoder().decode(inflate(data,new Uint8Array(size))));
+        const style=document.createElement('style');
+        style.textContent=css;
+        document.head.appendChild(style);
+        return assets;
+      }
+      module.exports={install,assets:install(${sheetData(css,assets)})};
+      // Resolve system fonts while the game script downloads. Skip if the UI is already here.
+      globalThis.requestIdleCallback?.(()=>{
+        if(document.readyState!=='loading'||document.getElementById('ui'))return;
+        const context=document.createElement('canvas').getContext('2d');
+        if(!context)return;
+        const fonts=getComputedStyle(document.documentElement);
+        for(const key of ['--font','--num']){
+          context.font='700 15px '+fonts.getPropertyValue(key);
+          context.measureText('晴湾泳社 50m');
+        }
+      });
     `}});
-  return require('./bundle.cjs').inflateLicense+'\n'+outputFiles[0].text;
+  return inflateLicense+'\n'+outputFiles[0].text;
 }
 
 // Start the first screen's photographs while the page itself is arriving. No remote URLs

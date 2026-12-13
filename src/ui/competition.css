@@ -64,38 +64,20 @@
 .finish-gain.refill .gain{font-size:1.5rem}
 .finish-extra{white-space:nowrap;line-height:1.2}
 .finish-actions .btn{min-width:10rem}
-.pc .rank .khead{justify-content:center}
-.pc .khead .htabs{width:100%}
-.pc .khead .htab{flex:1}
-.kempty{flex:1;min-height:0;justify-content:center;gap:1rem;padding:2rem 3rem;width:100%;max-width:60rem}
-.kempty>b{font-size:4.8rem}
-.kempty small{font-size:1.7rem}
-.kr-actions{flex:none}
-.klist>li{display:flex;flex:none;scroll-snap-align:start}
-.klist .krow{width:100%}
-.klist button.krow{touch-action:pan-y}
-.krow.picked{background:var(--face2);box-shadow:inset 0 0 0 .13rem #fff}
-.kchoice,.kscope{display:flex;gap:.6rem;align-items:center;font:600 1.2rem/1.2 var(--font);color:var(--tx2);white-space:nowrap}
-.kchoice .ic,.kscope .ic{font-size:1.56rem}
-.picked .kchoice,.kscope{color:white}
-.kscope{padding:0 1rem;height:100%}
-.krow-av{display:grid;place-items:center}
-.krow-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .report .board-body{align-items:center;justify-content:center}
 .report-image{height:100%;aspect-ratio:16/9;max-width:66%;padding:2rem;gap:1rem}
 .report-acts{flex-direction:column;max-width:20rem;color:var(--tx2)}
 .report-acts .btn{width:100%}
 .report-top,.report-bottom{display:flex;gap:.7rem;align-items:center;width:100%;font-size:1.45rem}
 .report-top{margin-bottom:auto}
+.report-sub{display:block;font-size:1.22rem}
 .report-top b{font-size:2.1rem;letter-spacing:.3rem}
 .report-top span,.report-bottom span{margin-left:auto}
 .report-title{font-size:2rem}
 .report-bottom{border-top:.1rem solid rgba(255,255,255,.4);padding:1rem .35rem .2rem}
 .report-bottom b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 @media(max-aspect-ratio:19/10){
-  .pc .nav{width:4.65rem}
   .pc .lob-bottom{column-gap:1.2rem}
-  .pc .lob-nav{margin-left:-.8rem}
   .pc .join{gap:.75rem}
   .pc .join-btn{min-width:0;width:14.6rem;padding:0 1rem}
   .pc .join-off,.pc .join-btn[data-act="trial"]{gap:.5rem;padding:0 .6rem}
@@ -165,4 +147,3 @@
   .race-speed .race-metric>b{font-size:2.25rem}
 }
 @media(prefers-reduced-motion:reduce){.learn-sides i,.aim-fx b{animation:none}}
-

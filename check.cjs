@@ -1407,11 +1407,17 @@ async function testBundle(){
   const sampleManifest={hands:{size:10719,mesh:{layout:[['ns',3,14]]}},sunset:{url:'assets/海湾.webp',size:37}};
   const sheet=require('./tools/page.cjs').stylesheet(release.css,sampleManifest);
   const head={appendChild(node){this.text=node.textContent;}};
-  const decoded=vm.runInNewContext(sheet+';JSON.stringify(PoolAssets)',{atob,TextDecoder,document:{head,createElement:()=>({})}});
+  const ctx=vm.createContext({atob,TextDecoder,document:{head,createElement:()=>({})}});
+  const decoded=vm.runInContext(sheet+';JSON.stringify(PoolPage.assets)',ctx);
   assert.deepStrictEqual(JSON.parse(decoded),sampleManifest);
   assert.equal(head.text,release.css.replace(/url\((["']?)img\//g,'url($1ui/img/'));
   assert(sheet.includes('Devon Govett')&&sheet.length<release.css.length/2);
   assert(release.css.includes('.pc')&&release.css.length>20000);
+  for(const name of ['.return-link','.welcome','.photo-goto','.hud-pause','.slist','.kempty'])assert(release.css.includes(name),name);
+  vm.runInContext(panels.js,ctx);
+  for(const name of ['.wardrobe','.ach-total','.krow-av','.house-wrap','.log-plan','ui/img/bar/tide.webp'])
+    assert(!release.css.includes(name)&&head.text.includes(name),name);
+  assert.equal(typeof ctx.PoolPanels.renderBar,'function');
   // CommonJS modules and the interface layer's ES modules resolve into one script.
   const probe=await B.script(`module.exports={ui:require('./ui/index.js'),app:require('./app/controller.js'),
     meta:require('./meta/index.js'),core:require('./game-core.js'),a:require('./venues.js'),b:require('./meta/ads.js')};`,{globalName:'probe'});
