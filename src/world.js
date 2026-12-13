@@ -1,6 +1,6 @@
 'use strict';
 // In the swim frame +Y is up, the sea is at -Z, and the left lane is x=0.
-const {BAY,GARDEN}=require('./venues.js');
+const {BAY,GARDEN,BATHS}=require('./venues.js');
 const R = Math.PI/180;
 const SUN=[Math.sin(17*R),Math.tan(4.3*R),-Math.cos(17*R)];
 
@@ -51,7 +51,27 @@ function makeWorld(buffer,venue=BAY){
     if(venue===GARDEN&&kind[i]===0&&Math.abs(x)>6.7&&Math.abs(y-3.18)<.01)xyz[a+1]=3.59;
     xyz[a]+=venue.origin;
   }
-  return {venue,xyz,norm,lm,uv,kind,idx:read(p.indices,1,Uint32Array),shoots:mesh.extras.shoots};
+  let idx=read(p.indices,1,Uint32Array);
+  if(venue===BATHS){
+    // Open the ceramic shell at the pair of bronze ribs x = ±5.55.
+    // Keep the existing lattice in the same draw, including its parallax.
+    // The backs of the concentric bands always face away from the
+    // swimmer (also in reflection). Leave the annular end caps intact.
+    const outer=new Set([11060,10800,10560,10660,10680,10762]);
+    const back=kind.map((k,i)=>{
+      const h=xyz[3*i+1]-8.22;
+      return h>=-.001&&outer.has(Math.round(Math.hypot(xyz[3*i],h)*1000))?1:0;
+    });
+    let count=0;
+    for(let i=0;i<idx.length;i+=3){
+      const a=idx[i],b=idx[i+1],c=idx[i+2];
+      if(back[a]&&back[b]&&back[c])continue;
+      if(kind[a]===23&&Math.min(xyz[3*a+1],xyz[3*b+1],xyz[3*c+1])>17.4)continue;
+      idx[count++]=a;idx[count++]=b;idx[count++]=c;
+    }
+    idx=idx.subarray(0,count);
+  }
+  return {venue,xyz,norm,lm,uv,kind,idx,shoots:mesh.extras.shoots};
 }
 
 // Rebuild the individual sprays of needles at their authored branch tips.

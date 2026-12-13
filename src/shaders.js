@@ -115,6 +115,13 @@ void main(){
     col+=mix(vec3(.046,.083,.128),vec3(.91,.67,.4),smoothstep(.38,1.,ray.x))*(.24+.59*milk);
     col+=vec3(2.1,1.64,1.12)*pow(sat(dot(ray,sun)),26.);
     float glazing=mix(.26,.45,smoothstep(.29,.76,abs(ray.x)));
+    if(ray.y>.48){
+      vec2 uv=ray.xz/ray.y*1.78+vec2(now*.004,0.);
+      float cloud=.62*noise(uv*1.83+3.7)+.26*noise(uv*4.7)+.12*noise(uv*11.2);
+      vec3 zenith=mix(vec3(.087,.315,.65),vec3(1.32,1.46,1.62),smoothstep(.52,.77,cloud));
+      col=mix(col*glazing,zenith,smoothstep(.48,.71,ray.y));
+      glazing=1.;
+    }
     gl_FragColor=vec4(hdr(col*glazing),mirror>.5?.0:1.);return;
   }
   // Reproject the grove behind the moon gate from the baked probe position.
@@ -364,7 +371,7 @@ void main(){
       c+=vec3(.017,.115,.153)*max(0.,web-.513)*(.18+.69*marking)*(1.-crack*.68);
       float edge=station>.5?min(25.-abs(p.z),6.-abs(p.x)):canyon>.5?min(20.-abs(p.z),5.-abs(p.x)):baths>.5?min(17.5-abs(p.z),9.-abs(p.x)):garden>.5?min(7.5-abs(p.z),3.-abs(p.x)):min(12.5-abs(p.z),5.-abs(p.x-2.8169));
       if(baths>.5){
-        c*=vec3(1.61,.92,.88);
+        c*=vec3(1.61,.92,.88)*(1.+.76*skylight(p));
         c+=max(vec3(0.),base-vec3(1.,.58,.91))*vec3(.96,.48,.024)*(.63+ca);
       }
       if(station>.5){
@@ -438,8 +445,15 @@ void main(){
       float halo=exp(-sq((abs(p.z)-eventAge*3.2)*.62))*eventGlow;
       c+=halo*vec3(1.22,.67,.158)*smoothstep(1.,5.5,p.y);
       float floorLight=exp(-p.y*.66);
-      c+=vec3(.018,.067,.071)*floorLight*caustic(vec2(p.x+p.z,p.y)*.59);
-      if(k==23.)c=mix(c,vec3(.10,.144,.168),.23)+vec3(.012,.013,.018);
+      if(p.y<2.)c+=vec3(.018,.067,.071)*floorLight*caustic(vec2(p.x+p.z,p.y)*.59);
+      if(p.y>8.){
+        float bay=abs(mod(p.z+3.,7.)-3.5);
+        float nearRib=1.-smoothstep(.46,1.37,bay);
+        float opening=smoothstep(14.,18.,p.y);
+        c*=1.-.49*nearRib;
+        c+=vec3(.195,.253,.32)*opening*(.25+.75*abs(n.z))*(.52+.48*n.z);
+      }else c+=vec3(.39,.341,.232)*skylight(p)*(.21+.79*abs(n.y));
+      if(k==23.)c=c*vec3(.69,.84,1.02)+vec3(.007,.015,.025);
       c+=vec3(.025,.021,.016)*(.52+.48*sat(n.y));
     }else if(p.z>15.)c+=vec3(.82,.382,.129)*opened*exp(-7.2*abs(length(p.xy-vec2(2.8169,2.53))-2.19));
   }else if(k==5.) c=vec3(.024,.017,.01);
@@ -607,6 +621,7 @@ vec3 water(vec3 dir,vec4 raw){
     transmitted+=vec3(.017,.044,.061);
     sky*=vec3(.86,.963,1.02);
     transmitted+=vec3(.082,.107,.076)*visible*(.32+nearCa);
+    transmitted+=vec3(.13,.171,.16)*skylight(p)*(.55+.64*nearCa);
   }
   if(station>.5){transmitted=transmitted*vec3(.43,.92,1.1)+vec3(.001,.017,.032);F=min(.99,F*1.23+.117);}
   if(lake>.5){transmitted*=vec3(.13,.29,.37);F=min(.989,F*1.08+.36);}
@@ -758,12 +773,14 @@ void main(){
     float farEnd=z>.5?(z-.504)*90.:eye.y/max(.01,-dir.y);
     float dist=min(28.,farEnd),weight=.0;
     float jitter=hash(st*1064.);
-    for(int i=0;i<13;i++){
-      float t=(float(i)+jitter)*.076923;
+    int samples=baths>.5?7:13;
+    for(int i=0;i<samples;i++){
+      float t=(float(i)+jitter)/float(samples);
       vec3 p=eye+dir*dist*t;
-      float lit=baths>.5?eastWindow(p):smoothstep(-.084,.075,-p.z-lightZ(lightUV(p)));
+      float lit=baths>.5?eastWindow(p)+.57*skylight(p):smoothstep(-.084,.075,-p.z-lightZ(lightUV(p)));
       weight+=lit*smoothstep(.0,.27,p.y)*(1.-smoothstep(4.,6.,p.y));
     }
+    weight*=13./float(samples);
     sum+=vec3(.87,.529,.254)*weight*.00128*dist*smoothstep(0.,.172,eye.y)*(.22+1.44*pow(sat(dot(dir,sun)),16.));
   }
   gl_FragColor=vec4(hdr(sum),1.);

@@ -2,6 +2,16 @@
 // Direct beams through six bays along the right wall, projected onto water
 // and stone. Static diffuse illumination comes from the Cycles atlas.
 const windows=`
+// Parallel projection of the barrel ribs and bronze grid. Penumbra
+// broadens down the shafts. The light has a slight westward rake.
+float skylight(vec3 p){
+  vec2 q=p.xz+vec2(.245,-.137)*(18.6-p.y);
+  float bay=abs(mod(q.y+3.,7.)-3.5);
+  float border=(1.-smoothstep(5.16,5.69,abs(q.x)))*smoothstep(.39,.86,bay);
+  vec2 grid=abs(fract((q-vec2(.642,.5))/vec2(1.284,2.)+.5)-.5);
+  float penumbra=.065+.006*max(0.,18.-p.y);
+  return border*(.43+.57*smoothstep(.0,penumbra,min(grid.x,grid.y)));
+}
 float eastWindow(vec3 p){
   float dx=13.65-p.x;
   float z=p.z-.143*dx;
