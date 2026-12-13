@@ -1429,7 +1429,7 @@ function testTapPlayer(){
   h=host();h.player.start();
   assert(h.player.get()===null&&h.log.settings===1&&!h.log.infos.length&&!h.log.buttons.length&&!h.changes.length);
   // The tap puts the host's own button over the picture, once; the player's tap on that brings the name.
-  assert(h.player.request(rect)===true&&h.player.request(rect)===true&&h.log.buttons.length===1&&h.player.asking);
+  assert(h.player.request(rect)===true&&h.log.buttons.length===1&&h.player.asking);
   const style=h.log.buttons[0].o.style;
   assert(h.log.buttons[0].o.withCredentials===false&&style.left===24&&style.top===12&&style.width===36&&style.height===36);
   h.log.buttons[0].tap();
@@ -1438,10 +1438,15 @@ function testTapPlayer(){
   h=host({answer:{errCode:103,errMsg:'auth deny'}});h.player.start();
   assert(h.player.request(rect)===true);h.log.buttons[0].tap();
   assert(h.player.get()===null&&h.log.destroyed===1&&h.player.request(rect)===false&&h.log.buttons.length===1&&!h.changes.length);
-  // Left alone, the button is taken away after a while (or when the player does something else) and may be asked for again.
+  // Asked once a session. Left alone, the button is taken away after a while (or when the player does something else).
   h=host();assert(h.player.request(rect)===true&&h.log.timers.length===1&&h.log.timers[0][1]>=5000);
   h.log.timers[0][0]();assert(h.log.destroyed===1&&!h.player.asking);
-  assert(h.player.request(rect)===true);h.player.dismiss();assert(h.log.destroyed===2&&h.log.buttons.length===2);
+  assert(h.player.request(rect)===false&&h.log.buttons.length===1);
+  // A second tap that reaches the page while the button is up means the host's button did not cover the
+  // picture (not drawn, or drawn elsewhere): it goes, and the tap opens the lobby's own panel.
+  h=host();assert(h.player.request(rect)===true&&h.player.request(rect)===false&&h.log.destroyed===1&&!h.player.asking);
+  assert(h.player.request(rect)===false&&h.log.buttons.length===1);
+  h=host();assert(h.player.request(rect)===true);h.player.dismiss();assert(h.log.destroyed===1&&h.player.request(rect)===false);
   // Missing pieces: no host, no settings call, no button call, calls that throw. All fall back without a word.
   for(const win of [{},{tap:{}},{tap:{getUserInfo(){throw Error('x');},getSetting(){throw Error('x');},createUserInfoButton(){throw Error('x');}}}]){
     const p=createPlayer(win);p.start();

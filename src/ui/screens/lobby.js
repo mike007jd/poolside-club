@@ -41,12 +41,14 @@ function joinButton(d,v,t){
   return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main join-word">入水</b><span class="join-cost n">${d.vip?'会员畅游':v.free?'试游一次':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
 }
 
+// 取不到的头像地址，这次会话不再试（大厅每秒可能重画一次）。
+const BROKEN=new Set();
 export function renderLobby(d){
   const v=d.venues.find(x=>x.id===d.selected)||d.venues[0],p=d.player,b=d.badges||{},t=d.topup||{},e=d.entries||{};
   const node=el(`<div class="scr lobby">
 <div class="lob-top">
   <button class="tap pcard" data-act="profile">
-    <span class="pcard-av">${handArt(p)}${p.avatar?'<img class="pcard-img" alt="" referrerpolicy="no-referrer" decoding="async" draggable="false">':''}</span>
+    <span class="pcard-av">${handArt(p)}${p.avatar&&!BROKEN.has(p.avatar)?'<img class="pcard-img" alt="" referrerpolicy="no-referrer" draggable="false">':''}</span>
     <span class="pcard-info">${p.name?'<b class="pcard-name"></b>':''}
       <span class="pcard-row"><b class="pcard-lv n">Lv.${p.level}</b>${bar(p.xp,p.xpNext,{kind:'xp'})}</span></span>
   </button>
@@ -68,7 +70,7 @@ export function renderLobby(d){
   const name=node.querySelector('.pcard-name'),img=node.querySelector('.pcard-img');
   if(name)name.textContent=p.name;
   if(img){
-    img.onerror=()=>img.remove();
+    img.onerror=()=>{BROKEN.add(p.avatar);img.remove();};
     img.src=p.avatar;
   }
   // 窄屏下场馆条可横向滑动：挂上页面后、以及横竖屏或窗口尺寸变化后，把选中的馆滚到可见处

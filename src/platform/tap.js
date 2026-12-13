@@ -52,8 +52,9 @@ function readCapsule(win,safe={}){
 // 所以每一步都先探测接口在不在；不在、抛错、失败都安静地当作「没有」，界面回落到手型头像，不报错、不拦流程。
 //   start()        启动时调一次：已经授权过（authSetting['scope.userInfo']）就静默取一次，没授权什么都不弹。
 //   get()          {name, avatar} 或 null。avatar 可能是 ''（用户没有头像）。头像地址会随用户换头像失效，不存盘，每次启动重取。
-//   request(rect)  玩家点了大厅头像：宿主支持、还没取到、这次会话没被拒绝过时，在 rect（页面 CSS 像素）上盖一枚宿主的原生
+//   request(rect)  玩家点了大厅头像：宿主支持、还没取到、这次会话没问过时，在 rect（页面 CSS 像素）上盖一枚宿主的原生
 //                  授权按钮并返回 true（这次点击到此为止，玩家再点一下落在原生按钮上，宿主弹授权）；否则返回 false，调用方照旧。
+//                  一次会话只问一次：按钮还在时页面的头像又被点到，说明原生按钮没盖住（没画出来或位置偏了），收起并照旧。
 //   dismiss()      收起还没用上的授权按钮（玩家去做别的了，或等久了）。
 // 授权没成（103 用户拒绝、100 不支持、104 没同意隐私协议、112/1025 后台没声明权限…）这次会话都不再发起。
 const NAME_MAX=12,AVATAR_SIZE=132,ASK_TIMEOUT=8000;
@@ -97,7 +98,7 @@ function createPlayer(win,changed=()=>{}){
     if(b){try{if(typeof b.destroy==='function')b.destroy();else if(typeof b.hide==='function')b.hide();}catch(_){/* gone already */}}
   }
   function request(rect){
-    if(button)return true;
+    if(button){dismiss();return false;}
     if(info||refused||!can('createUserInfoButton')||!rect||!(rect.width>0)||!(rect.height>0))return false;
     try{
       const k=BUTTON_SCALE;
@@ -105,7 +106,7 @@ function createPlayer(win,changed=()=>{}){
         style:{left:rect.left*k,top:rect.top*k,width:rect.width*k,height:rect.height*k,lineHeight:rect.height*k,
           backgroundColor:'#d7f53a',color:'#10210a',textAlign:'center',fontSize:Math.round(rect.height*k*.34),borderRadius:rect.height*k/2}});
       if(!b||typeof b.onTap!=='function'){refused=true;button=b||null;dismiss();return false;}
-      button=b;
+      button=b;refused=true;
       b.onTap(res=>{
         dismiss();
         // 拿到就用；没拿到（拒绝或任何错误）这次会话不再问。
