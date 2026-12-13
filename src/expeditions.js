@@ -269,7 +269,7 @@ function landscape(T,v,ridges){
       // Three benches of wind-eroded sandstone. Sample the same geology on
       // the top lip and the face. A weathered shoulder turns away into the cap.
       for(let j=0;j<3;j++){
-        grid(40,[202,126,84][j],[33,21,13][j],(u,t)=>{
+        grid(40,[202,94,64][j],[33,14,9][j],(u,t)=>{
           const z=(u-.5)*[87,103,125][j];
           const spur=field(z*.116,side*5+j);
           const heel=field(z*.38,side*18+j);
@@ -286,7 +286,9 @@ function landscape(T,v,ridges){
       }
       for(let i=0;i<61;i++){
         const z=(rand()-.5)*58;
-        crag(side*(8.54+rand()*2),.54,z,.76+rand()*1.4,.62+rand()*3.6,40,11);
+        const x=8.54+rand()*2,r=.76+rand()*1.4,h=.62+rand()*3.6;
+        // Leave the lit risers clear. Sink the base behind the last ledge.
+        crag(side*Math.max(x,7.42+1.12*r),.62,z,r,h,49,13);
       }
       // Split sandstone pylons and a limestone arch frame each end.
       for(const t of [-1,1]){
@@ -307,7 +309,7 @@ function landscape(T,v,ridges){
       for(let i=0;i<14;i++){
         const x=side*(8.55+rand()*15),z=(i%2?-1:1)*(31+rand()*35);
         const h=3+rand()*19,r=1.5+rand()*4;
-        grid(40,16,13,(u,t)=>{
+        grid(40,12,8,(u,t)=>{
           const dx=cos(u*TAU),dz=sin(u*TAU),y=t*h;
           const joints=field(2.43*dx+z,2.43*dz+y*.06);
           const q=r*(1.22-.32*t-.73*pow(t,24)+.186*joints+.054*sin(y*2+.5*dx));
@@ -317,7 +319,7 @@ function landscape(T,v,ridges){
     }
     // Distant mesas enclose the vista through the two stone arches.
     for(const end of [-1,1])for(let j=0;j<3;j++){
-      grid(47,110,3,(u,t)=>{
+      grid(47,110,1,(u,t)=>{
         const x=(u-.5)*100;
         const ridge=1.1+field(.055*x,41*end+j)+.46*field(.18*x,7*j)+.19*field(x*.93,j);
         const y=t*(2.8+j*4.33+(2.1+j)*ridge)-1.91;

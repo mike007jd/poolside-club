@@ -181,31 +181,50 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
   }
   vec3 toLamp=vec3(abs(p.x)-6.2,p.y-.8,mod(p.z+20.585,3.17)-1.585);
   float lamp=exp(-3.74*length(toLamp))*smoothstep(.13,.32,length(toLamp));
-  float sunlit=shadow(p+.05*n);
+  float sunlit=1.;
+  if(k==40.||k==49.){
+    // The baked shadow is already subpixel on the distant cliffs.
+    vec2 uv=lightUV(p+.05*n);
+    if(all(lessThan(abs(uv-.5),vec2(.5)))&&abs(p.z)<19.)
+      sunlit=1.-smoothstep(-p.z+.053,-p.z+.24,lightZ(uv));
+  }else if(k!=32.&&k!=33.)sunlit=shadow(p+.05*n);
   float ao=1.;
-  if(k==40.){
-    // The main bedding bends around the cliffs. Its fine cracks use a second
-    // scale and a different orientation so the same fracture never stacks.
+  if(k==40.||k==49.){
+    // Weight by the actual face as well as the smoothed normal: a
+    // rounded corner must not drag the top projection down the flank.
+    vec3 face=normalize(cross(dFdx(p),dFdy(p)));
+    vec3 w=mix(n*n,face*face,.48);
+    w*=w;w/=max(.0001,w.x+w.y+w.z);
     float h=p.y+.48*sin(p.z*.18+p.x*.12)+.19*sin(p.z*.64+.18*p.y)+.12*sin(p.x*.76);
-    vec3 w=n*n;w*=w;w/=max(.0001,w.x+w.y+w.z);
-    vec2 s=vec2(.131,.181);
+    vec2 s=k==49.?vec2(.294,.337):vec2(.131,.181);
     vec3 a=texture2D(rockMap,vec2(p.z,h)*s).rgb;
-    vec3 b=texture2D(rockMap,p.xz*.16).rgb;
+    vec3 b=texture2D(rockMap,p.xz*s.x).rgb;
     vec3 d=texture2D(rockMap,vec2(p.x,h)*s+.29).rgb;
-    vec3 detail=texture2D(rockMap,vec2((p.x+p.z)*.33,h*.44)).rgb;
+    // A second diagonal projection used to smear along x = -z.
+    float detail=dot(w,vec3(a.g,b.g,d.g));
     float grain=dot(w,vec3(a.r,b.r,d.r));
     vec3 bump=w.x*vec3(.0,a.b-.5,a.g-.5)+w.y*vec3(b.g-.5,0.,b.b-.5)+w.z*vec3(d.gb-.5,.0);
-    n=normalize(n+1.58*bump+.34*vec3(detail.g-.5,detail.b-.5,detail.g-.5));
+    n=normalize(n+1.72*bump);
     nl=sat(dot(n,sun));up=sat(n.y);
     float band=.51+.32*sin(.91*h+.62*grain)+.17*sin(3.14*h+.43*grain);
-    float mineral=smoothstep(.38,.92,.41*band+.39*grain+.29*detail.r+.14*up);
+    float mineral=smoothstep(.38,.92,.41*band+.39*grain+.29*detail+.14*up);
     c=mix(vec3(.367,.083,.044),vec3(.99,.548,.261),mineral);
-    float cleft=clamp(.27+1.28*grain+.52*(detail.r-.45),.18,1.41);
+    float cleft=clamp(.27+1.28*grain+.52*(detail-.45),.18,1.41);
     ao=(.49+.51*smoothstep(.1,6.,p.y))*cleft*cleft;
+    if(k==49.){
+      float contact=smoothstep(.81,1.32,p.y);
+      ao*=.49+.68*contact;
+      c+=vec3(.138,.093,.044)*up*grain;
+    }
     float high=smoothstep(3.,14.,p.y+2.4*sin(.36*p.z)+1.9*sin(.72*p.x));
     sunlit=mix(sunlit,1.,high*.92);
     c+=vec3(.163,.052,.017)*rim;
   }else if(k==41.||k==42.||k==30.){
+    // Unroll curved reveals along the arch; world XY on the flat ends.
+    if(p.y>3.95&&abs(n.z)<.5&&abs(p.z)>21.6){
+      vec2 radial=vec2(p.x,p.y-3.956);
+      wall=vec2(atan(radial.x,radial.y)*length(radial),p.z);
+    }
     vec3 vein=texture2D(mineral,wall*.56).rgb;
     c=k==42.?vec3(.942,.63,.31):vec3(.724,.389,.195);
     vec2 uv=wall*vec2(.91,1.89);
@@ -213,7 +232,7 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
     vec2 joint=.5-abs(fract(uv)-.5);
     float gap=min(joint.x,joint.y*.65);
     c*=(.52+.94*vein.r)*(.73+.27*smoothstep(.0,.015,gap))*(.86+.24*hash(floor(uv)));
-    c+=vec3(.074,.308,.318)*exp(-abs(p.y-.21)*1.27)*caustic(wall);
+    if(p.y<3.2)c+=vec3(.074,.308,.318)*exp(-abs(p.y-.21)*1.27)*caustic(wall);
     nl=sat(nl+.52*(vein.g-.5)+.13*(vein.b-.5));
   }else if(k==44.||k==31.){
     vec3 wood=texture2D(teakMap,wall*vec2(.77,1.48)).rgb;
