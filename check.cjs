@@ -1361,6 +1361,7 @@ async function testBundle(){
     fs.mkdirSync(path.join(dir,'ui','img','icons'),{recursive:true});
     fs.writeFileSync(path.join(dir,'ui','competition.css'),'');
     fs.writeFileSync(path.join(dir,'ui','clubhouse.css'),'');
+    fs.writeFileSync(path.join(dir,'ui','cafe.css'),'');
     fs.writeFileSync(path.join(dir,'ui','ui.css'),'.a{background:url(img/coin.webp)}');
     fs.writeFileSync(path.join(dir,'ui','screens.css'),'.b{background:url("img/icons/tab.png")}');
     fs.writeFileSync(path.join(dir,'ui','img','coin.webp'),'RIFF');
@@ -2518,6 +2519,7 @@ async function run(){
   await require('./tests/competition.cjs')();
   await require('./tests/social.cjs')(visit);
   await require('./tests/clubhouse.cjs')();
+  await require('./tests/cafe.cjs')(visit);
   require('./tests/reef.cjs')(T,visit);
   await require('./tests/camera.cjs')(visit);
   await require('./tests/analytics.cjs')();

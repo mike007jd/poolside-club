@@ -16,6 +16,7 @@
 const M=require('./model.js');
 const Cup=require('./competition.js');
 const House=require('./clubhouse.js');
+const {createBar}=require('./cafe.js');
 const {cameraPanels}=require('./camera.js');
 const {BOARDS,course,activeTarget}=require('../race.js');
 const {createHud}=require('./hud.js');
@@ -77,7 +78,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const top=()=>panels[panels.length-1];
   const close=()=>{panels.pop();};
   const camera=cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh});
+  const bar=createBar({s,club,open,close,top,ad,buzz,say,sound,refresh,record,
+    paint:(...args)=>screens.updatePour?.(nodes.panel,...args)});
   const PANELS={
+    bar:bar.screen,
     ...camera.controls,
     club:p=>['renderClubhouse',{...House.clubhouse(club,p,scenic,image),album:!!host.photos}],
     postcards:p=>['renderPostcards',House.postcards(club,p,image)],
@@ -293,7 +297,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     selected=v.id;base='lobby';panels=[];hud.reset();shown.base='';
     // 没游出去就不弹结算。
     if(r?.event){
-      open('podium',{result:r});chime(.88);buzz('heavy');
+      open('podium',{result:r});if(r.event.valid&&s.ambient)sound.play?.('touch',.86);buzz('heavy');
     }else if(r&&r.meters>=1)open('result',{data:M.result(club,{before,thumb:scenic})});
     if(r?.meters>=1&&network)network.submit(club.standings(),club.today);
     before=null;
@@ -446,9 +450,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(top()===panel){if(message)say(message);refresh();}
   }
   const PANEL={
+    bar:bar.actions,
     ...camera.actions,
     club:{
-      photos:camera.photos,
+      photos:camera.photos,drink:bar.serve,
       checkin(){open('checkin');},
       close,
       tab(value){if(['guests','build','album'].includes(value))top().tab=value;},
@@ -733,6 +738,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       hud.frame(s);
     }
     else if(!club.busy){
+      if(top()?.id==='bar')bar.frame();
       const t=Math.floor(now()/1000);
       if(t===tickAt)return;
       tickAt=t;
@@ -772,9 +778,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const q=pops[0],p=top(),table=q?q.on:p?PANEL[p.id]:BASE[base];
     return !!(table&&table[name]);
   }
-  return {act,pointer,frame,resumed,handles,invited,refresh:settle,
+  return {act,pointer,frame,resumed,handles,invited,refresh:settle,interrupt:bar.cancel,
     // 给测试和调试看的只读状态。
-    get coversPool(){return !!top()?.first||top()?.id==='print';},
+    get coversPool(){return !!top()?.first||top()?.id==='print'||top()?.id==='bar';},
     get view(){return {base,panel:top()?top().id:'',panels:panels.map(p=>p.id),pop:pops[0]?pops[0].screen:'',pops:pops.length,
       selected,loading:loading?loading.what:''};}};
 }

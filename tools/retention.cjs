@@ -10,7 +10,7 @@ const {PLACEMENT}=require('../src/meta/ads.js');
 
 async function simulate({minutes=15,days=2,kind='casual',seed=1,accept=.35,fill=.9,complete=.85,seconds=25}={}){
   const w=fresh({ads:true}),c=w.club,start=w.now;
-  const choice=rng(seed*137),supply=rng(seed*41),plan=PLAYERS[kind](rng(seed));
+  const choice=rng(seed*137),cafe=rng(seed*317),supply=rng(seed*41),plan=PLAYERS[kind](rng(seed));
   const rows=[];
   c.setHand('female');
   for(let day=0;day<days;day++){
@@ -18,7 +18,7 @@ async function simulate({minutes=15,days=2,kind='casual',seed=1,accept=.35,fill=
     const remaining=()=>minutes*60-(w.now-start-day*86400000)/1000;
     const idle=s=>w.wait(Math.max(0,Math.min(s,remaining())));
     const previous=c.coins,meters=c.totals().meters;
-    const log={day:day+1,offers:0,requests:0,shown:0,completed:0,video:0,swum:0,races:0,sessions:0,spend:0,by:{}};
+    const log={day:day+1,offers:0,requests:0,shown:0,completed:0,video:0,swum:0,races:0,sessions:0,cups:0,spend:0,by:{}};
     w.host.showAd=(id,type)=>{
       assert.equal(type,'rewarded');log.requests++;
       if(supply()>=fill){idle(1);return false;}
@@ -41,7 +41,17 @@ async function simulate({minutes=15,days=2,kind='casual',seed=1,accept=.35,fill=
       if(remaining()<10)return;
       if(c.signin().canSign){idle(4);if(!await offer('signin_double'))c.signIn();}
       if(c.clubhouse().cash){idle(4);if(!await offer('house_double'))c.withdraw();}
-      for(const guest of c.clubhouse().guests)if(remaining()>=4&&guest.ready&&c.serve(guest.face))idle(4);
+      for(const guest of c.clubhouse().guests){
+        if(remaining()<4||!guest.ready||!c.serve(guest.face))continue;
+        idle(4);
+        if(remaining()<8||cafe()>=.65)continue;
+        const order=c.order(guest.face);
+        idle(8);
+        if(c.pour(order.face,order.day,order.target+(cafe()-.5)*.22)){
+          log.cups++;
+          await offer('group_order',{face:order.face,day:order.day});
+        }
+      }
       for(const card of c.album())if(remaining()>=4&&card.ready&&c.albumStamp(card.id))idle(4);
       if(remaining()>5&&due(c)>0){idle(4);if(!await offer('achievement_double',{all:true}))c.claimAchievements();}
       const tasks=c.tasks();
@@ -98,7 +108,7 @@ async function compare(minutes,days,count){
     const average=(rows,k)=>+(rows.reduce((n,row)=>n+row[k],0)/rows.length).toFixed(2);
     const summary=Array.from({length:days},(_,i)=>{
       const rows=list.map(a=>a[i]);
-      return Object.fromEntries(['day','metres','swum','video','requests','shown','completed','income','spend','level','rooms','stamps','tomorrow']
+      return Object.fromEntries(['day','metres','swum','video','cups','requests','shown','completed','income','spend','level','rooms','stamps','tomorrow']
         .map(k=>[k,average(rows,k)]));
     });
     console.table(summary);

@@ -20,7 +20,7 @@ const BOOST=D.PLACEMENT.swim_boost.reward;
 // Keep the opening clean. A real swim of 50 m or two shorter swims introduces optional rewards.
 const EARLY_VISITS=2;
 const PLAY=new Set(['sample','pause','kick','distance','time','speed','stroke','breath','turn','length','note','sighting','float']);
-const TARGETED=new Set(['task_swap','venue_trial','try_on','achievement_double','task_double']);
+const TARGETED=new Set(['group_order','task_swap','venue_trial','try_on','achievement_double','task_double']);
 // Lacquer put on the first time a hand type is picked: an item every profile owns.
 const FIRST_NAIL={female:'nail_nude'};
 const META_KEYS=['level','meta.venues','meta.notes','shop.owned','shop.rare','shop.band','signin.total','signin.best'];
@@ -299,6 +299,20 @@ function createClub(host={},preview=false){
     if(!guest)return null;
     d.coins+=guest.coins;save();return guest;
   }
+  function order(face){
+    if(!atDesk())return null;
+    const drink=house.order(d.day,face);
+    if(!drink)return null;
+    const guest=H.GUESTS.find(g=>g.face===face);
+    const extra=offer('group_order',{face,day:d.day})?0:house.extra(face,D.PLACEMENT.group_order.reward.cups);
+    return {...drink,guest:guest.name,extra,cups:D.PLACEMENT.group_order.reward.cups};
+  }
+  function pour(face,day,portion){
+    if(!atDesk()||d.day!==day)return null;
+    const receipt=house.finishDrink(day,face,portion);
+    if(!receipt)return null;
+    d.coins+=receipt.coins;save();return receipt;
+  }
   function upgrade(id,price){
     if(!atDesk()||!house.upgrade(id,d.coins,price))return false;
     d.coins-=price;save();return true;
@@ -392,6 +406,7 @@ function createClub(host={},preview=false){
       }
       case 'tickets':return ads.vip?'vip':d.tickets>=TICKET_CAP?'full':null;
       case 'house_double':return d.house.cash?null:'none';
+      case 'group_order':return arg.day===d.day&&house.extra(arg.face,D.PLACEMENT.group_order.reward.cups)?null:'invalid';
       case 'race_sponsor':return settlement?.event&&settlement.sponsor?null:'none';
       case 'swim_sponsor':return settlement?.sponsor&&!settlement.event?null:'none';
       case 'signin_double':return signin.can(d.day)?null:'signed';
@@ -420,6 +435,7 @@ function createClub(host={},preview=false){
     switch(id){
       case 'tickets':return grant({tickets:3});
       case 'house_double':return grant({coins:house.withdraw()},2);
+      case 'group_order':return grant({coins:house.extra(arg.face,D.PLACEMENT.group_order.reward.cups,true)});
       case 'swim_sponsor':
       case 'race_sponsor':{const coins=settlement.sponsor;settlement.sponsor=0;return grant({coins});}
       case 'signin_double':return signIn(2);
@@ -503,7 +519,7 @@ function createClub(host={},preview=false){
   const club={preview,notices,ledger,
     // Commands.
     admit,leave,track,entry,claimAchievement,claimAchievements,claimTask,claimChest,claimLevel,signIn,
-    serve,upgrade,albumStamp,decorate,withdraw,
+    serve,order,pour,upgrade,albumStamp,decorate,withdraw,
     clubhouse:()=>{roll();return house.info(d.day);},
     album:()=>house.album(),
     houseReady:()=>{roll();return house.ready(d.day);},

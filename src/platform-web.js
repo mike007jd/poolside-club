@@ -30,7 +30,7 @@ function localClub(preview,ads,playtest){
 
 function audioBank(assets){
   // Relative mix is already in the assets so it survives fixed-volume mobile playback.
-  const gains={trade_wind:.86,shoal:.88,humpback:.94,submerge:.76,shellbell:.67,breach:.68,atrium:.73,rill:.48,lazuli:.88,hull:.72,ice:.7,spring:.79,abyss:.93,boreal:.88,ochre:.86,award:.86,relay:.77,arc:1,swell:.88,drizzle:.94,eaves:.81,jade:.82,sea:.9,dusk:.9,left0:.905,left1:.87,left2:.945,right0:.905,right1:.87,right2:.945,air:.9,air2:.82,tumble:.83,plant:.89,surge:.91,dip:.9,subdip:.72,muffleL:.93,muffleR:.93,exhale:.78,surface:.69,deep:.75};
+  const gains={pour:.98,serve:.85,touch:.94,trade_wind:.86,shoal:.88,humpback:.94,submerge:.76,shellbell:.67,breach:.68,atrium:.73,rill:.48,lazuli:.88,hull:.72,ice:.7,spring:.79,abyss:.93,boreal:.88,ochre:.86,award:.86,relay:.77,arc:1,swell:.88,drizzle:.94,eaves:.81,jade:.82,sea:.9,dusk:.9,left0:.905,left1:.87,left2:.945,right0:.905,right1:.87,right2:.945,air:.9,air2:.82,tumble:.83,plant:.89,surge:.91,dip:.9,subdip:.72,muffleL:.93,muffleR:.93,exhale:.78,surface:.69,deep:.75};
   const beds={sunset:['sea','dusk'],rain:['drizzle','eaves','jade'],baths:['atrium','rill','lazuli'],station:['hull','abyss'],aurora:['ice','boreal'],canyon:['spring','ochre'],reef:['shoal','trade_wind']};
   const bank={},next={},loopKeys=['deep',...Object.values(beds).flat()];
   const songs=Object.values(beds).map(group=>group[group.length-1]);
@@ -98,6 +98,7 @@ function audioBank(assets){
     if(a.playbackRate!==rate)a.playbackRate=rate;
     a.volume=Math.min(1,gains[key]*factor);
     const start=a.play();if(start)start.catch(()=>{});
+    return ()=>a.pause();
   }
   function layers(water,song,venue=room){
     if(venue!==room){
@@ -247,7 +248,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     if(off)return;
     const stop=document.hidden||ads.busy||game.s.portrait;
     if(stop===paused)return;
-    if(stop){paused=true;window.cancelAnimationFrame(raf);sound.pause();game.cancel();club.flush();analytics.flush();uiPointers.clear();}
+    if(stop){paused=true;window.cancelAnimationFrame(raf);sound.pause();app.interrupt();game.cancel();club.flush();analytics.flush();uiPointers.clear();}
     else{paused=false;last=0;sound.resume();app.resumed();raf=window.requestAnimationFrame(tick);}
   }
   // 指针先分流：按下时落在界面的可点元素或面板上（命中的不是画布），这一整段手势归界面，
@@ -279,7 +280,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   }
   for(const kind of ['down','up','move','cancel'])listen(window,'pointer'+kind,dispatch);
   listen(window,'resize',resize);listen(document,'visibilitychange',syncPause);
-  listen(window,'blur',()=>game.cancel());
+  listen(window,'blur',()=>{game.cancel();app.interrupt();});
   function destroy(){
     if(off)return;off=true;ads.cancel();player.dismiss();photos?.dispose();
     window.cancelAnimationFrame(raf);for(const f of listeners)f();

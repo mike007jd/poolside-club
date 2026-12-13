@@ -1,0 +1,71 @@
+/* 配方图片和液面共用 3.84 单位正交镜头。杯口、杯底的位置对应 art/bar.py。 */
+.bar-wrap{display:flex;align-self:center;width:100%;max-width:72rem;height:100%;max-height:32.6rem;margin:auto;gap:3rem}
+.bar-counter,.bar-info{position:relative;flex:1;min-width:0}
+.bar-counter{--drink:#5ddfed;--surface:88.45%;overflow:hidden;border-radius:.6rem;background:#1d4350}
+.bar-view{position:absolute;inset:-1rem;background:#5398ac url(img/bar/shore.webp) center/cover;filter:blur(.46rem) brightness(.74)}
+.bar-counter::after{content:"";position:absolute;left:0;right:0;bottom:0}
+.bar-counter::after{height:10.2%;background:linear-gradient(178deg,#d9a268,#96623d 47%,#51311f 100%);box-shadow:inset 0 .14rem #e1ae74}
+.bar-cup{position:absolute;z-index:1;left:50%;transform:translateX(-50%);height:100%;aspect-ratio:1;top:0;pointer-events:none}
+.bar-cup>i{position:absolute;display:block}
+.bar-shadow{bottom:1.4%;left:20%;width:60%;height:10.7%;background:radial-gradient(ellipse,rgba(20,10,5,.8),rgba(20,10,5,.23) 45%,transparent 71%)}
+.bar-glass,.bar-full,.bar-drink{inset:0;background:transparent 50%/100% no-repeat}
+.bar-glass{background-image:url(img/bar/empty.webp)}
+.bar-full{clip-path:inset(var(--surface) 0 0);visibility:hidden}
+.bar-drink{opacity:0}
+.recipe-tide .bar-full{background-image:url(img/bar/tide_pour.webp)}
+.recipe-sun .bar-full{background-image:url(img/bar/sun_pour.webp)}
+.recipe-latte .bar-full{background-image:url(img/bar/latte_pour.webp)}
+.recipe-tea .bar-full{background-image:url(img/bar/tea_pour.webp)}
+.recipe-tide .bar-drink{background-image:url(img/bar/tide.webp)}
+.recipe-sun .bar-drink{background-image:url(img/bar/sun.webp)}
+.recipe-latte .bar-drink{background-image:url(img/bar/latte.webp)}
+.recipe-tea .bar-drink{background-image:url(img/bar/tea.webp)}
+.recipe-sun{--drink:#ff992b}
+.recipe-latte{--drink:#ad6534}
+.recipe-tea{--drink:#93a94a}
+.bar-counter.filled .bar-full{visibility:visible}
+.bar-counter.served .bar-glass,.bar-counter.served .bar-full{display:none}
+.bar-counter.served .bar-drink{opacity:1;animation:serve-drink .42s ease-out}
+.bar-foam{opacity:0;top:var(--surface);left:50%;width:var(--rim);height:6%;border-radius:50%;
+  background:radial-gradient(ellipse,#fff9 0,#fff1 29%,transparent 53%,#fff7 78%),var(--drink);
+  transform:translate(-50%,-50%);box-shadow:inset 0 -.1rem .3rem #fff9}
+.bar-counter.filled .bar-foam{opacity:.92}
+.bar-stream{visibility:hidden;top:0;left:49%;width:3.7%;height:var(--surface);transform-origin:50% 100%;
+  background:linear-gradient(90deg,#fff9,transparent 20%,#fff8 52%,transparent 69%,#fff9),var(--drink);
+  clip-path:polygon(0 0,100% 0,81% 24%,78% 75%,94% 100%,2% 100%,18% 76%,14% 26%)}
+.bar-counter.flowing .bar-stream{visibility:visible;animation:bar-run .18s ease-in,bar-vary .24s linear .18s infinite alternate}
+.bar-foam::after,.bar-foam::before{content:"";position:absolute;border:.13rem solid #fffd;left:21%;width:57%;height:75%;border-radius:50%;top:0;animation:bar-ring .88s ease-out infinite}
+.bar-foam::after{animation-delay:-.44s}
+.bar-range{position:absolute;width:58%;height:var(--spread);left:21%;top:var(--aim-y);transform:translateY(-50%);background:rgba(241,255,240,.16);
+  border-block:.1rem dashed #ffffff95;border-radius:.3rem}
+.bar-range::before{content:"";position:absolute;left:0;right:0;height:.17rem;top:50%;background:white;box-shadow:0 .1rem .25rem #142335}
+.bar-aim{position:absolute;top:var(--aim-y);left:13%;padding:.46rem .63rem;font-size:1.56rem;transform:translate(-50%,-50%);background:var(--plate2);border-radius:.42rem}
+.bar-counter.bullseye .bar-range{background:rgba(var(--acc-rgb),.29);border-color:var(--acc)}
+.bar-counter.bullseye .bar-range::before,.bar-counter.bullseye .bar-aim{color:var(--acc-ink);background:var(--acc)}
+.bar-info{display:flex;flex-direction:column;padding:1.65rem 0 .7rem;justify-content:center}
+.bar-guest{display:flex;align-items:center;gap:1.1rem}
+.bar-guest>div{display:flex;flex-direction:column;gap:.5rem}
+.bar-guest b,.bar-hint{font-size:1.53rem}
+.bar-guest>div span,.bar-hint{color:var(--tx2)}
+.bar-guest>div span{font-size:1.3rem}
+.bar-info h3{margin:auto 0 .8rem;font-size:3.1rem;line-height:1.1}
+.bar-price,.bar-price>span,.bar-actions,.bar-hint{display:flex;align-items:center;gap:.7rem;white-space:nowrap}
+.bar-price{color:var(--txs);font-size:1.4rem}
+.bar-price>span+span{margin-left:.5rem}
+.bar-price .gain{color:#fff;font-size:1.72rem}
+.bar-hint{justify-content:space-between;margin-top:auto;padding-top:1.6rem;border-top:.1rem solid var(--line);height:5rem}
+.bar-read{font-size:2rem;color:white}
+.bar-actions{margin-top:1.1rem}
+.bar-actions .btn{flex:1;min-height:5rem;padding:0 1.2rem;font-size:1.55rem}
+.bar-actions .btn+.btn{flex:2}
+.bar-actions .pour-key{touch-action:none;-webkit-touch-callout:none;user-select:none;transition:none}
+.bar-actions .pour-key:active{filter:none;transform:none}
+@keyframes bar-run{from{transform:translateY(-102%)}}
+@keyframes bar-vary{to{transform:scaleX(.84) rotate(.5deg)}}
+@keyframes bar-ring{0%{opacity:1;transform:scale(.16)}100%{opacity:0;transform:scale(1.27)}}
+@keyframes serve-drink{0%{opacity:.16;transform:translateY(-.7rem)}65%{opacity:1;transform:translateY(.15rem)}}
+@media(max-aspect-ratio:19/10){
+  .bar-wrap{gap:2rem}
+  .bar-info h3{font-size:2.75rem}
+  .bar-actions .btn{padding:0 .8rem}
+}

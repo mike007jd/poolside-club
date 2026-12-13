@@ -3,12 +3,13 @@
 // distinct from the real swimmers on the TapTap boards.
 const {int,obj,counters}=require('./profile.js');
 const {hash}=require('./calendar.js');
+const cafe=require('./cafe.js');
 const {VENUES}=require('../venues.js');
 const FISH=['独游','丹顶锦鲤','蓝斑鳐','月光鱼群'];
 const INCOME=[35,60,100,160];
 const FACILITIES=[
   {id:'desk',name:'接待台',icon:'user',costs:[110,480],benefit:n=>'每天接待 '+(n+1)+' 位泳友'},
-  {id:'cafe',name:'海风咖啡吧',icon:'coffee',costs:[90,330,940],benefit:n=>'次日基础营收 '+INCOME[n]+' 金币'},
+  {id:'cafe',name:'海风咖啡吧',icon:'coffee',costs:[90,330,940],benefit:n=>'次日营收 '+INCOME[n]+' 起 · 小费 '+(20+n*5)+' 起'},
   {id:'tank',name:'水族廊',icon:'drop',costs:[120,560,1680],benefit:n=>n?'泳伴 · '+FISH[n]:'自由泳时有小鱼陪伴'}
 ];
 const GUESTS=[
@@ -44,11 +45,15 @@ const CARDS=VENUES.flatMap((v,i)=>{
 });
 const NIGHT_STAMPS=3;
 function normalize(raw){
-  const o=obj(raw),levels={},served={},cards={};
+  const o=obj(raw),levels={},served={},cards={},drinks={};
   for(const f of FACILITIES)levels[f.id]=Math.min(f.costs.length,int(obj(o.levels)[f.id]));
   for(const g of GUESTS)if(obj(o.served)[g.face])served[g.face]=1;
+  for(const face in served){
+    const receipt=obj(obj(o.drinks)[face]);
+    if(receipt.coins)drinks[face]={coins:Math.min(45,int(receipt.coins)),perfect:!!receipt.perfect,extra:!!receipt.extra};
+  }
   for(const c of CARDS)if(Number.isInteger(obj(o.cards)[c.id]))cards[c.id]=o.cards[c.id];
-  return {levels,served,cards,friends:counters(o.friends),cash:int(o.cash),visits:int(o.visits),
+  return {levels,served,cards,drinks,cups:int(o.cups),perfect:int(o.perfect),friends:counters(o.friends),cash:int(o.cash),visits:int(o.visits),
     firstDay:Number.isInteger(o.firstDay)?o.firstDay:null,fish:Math.min(int(o.fish),levels.tank),
     night:!!o.night&&Object.keys(cards).length>=NIGHT_STAMPS,cover:cards[o.cover]?o.cover:''};
 }
@@ -56,10 +61,10 @@ function createHouse(state,read){
   const count=()=>Object.keys(state.cards).length;
   const seats=()=>1+state.levels.desk;
   const occupied=()=>Object.keys(state.served).length;
-  const returns=()=>read('day.meters')>=25-1e-7?INCOME[state.levels.cafe]+10*occupied():0;
+  const returns=()=>read('day.meters')>=25-1e-7?INCOME[state.levels.cafe]+10*(occupied()+Object.keys(state.drinks).length):0;
   function nextDay(day){
     state.cash+=returns();
-    state.served={};
+    state.served={};state.drinks={};
     if(state.firstDay==null)state.firstDay=day;
   }
   function visitors(day){
@@ -71,7 +76,8 @@ function createHouse(state,read){
       const times=state.friends[g.face]||0,tier=times>=6?3:times>=3?2:times>=1?1:0;
       const value=Math.min(g.goal,Math.floor(read('day.'+g.stat)+1e-7));
       const served=!!state.served[g.face],full=occupied()>=seats();
-      return {...g,value,served,tier,times,full,ready:value>=g.goal&&!served&&!full,reward:g.pay+tier*10};
+      const drink=served?order(day,g.face):null;
+      return {...g,value,served,drink,tier,times,full,ready:value>=g.goal&&!served&&!full,reward:g.pay+tier*10};
     });
   }
   function serve(day,face){
@@ -80,6 +86,24 @@ function createHouse(state,read){
     state.served[face]=1;
     state.friends[face]=guest.times+1;state.visits++;
     return {coins:guest.reward,name:guest.name,reply:guest.reply};
+  }
+  function order(day,face){
+    if(!Object.prototype.hasOwnProperty.call(state.served,face))return null;
+    return cafe.order(day,face,state.levels.cafe,state.drinks[face]);
+  }
+  function finishDrink(day,face,portion){
+    const receipt=cafe.judge(order(day,face),portion);
+    if(!receipt)return null;
+    state.drinks[face]=receipt;
+    state.cups++;
+    if(receipt.perfect)state.perfect++;
+    return {...receipt};
+  }
+  function extra(face,count,pay=false){
+    const receipt=state.drinks[face];
+    if(!receipt?.coins||receipt.extra)return 0;
+    if(pay)receipt.extra=true;
+    return count*receipt.coins;
   }
   function facilities(){
     return FACILITIES.map(f=>{
@@ -120,12 +144,12 @@ function createHouse(state,read){
   function info(day){
     const guests=visitors(day),today=returns();
     return {guests,facilities:facilities(),seats:seats(),occupied:occupied(),cash:state.cash,today,
-      base:INCOME[state.levels.cafe],visits:state.visits,friends:Object.keys(state.friends).length,
+      base:INCOME[state.levels.cafe],cups:state.cups,perfect:state.perfect,visits:state.visits,friends:Object.keys(state.friends).length,
       fish:state.fish,choices:FISH.slice(0,state.levels.tank+1),cover:state.cover,stamps:count(),
-      night:state.night,nightNeed:NIGHT_STAMPS,canServe:guests.filter(g=>g.ready).length};
+      night:state.night,nightNeed:NIGHT_STAMPS,canMix:guests.some(g=>g.drink&&!g.drink.receipt),canServe:guests.filter(g=>g.ready).length};
   }
-  return {nextDay,serve,upgrade,select,collect,album,info,returns,
+  return {nextDay,serve,order,finishDrink,extra,upgrade,select,collect,album,info,returns,
     withdraw(){const coins=state.cash;state.cash=0;return coins;},
-    ready:day=>state.cash>0||visitors(day).some(g=>g.ready)||album().some(c=>c.ready)};
+    ready:day=>state.cash>0||visitors(day).some(g=>g.ready||g.drink&&!g.drink.receipt)||album().some(c=>c.ready)};
 }
 module.exports={normalize,createHouse,CARDS,FISH,GUESTS,FACILITIES,NIGHT_STAMPS};

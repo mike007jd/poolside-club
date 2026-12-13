@@ -28,6 +28,7 @@ export * from './screens/rank.js';
 export * from './screens/competition.js';
 export * from './screens/clubhouse.js';
 export * from './screens/camera.js';
+export * from './screens/cafe.js';
 
 export function createUI(root,emit=()=>{},changed){
   root.classList.add('pc');
@@ -36,8 +37,28 @@ export function createUI(root,emit=()=>{},changed){
   root.querySelectorAll('[data-layer]').forEach(n=>layers[n.dataset.layer]=n);
   const toasts=root.querySelector('.toasts');
   let turn=null;
+  let pouring=null,armed=null;
+  root.addEventListener('pointerdown',e=>{
+    if(e.isPrimary)armed=e.target.closest('[data-act]');
+    const tap=e.target.closest('[data-act="pour"]');
+    if(!tap||tap.disabled||pouring||!e.isPrimary||e.button!==0)return;
+    tap.setPointerCapture(e.pointerId);pouring={tap,id:e.pointerId};
+    emit('pour','down',tap);
+  });
+  function release(e){
+    if(e.pointerId!==pouring?.id)return;
+    const {tap}=pouring;pouring=null;
+    if(root.contains(tap))emit('pour',e.type==='pointerup'?'up':'cancel',tap);
+  }
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(type,release);
   root.addEventListener('click',e=>{
     const t=e.target.closest('[data-act]');
+    // A touch release can synthesize a click on the new button underneath a replaced panel.
+    // Only the button the player actually pressed can consume that click. Keyboard activation has detail 0.
+    if(e.detail){
+      const pressed=armed;armed=null;
+      if(t!==pressed||t?.dataset.act==='pour')return;
+    }
     if(t&&root.contains(t)&&!t.disabled){
       for(const n of toasts.querySelectorAll('.toast-warn'))n.remove();
       emit(t.dataset.act,t.dataset.arg||'',t);
@@ -65,6 +86,7 @@ export function createUI(root,emit=()=>{},changed){
       if(again&&node&&old&&node.dataset.sig===old.dataset.sig){node.classList.add('still');countFrame(node,1e9);}
       host.textContent='';
       if(layer==='panel'){
+        pouring=null;
         root.classList.toggle('has-panel',!!node);
         if(node&&(!again||node.classList.contains('print')||node.classList.contains('full-card')))toasts.replaceChildren();
       }

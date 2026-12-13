@@ -21,7 +21,8 @@ function guests(d){
     <div class="house-summary"><b>今日接待 ${d.occupied} / ${d.seats}</b><span>累计接待 ${num(d.visits)} 人次</span></div>
     <div class="house-list scroll" data-key="guests">
     ${d.guests.map(g=>{
-      const action=g.served?line('已接待','check'):g.full?
+      const action=g.drink?btn(g.drink.receipt?'已上桌':'调一杯',{kind:'plain',act:'drink',arg:g.face,
+        ic:g.drink.receipt?'check':'coffee'}):g.full?
         btn('扩建',{kind:'plain',act:'tab',arg:'build'}):g.ready?
         btn('接待',{act:'serve',arg:g.face,sub:gain('coin',g.reward,'+')}):
         btn('去游泳',{act:'swim',kind:'plain'});
@@ -33,13 +34,13 @@ function guests(d){
           ${!g.served?`<div class="guest-goal">${esc(g.task)} · ${g.value}/${g.goal} ${!g.ready?gain('coin',g.reward,'+'):''}</div>`:''}
         </div>${action}</div>`;
     }).join('')}</div>
-    <span class="house-note">${d.showVip?(d.wallet.vip?'会员畅游 · 自由泳永久免券':'完整观看视频 '+d.wallet.vipAds+' / '+d.wallet.vipNeed+' 次，达成后永久免券'):'每接待一位泳友，明日营收再加 10 金币'}</span>
+    <span class="house-note">${d.showVip?(d.wallet.vip?'会员畅游 · 自由泳永久免券':'完整观看视频 '+d.wallet.vipAds+' / '+d.wallet.vipNeed+' 次，达成后永久免券'):'每次接待或调饮，明日营收再加 10 金币'}</span>
   </div>`;
 }
 function facilities(d){
   const choices=d.choices.map((name,i)=>`<button class="${cx('tap htab',d.fish===i&&'on')}" data-act="fish" data-arg="${i}">${esc(name)}</button>`).join('');
   return `<div class="house-column">
-    <div class="house-summary"><b>泳社设施</b><span>认识了 ${d.friends} 位泳友</span></div>
+    <div class="house-summary"><b>泳社设施</b><span>认识 ${d.friends} 位泳友 · 调饮 ${d.cups} 杯</span></div>
     <div class="house-list scroll" data-key="build">${d.facilities.map(f=>`<div class="house-row">
       <div class="house-ic">${icon(f.icon)}</div>
       <div class="guest-main">
@@ -60,7 +61,7 @@ function album(d){
     <div class="album-foot"><b>已收录 ${d.stamps} / ${d.places.length*3}</b>${night}</div></section>`;
 }
 export function renderClubhouse(d){
-  const tabs=[['guests','泳友',d.cash||d.canServe],['build','设施'],['album','水景册',d.ready]];
+  const tabs=[['guests','泳友',d.cash||d.canServe||d.canMix],['build','设施'],['album','水景册',d.ready]];
   const tools=`<span class="htabs house-nav">${tabs.map(([id,name,ready])=>`<button class="${cx('tap htab',d.tab===id&&'on')}" data-act="tab" data-arg="${id}">${name}${badge(!!ready)}</button>`).join('')}</span>`;
   const body=d.tab==='album'?album(d):`<div class="house-wrap">${counter(d)}${d.tab==='build'?facilities(d):guests(d)}</div>`;
   return el(board({title:'我的泳社',cls:'clubhouse',tools,body}));
