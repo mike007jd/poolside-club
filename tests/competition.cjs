@@ -9,6 +9,7 @@ const {course,begin,BOARDS,collect,push,medal,medalTarget,ghostDistance}=require
 const {podium}=require('../src/app/competition.js');
 const {raceHud}=require('../src/app/race-hud.js');
 const {createCompetitionHost}=require('../src/platform/competition.js');
+const {listenApp}=require('../src/platform/native.js');
 const {tapConfig}=require('../tools/taptap.cjs');
 const {fresh}=require('../tools/economy.cjs');
 const {run}=require('../tools/race-check.cjs');
@@ -339,12 +340,27 @@ async function platform(){
   assert(!await offline.submit(marks,day));assert.equal(failures,2);
   const cold=[];
   win.tap.getLaunchOptionsSync=()=>({query:{sceneParam:'race=lake'}});
-  const unlisten=live.listen(id=>cold.push(id));
+  const unlisten=listenApp(win.tap,live.invitations(id=>cold.push(id)),()=>{});
   onShow(win.tap.getLaunchOptionsSync());onShow({query:{}});onShow(win.tap.getLaunchOptionsSync());
   assert.deepEqual(cold,['lake','lake']);unlisten();delete win.tap.getLaunchOptionsSync;
-  const off=live.listen(id=>invited=id);
+  const hidden=[];
+  let hide;
+  win.tap.onHide=fn=>hide=fn;
+  win.tap.offHide=fn=>{assert.equal(fn,hide);hide=null;};
+  const off=listenApp(win.tap,live.invitations(id=>invited=id),away=>hidden.push(away));
   onShow({query:{sceneParam:'race=other'}});assert(!invited);
-  onShow({query:{sceneParam:template[1]}});assert.equal(invited,'sprint');off();assert(!onShow);
+  hide();hide();assert.deepEqual(hidden,[true]);
+  onShow({query:{sceneParam:template[1]}});assert.equal(invited,'sprint');
+  onShow({});assert.deepEqual(hidden,[true,false]);
+  const stale=onShow,staleHide=hide;
+  off();assert(!onShow&&!hide);
+  staleHide();stale({query:{sceneParam:'race=lake'}});
+  assert.equal(invited,'sprint');assert.deepEqual(hidden,[true,false]);
+  for(const onShow of [null,()=>{throw Error('unsupported');}]){
+    let watched=false;
+    const done=listenApp({onShow,onHide(){watched=true;},getLaunchOptionsSync(){throw Error();}},()=>{},()=>{});
+    assert(!watched);done();
+  }
 }
 async function verify(){
   mechanics();calmTurns();guides();touchFinish();emptyPool();savedPace();await history();await accounting();await platform();

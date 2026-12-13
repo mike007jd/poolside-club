@@ -12,7 +12,7 @@ const {createAssets}=require('./platform/assets.js');
 const {createAds}=require('./platform/ads.js');
 const {createAnalytics}=require('./platform/analytics.js');
 const {createCompetitionHost}=require('./platform/competition.js');
-const {shortcuts}=require('./platform/native.js');
+const {shortcuts,listenApp}=require('./platform/native.js');
 const {saveJpeg,canSave}=require('./platform/export.js');
 const {createPhotos}=require('./platform/photos.js');
 const {vibrate,canVibrate,readCapsule,createPlayer}=require('./platform/tap.js');
@@ -28,10 +28,11 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   root.id='ui';
   // own：广告弹出后玩家又点到了游戏自己的画面（画布或界面），见 platform/ads.js 的兜底。
   const analytics=createAnalytics(window.tap,report);
-  const observeOffers=tapEnabled?analytics.offers(root):null;
-  let lost=false,recovery,stall;
+  let lost=false,recovery,stall,hostHidden=false,returning=false;
+  const hidden=()=>hostHidden||document.hidden;
+  const observeOffers=tapEnabled?analytics.offers(root,hidden):null;
   const ads=createAds({win:window,tapEnabled,event:analytics.event,
-    blocked:()=>off||lost||document.hidden||game.s.portrait,
+    blocked:()=>off||lost||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets),device=deviceStore(window,playtest);
   const club=createClub({load:device.load,save:device.save,showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
@@ -49,6 +50,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   const player=createPlayer(window,()=>{if(app)app.refresh();});
   const library=panelLoader(panels,screens,()=>{if(!off)app.refresh();});
   const ui=UI.createUI(root,(act,arg,element)=>{
+    if(off||hidden())return;
     if(lost){
       if(act==='restart-graphics'&&!club.busy)window.location.reload();
       return;
@@ -69,11 +71,10 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     canSave:canSave(window),
     saveReport:async report=>saveJpeg(window,await render.poster(report),'晴湾泳社-'+report.title+'-'+report.date+'.jpg'),
     thumb:assetUrl('thumb_'),card:assetUrl('card_'),competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
-    suspended:()=>paused||document.hidden,player:()=>player.get()
+    suspended:()=>paused||hidden(),player:()=>player.get()
   }});
   if(!preview)player.start();
   const listeners=[];
-  if(!preview)listeners.push(competition.listen(app.invited));
   function listen(o,e,f){o.addEventListener(e,f,{passive:false});listeners.push(()=>o.removeEventListener(e,f));}
   // 宿主右上角的菜单胶囊（TapTap）：界面据此让位。安全区从 env() 读，不在 TapTap 里得到 null，界面按没有胶囊排。
   const probe=document.createElement('div');
@@ -97,7 +98,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     },e=>{warming=false;if(!off)console.warn(e);});
   }
   function paint(){
-    if(lost||revealed&&app.coversPool)return;
+    if(lost||hidden()||revealed&&app.coversPool)return;
     if(!render.draw(game.s))return;
     if(!revealed){
       revealed=true;screen.style.opacity='';welcome.remove();
@@ -117,11 +118,15 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     capsule();
     syncPause();
   }
+  function checkDay(){
+    analytics.calendar(club.dayIndex,returning?'resume':'continuous');
+    returning=false;
+  }
   function tick(ms){
     if(off||paused)return;
     const delta=last>0?(ms-last)*.001:0;
     let d=Math.min(.12,delta);last=ms;
-    if(report&&ms>=checkDayAt){checkDayAt=ms+1000;analytics.calendar(club.dayIndex,'continuous');}
+    if(report&&ms>=checkDayAt){checkDayAt=ms+1000;checkDay();}
     analytics.tick(delta,game.s.stage==='swim'&&game.s.mode!=='idle');
     sound.step(d);
     while(d>0){const h=d<.017?d:1/60;game.tick(h);d-=h;}
@@ -145,10 +150,15 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   }
   function syncPause(){
     if(off)return;
-    const stop=lost||document.hidden||ads.busy||game.s.portrait;
+    const stop=lost||hidden()||ads.busy||game.s.portrait;
     if(stop===paused)return;
     if(stop){paused=true;window.cancelAnimationFrame(raf);sound.pause();app.interrupt();game.cancel();club.flush();analytics.flush();uiPointers.clear();}
-    else{paused=false;last=0;sound.resume();app.resumed();raf=window.requestAnimationFrame(tick);}
+    else{
+      paused=false;last=0;
+      // A video may still be settling its claim against yesterday's ledger.
+      if(report&&returning&&!club.busy)checkDay();
+      sound.resume();app.resumed();raf=window.requestAnimationFrame(tick);
+    }
   }
   // 指针先分流：按下时落在界面的可点元素或面板上（命中的不是画布），这一整段手势归界面，
   // 不拦默认行为、不捕获，按钮的 click 和列表的滚动照常；落在画布上的才是划水和大厅里的滑动换馆。
@@ -179,10 +189,6 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   }
   for(const kind of ['down','up','move','cancel'])listen(window,'pointer'+kind,dispatch);
   listen(window,'resize',resize);
-  listen(document,'visibilitychange',()=>{
-    syncPause();
-    if(report&&!paused)analytics.calendar(club.dayIndex,'resume');
-  });
   listen(window,'blur',()=>{game.cancel();app.interrupt();});
   function destroy(){
     if(off)return;off=true;ads.cancel();player.dismiss();photos?.dispose();
@@ -236,7 +242,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   // Hidden tabs and the portrait prompt are not an interactive game screen.
   let visible=false,painted=false;
   function interactive(){
-    if(!painted||visible||off||lost||document.hidden||game.s.portrait)return;
+    if(!painted||visible||off||lost||hidden()||game.s.portrait)return;
     visible=true;performance.mark('pool:interactive');
     const costTime=Math.round(performance.now());
     if(report&&typeof window.tap?.reportScene==='function'){
@@ -245,8 +251,16 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
     analytics.start(club.dayIndex,{screen:openingScreen,ms:costTime,video:ads.ready()});
     observeOffers?.();
   }
-  listen(document,'visibilitychange',interactive);
+  // A host overlay and the browser can hide and restore in either order.
+  function visibility(){
+    if(hidden()){returning=true;checkDayAt=0;}
+    syncPause();interactive();
+  }
+  listen(document,'visibilitychange',visibility);
   listen(window,'resize',interactive);
+  if(!preview)listeners.push(listenApp(window.tap,competition.invitations(app.invited),away=>{
+    hostHidden=away;visibility();
+  }));
   Promise.resolve(window.poolArtReady).then(async()=>{
     await nextFrame();await nextFrame();
     // A WebView can run two animation callbacks before the first compositor presentation.

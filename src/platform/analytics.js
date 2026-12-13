@@ -50,12 +50,12 @@ function createAnalytics(tap,enabled){
     if(elapsed>=60)flush();
   }
   // An offer counts once per appearance, after the transition and only if it can actually be tapped.
-  function offers(root){
+  function offers(root,hidden){
     if(typeof IntersectionObserver!=='function')return ignore;
     let observer,timer;
     let seen=new Set();
     function measure(){
-      if(state==='off'||!root.isConnected||document.hidden)return;
+      if(state==='off'||!root.isConnected||hidden())return;
       const current=new Set();
       for(const button of root.querySelectorAll('[data-placement]:not(:disabled)')){
         const r=button.getBoundingClientRect();

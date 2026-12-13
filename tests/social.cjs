@@ -9,14 +9,13 @@ const {saveJpeg,canSave}=require('../src/platform/export.js');
 const {shortcuts}=require('../src/platform/native.js');
 
 async function goals(visit){
-  let receive,outgoing;
+  let outgoing;
   const host=createCompetitionHost({tap:{
-    onShow(fn){receive=fn;},
     showShareboard({sceneParam,success}){outgoing=sceneParam;success();}
   }},{shareTemplate:'test'});
   const today=dayOf(Date.now());
   const seen=[];
-  host.listen((id,target)=>seen.push([id,target]));
+  const receive=host.invitations((id,target)=>seen.push([id,target]));
   const open=sceneParam=>receive({query:{sceneParam}});
   for(const scene of ['race=unknown','race=other&score=22222','room=22'])open(scene);
   assert.equal(seen.length,0);

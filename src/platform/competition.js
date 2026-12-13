@@ -109,9 +109,9 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
       await win.navigator.clipboard.writeText(text);return true;
     }catch(_){return false;}
   }
-  function listen(openEvent){
+  function invitations(openEvent){
     let last='';
-    const show=res=>{
+    return res=>{
       const param=res?.query?.sceneParam;
       if(typeof param!=='string'){last='';return;}
       if(param===last)return;
@@ -121,10 +121,7 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
       const number=key=>/^[1-9][0-9]{0,6}$/.test(query.get(key))?Number(query.get(key)):0;
       openEvent(id,targetFor(id,number('score'),number('day')));
     };
-    try{show(tap?.getLaunchOptionsSync?.());}catch(_){/* onShow also covers invitations. */}
-    try{tap?.onShow?.(show);}catch(_){/* use the lobby */}
-    return ()=>{try{tap?.offShow?.(show);}catch(_){}};
   }
-  return {available,load,submit,open,invite,canInvite,copy,listen};
+  return {available,load,submit,open,invite,canInvite,copy,invitations};
 }
 module.exports={createCompetitionHost};

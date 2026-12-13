@@ -1,4 +1,30 @@
 'use strict';
+// Use one onShow listener. It can both return a hidden game to the foreground
+// and carry an invitation. Never register onHide without a working return path.
+function listenApp(tap,open,visibility){
+  let closed=false,hidden=false;
+  function change(value){
+    if(closed||hidden===value)return;
+    hidden=value;visibility(value);
+  }
+  function show(res){
+    if(closed)return;
+    change(false);open(res);
+  }
+  const hide=()=>change(true);
+  try{open(tap?.getLaunchOptionsSync?.());}catch(_){/* onShow can still supply the launch options. */}
+  try{
+    if(typeof tap?.onShow==='function'){
+      tap.onShow(show);
+      tap.onHide?.(hide);
+    }
+  }catch(_){/* The browser visibility events remain active. */}
+  return ()=>{
+    closed=true;
+    try{tap?.offHide?.(hide);}catch(_){}
+    try{tap?.offShow?.(show);}catch(_){}
+  };
+}
 // TapTap bridges can be callback-only or provide a Promise as well. Settle on the first response.
 function request(api,method,params={},ms=10000){
   return new Promise(resolve=>{
@@ -50,4 +76,4 @@ function shortcuts(win){
   }
   return {probe,links,open,get desktop(){return desktop;}};
 }
-module.exports={request,shortcuts};
+module.exports={listenApp,request,shortcuts};
