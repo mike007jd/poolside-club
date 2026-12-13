@@ -69,5 +69,3 @@ export function icon(name,cls=''){
   if(BITMAP.indexOf(name)>=0)return `<i class="ic ic-b ic-${name}${c}"></i>`;
   return `<svg class="ic ic-g${G[name]?'':' ic-missing'}${c}" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${G[name]||G.question}</svg>`.replace(/(\d\.\d)00\b/g,'$1');
 }
-
-export const ICON_NAMES=BITMAP.concat(Object.keys(ALIAS),Object.keys(G));

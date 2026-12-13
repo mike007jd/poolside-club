@@ -17,7 +17,7 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw)}
   --acc-rgb:214,245,58;--acc:rgb(var(--acc-rgb));--acc-ink-rgb:18,26,4;--acc-ink:rgb(var(--acc-ink-rgb));--red:#ff4b3a;
   --r5-rgb:255,185,56;
   --tx:#fff;--tx2:rgba(255,255,255,.68);--tx3:rgba(255,255,255,.42);--txs:rgba(255,255,255,.84);   /* --txs：压在 3D 画面上的次要文字，比面板里的 --tx2 实一些 */
-  --plate:rgba(var(--bg-rgb),.46);--plate2:rgba(var(--bg-rgb),.66);--face:rgba(255,255,255,.07);--face2:rgba(255,255,255,.13);--line:rgba(255,255,255,.16);
+  --veil:rgba(4,9,13,.5);--plate:rgba(var(--bg-rgb),.46);--plate2:rgba(var(--bg-rgb),.66);--face:rgba(255,255,255,.07);--face2:rgba(255,255,255,.13);--line:rgba(255,255,255,.16);
   --ts:0 .06rem .18rem rgba(var(--ts-rgb),.66),0 0 .7rem rgba(var(--ts-rgb),.42);
   --font:"PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif;
   --num:"DIN Alternate","Bahnschrift","Roboto Condensed","Roboto","Helvetica Neue",var(--font);
@@ -80,7 +80,7 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw)}
 /* 还没有模型的款：用同类物品压成剪影 */
 .pc .art.g-soon{opacity:.5;filter:brightness(0) invert(.32)}
 .g-soon-band{background-image:url(img/band-jade_ring.webp)}
-.g-soon-watch{background-image:url(img/watch-dive.webp)}
+.g-soon-watch,.g-watch{background-image:url(img/watch-dive.webp)}
 /* 传说级的流光：一道高光只扫过物品本身（用物品图当遮罩），不是整格发白 */
 .g-moon_well::after{content:"";position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;
   -webkit-mask:url(img/band-moon_well.webp) center/contain no-repeat;mask:url(img/band-moon_well.webp) center/contain no-repeat;
@@ -145,12 +145,12 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw)}
 .bar-fill{position:absolute;left:0;top:0;bottom:0;min-width:.3rem;border-radius:.25rem;background:#fff}
 .bar-acc .bar-fill{background:var(--acc)}
 
-/* —— 稀有度：主色 --rc、浅色 --rl、底光 --rg。只用在一条细线、一个小菱形和标签文字上 —— */
-.r1{--rc:#aab4bc;--rl:#dfe6ea;--rg:rgba(170,180,188,.13)}
-.r2{--rc:#41c9a0;--rl:#c4f3e3;--rg:rgba(65,201,160,.16)}
-.r3{--rc:#4f9dff;--rl:#cfe3ff;--rg:rgba(79,157,255,.2)}
-.r4{--rc:#b07cff;--rl:#e6d7ff;--rg:rgba(176,124,255,.24)}
-.r5{--rc:rgb(var(--r5-rgb));--rl:#ffe9b8;--rg:rgba(var(--r5-rgb),.26)}
+/* —— 稀有度：主色 --rc、底光 --rg。只用在一条细线、一个小菱形和标签文字上 —— */
+.r1{--rc:#aab4bc;--rg:rgba(170,180,188,.13)}
+.r2{--rc:#41c9a0;--rg:rgba(65,201,160,.16)}
+.r3{--rc:#4f9dff;--rg:rgba(79,157,255,.2)}
+.r4{--rc:#b07cff;--rg:rgba(176,124,255,.24)}
+.r5{--rc:rgb(var(--r5-rgb));--rg:rgba(var(--r5-rgb),.26)}
 .rgem{display:inline-block;width:.62em;height:.62em;margin:0 .2em;flex:none;border-radius:.1em;background:var(--rc);transform:rotate(45deg)}
 .rtag{display:inline-flex;align-items:center;gap:.3rem;flex:none;font:700 1.15rem/1 var(--font);color:var(--rc);white-space:nowrap}
 
@@ -159,7 +159,7 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw)}
 .gain .ic{font-size:1.4em}
 
 /* —— 整屏面板：一整面深色，页眉只有关闭、钱包和居中的标题，右上角空着给宿主胶囊 —— */
-.modal{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;pointer-events:auto;background:rgba(var(--bg-rgb),.5);animation:pc-fade .18s ease-out}
+.modal{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;pointer-events:auto;background:var(--veil);animation:pc-fade .18s ease-out}
 .board{position:relative;display:flex;flex-direction:column;width:100%;height:100%;
   padding:0 calc(var(--sr) + 1.6rem) var(--sb) calc(var(--sl) + 1.6rem);background:rgba(var(--bg-rgb),.95)}
 /* 能做背景模糊的机器上把底色调薄，让水景的颜色透一点进来 */

@@ -37,7 +37,7 @@
 .vcard-st{position:absolute;right:.45rem;top:.4rem;display:inline-flex;align-items:center;gap:.2rem;font:700 1.1rem/1 var(--font);font-style:normal;color:#fff;text-shadow:0 .05rem .2rem rgba(0,0,0,.8)}
 .vcard-st .ic{font-size:1.3rem}
 .vcard.locked{filter:grayscale(.9) brightness(.9)}
-.vcard.locked::before{height:100%;background:rgba(var(--bg-rgb),.6)}
+.vcard.locked::before{height:100%;background:rgba(5,10,14,.6)}
 .vcard:active,.vcard.is-press{transform:scale(.96)}
 .vcard.on{filter:none;box-shadow:0 0 0 .15rem #fff}
 

@@ -40,8 +40,10 @@ export const gearHero=(item,cls='')=>item.slot==='nail'&&item.look?nailSet(item.
 const HAS_ART=['deep_weave','coral_cord','jade_ring','tide_chain','corona','aurora_trail','moon_well'];
 export function gearArt(item,cls=''){
   if(item.slot==='nail'&&item.look)return nailArt(item.look.color,item.look.nail,cls);
-  const soon=item.ready===false||HAS_ART.indexOf(item.id)<0;
-  return `<i class="art art-gear ${soon?'g-soon g-soon-'+(item.slot==='watch'?'watch':'band'):'g-'+item.id}${cls?' '+cls:''}"></i>`;
+  const watch=item.slot==='watch',has=HAS_ART.indexOf(item.id)>=0;
+  // 有模型但还没单独出图的手表先用通用的那张表；手环没有图就只能给剪影
+  const k=item.ready===false||!has&&!watch?'g-soon g-soon-'+(watch?'watch':'band'):has?'g-'+item.id:'g-watch';
+  return `<i class="art art-gear ${k}${cls?' '+cls:''}"></i>`;
 }
 
 /** 宝箱。tier 0 木 / 1 青漆 / 2 金 / 3 紫；open 为已开启。 */

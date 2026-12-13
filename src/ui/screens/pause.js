@@ -2,7 +2,7 @@
 // 暂停动作：resume / open(settings) / leave
 // 设置动作：toggle(<music|ambient|vibrate|calm>) / quality(<id>) / link(<privacy|support>) / close
 // 设置里每一行都跟着数据走：对应的值是 undefined 就不出这一行（震动、画质在没有支撑时整行消失）。
-import {el,esc,num,clock,pct,cx} from '../dom.js';
+import {el,esc,num,clock,cx} from '../dom.js';
 import {icon} from '../icons.js';
 import {btn,bar,board} from '../parts.js';
 
