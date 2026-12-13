@@ -6,6 +6,7 @@ const {BY_ID:VENUE}=require('../venues.js');
 const {obj,int,num}=require('./profile.js');
 const DAILY_COUNT=4,WEEKLY_COUNT=3,ACTIVITY=25;
 // id, name ({v} = venue name), stat, goal, coins, xp; `venue` tasks pick an unlocked venue.
+// `unit` is what the goal is told in when it is not a plain count: the stat itself stays in seconds or metres.
 // A day's four tasks and five chests come to about 165 coins and 140 xp, a week's three to about 400 of each:
 // roughly what the same time in the water pays in mileage (5 m a coin, 1 m a point).
 // Turns reset the stroke chain (about 20 per length at 落日湾), so long chains wait for the lake (`level`).
@@ -22,8 +23,8 @@ const DAILY=[
   task('breaths_40','今日换气 40 次','breaths',40,15,15),
   task('notes_2','触发 2 次水景','notes',2,20,20),
   task('venue_note','在{v}触发一次水景','notes',1,20,20,{venue:true}),
-  task('time_5','今日游泳满 5 分钟','seconds',300,15,15),
-  task('streak_90','连续游 90 秒不停','streak',90,20,20),
+  task('time_5','今日游泳满 5 分钟','seconds',300,15,15,{unit:'min'}),
+  task('streak_90','连续游 90 秒不停','streak',90,20,20,{unit:'s'}),
   task('strokes_200','今日划水 200 次','strokes',200,15,15),
   task('visits_2','今天入馆 2 次','visits',2,15,15),
   task('buy_1','在腕饰工坊购买一件腕饰','buys',1,15,10,{shop:true}),
@@ -37,7 +38,7 @@ const WEEKLY=[
   task('w_notes','本周触发 15 次水景','notes',15,120,120),
   task('w_visits','本周入馆 12 次','visits',12,100,100),
   task('w_tasks','本周完成 16 条每日任务','dailyTasks',16,160,160),
-  task('w_time','本周累计游泳 60 分钟','seconds',3600,160,160),
+  task('w_time','本周累计游泳 60 分钟','seconds',3600,160,160,{unit:'min'}),
   task('w_chain','本周连划达到 64 次','chain',64,120,120,{level:9}),
   task('w_strokes','本周划水 3000 次','strokes',3000,120,120)
 ];
@@ -144,7 +145,7 @@ function createTasks(state,ctx){
   function view(kind){
     return state[kind].map((t,slot)=>{
       const def=defOf(kind,t.id),v=VENUE[t.venue];
-      return {slot,kind,id:t.id,name:def.name.replace('{v}',v?v.name:''),venue:t.venue,stat:def.stat,
+      return {slot,kind,id:t.id,name:def.name.replace('{v}',v?v.name:''),venue:t.venue,stat:def.stat,unit:def.unit||'',
         goal:def.goal,progress:Math.min(def.goal,progress(kind,t)),done:t.done,claimed:t.claimed,
         reward:{...def.reward,...(kind==='daily'?{activity:ACTIVITY}:{})}};
     });

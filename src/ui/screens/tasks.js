@@ -1,5 +1,6 @@
 // 每日 / 每周任务：上面一条活跃度线，线上 5 个宝箱节点；下面两列任务条。页签在页眉左侧。
 // 活跃度只属于每日任务（每天清零）：每周页签不出活跃度线和宝箱，只留一行「多久后刷新」。
+// 进度 value / goal 已经是任务自己的单位（分钟、秒或个数），unit 不为空时跟在数字后面。
 // 任务奖励读 rewards（[{kind,amount,gear?}]，金币、泳券、经验、物品都可能有），没有时退回 reward；活跃度 points 为 0 不写。
 // 可领取的任务行和能开的宝箱各有一枚强调色标记，其余都是中性的。
 // 动作：tab(daily|weekly) / claim-task(<id>) / go(<跳转>) / swap(<id>，看广告换一条，d.swapsLeft>0 才有) / claim-node(<活跃度>) / close
@@ -22,7 +23,7 @@ function task(t,swaps){
     :t.state==='done'?`<i class="tdone">${icon('check')}</i>`
     :`${t.swap&&swaps>0?`<button class="tap tswap" data-act="swap" data-arg="${t.id}" aria-label="看广告换一条"><i class="adtag"></i>${icon('refresh')}</button>`:''}${t.go?btn('前往',{kind:'plain',size:'sm',act:'go',arg:t.go}):''}`;
   return `<li class="${cx('trow',t.state)}"><span class="trow-ic">${glyph(t.icon)}</span>
-<span class="trow-main"><span class="trow-top"><b class="trow-name">${esc(t.name)}</b><span class="trow-val n">${fmt(Math.min(t.value,t.goal))}/${fmt(t.goal)}</span></span>
+<span class="trow-main"><span class="trow-top"><b class="trow-name">${esc(t.name)}</b><span class="trow-val n">${fmt(Math.min(t.value,t.goal))}/${fmt(t.goal)}${t.unit?' '+esc(t.unit):''}</span></span>
   <span class="trow-prog">${bar(t.value,t.goal,{kind:t.state==='doing'?'':'acc'})}<span class="trow-gain">${gains(t.rewards&&t.rewards.length?t.rewards:[t.reward])}${t.points>0?gain('bolt',t.points,'+'):''}</span></span></span>
 <span class="trow-side">${side}</span></li>`;
 }

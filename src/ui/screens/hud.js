@@ -24,7 +24,7 @@ const pips=p=>Math.round(Math.max(0,Math.min(1,p.rhythm||0))*PIPS);
 const gearText=d=>d.pace&&d.pace.gearName||ZONE[d.speed.zone]||'';
 const cls=d=>{const p=d.pace||{};return cx('spd','zone-'+d.speed.zone,p.gear!=null&&'gear-'+p.gear,p.winded&&'winded',pips(p)>=PIPS&&'flow');};
 const lapText=d=>`第 ${d.lap.index} ${d.venue.loop?'圈':'趟'} ${Math.floor(d.lap.value)}/${d.lap.length}`;
-const taskText=t=>`${Math.floor(t.value)}/${t.goal}`;
+const taskText=t=>`${Math.floor(t.value)}/${t.goal}${t.unit?' '+t.unit:''}`;
 
 // 速度：大号数字 + 一排斜刻度（亮到当前速度，巡航上限以后的一段换色，头上顶一小格的是本次最高）+ 挡位和划频。
 // 刻度下面一行细线：左边六格是节奏（攒满变强调色），右边一根是冲刺体力（冲刺时是强调色，岔气时变红）。
@@ -94,7 +94,7 @@ export function updateHud(node,d){
  *   achievement 成就达成 {name,text,reward}      → 右列
  *   coin        金币入账 {amount}                → 右列
  *   record      新纪录 {text}                    → 左列
- *   task        任务进度 {name,value,goal}       → 左列
+ *   task        任务进度 {name,value,goal,unit?} → 左列（value、goal 已按任务的单位给，unit 如「分钟」）
  *   combo       一行话 {text}                    → 正中，速度下方。五个字以内的当喝彩（强调色大字），长的当一句说明（白字）
  * 三个落点各是一个稳定的槽位：正中同一时刻只留一条，新的顶掉旧的；左右两列里同一种也只留一条，
  * 不同种的（成就和金币、纪录和任务）在列里上下排开，不会压在一起。

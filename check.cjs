@@ -1431,6 +1431,16 @@ function testModel(){
   const tasks=model.tasks(ads,{now:c.now()});
   assert(tasks.list.length===ads.tasks().daily.length&&tasks.list.every(t=>/^daily:\d$/.test(t.id)&&t.state==='doing'&&t.go&&t.goal>0));
   assert.deepStrictEqual(tasks.activity.nodes.map(n=>n.state),['locked','locked','locked','locked','locked']);
+  // Progress is told in the task's own unit: an hour of swimming reads 60/60 minutes, not 3,600/3,600.
+  const timed=Object.create(ads),drawn=ads.tasks();
+  timed.tasks=()=>({...drawn,daily:[{...drawn.daily[0],stat:'seconds',unit:'min',goal:300,progress:299,done:false},{...drawn.daily[1],stat:'streak',unit:'s',goal:90,progress:45.6}],
+    weekly:[{...drawn.weekly[0],stat:'seconds',unit:'min',goal:3600,progress:3600,done:true}]});
+  const told=t=>[t.value,t.goal,t.unit];
+  assert.deepStrictEqual(model.tasks(timed,{tab:'weekly',now:c.now()}).list.map(told),[[60,60,'分钟']]);
+  assert.deepStrictEqual(model.tasks(timed,{now:c.now()}).list.map(told),[[4,5,'分钟'],[45,90,'秒']]);
+  assert.deepStrictEqual(told(model.hudTask(timed)),[4,5,'分钟']);
+  assert(tasks.list.every(t=>typeof t.unit==='string'));
+  for(const t of [...M.tasks.DAILY,...M.tasks.WEEKLY])assert(t.stat==='seconds'?t.unit==='min'&&t.goal%60===0:t.stat==='streak'?t.unit==='s':!t.unit,t.id);
   // Seven days, today first; the seventh carries the band.
   const days=model.checkin(ads).days;
   assert(days.length===7&&days[0].state==='today'&&days.slice(1).every(x=>x.state==='future')&&days[6].big&&days[6].reward.kind==='gear');

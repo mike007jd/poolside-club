@@ -244,7 +244,7 @@ export const tasks={
     T('daily:1','完成 8 次蹬壁转身','laps',8,8,50,'claim',{rewards:[{kind:'coin',amount:50},{kind:'ticket',amount:1}]}),
     T('daily:2','连划达到 24 次','stroke',12,24,50,'doing'),
     T('daily:3','在听雨庭游 100 m','dist',45,100,60,'doing',{go:'venue:rain'}),
-    T('daily:4','瞬时速度达到 2.5 m/s','speed',2.4,2.5,50,'doing'),
+    T('daily:4','保持 1.8 m/s 以上一口气游 10 米','speed',6,10,50,'doing'),
     T('daily:5','签到 1 次','checkin',1,1,30,'done'),
     T('daily:6','佩戴 1 件腕饰','band',0,1,30,'doing',{go:'locker'}),
     T('daily:7','在商店买 1 件东西','shop',0,1,40,'doing',{go:'shop'})
@@ -253,7 +253,7 @@ export const tasks={
 // 每周任务（预览页切到每周页签时用这一组）
 export const weeklyTasks=[
   T('weekly:0','本周完成 120 趟','laps',52,120,350,'doing',{points:0,swap:false}),
-  T('weekly:1','本周累计游泳 60 分钟','time',3600,3600,400,'claim',{points:0}),
+  T('weekly:1','本周累计游泳 60 分钟','time',60,60,400,'claim',{points:0,unit:'分钟'}),
   T('weekly:2','本周累计游 3,000 m','dist',1312,3000,400,'doing',{points:0,swap:false}),
   T('weekly:3','本周完成 20 条每日任务','tasks',9,20,300,'doing',{points:0,swap:false,rewards:[{kind:'coin',amount:300},{kind:'ticket',amount:2},{kind:'xp',amount:200}]})
 ];

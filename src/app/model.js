@@ -88,12 +88,19 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now()}={}){
   };
 }
 
+// 任务进度按任务自己的单位给：统计项按秒记，「游泳 60 分钟」的进度条和数字是 12/60 分钟，不是 720/3600。
+const TASK_UNIT={min:[60,'分钟'],s:[1,'秒']};
+function taskProgress(t){
+  const [per,unit]=TASK_UNIT[t.unit]||[1,''];
+  return {value:shown(t.progress/per,''),goal:t.goal/per,unit};
+}
+
 // ——— 2. 泳中 HUD ———
 const GEARS=['滑行','巡航','加速','冲刺'];
 // 泳中任务条：今天第一条还没做完的任务。
 function hudTask(club){
   const t=club.tasks().daily.find(x=>!x.done);
-  return t?{name:'每日 · '+t.name,value:shown(t.progress,''),goal:t.goal}:null;
+  return t?{name:'每日 · '+t.name,...taskProgress(t)}:null;
 }
 // session: club.session()；本次里程、趟数、金币以运营层为准（刷新页面后 game.s 会归零，存档里的这次入馆不会）。
 function hud(s,club,{session,task=null,hint=''}={}){
@@ -220,7 +227,7 @@ function tasks(club,{tab='daily',now=Date.now()}={}){
   const row=x=>{
     const state=x.claimed?'done':x.done?'claim':'doing';
     return {id:x.kind+':'+x.slot,name:x.name,icon:TASK_ICON[x.stat]||'tasks',
-      value:shown(x.progress,''),goal:x.goal,points:x.reward.activity||0,
+      ...taskProgress(x),points:x.reward.activity||0,
       reward:{kind:'coin',amount:x.reward.coins},rewards:rewards(club,x.reward),state,
       swap:x.kind==='daily'&&state==='doing'&&!club.offer('task_swap',{slot:x.slot}),
       go:state==='doing'?taskGo(x):''};
