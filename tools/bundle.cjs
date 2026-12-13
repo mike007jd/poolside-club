@@ -22,9 +22,11 @@ const imageLoaders=Object.fromEntries(['.webp','.png','.jpg','.jpeg','.gif','.sv
 
 // config 原样交给 platform-web 的 boot()：{assets: 资源清单, ads: {rewarded, interstitial}}。
 // 试玩版在入口前多一行模拟广告宿主；发行入口里没有这一行，playtest.cjs 不会进入发行脚本。
-function entry(config,playtest){
-  return (playtest?"require('../playtest.cjs')();\n":'')+
-    "require('./platform-web.js').boot("+JSON.stringify({...config,playtest:!!playtest})+');';
+// 开发版（dev）把 boot() 的结果交给逐帧步进句柄 tools/debug-handle.cjs，取景工具 tools/closeup.cjs 靠它定格；
+// 发行入口同样没有这一层，句柄不会进入发行脚本。
+function entry(config,playtest,dev){
+  const boot="require('./platform-web.js').boot("+JSON.stringify({...config,playtest:!!playtest})+')';
+  return (playtest?"require('../playtest.cjs')();\n":'')+(dev?"require('../tools/debug-handle.cjs')("+boot+')':boot)+';';
 }
 // 返回 {js, inputs, files}；files 是 JS 里 import 的图片（相对产物根目录的路径与内容）。
 async function script(contents,{minify=true,globalName,dir=src}={}){
@@ -57,14 +59,16 @@ function uiImages(dir=src){
   })(base);
   return list;
 }
-async function bundle({config={},playtest=false,minify=true}={}){
-  const [game,css]=await Promise.all([script(entry(config,playtest),{minify}),styles({minify})]);
+async function bundle({config={},playtest=false,dev=false,minify=true}={}){
+  const [game,css]=await Promise.all([script(entry(config,playtest,dev),{minify}),styles({minify})]);
   return {...game,css};
 }
 
-// 发行包里不得出现的内容：试玩版模拟广告，以及界面预览用的假数据 src/ui/fixtures.js。
+// 发行包里不得出现的内容：试玩版模拟广告、开发版的逐帧步进句柄，以及界面预览用的假数据 src/ui/fixtures.js。
 // 假数据按它独有的中文字面量识别（别处源码也用到的词不算）。
 const PLAYTEST_MARKS=['本地试玩 · 广告测试','模拟激励广告','模拟插屏广告'];
+// 句柄对象的 kind 字段，压缩后仍在。
+const DEV_MARKS=['poolside-frame-stepper'];
 function fixtureMarks(){
   const fixtures=path.join(src,'ui','fixtures.js'),text=fs.readFileSync(fixtures,'utf8');
   const others=[];
@@ -84,7 +88,8 @@ function fixtureMarks(){
 function forbidden(code){
   const found=[];
   for(const m of PLAYTEST_MARKS)if(code.includes(m))found.push('试玩模拟广告：'+m);
+  for(const m of DEV_MARKS)if(code.includes(m))found.push('开发版逐帧步进句柄：'+m);
   for(const m of fixtureMarks())if(code.includes(m))found.push('界面假数据 fixtures.js：'+m);
   return found;
 }
-module.exports={bundle,script,styles,uiImages,entry,forbidden,PLAYTEST_MARKS};
+module.exports={bundle,script,styles,uiImages,entry,forbidden,PLAYTEST_MARKS,DEV_MARKS};

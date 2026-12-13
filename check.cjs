@@ -949,6 +949,11 @@ async function testBundle(){
   const trial=await B.bundle({config:{assets:{},ads:{}},playtest:true});
   assert.deepStrictEqual(B.forbidden(release.js),[],'release bundle carries playtest or fixture code');
   assert(B.PLAYTEST_MARKS.every(m=>trial.js.includes(m))&&!release.inputs.includes('playtest.cjs'));
+  // The frame-stepping handle behind tools/closeup.cjs ships only in `node build.cjs --dev`.
+  const dev=await B.bundle({config:{assets:{},ads:{}},dev:true});
+  assert(dev.inputs.includes('tools/debug-handle.cjs')&&B.DEV_MARKS.every(m=>dev.js.includes(m))&&B.forbidden(dev.js).length===B.DEV_MARKS.length);
+  assert(!release.inputs.some(f=>f.startsWith('tools/'))&&!trial.inputs.includes('tools/debug-handle.cjs'));
+  assert(!B.DEV_MARKS.some(m=>release.js.includes(m)||trial.js.includes(m)),'release bundle carries the frame-stepping handle');
   for(const f of ['src/platform-web.js','src/hud.js','src/meta/index.js','src/platform/ads.js','src/unpack.js','libs/tiny-inflate.js'])
     assert(release.inputs.includes(f),f);
   assert(!release.inputs.some(f=>f.startsWith('src/ui/'))&&!release.js.includes('PoolThree=('),'three.js ships as its own script');

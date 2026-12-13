@@ -1,6 +1,8 @@
 // 构建发行目录 out/dist/poolside-club/ 与 TapTap 上传用的 zip。需要 npm ci 与 cwebp。
 //   node build.cjs             发行版：目录 + out/dist/poolside-club.zip
 //   node build.cjs --playtest  试玩版：out/dist/poolside-club-playtest/（模拟广告宿主、独立存档，不打 zip）
+//   node build.cjs --dev       开发版：目录名加 -dev，带逐帧步进句柄 game.debug（tools/debug-handle.cjs），
+//                              供取景工具 tools/closeup.cjs 定格拍特写；不打 zip，不能当发行包。
 //   node build.cjs --out <目录>  产物改写到 <目录>/ 下（默认 out/dist），不动别人正在用的 out/dist。
 // 资源是独立文件，运行时按需 fetch（需经 HTTP 打开，file:// 不行）。?venue=<id> 直接进该馆预览。
 'use strict';
@@ -12,8 +14,10 @@ process.chdir(__dirname);
 const pack=require('./tools/pack.cjs');
 const {bundle,uiImages,forbidden}=require('./tools/bundle.cjs');
 const {HANDS}=require('./src/hands.js');
-const playtest=process.argv.includes('--playtest');
-const NAME=playtest?'poolside-club-playtest':'poolside-club';
+const playtest=process.argv.includes('--playtest'),dev=process.argv.includes('--dev');
+const NAME='poolside-club'+(playtest?'-playtest':'')+(dev?'-dev':'');
+// 只有不带这两个参数的才是发行包：要过发行内容检查，并打 zip。
+const release=!playtest&&!dev;
 const outArg=process.argv.indexOf('--out');
 if(outArg>=0&&!process.argv[outArg+1])throw Error('--out 后面要跟输出目录');
 const DIST=outArg>=0?process.argv[outArg+1]:'out/dist',ROOT=path.join(DIST,NAME),ZIP=path.join(DIST,NAME+'.zip');
@@ -70,8 +74,8 @@ async function main(){
   for(const [type,hand] of Object.entries(HANDS))mesh(hand.asset,await pack.hands(min,type),'手部');
 
   const ads=adUnits();
-  const out=await bundle({config:{assets:manifest,ads},playtest});
-  const problems=playtest?[]:forbidden(out.js);
+  const out=await bundle({config:{assets:manifest,ads},playtest,dev});
+  const problems=release?forbidden(out.js):[];
   if(problems.length)throw Error('发行脚本含不该有的内容：\n'+problems.join('\n'));
   const threeFile=hashed(min,'three','js'),gameFile=hashed(out.js,'game','js'),cssFile=hashed(out.css,'ui/ui','css');
   write(threeFile,'/*!\n'+fs.readFileSync('libs/LICENSE','utf8')+'*/\n'+min,'脚本');
@@ -82,7 +86,7 @@ async function main(){
   for(const f of out.files)if(!fs.existsSync(path.join(ROOT,f.path)))write(f.path,Buffer.from(f.contents),'界面图片');
   sizes['界面图片']=sizes['界面图片']||0;
 
-  const title=playtest?'晴湾泳社 · 试玩':'晴湾泳社';
+  const title=playtest?'晴湾泳社 · 试玩':dev?'晴湾泳社 · 开发':'晴湾泳社';
   const html=`<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -113,7 +117,7 @@ async function main(){
   write('index.html',html,'index.html');
 
   // 再查一遍写出的全部文本文件。
-  if(!playtest)for(const f of [gameFile,cssFile,'index.html']){
+  if(release)for(const f of [gameFile,cssFile,'index.html']){
     const found=forbidden(fs.readFileSync(path.join(ROOT,f),'utf8'));
     if(found.length)throw Error(f+' 含不该有的内容：\n'+found.join('\n'));
   }
@@ -125,7 +129,7 @@ async function main(){
   for(const [kind,n] of Object.entries(sizes).sort((a,b)=>b[1]-a[1])){total+=n;console.log('  '+label(kind)+mb(n).padStart(9));}
   console.log('  '+label('合计')+mb(total).padStart(9),'（'+Object.keys(manifest).length+' 个运行时资源）');
   console.log('  TapTap 激励视频广告位',ads.rewarded?'已注入':'未配置（广告入口关闭）','；插屏',ads.interstitial?'已注入':'未配置');
-  if(playtest)return;
+  if(!release)return;
 
   fs.rmSync(ZIP,{force:true});
   execFileSync('zip',['-r','-X','-q','-9',path.basename(ZIP),NAME,'-x','*.DS_Store','*/._*'],{cwd:DIST});

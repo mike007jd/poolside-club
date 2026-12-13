@@ -35,8 +35,11 @@ const CATALOG=[
   ['nail_nude','nail','裸粉',1,'starter',0,{nail:'nude',color:'#e9a3a6'}],
   ['nail_tea','nail','奶茶',2,'shop',180,{nail:'tea',color:'#b08b7e'}],
   ['nail_red','nail','正红',2,'shop',280,{nail:'red',color:'#cc2a31'}],
+  ['nail_haze','nail','雾霾蓝',2,'shop',360,{nail:'haze',color:'#8fa3b8'}],
   ['nail_green','nail','墨绿',3,'shop',660,{nail:'green',color:'#1f5143'}],
-  ['nail_pearl','nail','珠光白',4,'shop',1400,{nail:'pearl',color:'#f1ece6'}]
+  ['nail_cherry','nail','车厘子',3,'shop',780,{nail:'cherry',color:'#7d1a2e'}],
+  ['nail_pearl','nail','珠光白',4,'shop',1400,{nail:'pearl',color:'#f1ece6'}],
+  ['nail_mermaid','nail','人鱼姬',4,'shop',1800,{nail:'mermaid',color:'#4fc4b4'}]
 ].map(([id,slot,name,rarity,source,value,look])=>({
   id,slot,name,rarity,source,value,price:source==='shop'?value:null,look,ready:!!look
 }));

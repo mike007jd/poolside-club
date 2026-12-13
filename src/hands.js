@@ -14,7 +14,10 @@ const NAILS={
   red:{name:'正红',color:[.6,.022,.03],cover:1,gloss:1,pearl:0},
   tea:{name:'奶茶',color:[.43,.255,.21],cover:1,gloss:.9,pearl:0},
   green:{name:'墨绿',color:[.012,.08,.052],cover:1,gloss:1,pearl:0},
-  pearl:{name:'珠光白',color:[.86,.83,.8],cover:1,gloss:1,pearl:1}
+  pearl:{name:'珠光白',color:[.86,.83,.8],cover:1,gloss:1,pearl:1},
+  cherry:{name:'车厘子',color:[.2,.008,.03],cover:1,gloss:1,pearl:0},
+  haze:{name:'雾霾蓝',color:[.2,.3,.43],cover:1,gloss:1,pearl:0},
+  mermaid:{name:'人鱼姬',color:[.1,.46,.5],cover:1,gloss:1,pearl:1}
 };
 const alias={m:'male',f:'female',milktea:'tea',white:'pearl',pink:'nude'};
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);

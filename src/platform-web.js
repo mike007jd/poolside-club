@@ -307,6 +307,8 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   listen(screen,'webglcontextrestored',()=>window.location.reload());
   globalThis.game={standby:game.standby,startRound:game.startRound,destroy};
   if(!paused)raf=window.requestAnimationFrame(tick);
+  // 返回值只有开发构建的逐帧步进句柄（tools/debug-handle.cjs）在用，发行入口不接。
+  return {game,render,club};
 }
 // Page entry. config comes from build.cjs: {assets: manifest, ads: {rewarded, interstitial}, playtest}.
 // ?venue=<id> opens that venue directly as a preview that neither reads nor writes the save.
