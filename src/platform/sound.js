@@ -61,8 +61,9 @@ function samples(assets,win){
 
 function audioBank(assets,win=window){
   // Relative mix is already in the assets so it survives fixed-volume mobile playback.
-  const gains={sweep:.86,whip:.88,pour:.98,serve:.85,touch:.94,trade_wind:.93,shoal:.88,humpback:.94,submerge:.76,shellbell:.67,breach:.68,atrium:.73,rill:.48,lazuli:.88,hull:.72,ice:.7,spring:.79,abyss:.93,boreal:.88,ochre:.86,award:.86,relay:.77,arc:1,swell:.88,drizzle:.94,eaves:.81,jade:.82,sea:.9,dusk:.9,left0:.905,left1:.87,left2:.945,right0:.905,right1:.87,right2:.945,air:.9,air2:.82,tumble:.83,plant:.89,surge:.91,dip:.9,subdip:.72,muffleL:.93,muffleR:.93,eddyL:.92,eddyR:.92,exhale:.78,surface:.69,deep:.75};
-  const beds={sunset:['sea','dusk'],rain:['drizzle','eaves','jade'],baths:['atrium','rill','lazuli'],station:['hull','abyss'],aurora:['ice','boreal'],canyon:['spring','ochre'],reef:['shoal','trade_wind']};
+  const gains={sweep:.86,whip:.88,pour:.98,serve:.85,touch:.94,trade_wind:.93,shoal:.88,moonlit:.91,moonpath:.91,humpback:.94,submerge:.76,shellbell:.67,breach:.68,atrium:.73,rill:.48,lazuli:.88,hull:.72,ice:.7,spring:.79,abyss:.93,boreal:.88,ochre:.86,award:.86,relay:.77,arc:1,swell:.88,drizzle:.94,eaves:.81,jade:.82,sea:.9,dusk:.9,left0:.905,left1:.87,left2:.945,right0:.905,right1:.87,right2:.945,air:.9,air2:.82,tumble:.83,plant:.89,surge:.91,dip:.9,subdip:.72,muffleL:.93,muffleR:.93,eddyL:.92,eddyR:.92,exhale:.78,surface:.69,deep:.75};
+  const beds={sunset:['sea','dusk'],rain:['drizzle','eaves','jade'],baths:['atrium','rill','lazuli'],station:['hull','abyss'],aurora:['ice','boreal'],canyon:['spring','ochre'],reef:['shoal','trade_wind'],tide:['moonlit','moonpath']};
+  const reef=id=>id==='reef'||id==='tide';
   const bank={},effects=samples(assets,win),loopKeys=['deep',...Object.values(beds).flat()];
   const songs=Object.values(beds).map(group=>group[group.length-1]);
   let submerged=0,ambient=false,music=false,suspended=false,room='sunset',travel=null,fade=0,sunPath=0,quiet=0,songCall=0;
@@ -86,15 +87,18 @@ function audioBank(assets,win=window){
     const weight=id=>room===id?1-fade:travel===id?fade:0;
     const garden=weight('rain'),baths=weight('baths'),sea=weight('sunset');
     submerged=mix;
-    const air=1-.937*mix,island=weight('reef');
+    const air=1-.937*mix,day=weight('reef'),night=weight('tide'),island=day+night;
     function gain(key,level){
       if(levels[key]===level)return;
       levels[key]=level;
       if(bank[key])levelOf(key);
     }
     // Let the long call rise through the water, then bring the score back gradually.
-    gain('shoal',(1-mix)*island);
-    gain('trade_wind',island*(1-.19*mix)*(1-.46*whale));
+    const score=(1-.19*mix)*(1-.46*whale);
+    gain('shoal',(1-mix)*day);
+    gain('trade_wind',score*day);
+    gain('moonlit',(1-mix)*night);
+    gain('moonpath',score*night);
     gain('sea',air*(1+.11*glint)*sea);
     gain('deep',mix*(1-island*(.35+.28*whale)));
     gain('hull',weight('station')*(1-.7*mix));
@@ -121,10 +125,11 @@ function audioBank(assets,win=window){
     if(venue!==room){
       travel=ambient||music?room:null;
       fade=travel?1:0;room=venue;
-      submerged=sunPath=quiet=songCall=0;
+      // A day/night switch in the guide should not bring a submerged player up for air.
+      if(!reef(room)||!reef(travel))submerged=sunPath=quiet=songCall=0;
     }
     ambient=water;music=song;
-    if(water&&room==='reef')effects.warm(['eddyL','eddyR','submerge','shellbell','humpback','breach']);
+    if(water&&reef(room))effects.warm(['eddyL','eddyR','submerge','shellbell','humpback','breach']);
     depth(submerged,sunPath,quiet,songCall);
     for(const key of loopKeys){
       if(wanted(key)){

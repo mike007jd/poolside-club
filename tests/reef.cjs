@@ -145,7 +145,15 @@ function circuit(){
   while(course('daily',c.today).venue!=='reef')w.wait(86400);
   assert(c.admit('reef','daily'));
   assert(!c.ledger.tide&&!c.setTide(false));
-  c.leave();assert(c.ledger.tide&&c.setTide(false));
+  const rooms=[];
+  const soundings=createGame({play(){},stop(){},layers:(a,b,id)=>rooms.push(id)},c);
+  assert.equal(soundings.s.soundscape,'reef');
+  c.leave();assert(c.ledger.tide);
+  soundings.show(REEF);assert(c.admit('reef')&&soundings.dive());
+  soundings.input('down',.3,.5,4);soundings.input('up',.3,.6,4);
+  assert.deepEqual(rooms,['tide','tide','tide']);
+  assert(c.setTide(false));soundings.audio();assert.equal(rooms.at(-1),'reef');
+  c.leave();
 }
 function daily(){
   const w=fresh(),g=w.game;

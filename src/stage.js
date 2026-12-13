@@ -7,7 +7,8 @@ const breast=require('./breaststroke.js');
 const reef=require('./reef-route.js');
 function createStage(sound,club){
   const settings=club.settings;
-  const s={club,music:settings.music,ambient:settings.ambient,clock:0};
+  const s={club,music:settings.music,ambient:settings.ambient,clock:0,
+    get soundscape(){return this.reef&&club.ledger.tide?'tide':this.venue.id;}};
   let motion;
   function install(create){
     if(!motion)motion=create(sound,s);
@@ -38,7 +39,7 @@ function createStage(sound,club){
   function show(venue){
     if(sound.depth)sound.depth(0);
     enter(venue);s.stage='gallery';
-    sound.layers(s.ambient,s.music,venue.id);
+    sound.layers(s.ambient,s.music,s.soundscape);
   }
   // Into the water of the venue on screen, or back into it from a pause. The club must have admitted the player.
   function dive(){
@@ -50,7 +51,7 @@ function createStage(sound,club){
       s.water.tick(s,0);
     }
     cancel();s.stage='swim';
-    sound.layers(s.ambient,s.music,s.venue.id);
+    sound.layers(s.ambient,s.music,s.soundscape);
     return true;
   }
   function pause(){
@@ -74,7 +75,7 @@ function createStage(sound,club){
   function audio(){
     const set=club.settings;
     s.ambient=set.ambient;s.music=set.music;
-    sound.layers(s.ambient,s.music,s.venue.id);
+    sound.layers(s.ambient,s.music,s.soundscape);
   }
   function enter(venue){
     const end=venue.length/2-.82;

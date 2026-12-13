@@ -46,6 +46,16 @@ async function verify(){
   assert(music.volume<base*.6&&water.volume<under*.65);
   bank.pause();bank.resume();assert(music.volume<base*.6);
   bank.depth(1);assert.equal(music.volume,base);
+  assert.equal(voices('moonpath.mp3').length,0);
+  bank.layers(true,true,'tide');bank.step(.23);
+  const waves=voices('moonlit.mp3')[0],piano=voices('moonpath.mp3')[0];
+  assert(waves.muted&&music.volume>0&&piano.volume>0&&water.volume===under);
+  bank.step(.36);assert(music.paused&&voices('shoal.mp3')[0].paused);
+  bank.depth(0);
+  assert(!waves.muted&&!waves.paused&&piano.volume>0);
+  bank.layers(true,false);assert(piano.paused&&!waves.paused);
+  bank.layers(true,true,'reef');bank.step(.57);
+  assert(waves.paused&&piano.paused&&!music.paused&&!voices('shoal.mp3')[0].paused);
   bank.play('eddyL',.5,.93);
   pending.eddyL(true);await next();
   assert.equal(voices('blob:eddyL')[0].preservesPitch,false);

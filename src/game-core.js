@@ -83,7 +83,7 @@ function createMotion(sound,s){
   function startRound(){
     if(s.mode!=='idle'||s.stage!=='swim'||club.active!==s.venue.id)return;
     s.mode='swim';s.started=s.time;lengthAt=s.advance>0?null:s.time;
-    sound.layers(s.ambient,s.music,s.venue.id);
+    sound.layers(s.ambient,s.music,s.soundscape);
   }
   // Every stroke input is one beat, whether or not an arm is free to take it. Two short
   // alternating gaps in a row quicken both arms. Even gaps build the rhythm that makes quick

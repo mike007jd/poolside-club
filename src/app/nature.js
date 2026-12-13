@@ -32,7 +32,7 @@ function speciesCard(data,player){
     value:count,venue:venue('reef').name,player:player?.name||'晴湾泳友',summary:fact,
     message:'《晴湾泳社》我在鲸歌岛遇见了'+f.name+'，已经发现 '+count+' 种海洋生物。'+fact};
 }
-function naturePanel({s,host,view,club,open,close,top,image,goFromClub,record,say,refresh}){
+function naturePanel({s,host,view,club,audio,open,close,top,image,goFromClub,record,say,refresh}){
   const page=()=>guidePage(club,top(),image,host.photos?.list());
   function select(id){
     if(!club.nature().list.some(f=>f.id===id))return;
@@ -50,6 +50,7 @@ function naturePanel({s,host,view,club,open,close,top,image,goFromClub,record,sa
     tide(){
       if(!club.setTide(!club.ledger.tide))return;
       view.invalidate?.();
+      if(s.reef)audio();
       say(club.ledger.tide?'鲸歌岛已入夜':'鲸歌岛已切回白天','good');
       record('nature',{action:'tide',enabled:club.ledger.tide});
     },

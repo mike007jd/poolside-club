@@ -91,7 +91,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const top=()=>panels[panels.length-1];
   const close=()=>{panels.pop();};
   const camera=cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh});
-  const nature=naturePanel({s,host,view,club,open,close,top,image,goFromClub,record,say,refresh});
+  const nature=naturePanel({s,host,view,club,audio:game.audio,open,close,top,image,goFromClub,record,say,refresh});
   const logbook=journalPanel({club,open,close,top,scenic,host,claimOrDouble,refresh,record});
   const letters=letterPanel({club,top,open,close,join,record,image,claimOrDouble});
   const archive=archivePanel({cloud:host.archive,club,top,open,close,pop,refresh,say});
