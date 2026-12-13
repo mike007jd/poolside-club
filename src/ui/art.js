@@ -7,11 +7,12 @@ export function handArt({hand='female',cls=''}={}){
 }
 
 /**
- * 腕饰图。item 需要 id 和 slot('band'|'watch')；ready 为 false（运营层里还没有模型的款）时显示剪影。
- * 有图的款式见 ui.css 的 .g-<id>，新增一款 = 放一张 img/band-<id>.webp 并加一条规则。
+ * 腕饰图。item 需要 id 和 slot('band'|'watch')；ready 为 false（运营层里还没有模型的款）或还没有图时显示剪影。
+ * 新增一款 = 放一张 img/band-<id>.webp，在 ui.css 加一条 .g-<id>，并把 id 记进 HAS_ART。
  */
+const HAS_ART=['deep_weave','coral_cord','jade_ring','tide_chain','corona','aurora_trail','moon_well'];
 export function gearArt(item,cls=''){
-  const soon=item.ready===false;
+  const soon=item.ready===false||HAS_ART.indexOf(item.id)<0;
   return `<i class="art art-gear ${soon?'g-soon g-soon-'+(item.slot==='watch'?'watch':'band'):'g-'+item.id}${cls?' '+cls:''}"></i>`;
 }
 

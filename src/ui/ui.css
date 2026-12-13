@@ -43,6 +43,8 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw)}
 /* 所有可点元素都带 .tap：单类名的重置，后面的组件类按书写顺序覆盖它 */
 .tap{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;pointer-events:auto;-webkit-appearance:none;appearance:none;text-align:inherit}
 .tap:disabled{cursor:default}
+/* 凡是能点的，按下都先暗一下；按钮、入口等另有下沉 */
+.tap:active,.tap.is-press{filter:brightness(.84)}
 .pc-layer{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;z-index:1}
 .pc-layer[data-layer=panel]{z-index:2}
 .pc-layer[data-layer=pop]{z-index:3}

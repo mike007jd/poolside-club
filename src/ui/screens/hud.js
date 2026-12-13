@@ -51,7 +51,7 @@ export function renderHud(d){
 </div>
 ${d.task?`<div class="hud-task">${icon('tasks')}<span class="hud-task-n">${esc(d.task.name)}</span>${bar(d.task.value,d.task.goal,{kind:'sun',text:Math.floor(d.task.value)+'/'+d.task.goal})}</div>`:''}
 ${gauge(d.speed)}
-<div class="${cx('hud-combo',d.combo>=3&&'show',d.combo>=8&&'hot')}">${icon('flame')}<b class="n">${d.combo}</b><span>连划</span></div>
+<div class="${cx('hud-combo',d.combo>=3&&'show',d.combo>=8&&'hot',d.combo>=100&&'wide')}">${icon('flame')}<b class="n">${d.combo}</b><span>连划</span></div>
 <div class="hud-tr">${pill('coin',d.coins,{small:true,text:'+'+num(d.coins)})}</div>
 ${d.hint?`<div class="hud-hint">${esc(d.hint)}</div>`:''}
 <div class="hud-fx"></div>
@@ -68,7 +68,7 @@ export function updateHud(node,d){
   q('.spd-knob').setAttribute('transform',`rotate(${(u*180).toFixed(1)} 100 100)`);
   q('.spd-bestt b').textContent=s.best.toFixed(1);
   q('.spd-spm b').textContent=s.spm;
-  const c=q('.hud-combo');c.classList.toggle('show',d.combo>=3);c.classList.toggle('hot',d.combo>=8);c.querySelector('b').textContent=d.combo;
+  const c=q('.hud-combo');c.classList.toggle('show',d.combo>=3);c.classList.toggle('hot',d.combo>=8);c.classList.toggle('wide',d.combo>=100);c.querySelector('b').textContent=d.combo;
 }
 
 /**
