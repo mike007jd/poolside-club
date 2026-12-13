@@ -66,7 +66,7 @@ async function bundle({config={},playtest=false,dev=false,minify=true}={}){
 
 // 发行包里不得出现的内容：试玩版模拟广告、开发版的逐帧步进句柄，以及界面预览用的假数据 src/ui/fixtures.js。
 // 假数据按它独有的中文字面量识别（别处源码也用到的词不算）。
-const PLAYTEST_MARKS=['本地试玩 · 广告测试','模拟激励广告','模拟插屏广告'];
+const PLAYTEST_MARKS=['本地试玩 · 广告测试','模拟激励广告','模拟插屏广告','模拟 TapTap 账号'];
 // 句柄对象的 kind 字段，压缩后仍在。
 const DEV_MARKS=['poolside-frame-stepper'];
 function fixtureMarks(){

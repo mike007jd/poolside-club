@@ -71,13 +71,13 @@ function chest(club,now){
   const wait=p.reason==='cap'?untilTomorrow(now):p.reason==='cooldown'?p.wait:0;
   return {state:wait?'wait':'ad',coins:lo+'–'+hi,seconds:wait,left:p.left};
 }
-function lobby(club,{selected,thumb=()=>'',now=Date.now()}={}){
+function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
   const w=club.wallet(),l=club.level(),b=club.badges(),ads=adsOn(club);
   const venues=club.venues().map(v=>venue(club,v,thumb)),on=venues.find(v=>v.id===selected)||venues[0];
   const cap=l.level>=l.max;
   return {
-    // 没有账号系统：昵称留空，头像位置只有等级和经验。
-    player:{name:'',hand:club.ledger.hand,level:l.level,xp:cap?1:l.into,xpNext:cap?1:l.need},
+    // 昵称和头像来自宿主账号（TapTap 授权后才有）；没有时昵称留空，头像位置是手型图，旁边只有等级和经验。
+    player:{name:player&&player.name||'',avatar:player&&player.avatar||'',hand:club.ledger.hand,level:l.level,xp:cap?1:l.into,xpNext:cap?1:l.need},
     wallet:{coins:w.coins,tickets:w.tickets},
     vip:w.vip,ticketCost:on.free?0:1,
     venues,selected:on.id,

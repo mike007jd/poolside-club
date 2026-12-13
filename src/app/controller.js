@@ -9,7 +9,7 @@
 //            可选 patchHud(node,d)、updateLobby(node,d)、updateTopup(node,d)、updateLoading(node,d)：就地更新，返回 false 表示做不到
 //   view     {prepare(venue, swim)}：按需加载，返回 Promise，已就绪时返回空
 //   sound    {play(key, gain)}
-//   host     {now(), thumb(venueId), vibrate(type), canVibrate, version, suspended()}
+//   host     {now(), thumb(venueId), vibrate(type), canVibrate, version, suspended(), player() → {name, avatar} 或 null}
 //
 // 三层：base 是大厅或泳中 HUD；panels 是面板栈（暂停 → 设置，关闭后回到上一层）；pops 是弹窗队列，逐个处理。
 // 按需加载时弹窗层是「加载中」（不进队列，队列里有弹窗时让弹窗先）；取不到就排一张「载入失败」。
@@ -48,7 +48,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     drawn[layer]=name||'';nodes[layer]=node;
   }
   function drawLobby(){
-    const d=M.lobby(club,{selected,thumb,now:now()}),seconds=d.chest?d.chest.seconds:0;
+    const d=M.lobby(club,{selected,thumb,now:now(),player:host.player?host.player():null}),seconds=d.chest?d.chest.seconds:0;
     // 宝箱倒计时每秒在变：能就地改就不重建整个大厅，做不到时十秒重建一次。
     const still=d.chest?{...d,chest:{...d.chest,seconds:0}}:d;
     const key='renderLobby\n'+JSON.stringify(still);

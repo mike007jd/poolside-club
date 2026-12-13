@@ -1399,6 +1399,77 @@ function testTapHost(){
   assert.deepStrictEqual(readCapsule({...view,navigator:{userAgent:'Mozilla/5.0 TapTap/2.80'}},{right:44,top:8}),
     {left:844-44-88,top:16,right:844-44,bottom:50,width:88,height:34});
 }
+// The player's TapTap name and picture: probed at every step, silent whenever a step is missing or fails.
+function testTapPlayer(){
+  const {createPlayer,cleanName,cleanAvatar}=require('./src/platform/tap.js');
+  const user={nickName:'  阿澈\u200b<b>x</b>\n ',avatarUrl:'https://img.example.com/avatar/abc/46'};
+  const rect={left:24,top:12,width:36,height:36};
+  function host({granted=false,answer={userInfo:user},...over}={}){
+    const log={settings:0,infos:[],buttons:[],destroyed:0,timers:[]};
+    const tap={
+      getSetting(o){log.settings++;o.success({authSetting:granted?{'scope.userInfo':true}:{}});},
+      getUserInfo(o){log.infos.push(o);granted?o.success({userInfo:user}):o.fail({errCode:6});},
+      createUserInfoButton(o){
+        const b={o,onTap(f){b.tap=()=>f(typeof answer==='function'?answer():answer);},show(){},destroy(){log.destroyed++;}};
+        log.buttons.push(b);return b;
+      },...over};
+    for(const k in tap)if(tap[k]===undefined)delete tap[k];
+    const changes=[];
+    const win={tap,setTimeout(f,ms){log.timers.push([f,ms]);return log.timers.length;},clearTimeout(){}};
+    return {log,changes,player:createPlayer(win,info=>changes.push(info))};
+  }
+  // Authorised before: fetched silently at start, without credentials, cleaned up.
+  let h=host({granted:true});
+  assert(h.player.get()===null);h.player.start();
+  assert.deepStrictEqual(h.player.get(),{name:'阿澈<b>x</b>',avatar:'https://img.example.com/avatar/abc/132'});
+  assert(h.log.settings===1&&h.log.infos.length===1&&h.log.infos[0].withCredentials===false&&h.changes.length===1&&!h.log.buttons.length);
+  // With the name in hand a tap on the picture is the lobby's own again.
+  assert(h.player.request(rect)===false&&!h.log.buttons.length);
+  // Not authorised: nothing is fetched and nothing is shown until the player taps the picture.
+  h=host();h.player.start();
+  assert(h.player.get()===null&&h.log.settings===1&&!h.log.infos.length&&!h.log.buttons.length&&!h.changes.length);
+  // The tap puts the host's own button over the picture, once; the player's tap on that brings the name.
+  assert(h.player.request(rect)===true&&h.player.request(rect)===true&&h.log.buttons.length===1&&h.player.asking);
+  const style=h.log.buttons[0].o.style;
+  assert(h.log.buttons[0].o.withCredentials===false&&style.left===24&&style.top===12&&style.width===36&&style.height===36);
+  h.log.buttons[0].tap();
+  assert(h.player.get().name==='阿澈<b>x</b>'&&h.log.destroyed===1&&!h.player.asking&&h.changes.length===1&&h.player.request(rect)===false);
+  // Refused (103): the button goes and this session does not ask again.
+  h=host({answer:{errCode:103,errMsg:'auth deny'}});h.player.start();
+  assert(h.player.request(rect)===true);h.log.buttons[0].tap();
+  assert(h.player.get()===null&&h.log.destroyed===1&&h.player.request(rect)===false&&h.log.buttons.length===1&&!h.changes.length);
+  // Left alone, the button is taken away after a while (or when the player does something else) and may be asked for again.
+  h=host();assert(h.player.request(rect)===true&&h.log.timers.length===1&&h.log.timers[0][1]>=5000);
+  h.log.timers[0][0]();assert(h.log.destroyed===1&&!h.player.asking);
+  assert(h.player.request(rect)===true);h.player.dismiss();assert(h.log.destroyed===2&&h.log.buttons.length===2);
+  // Missing pieces: no host, no settings call, no button call, calls that throw. All fall back without a word.
+  for(const win of [{},{tap:{}},{tap:{getUserInfo(){throw Error('x');},getSetting(){throw Error('x');},createUserInfoButton(){throw Error('x');}}}]){
+    const p=createPlayer(win);p.start();
+    assert(p.get()===null&&p.request(rect)===false&&!p.asking);p.dismiss();
+  }
+  h=host({granted:true,getSetting:undefined});h.player.start();assert(h.player.get()===null&&!h.log.infos.length);
+  h=host({createUserInfoButton:undefined});h.player.start();assert(h.player.request(rect)===false);
+  h=host({createUserInfoButton:()=>null});assert(h.player.request(rect)===false&&h.player.request(rect)===false);
+  assert(host().player.request(null)===false&&host().player.request({left:0,top:0,width:0,height:0})===false);
+  // No picture: the name alone. Neither: nothing. Only http(s) addresses are taken; long names are cut.
+  const only=u=>{const x=host({granted:true});const t={...user};Object.assign(user,u);x.player.start();Object.assign(user,t);return x.player.get();};
+  assert.deepStrictEqual(only({avatarUrl:''}),{name:'阿澈<b>x</b>',avatar:''});
+  assert.deepStrictEqual(only({nickName:'',avatarUrl:'javascript:alert(1)'}),null);
+  assert.deepStrictEqual(only({nickName:null}),{name:'',avatar:'https://img.example.com/avatar/abc/132'});
+  assert(cleanAvatar('data:image/png;base64,AAAA')===''&&cleanAvatar('https://a.example/x.png" onerror="x')===''&&cleanAvatar('http://a.example/x/0')==='http://a.example/x/132'&&cleanAvatar(7)==='');
+  assert([...cleanName('一二三四五六七八九十一二三四五')].length===12&&cleanName('一二三四五六七八九十一二三四五').endsWith('…')&&cleanName('😀'.repeat(12))==='😀'.repeat(12)&&cleanName(undefined)==='');
+  // The lobby is told the name and the picture; without them the name is empty and the hand stands in.
+  const club=createClub({now:()=>0});
+  assert.deepStrictEqual([model.lobby(club,{}).player.name,model.lobby(club,{}).player.avatar],['','']);
+  const told=model.lobby(club,{player:{name:'阿澈',avatar:'https://a.example/x/132'}}).player;
+  assert(told.name==='阿澈'&&told.avatar==='https://a.example/x/132'&&told.hand===club.ledger.hand);
+  // The controller reads it from the host each time the lobby is drawn.
+  let who=null;
+  const t=visit(createClub({now:()=>0,load:()=>({v:SAVE,hand:'male'})}),{host:{player:()=>who}});
+  assert(t.layer('base').d.player.name==='');
+  who={name:'阿澈',avatar:''};t.app.refresh();
+  assert(t.layer('base').d.player.name==='阿澈'&&t.layer('base').d.player.avatar==='');
+}
 async function testAssets(){
   const {createAssets}=require('./src/platform/assets.js');
   const manifest={wave:{url:'assets/wave.1.webp',size:3},hull:{url:'assets/hull.2.bin',size:4,mesh:{layout:[],start:4,size:4}}};
@@ -2155,7 +2226,7 @@ async function run(){
   testTables();testPaceTiers();testCalendar();testProfile();testStats();testLevel();testShop();testAds();testTaskDraw();testSignin();
   await testSwimmer();await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testEconomy();await testTrials();
   await testBundle();testModel();await testApp();testHudDriver();await testScreens();await testLoading();await testStreams();
-  await testAdHost();testTapHost();await testAssets();
+  await testAdHost();testTapHost();testTapPlayer();await testAssets();
   console.log('Verified meta layer, view models, controller flows, HUD driver, interface screens on real data, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless meshes and GPU rig');
   finished=true;
 }

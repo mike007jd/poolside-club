@@ -11,7 +11,7 @@ const {createClub}=require('./meta/index.js');
 const {unpack}=require('./unpack.js');
 const {createAssets}=require('./platform/assets.js');
 const {createAds}=require('./platform/ads.js');
-const {vibrate,canVibrate,readCapsule}=require('./platform/tap.js');
+const {vibrate,canVibrate,readCapsule,createPlayer}=require('./platform/tap.js');
 
 function localClub(preview,ads,playtest){
   const key=playtest?'poolside.playtest.v1':'poolside.club.v1';
@@ -232,12 +232,22 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   if(preview)await prepare([...skin(),'mineral']);
   const game=createGame(sound,club);
   let raf=0,last=0,elapsed=0,frames=0,batches=0,cap=2073600,off=false,paused=false;
-  const ui=UI.createUI(root,(act,arg)=>app.act(act,arg));
+  // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
+  const player=createPlayer(window,()=>{if(app)app.refresh();});
+  const ui=UI.createUI(root,(act,arg,element)=>{
+    if(act==='profile'&&!preview&&!club.busy&&!game.s.portrait){
+      const spot=element&&(element.querySelector('.pcard-av')||element);
+      if(spot&&player.request(spot.getBoundingClientRect())){ui.toast('再点一下头像，使用 TapTap 的头像和昵称');return;}
+    }
+    player.dismiss();
+    app.act(act,arg);
+  });
   const thumb=id=>{try{return assets.url('thumb_'+id);}catch(_){return '';}};
   const app=createApp({club,game,ui,screens:UI,view:render,sound,host:{
     thumb,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
-    suspended:()=>paused||document.hidden
+    suspended:()=>paused||document.hidden,player:()=>player.get()
   }});
+  if(!preview)player.start();
   const listeners=[];
   function listen(o,e,f){o.addEventListener(e,f,{passive:false});listeners.push(()=>o.removeEventListener(e,f));}
   // 宿主右上角的菜单胶囊（TapTap）：界面据此让位。安全区从 env() 读，不在 TapTap 里得到 null，界面按没有胶囊排。
@@ -315,7 +325,7 @@ async function mount(assets,preview=false,{playtest=false,ads:units={}}={}){
   listen(window,'resize',resize);listen(document,'visibilitychange',syncPause);
   listen(window,'blur',()=>game.cancel());
   function destroy(){
-    if(off)return;off=closed=true;ads.cancel();
+    if(off)return;off=closed=true;ads.cancel();player.dismiss();
     window.cancelAnimationFrame(raf);for(const f of listeners)f();
     game.cancel();club.flush();sound.dispose();render.destroy();
     root.remove();probe.remove();

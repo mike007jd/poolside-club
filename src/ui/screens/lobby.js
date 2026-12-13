@@ -4,7 +4,7 @@
 //   底部右 免费宝箱；下面是入水
 // 动作：profile / topup(coin|ticket) / open(<系统 id>) / chest / venue(<馆 id>) / join / trial / locked / banner
 // 没有数据就整块不出的东西（版面在它们缺席时照样成立）：
-//   player.name 昵称；banner 活动横幅；chest 免费宝箱；entries.rank 不为真时没有排行入口；
+//   player.name 昵称、player.avatar 头像地址（宿主账号的，可能没有：没有昵称不占位，没有头像或图片加载失败显示手型图）；banner 活动横幅；chest 免费宝箱；entries.rank 不为真时没有排行入口；
 //   topup.coin / topup.ticket 不为真时金币 / 泳券旁没有「+」，也点不动。
 // 宝箱倒计时每秒在变：用 updateLobby(node, d) 就地改，不重建大厅。
 import {el,esc,num,clock,cx} from '../dom.js';
@@ -46,8 +46,8 @@ export function renderLobby(d){
   const node=el(`<div class="scr lobby">
 <div class="lob-top">
   <button class="tap pcard" data-act="profile">
-    <span class="pcard-av">${handArt(p)}</span>
-    <span class="pcard-info">${p.name?`<b class="pcard-name">${esc(p.name)}</b>`:''}
+    <span class="pcard-av">${handArt(p)}${p.avatar?'<img class="pcard-img" alt="" referrerpolicy="no-referrer" decoding="async" draggable="false">':''}</span>
+    <span class="pcard-info">${p.name?'<b class="pcard-name"></b>':''}
       <span class="pcard-row"><b class="pcard-lv n">Lv.${p.level}</b>${bar(p.xp,p.xpNext,{kind:'xp'})}</span></span>
   </button>
   ${pill('coin',d.wallet.coins,{act:t.coin?'topup':''})}${d.vip?pill('ticket',0,{text:'畅游'}):pill('ticket',d.wallet.tickets,{act:t.ticket?'topup':''})}
@@ -63,6 +63,14 @@ export function renderLobby(d){
   <nav class="lob-nav">${NAV.filter(([id])=>id!=='rank'||e.rank).map(([id,label])=>nav(id,label,id,b[id])).join('')}</nav>
   <div class="join">${joinButton(d,v,t)}</div>
 </div></div>`);
+  // 昵称和头像地址来自宿主账号，不可信：昵称走 textContent，地址走属性，都不拼进 HTML。
+  // 头像是跨域图，只当 <img> 显示；取不到就摘掉，露出底下的手型图。
+  const name=node.querySelector('.pcard-name'),img=node.querySelector('.pcard-img');
+  if(name)name.textContent=p.name;
+  if(img){
+    img.onerror=()=>img.remove();
+    img.src=p.avatar;
+  }
   // 窄屏下场馆条可横向滑动：挂上页面后、以及横竖屏或窗口尺寸变化后，把选中的馆滚到可见处
   const strip=node.querySelector('.vsel-strip'),on=node.querySelector('.vcard.on');
   if(strip&&on){

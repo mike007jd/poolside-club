@@ -28,7 +28,7 @@
 
 - `npm run build` 生成目录 `out/dist/poolside-club/`（`index.html`、`three.*.js`、`game.*.js`、`ui/ui.*.css`、界面图片 `ui/img/`、资源 `assets/`）和 TapTap 上传包 `out/dist/poolside-club.zip`（zip 根下只有这一个文件夹），并打印各类资源体积与 zip 大小，zip 超过 25 MB 时预警。资源按需 `fetch`，需经 HTTP 打开（`file://` 不行），用 WebGL 2 浏览器横屏打开。
 - `?venue=<id>`（`sunset` `rain` `baths` `station` `aurora` `canyon`）直接进该馆独立预览，不读写存档。
-- `node build.cjs --playtest` 另建 `out/dist/poolside-club-playtest/`，带模拟广告宿主与独立存档，测试看完和取消两种回调；发行脚本不含这段代码。
+- `node build.cjs --playtest` 另建 `out/dist/poolside-club-playtest/`，带模拟广告宿主与独立存档，测试看完和取消两种回调；发行脚本不含这段代码。地址带 `?player=<昵称>` 时还会装一个模拟的 TapTap 账号，看大厅左上角有昵称和头像时的排版（`&avatar=none` 没头像、`&avatar=bad` 头像取不到、`&auth=ask` 未授权、`&auth=deny` 拒绝授权）。
 - 打包用 esbuild，入口是 `src/platform-web.js` 的 `boot()`；CommonJS 源码与 `src/ui/` 的 ES module 可以互相引用，`libs/three.js` 作为独立脚本加载。
 - 分层：`src/game-core.js` 只管玩法模拟（展厅镜头 / 泳中 / 暂停三态，对外是 `show` `dive` `pause` `audio` `input` `tick`）；`src/meta/` 是运营层；`src/ui/` 是 DOM 界面（数据进、节点出，点击上报 `data-act`）；[`src/app/`](src/app/) 把它们接起来：`model.js` 把运营层和玩法状态映射成各界面的入参，`controller.js` 决定显示哪个界面并把界面动作翻译成对运营层和玩法的调用，`hud.js` 逐帧驱动泳中 HUD。
 - `npm test` 校验动作、场馆几何、折返、运营层（统计、成就、任务、签到、商店、等级、广告点位、跨天、存档往返）、新号经济（模拟新手第一趟的成就数与金币上限、头半小时的等级与金币上限）、视图模型与控制器（首次选手、入馆扣券、暂停与离馆结算、领奖、购买佩戴、广告隔离、加载中的输入与后台、单馆预览）、真实界面函数在真实数据下的渲染（不漏字段，每个可点元素都有着落）、打包（模块解析、发行包不含试玩广告与界面假数据、界面图片路径）、三条广告宿主、TapTap 胶囊与振动、资源加载、模型还原与手部蒙皮。
@@ -45,5 +45,7 @@
 3. [Google H5 Ad Placement API](https://developers.google.com/ad-placement/apis/adbreak) 的 `window.adBreak`，核对 `adViewed` 与最终的 `viewed` 状态。
 
 正式包不内置渠道密钥或模拟广告，三条都不可用时运营层把所有广告入口当作不可用。[`src/platform/tap.js`](src/platform/tap.js) 另有 TapTap 振动与右上角菜单胶囊位置，供界面层取用。
+
+大厅左上角优先显示 TapTap 账号的头像和昵称（`createPlayer`，同在 `src/platform/tap.js`）：启动时已授权就静默取，没授权不弹东西，玩家点头像时才在头像位置盖一枚宿主的授权按钮；接口缺失、拒绝、失败或头像图取不到都回落到手型头像、不显示昵称。头像地址不存盘，每次启动重取。
 
 [前三馆的场景制作](art/realtime.py)使用 Blender 与 Cycles，后三馆用[参数化网格](src/expeditions.js)生成。六馆共享手部骨骼、实时倒影、折射、焦散和水花系统。女手是 Tripo 生成的模型，由 [`art/scan.cjs`](art/scan.cjs) 绑到同一副骨架上。岩壁和饰面使用 Poly Haven 的 CC0 素材 [Cliff Side](https://polyhaven.com/a/cliff_side)、[Rock Face 04](https://polyhaven.com/a/rock_face_04)、[Marble Cliff 04](https://polyhaven.com/a/marble_cliff_04)、[Marble 01](https://polyhaven.com/a/marble_01) 和 [Teak Veneer](https://polyhaven.com/a/teak_veneer)。[地形烘焙](art/alpine.cjs)与[材质打包](art/surfaces.cjs)仅在重新制作素材时运行，发行构建直接使用已压缩的资源。音轨使用 Stable Audio 3 制作。Powered by Stability AI。
