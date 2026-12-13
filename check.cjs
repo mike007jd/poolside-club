@@ -893,7 +893,7 @@ async function testClubFlow(){
   const settled=b.layer('panel').d;
   assert(b.view.panel==='result'&&b.view.base==='lobby'&&b.s.stage==='gallery'&&!club.active);
   assert(settled.distance===Math.floor(club.read('all.meters'))&&settled.coins===club.coins&&settled.coins===Math.floor(club.read('all.meters')/COIN+1e-7));
-  assert(settled.xp===settled.distance&&settled.topSpeed>1&&settled.canDouble===(settled.distance>=50)&&settled.venue.id==='sunset');
+  assert(settled.xp===settled.distance&&settled.topSpeed>1&&!!settled.sponsor===(settled.distance>=50)&&settled.venue.id==='sunset');
   b.press('join','sunset');assert(!club.active,'the settlement has to be taken first');
   b.press('claim-result');b.ok();
   assert(b.view.panel===''&&club.read('all.meters')>5&&club.read('all.visits:sunset')===1);
@@ -1045,14 +1045,15 @@ async function testEconomy(){
     assert(ads.coins>=base.coins*2.3&&ads.coins<=base.coins*3.2&&ads.coins<epic,base.kind+' '+base.coins+' → '+ads.coins);
     assert(ads.xp===base.xp&&ads.level===base.level&&ads.venues===base.venues,JSON.stringify(ads));
     assert(ads.adCount<=18&&ads.from.ads/ads.adCount>=4*minute,base.kind+' '+ads.adCount+' ads, '+ads.perAd+' each');
-    // The first substantial swim opens the next-visit boost.
-    assert(ads.watched.settle_double===5&&ads.watched.swim_boost===4&&!ads.watched.signin_double,JSON.stringify(ads.watched));
+    // The bonus lasts across short swims. A single kilometre has a fixed ceiling.
+    assert(ads.watched.swim_sponsor===5&&ads.watched.swim_boost>=1&&ads.watched.swim_boost<=4&&!ads.watched.signin_double,JSON.stringify(ads.watched));
+    assert(ads.by.swim_boost<=ads.watched.swim_boost*100);
   }
   // What each placement pays, against that minute: the chest ten or more, a doubled visit as much as the visit
   // (five minutes of it, boosted or not), a doubled claim never less than the 20-coin floor.
   const P=M.ads.PLACEMENT;
   assert(P.free_chest.reward.coins[0]>=10*minute&&P.free_chest.cooldown>=600&&P.free_chest.cooldown<=900&&P.free_chest.daily>=6&&P.free_chest.daily<=8);
-  assert(P.settle_double.reward.cap>=20*minute&&P.settle_double.daily>=10&&P.swim_boost.reward.boost===2&&P.swim_boost.daily>=5);
+  assert(P.swim_sponsor.reward.cap>=20*minute&&P.swim_sponsor.daily>=10&&P.swim_boost.reward.boost===2&&P.swim_boost.daily>=5);
   assert(P.task_double.reward.min>=2*minute&&P.achievement_double.reward.min>=2*minute);
   // Every placement is held by a daily count, and the day's rewarded ads come to a few dozen at most.
   assert(M.ads.PLACEMENTS.every(p=>p.daily>=1&&p.daily<=12)&&M.ads.PLACEMENTS.filter(p=>p.type==='rewarded').reduce((n,p)=>n+p.daily,0)<=60);
@@ -1072,35 +1073,43 @@ async function testSettlement(){
     assert(club.admit('sunset'));club.track('distance',{meters});club.track('time',{dt:seconds,moving:true});return club.leave();
   };
   const club=createClub(host);
-  // The settlement offers the visit's mileage coins once more, for visits of 50 m or more.
-  assert(!walk(club,49.9).double&&(await club.watch('settle_double')).reason==='none');
-  assert.strictEqual(walk(club,50.1).double,6);
+  // A short but real swim qualifies for the sponsor floor. No race can claim this award.
+  assert(!walk(club,49.9).sponsor&&(await club.watch('swim_sponsor')).reason==='none');
+  assert.strictEqual(walk(club,50.1).sponsor,40);
+  assert.strictEqual(club.offer('race_sponsor'),'none');
   const before=club.coins;
-  assert(!(await club.watch('settle_double')).ok&&club.coins===before);
+  assert(!(await club.watch('swim_sponsor')).ok&&club.coins===before);
   complete=true;
-  const request=club.watch('settle_double');
-  assert(!club.admit('sunset')&&(await club.watch('settle_double')).reason==='busy');
-  assert((await request).ok&&club.coins===before+6&&(await club.watch('settle_double')).reason==='none');
-  assert.deepStrictEqual(calls,['settle_double:rewarded','settle_double:rewarded']);
+  const request=club.watch('swim_sponsor');
+  assert(!club.admit('sunset')&&(await club.watch('swim_sponsor')).reason==='busy');
+  assert((await request).ok&&club.coins===before+40&&(await club.watch('swim_sponsor')).reason==='none');
+  assert.deepStrictEqual(calls,['swim_sponsor:rewarded','swim_sponsor:rewarded']);
   assert.strictEqual(club.tickets,3);
-  // A long visit is doubled whole, up to the ceiling.
-  const cap=M.ads.PLACEMENT.settle_double.reward.cap;
-  assert(cap>=200&&walk(club,600).double===60);
-  club.dismiss();assert((await club.watch('settle_double')).reason==='none');
-  assert.strictEqual(walk(club,cap*COIN+500).double,cap);club.dismiss();
-  // The boost bought before a visit doubles the mileage of that visit alone, as it is swum; the settlement
-  // then offers the doubled sum once more.
+  const cap=M.ads.PLACEMENT.swim_sponsor.reward.cap;
+  assert(cap>=200&&walk(club,600).sponsor===60);
+  club.dismiss();assert((await club.watch('swim_sponsor')).reason==='none');
+  assert.strictEqual(walk(club,cap*COIN+500).sponsor,cap);club.dismiss();
+  // A kilometre can span as many visits as needed. Crossing the end of the benefit
+  // inside a single simulation sample must only double the metres that qualified.
   c.add(86400000);
-  assert(club.boost===''&&(await club.watch('swim_boost')).ok&&club.boost==='ready'&&club.offer('swim_boost')==='held');
+  assert(!club.boostLeft&&(await club.watch('swim_boost')).ok&&club.boostLeft===1000&&club.offer('swim_boost')==='held');
   let coins=club.coins;
-  assert(club.admit('sunset')&&club.boost==='on');club.track('distance',{meters:100});
-  assert(club.coins===coins+20&&club.session().coins===20&&club.session().boosted);
+  assert(club.admit('sunset'));club.track('distance',{meters:100});
+  assert(club.coins===coins+20&&club.session().coins===20&&club.session().boostCoins===10);
   const boosted=club.leave();
-  assert(boosted.coins===20&&boosted.boosted&&boosted.double===20&&club.boost===''&&(await club.watch('settle_double')).ok&&club.coins===coins+40);
+  assert(boosted.coins===20&&boosted.sponsor===40&&club.boostLeft===900&&(await club.watch('swim_sponsor')).ok&&club.coins===coins+60);
+  c.add(86400000);
+  assert(club.admit('rain'));club.track('distance',{meters:927.55});
+  const end=club.leave();
+  assert(end.coins===182&&end.boostCoins===90&&club.boostLeft===0);
   coins=club.coins;
-  const plain=walk(club,100);assert(plain.coins===10&&!plain.boosted&&club.coins===coins+10);club.dismiss();
-  // A boost held over a restart is still there; one that was on with nobody in the water is not.
-  assert(M.normalize({boost:'ready'}).boost==='ready'&&M.normalize({boost:'on',active:'sunset'}).boost==='on'&&M.normalize({boost:'on'}).boost===''&&M.normalize({boost:'x'}).boost==='');
+  const plain=walk(club,100);assert(plain.coins===10&&!plain.boostCoins&&club.coins===coins+10);club.dismiss();
+  assert((await club.watch('swim_boost')).ok);
+  let bonus=0;
+  for(const m of [2.45,333.73,663.82])bonus+=walk(club,m).boostCoins;
+  assert.equal(bonus,100);assert.equal(club.boostLeft,0);
+  assert(M.normalize({boostTo:1e10}).boostTo===1000&&M.normalize({boostTo:'x'}).boostTo===0);
+  c.add(86400000);
   // Interstitials follow visits of three minutes or more, respect the gap, and pay nothing.
   assert(!walk(club,10,179).interstitial);
   c.add(86400000);
@@ -1710,7 +1719,7 @@ function testModel(){
   assert.deepStrictEqual(d.venues.map(v=>v.state),['open','trial','trial','trial','trial','trial']);
   assert(d.venues.every(v=>v.thumb==='t/'+v.id&&v.best===0)&&d.venues[1].unlock==='泳社 2 级开放'&&d.venues[0].unlock==='');
   assert(d.chest.state==='ad'&&d.chest.seconds===0&&d.chest.left===M.ads.PLACEMENT.free_chest.daily&&d.badges.checkin===true);
-  assert.deepStrictEqual(d.boost,{state:'ad',mult:2});
+  assert.deepStrictEqual(d.boost,{state:'ad',mult:2,meters:1000});
   // Nothing that needs an ad is offered where no ad can play, and nothing is given in its place.
   d=model.lobby(bare,{selected:'nope',now:c.now()});
   assert(d.chest===null&&d.selected==='sunset'&&!d.topup.coin&&!d.topup.ticket);
@@ -1789,7 +1798,7 @@ function testModel(){
   assert.strictEqual(model.result(ads),null);
   ads.leave();
   let r=model.result(ads,{before,thumb});
-  assert(r.distance===61&&r.coins===Math.floor(61/COIN)&&r.xp===61&&r.seconds===42&&r.topSpeed===1.84&&r.venue.thumb==='t/sunset'&&r.canDouble&&r.double===Math.floor(61/COIN));
+  assert(r.distance===61&&r.coins===Math.floor(61/COIN)&&r.xp===61&&r.seconds===42&&r.topSpeed===1.84&&r.venue.thumb==='t/sunset'&&r.sponsor===40);
   // A first visit has nothing to beat: no record is called against an empty best.
   assert(!r.records.distance&&!r.records.topSpeed&&r.level.level===1&&r.level.xp===0&&r.level.gained===61);
   // Without the snapshot nothing is called a record and the bar does not move.
@@ -2039,12 +2048,12 @@ async function testApp(){
   assert(club.busy&&t.view.panel==='result'&&shown.join()==='leave_break:interstitial');
   await settle();
   let res=t.layer('panel').d;
-  assert(res.canDouble&&res.coins===230/COIN&&res.double===230/COIN&&res.distance===230&&!res.records.distance&&res.level.gained===230&&club.coins===230/COIN);
-  t.press('double-result');await settle();
-  assert(t.view.panel===''&&shown[1]==='settle_double:rewarded'&&t.ui.toasts.pop().text==='再领 '+230/COIN+' 金币');
+  assert(res.coins===230/COIN&&res.sponsor===40&&res.distance===230&&!res.records.distance&&res.level.gained===230&&club.coins===230/COIN);
+  t.press('swim-sponsor');await settle();
+  assert(t.view.panel===''&&shown[1]==='swim_sponsor:rewarded'&&t.ui.toasts.pop().text==='赞助金  +40');
   // The level reward waited for the settlement to close.
   assert(t.view.pop==='renderReward'&&t.layer('pop').d.kind==='levelup'&&t.layer('pop').d.level===club.level().level);
-  assert.strictEqual(club.coins,2*230/COIN+t.layer('pop').d.rewards.filter(x=>x.kind==='coin').reduce((n,x)=>n+x.amount,0));
+  assert.strictEqual(club.coins,230/COIN+40+t.layer('pop').d.rewards.filter(x=>x.kind==='coin').reduce((n,x)=>n+x.amount,0));
   assert(t.layer('pop').d.unlocks.join()==='新场馆开放 · 听雨庭');
   t.ok();assert(!club.level().claimable);
   // A venue behind a level opens once for an ad; that visit takes no ticket.
@@ -2213,7 +2222,7 @@ async function testScreens(){
     t.press('open','settings');check(t,tag+' settings in the pool');t.press('close');
     t.press('leave');check(t,tag+' leave?');t.press('leave-now');await settle();
     m=check(t,tag+' result');assert(t.view.panel==='result'&&m.includes('claim-result'));
-    assert.strictEqual(m.includes('double-result'),ads);
+    assert.strictEqual(m.includes('swim-sponsor'),ads);
     t.press('claim-result');
     assert(t.view.pop==='renderReward'&&t.layer('pop').d.kind==='levelup');check(t,tag+' level up');t.ok();
     t.press('open','achievements');m=check(t,tag+' achievements to claim');
@@ -2248,7 +2257,7 @@ async function testScreens(){
     check(t,'loading the swimmer');m=t.layer('pop').markup;
     assert(m.includes('准备入水 · 落日湾')&&m.includes('width:50.0%')&&!m.includes('idle'));
   }
-  for(const act of ['retry','profile','topup','open','venue','join','trial','locked','chest','pause','resume','leave','volume','toggle','close','claim-result','double-result',
+  for(const act of ['retry','profile','topup','open','venue','join','trial','locked','chest','pause','resume','leave','volume','toggle','close','claim-result','swim-sponsor',
     'slot','preview','buy','equip','tryon','tab','claim-ach','claim-all','claim-task','go','swap','claim-node','checkin','checkin-double','pick','nail',
     'confirm-swimmer','ok','double','cancel','offer','buy-now','leave-now'])assert(seen.has(act),'never drawn: '+act);
 }

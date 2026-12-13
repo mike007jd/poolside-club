@@ -73,11 +73,11 @@ function chest(club,now){
   const wait=p.reason==='cap'?untilTomorrow(now):p.reason==='cooldown'?p.wait:0;
   return {state:wait?'wait':'ad',coins:lo+'–'+hi,seconds:wait,left:p.left};
 }
-// 入水前的里程加倍：ad 现在能看广告拿一份；ready 已经拿到，下一次入馆生效。拿不了（没广告、今天用完）就没有入口。
+// 里程加倍可跨馆使用。显示剩余米数，没有额度时才会出现视频入口。
 function boost(club){
-  const mult=PLACEMENT.swim_boost.reward.boost;
-  if(club.boost==='ready')return {state:'ready',mult};
-  return club.offer('swim_boost')?null:{state:'ad',mult};
+  const {boost:mult,meters}=PLACEMENT.swim_boost.reward;
+  if(club.boostLeft)return {state:'ready',mult,meters:club.boostLeft};
+  return club.offer('swim_boost')?null:{state:'ad',mult,meters};
 }
 function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
   const w=club.wallet(),l=club.level(),b=club.badges(),ads=adsOn(club);
@@ -162,11 +162,7 @@ function result(club,{before=null,thumb=()=>''}={}){
     records:{distance:!!before&&before.meters>0&&r.meters>before.meters+.5,topSpeed:!!before&&before.speed>0&&top>before.speed+.005},
     coins:r.coins,xp,
     level:{level:from.level,maxed:cap(from),xp:cap(from)?1:from.into,xpNext:cap(from)?1:from.need,gained:before&&!cap(from)?Math.max(0,l.xp-from.xp):0},
-    canDouble:!club.offer('settle_double'),
-    // 这一趟的里程金币是不是加倍过的（入水前看过广告）：coins 已经是加倍后的数。
-    boosted:!!r.boosted,
-    // 翻倍实际再发的金币（有封顶，见 ads.js），不一定等于 coins。
-    double:r.double,ready:club.houseReady()
+    sponsor:club.offer('swim_sponsor')?0:r.sponsor,boostCoins:r.boostCoins,ready:club.houseReady()
   };
 }
 

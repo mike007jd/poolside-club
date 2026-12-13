@@ -87,7 +87,7 @@ export const lobby={
   // 免费宝箱（没有就不出）。state: 'ready' 可直接领 | 'ad' 看广告领 | 'wait' 冷却中；coins 是写在箱子旁的字（一个范围）
   chest:{state:'ad',coins:'100–140',seconds:0,left:3},
   // 入水前的里程加倍（没有就不出）。state: 'ad' 看广告拿 | 'ready' 已备好，下一次入馆生效
-  boost:{state:'ad',mult:2},
+  boost:{state:'ad',mult:2,meters:1000},
   topup:topupOn,
   // 有数据才出的入口：排行榜现在没有数据，模型给的是 false
   entries:{rank:true},
@@ -125,8 +125,7 @@ export const result={
   previousBest:1250,
   coins:262,xp:180,
   level:{level:12,xp:340,xpNext:500,gained:180},  // 领取前的等级与经验，界面自己算是否升级
-  canDouble:true,                // 现在能不能看广告翻倍
-  double:25                      // 看完广告再发多少金币（翻倍封顶 25，不一定等于 coins）
+  sponsor:65,boostCoins:20
 };
 
 // ——— 4. 商店 / 更衣室 ———

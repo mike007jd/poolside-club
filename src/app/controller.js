@@ -96,7 +96,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     checkin:()=>['renderCheckin',M.checkin(club)],
     pause:()=>['renderPause',{...M.pause(s,club),camera:!!host.photos&&!s.race}],
     // 结算数据在离馆那一刻定格，只有「能否翻倍」跟着广告状态变。
-    result:p=>['renderResult',{...p.data,canDouble:!club.offer('settle_double')}]
+    result:p=>['renderResult',{...p.data,sponsor:club.offer('swim_sponsor')?0:p.data.sponsor}]
   };
   function refresh(){
     // 广告播放中各个点位都答「正忙」，这时重画会把试游、双倍这些入口闪成不可用：等它结束（结束时必有一次刷新）。
@@ -411,8 +411,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         ad('free_chest',{},r=>granted('免费宝箱',r));
       },
       boost(){
-        if(club.boost==='ready'){say('下一次入馆里程金币 ×'+M.boost(club).mult+'，已经备好');return;}
-        ad('swim_boost',{},r=>say('下一次入馆里程金币 ×'+(r?r.boost:2),'good','coin'));
+        if(club.boostLeft){say('里程金币加倍还剩 '+club.boostLeft+' 米，换馆也保留');return;}
+        ad('swim_boost',{},r=>say('接下来 '+r.meters+' 米，里程金币 ×'+r.boost,'good','coin'));
       }
     },
     hud:{pause}
@@ -548,7 +548,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     result:{
       club(){open('club');},
       'claim-result'(){club.dismiss();close();},
-      'double-result'(){ad('settle_double',{},r=>{say('再领 '+(r?r.coins:0)+' 金币','good','coin');close();});}
+      'swim-sponsor'(){ad('swim_sponsor',{},r=>{say('赞助金  +'+r.coins,'good','coin');close();});}
     },
     wardrobe:{
       ...common,

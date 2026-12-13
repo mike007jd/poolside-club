@@ -28,8 +28,8 @@ function chestEntry(c){
 function boostEntry(b){
   if(!b)return '';
   return b.state==='ready'
-    ?`<button class="tap boost ready" data-act="boost"><span class="boost-v n">${icon('coin')}×${b.mult}</span><span class="boost-on">${icon('check')}下一趟生效</span></button>`
-    :`<button class="tap boost ad" data-act="boost" data-placement="swim_boost" aria-label="看视频，下次入水里程金币双倍"><span class="boost-v n">${icon('coin')}×${b.mult}</span><span class="chest-go"><i class="adtag"></i>下次入水</span></button>`;
+    ?`<button class="tap boost ready" data-act="boost"><span class="boost-v n">${icon('coin')}×${b.mult}</span><span class="boost-on">${icon('check')}剩 ${num(b.meters)} m</span></button>`
+    :`<button class="tap boost ad" data-act="boost" data-placement="swim_boost" aria-label="看视频，接下来 ${num(b.meters)} 米里程金币双倍"><span class="boost-v n">${icon('coin')}×${b.mult}</span><span class="chest-go"><i class="adtag"></i>${num(b.meters)} m</span></button>`;
 }
 
 // 场馆照片瓦片：名字压在左下角；状态只用一个小角标

@@ -106,13 +106,13 @@ async function accounting(){
   assert.equal(club.offer('try_on',{item:'nail_green'}),'held');
   const tickets=club.tickets;
   assert(club.admit('sunset'));club.leave();
-  assert(club.boost==='ready'&&club.ledger.nail==='red'&&club.tickets===tickets);
+  assert(club.boostLeft===1000&&club.ledger.nail==='red'&&club.tickets===tickets);
   assert(club.admit('sunset'));club.track('distance',{meters:32.75});club.flush();
   const restored=createClub(host);
   const game=createGame({layers(){},stop(){},play(){}},restored);
   assert.equal(game.s.distance,32.75);assert.equal(game.s.heading,-1);
   assert.equal(restored.session().coins,6);assert.equal(restored.leave().coins,6);
-  assert(restored.boost===''&&restored.ledger.nail==='none');
+  assert(restored.boostLeft===968&&restored.ledger.nail==='none');
   const st=createStats(normalize({}));
   let meters=0;
   for(let i=0;i<1000;i++){

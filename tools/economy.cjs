@@ -142,7 +142,7 @@ function firstLength(kind,seed=1){
 
 // 一次坐下来玩 minutes 分钟：每次入馆游 stint 秒，离馆后把能领的都领了，在大厅停 lobby 秒再进下一趟。
 // 泳券用完就停在大厅。馆选已解锁里最新的一个（新馆的首档成就和水景都在那里）。
-// ads 为真时凡是有的广告都看：入水前的里程加倍、结算再领、免费宝箱、签到 / 任务 / 活跃宝箱 / 成就的金币双倍
+// ads 为真时凡是有的广告都看：跨馆里程加倍、离馆赞助、免费宝箱、签到 / 任务 / 活跃宝箱 / 成就的金币双倍
 //（双倍先给最值钱的）、泳券用完补券。log 里按来源记金币，其中 ads 是看广告多出来的全部。
 async function sitting(w,plan,log,{minutes=30,stint=300,lobby=45,ads=false}={}){
   const {club}=w,start=w.now,left=()=>minutes*60-(w.now-start)/1000;
@@ -189,11 +189,11 @@ async function sitting(w,plan,log,{minutes=30,stint=300,lobby=45,ads=false}={}){
     const out=swim(w,v.id,plan,{seconds:Math.min(stint,left())});
     if(!out)break;
     log.visits++;log.swum+=out.seconds;
-    const paid=out.settlement.coins,plain=out.settlement.mileage/(out.settlement.boosted?2:1);
+    const paid=out.settlement.coins,plain=out.settlement.mileage-out.settlement.boostCoins;
     log.mileage+=plain;log.ads+=paid-plain;if(paid>plain)log.by.swim_boost=(log.by.swim_boost||0)+paid-plain;
     const tier=id=>club.achievements().find(a=>a.id===id).tier;
     log.steps.push(v.id+' '+tier('speed')+'/'+tier('cadence'));
-    if(ads)await watch('settle_double');
+    if(ads)await watch('swim_sponsor');
     club.dismiss();
     await claims();
     w.wait(Math.min(lobby,Math.max(0,left())));
@@ -241,7 +241,7 @@ if(require.main===module)(async()=>{
     return;
   }
   const KINDS=['slow','uneven','mashpull','casual','skilled','expert'];
-  console.log('== 新号前 30 分钟（5 次入馆，每次 5 分钟）==');
+  console.log('== 新号 30 分钟等量玩法对照（不计观看时长）==');
   const rows=[];
   for(const ads of [false,true])for(const kind of KINDS)rows.push(await session(kind,{ads}));
   console.table(rows.map(({from,steps,reached,watched,by,...r})=>({...r,...Object.fromEntries(Object.entries(from).map(([k,v])=>['￥'+k,v]))})));

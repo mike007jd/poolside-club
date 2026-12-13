@@ -27,7 +27,7 @@ const hudData=()=>{const d=F.hud,v=venueOf(S.venue);d.venue={id:v.id,name:v.name
 function noAds(){
   [F.lobby,F.wardrobe].forEach(d=>{d.topup={coin:false,ticket:false};});
   F.lobby.chest=null;F.lobby.venues.forEach(v=>{if(v.state==='trial')v.state='locked';});
-  F.result.canDouble=false;F.checkin.canDouble=false;F.tasks.swapsLeft=0;F.popReward.canDouble=false;
+  F.result.sponsor=0;F.lobby.boost=null;F.checkin.canDouble=false;F.tasks.swapsLeft=0;F.popReward.canDouble=false;
   F.gear.forEach(g=>g.trial=false);F.wardrobe.items.forEach(g=>g.trial=false);
   F.topup.offers=F.topup.offers.filter(o=>!o.ad);F.tasks.list.forEach(t=>t.swap=false);
 }
@@ -248,7 +248,7 @@ function onAct(act,arg){
   if(act==='join'||act==='resume'||act==='trial')return go('hud');
   if(act==='pause')return go('pause');
   if(act==='leave')return go(S.screen==='pause'?'confirm':'result');
-  if(act==='claim-result'||act==='double-result'||act==='confirm-swimmer')return go('lobby');
+  if(act==='claim-result'||act==='swim-sponsor'||act==='confirm-swimmer')return go('lobby');
   if(act==='topup')return go('topup',arg==='ticket'?'ticket':'');
   if(act==='slot'){w.slot=arg;w.selected='';return rerender();}
   if(act==='preview'){w.selected=arg;return rerender();}
