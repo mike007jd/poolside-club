@@ -255,6 +255,9 @@ async function browser(bin,width,height){
     };
     socket.onclose=()=>{for(const w of waits.values())w.fail(Error('Chrome 连接断开'));waits.clear();};
     const send=(method,params={},sessionId)=>new Promise((done,fail)=>{
+      // Cleanup can issue Target.closeTarget after the browser has already
+      // exited. A closed WebSocket ignores send() and will never reply.
+      if(socket.readyState!==WebSocket.OPEN)return fail(Error('Chrome 连接断开'));
       const id=++serial;waits.set(id,{done,fail});
       socket.send(JSON.stringify({id,method,params,sessionId}));
     });
