@@ -257,7 +257,7 @@ function roomFlags(venue){
     '#define '+name+' '+(venue.index===i+1?'1.0':'0.0')+'\n').join('');
 }
 const roomFrag=(scan,venue)=>root+roomFlags(venue)+lightFrame+`
-uniform sampler2D bounce,mineral,rockMap,summits,firMap;
+uniform sampler2D bounce,mineral,rockMap,summits,firMap,cabins;
 uniform float mirror;
 
 varying vec3 P,N;

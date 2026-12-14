@@ -36,28 +36,32 @@ function geometry(T,ray){
     }
     patch(5,9,25,(u,v)=>[.017*(1-v*.97)*cos(u*TAU),.013*(1-v*.91)*sin(u*TAU)-.068*v*v,.167+v*.55]);
   }else{
-    // Koi. The aft body narrows into a caudal peduncle, then two swept lobes.
-    patch(0,24,40,(u,t)=>{
-      const a=u*TAU,r=pow(Math.max(0,sin(PI*pow(t,.82))),.71)*(1.-.59*t)+.11*pow(t,4);
-      return [.077*r*cos(a),.088*r*sin(a)+.011*cos(PI*(t-.14)),-.266+.414*t];
+    // Mouth, cheeks, shoulder and tail stock. The half-height and offset
+    // are independent so the forehead and lower jaw have separate arcs.
+    const sections=[
+      [0,.002,.002,-.008],[.02,.018,.014,-.006],[.06,.034,.026,.0],
+      [.115,.046,.038,.005],[.18,.055,.047,.009],[.26,.061,.056,.012],
+      [.37,.062,.061,.013],[.47,.059,.064,.012],[.59,.052,.061,.01],
+      [.70,.043,.053,.009],[.81,.031,.041,.007],[.89,.021,.032,.006],
+      [.96,.014,.026,.005],[1,.007,.024,.005]
+    ];
+    patch(0,20,sections.length-1,(u,t)=>{
+      const [s,w,h,y]=sections[Math.round(t*(sections.length-1))],a=u*TAU;
+      return [w*cos(a),y+h*sin(a),-.266+.414*s];
+    });
+    const fan=u=>pow(Math.max(0,sin(PI*u)),.68);
+    // The caudal membrane stretches between a single fork and two swept tips.
+    patch(3,20,6,(u,t)=>{
+      const a=u*2-1,f=Math.abs(a),edge=.066+.053*f+.018*fan(f);
+      return [.009*sin(PI*t)*a,.004+a*(.023+t*(.06+.018*fan(f))),.133+t*edge];
     });
     for(const side of [-1,1]){
-      // Each ray grows out of a curved socket. Shorter outer rays round off the fins.
-      const fan=u=>pow(Math.max(0,sin(PI*u)),.57);
-      patch(3,16,10,(u,t)=>[.007*sin(PI*u)+side*.012*t*t,
-        -.009+side*(.018*u+t*(.012+.073*u+.005*fan(u))),.122+t*(.063+.049*u+.037*fan(u))]);
-      patch(3,12,12,(u,t)=>[side*(.038+t*(.046-.036*u+.053*fan(u))),-.009-.026*t-.012*sin(u*PI),
-        -.16+.038*u+t*(.039+.052*u+.059*fan(u))]);
-      patch(3,10,7,(u,t)=>[side*(.026+t*(.021+.029*fan(u)-.019*u)),-.031-.02*t,
-        .001+.022*u+t*(.04+.022*u+.023*fan(u))]);
-      bulb(1,side*.047,.026,-.196,.0118,.012,.0136);
-      bulb(2,side*.054,.029,-.199,.0068,.0078,.0084);
-      patch(3,4,6,(u,t)=>[side*(.014+.026*t)+.0023*(1-t)*cos(u*TAU),
-        -.002-.018*sin(2.*t)+.0023*(1-t)*sin(u*TAU),-.255+.028*t*t]);
+      patch(3,12,6,(u,t)=>[side*(.039+t*(.036-.028*u+.048*fan(u))),-.017-.028*t-.012*sin(u*PI),
+        -.158+.034*u+t*(.043+.047*u+.038*fan(u))]);
+      patch(3,9,5,(u,t)=>[side*(.018+t*(.021+.023*fan(u)-.016*u)),-.029-.031*t,
+        -.047+.022*u+t*(.035+.022*u+.02*fan(u))]);
     }
-    patch(3,20,5,(u,t)=>[0,.054-.049*u+t*(.015+.045*sin(PI*pow(u,.6))),-.109+.19*u+.028*t]);
-    bulb(1,0,.002,-.26,.021,.008,.008);
-    bulb(2,0,.001,-.264,.015,.003,.0045);
+    patch(3,17,5,(u,t)=>[.004*sin(PI*u)*t,.069-.046*u*u+t*(.023+.021*fan(u)-.022*u),-.105+.211*u+.031*t]);
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
@@ -106,7 +110,7 @@ const fragment=`
 precision highp float;
 uniform vec3 eye;
 uniform float mirror,now,fish,night,lake;
-uniform sampler2D waveMap;
+uniform sampler2D waveMap,koiSkin;
 varying vec3 world,local,N;
 varying vec2 tex;
 varying float part;
@@ -134,10 +138,6 @@ void main(){
     emissive=.32*spot+.16*stripe;
   }else{
     vec2 p=local.xz*vec2(17.,14.);
-    vec2 tile=tex*vec2(35.,39.);
-    tile.x+=.5*mod(floor(tile.y),2.);
-    vec2 cell=fract(tile)-.5;
-    float scale=1.-.19*smoothstep(.34,.51,length(cell))*smoothstep(-.199,-.13,local.z);
     float patchy=noise(p*1.2+1.83)*.81+.19*noise(p*3.4);
     float red=1.-smoothstep(.44,.49,patchy);
     float head=1.-smoothstep(.031,.038,length(local.xz-vec2(0.,-.19)));
@@ -145,25 +145,26 @@ void main(){
     base=mix(vec3(.97,.9,.78),vec3(1.12,.083,.008),red);
     float ink=smoothstep(.66,.72,noise(p.yx*1.8-31.))*smoothstep(-.16,-.04,local.z);
     base=mix(base,vec3(.019,.028,.038),ink);
+    float lat=2.*abs(fract(tex.x+.25)-.5);
+    float along=clamp((local.z+.266)/.414,0.,1.);
+    vec3 gold=texture2D(koiSkin,vec2(along,lat)).rgb;
+    float luma=dot(gold,vec3(.33,.55,.12));
+    float metallic=smoothstep(.26,.88,luma);
+    base*=.23+1.19*metallic;
     if(fish>3.5){
-      // A pale belly, copper back and warm scales on the golden koi.
-      float glint=.5+.5*sin(51.*local.z+31.*local.y+7.*noise(p));
-      float wash=smoothstep(-.063,.042,local.y);
-      base=mix(vec3(.99,.83,.48),mix(vec3(.93,.21,.016),vec3(1.22,.68,.055),patchy+.26*glint),wash);
-      base+=vec3(.48,.27,.08)*glint*smoothstep(.32,.46,length(cell));
-      emissive=.17;
+      float flash=pow(max(.0,dot(n,normalize(v+vec3(.23,.83,-.31)))),11.);
+      base=gold*gold*vec3(1.45,1.14,.8)+vec3(.45,.32,.11)*flash*metallic;
+      emissive=.16;
     }else if(fish>2.5){
       float side=smoothstep(.012,.04,abs(local.x));
-      base=mix(vec3(.12,.48,.75),vec3(.79,.93,1.),side);
+      base=mix(vec3(.12,.48,.75),vec3(.79,.93,1.),side)*(.31+metallic);
       base=mix(base,vec3(.01,.14,.28),.72*smoothstep(.45,.7,sin(57.*local.z)));
-      base=mix(base,vec3(1.,.58,.09),smoothstep(.087,.19,local.z));
       emissive=.28;
     }
-    base*=scale;
     if(part>2.5){
-      base=mix(base,vec3(.95,.86,.7),.58)*(1.-.22*sin(tex.x*97.));
-      if(fish>3.5)base=mix(vec3(.96,.34,.035),vec3(1.,.87,.44),tex.y)*(.88+.12*sin(tex.x*84.));
-      else if(fish>2.5)base=vec3(1.15,.58,.095);
+      float rays=.82+.14*cos(tex.x*97.)+.06*cos(tex.x*47.);
+      vec3 fin=fish>3.5?vec3(1.14,.54,.065):fish>2.5?vec3(1.15,.58,.095):vec3(1.,.79,.55);
+      base=mix(fin,vec3(1.,.94,.79),tex.y*.78)*rays;
     }
   }
   if(part>.5&&part<2.5)base=part<1.5?vec3(.62,.32,.07):vec3(.012,.015,.025);

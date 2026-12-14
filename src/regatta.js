@@ -58,6 +58,7 @@ void main(){
 }`;
 const fragment=`
 uniform float mirror;
+uniform sampler2D yachts;
 varying vec3 P,C;
 varying vec2 st;
 varying float kind;
@@ -70,8 +71,12 @@ void main(){
   float edge=pow(sat(dot(-V,sun)),18.);
   float glow=pow(sat(dot(-V,sun)),119.);
   float nl=abs(dot(N,sun));
-  float sail=step(1.4,P.y);
   vec3 c=C*vec3(1.27,.87,.55)*(.16+.51*nl);
+  if(kind<1.5||kind>13.5){
+    vec4 boat=texture2D(yachts,vec2(.5*(C.x+st.x),1.-st.y));
+    if(boat.a<.36)discard;
+    c=boat.rgb*boat.rgb*vec3(.93,.74,.58);
+  }
   if(kind>13.5){
     // Reflections below the boats sit on the distant sea. The near pool
     // surface separately reflects the hull and sail in the mirror pass.
@@ -89,8 +94,7 @@ void main(){
   }else if(kind<1.5){
     float contact=P.y+.46+.056*sin(5.51*P.x+3.26*P.z+now*1.5)+.044*sin(3.87*P.x-now*2.);
     if(contact<0.)discard;
-    c*=.35+sail*(.92+st.x*.37);
-    c+=C*vec3(.19,.106,.072)*edge;
+    c*=.89+.21*edge;
     c=mix(c,vec3(.61,.605,.652),.039+d*.00105);
     c+=vec3(.59,.525,.426)*(1.-smoothstep(.0,.096,contact));
   }else{
@@ -102,10 +106,9 @@ void main(){
 }`;
 function regatta(T,mat,root){
   const batch=builder(T),layer=new T.Scene();
-  const local=(x,y,z)=>[x,y,z];
   for(const index of [0,14]){
-    sailboat(batch,index,local,0xe06128);
-    sailboat(batch,index+1,local,0xf7e7b6);
+    sailboat(batch,index,0);
+    sailboat(batch,index+1,1);
   }
   for(let i=0;i<2;i++)for(const side of [-1,1]){
     batch.surface(12+i,0xffffff,32,1,(u,v)=>[1.62-u*7.5,.03+(v-.5)*(.106+.085*u),side*(.31+1.72*u)]);

@@ -21,7 +21,7 @@ function waterline(geo){
   }};
   for(let i=0;i<wet;){
     const j=data[i],k=part[j];
-    const margin=k===3||k===18||k===19||k===23?.13:.032;
+    const margin=k===3||k===18||k===19?.13:.032;
     const y=a[j*3+1],b=a[data[i+1]*3+1],c=a[data[i+2]*3+1];
     if(Math.max(y,b,c)< -margin){wet-=3;swap(i,wet);continue;}
     if(Math.min(y,b,c)>margin){swap(i,dry);dry+=3;}

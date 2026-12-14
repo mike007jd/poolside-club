@@ -7,6 +7,7 @@ attribute vec3 position, normal, color;
 attribute vec2 uv;
 attribute float part;
 uniform mat4 projectionMatrix,viewMatrix,modelMatrix;
+uniform vec3 eye;
 uniform float now;
 varying vec3 P,N,C,Q;
 varying float K;
@@ -21,7 +22,15 @@ void main(){
     float lift=sin(4.82*now-5.*uv.x+position.z);
     p.x+=.143*uv.x*lift;p.z+=.08*uv.x*lift;p.y+=.081*uv.x*cos(a*5.);
   }
-  if(part==19.||part==23.)p.y+=.061*sin(now*1.48+dot(p.xz,vec2(.37,.09)));
+  if(part==19.){
+    float offset=(uv.x-.5)*color.y;
+    p.x-=offset;
+    vec2 localEye=(vec4(eye-modelMatrix[3].xyz,0.)*modelMatrix).xz;
+    vec2 dir=normalize(localEye-p.xz);
+    float t=now*1.48+dot(p.xz,vec2(.37,.09));
+    p.xz+=vec2(dir.y,-dir.x)*(offset+.024*p.y*sin(t));
+    p.y+=.061*sin(t)+.018*offset*cos(t);
+  }
   P=(modelMatrix*vec4(p,1.)).xyz;N=mat3(modelMatrix)*normal;
   Q=p;C=color;Tex=uv;K=part;
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
@@ -36,11 +45,11 @@ void main(){
   vec2 plane=position.xz-position.y*vec2(.35,-.77)/.65;
   y=.5+position.y/48.;
   // Neither the sea fans nor offshore cards may cast a rectangular shadow.
-  gl_Position=part==22.||part==2.?vec4(2.,2.,2.,1.):vec4(plane/38.,1.-2.*y,1.);
+  gl_Position=part==22.||part==2.||part==19.?vec4(2.,2.,2.,1.):vec4(plane/38.,1.-2.*y,1.);
 }`;
 const fragment=tide.lighthouse+`
 uniform float mirror;
-uniform sampler2D mineral,fanMap,canopy,rockMap,islets;
+uniform sampler2D mineral,fanMap,canopy,rockMap,islets,yachts,plaster;
 uniform vec4 reefShade;
 varying vec3 P,N,C,Q;
 varying float K;
@@ -51,6 +60,14 @@ void main(){
   vec3 V=(eye-P)/max(.001,d),n=normalize(N+vec3(.000001));
   if(dot(n,V)<0.)n=-n;
   float kind=floor(K+.5);
+  if(kind==19.){
+    vec4 boat=texture2D(yachts,vec2(.5*(C.x+Tex.x),1.-Tex.y));
+    if(boat.a<.36)discard;
+    vec3 c=boat.rgb*boat.rgb;
+    if(night>.5)c=c*vec3(.092,.113,.24)+beaconLight(-V,d);
+    else c=mix(c*vec3(.99,1.05,1.13),vec3(.44,.68,.79),1.-exp(-.0032*d));
+    gl_FragColor=vec4(hdr(c),encodeDepth(P.y,d));return;
+  }
   if(kind==2.){
     // One texture lookup includes the cliff relief, sunlight and high foliage.
     vec4 cliff=texture2D(islets,C.xy+vec2(.25*Tex.x,.005+.488*(1.-Tex.y)));
@@ -147,21 +164,39 @@ void main(){
   }else if(kind==7.){
     vec3 ray=reflect(-V,n);
     float prism=.5+.5*cos(82.*Tex.y);
-    surface*=.31+.48*sat(ray.y+.24)+.26*prism+.47*rim;
-    surface+=vec3(.79,.47,.14)*pow(sat(dot(V,n)),9.)*(.46+.54*prism);
+    float lamp=exp(-sq(3.8*(Tex.y-.49))-sq(5.*(1.-dot(V,n))));
+    surface=mix(vec3(.012,.046,.052),vec3(.35,.61,.74),smoothstep(-.03,.24,ray.y));
+    surface*=.53+.43*prism+.47*rim;
+    surface+=vec3(1.8,.98,.29)*lamp*(.46+.54*prism);
   }else if(kind==24.){
-    // Staggered masonry courses share the island texture. Fade the lime
-    // joints in the distance rather than aliasing into a moving stripe.
+    // Limewash runs continuously across the red and white bands.
     float base=1.-step(1.6,Q.y);
     float y=Q.y*mix(3.9,3.04,base);
     vec2 cell=vec2(Tex.x*mix(14.,23.,base)+.5*mod(floor(y),2.),y);
     vec2 edge=abs(fract(cell+.014*(tex.gb-.5))-.5);
     float mortar=smoothstep(.437,.5,max(edge.x,edge.y));
-    float grain=texture2D(mineral,vec2(Tex.x*3.,Q.y*.69)).r;
-    float coat=noise(floor(cell)*.831);
-    surface*=.66+.42*grain+.19*tex.r+(.09+.24*base)*(coat-.5);
-    surface*=1.-(.16+.28*base)*mortar*(1.-smoothstep(13.,32.,d));
-    ao=(.56+.44*smoothstep(.04,.84,Q.y))*(1.-.41*smoothstep(6.78,7.28,Q.y));
+    vec2 wall=vec2(Tex.x*mix(2.,4.,base),Q.y*.34);
+    float lime=texture2D(plaster,wall).r;
+    float runoff=texture2D(plaster,wall*vec2(3.,.31)+.12).r;
+    float stains=1.-smoothstep(.12,.54,runoff*.72+lime*.28);
+    float wear=exp(-2.7*abs(Q.y-1.81))+exp(-2.9*abs(Q.y-7.26));
+    surface*=.12+1.53*lime+.18*runoff+.16*tex.r;
+    surface*=1.-(.065+.32*base)*mortar*(1.-smoothstep(13.,32.,d));
+    surface=mix(surface,vec3(.13,.085,.041),(.19+.61*wear)*stains);
+    ao=(.5+.5*smoothstep(.04,.84,Q.y))*(1.-.46*wear);
+    float band=abs(abs(Q.y-4.965)-.815);
+    surface*=1.-.19*(1.-smoothstep(.005,.051,band));
+  }else if(kind==25.){
+    float salt=texture2D(plaster,coord*.76).r;
+    float wet=1.-smoothstep(.0,.46,P.y+.21*salt);
+    surface*=(.45+.74*salt+.27*tex.r)*(1.-.38*wet);
+    surface=mix(surface,vec3(.074,.099,.045),wet*(.28+.37*tex.g));
+    ao=.53+.29*abs(n.y)+.18*salt;
+  }else if(kind==26.){
+    float seam=smoothstep(.36,.5,abs(fract(32.*Tex.x)-.5));
+    float streak=texture2D(plaster,vec2(Tex.x*8.,Q.y)).r;
+    surface*=.49+.84*streak-.22*seam;
+    surface+=vec3(.42,.29,.21)*pow(sat(dot(reflect(-V,n),sun)),24.);
   }else if(kind==15.){
     float slat=fract(Q.y*6.1);
     surface*=(.71+.43*tex.r)*(.79+.21*smoothstep(.04,.15,slat));
@@ -176,10 +211,10 @@ void main(){
     float depth=.5+.5*cos(tile.x*6.283);
     surface*=(.76+.32*tex.r+.41*depth)*(.76+.24*smoothstep(.86,.99,1.-tile.y));
     ao=.55+.45*smoothstep(-.2,.7,n.y);
-  }else if(kind==18.||kind==19.){
+  }else if(kind==18.){
     surface*=.92+.16*tex.r;
     facing=.38+.68*abs(dot(n,sun));
-    ao=kind==18.?1.23:1.;
+    ao=1.23;
   }else if(kind==12.){
     float fan=cos(100.531*Tex.x+1.3*sin(Tex.y*12.));
     float rib=sin(58.*Tex.y+fan+tex.g*3.);

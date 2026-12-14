@@ -16,9 +16,13 @@ function lodge(grid,angle,distance,size,boathouse=false){
   }
   crate(58,0,.19,.21,5.65,.37,5.91);
   crate(57,0,.384,.21,5.68,.053,5.94);
-  crate(56,0,1.45,.53,4.82,2.27,4.48);
+  // Project the front all the way to the ridge. Map height in metres,
+  // keeping the planks level through the two sloping gable triangles.
   for(const f of [-1.711,2.772]){
-    grid(56,2,1,(u,v)=>point((u-.5)*4.82,2.576+v*2.1*(1-Math.abs(2*u-1)),f));
+    grid(56,2,1,(u,v)=>{
+      const h=v*(4.29-2.045*Math.abs(2*u-1));
+      return [...point((u-.5)*4.82,.396+h,f),(boathouse?.504:.004)+u*.492,.66-h*.152];
+    });
   }
   for(const side of [-1,1]){
     // Ridge cap, snow overhang and bargeboard.
@@ -27,16 +31,12 @@ function lodge(grid,angle,distance,size,boathouse=false){
     grid(57,1,1,(u,v)=>roof(1,u,.21*v));
     grid(58,1,1,(u,v)=>roof(u,0,.28*v-.11));
     crate(58,2.22*side,1.54,-2.36,.17,2.28,.18);
-    if(!boathouse)grid(59,1,1,(u,v)=>point(1.416*side+(u-.5)*1.24,1.06+1.23*v,-1.724));
-    for(let i=0;i<2;i++)grid(59,1,1,(u,v)=>point(2.42*side,1.06+1.19*v,u*1.07+i*1.91-1.11));
+    grid(56,1,1,(u,v)=>[...point(2.41*side,.396+2.245*v,4.483*u-1.711),.01+.98*u,.994-.318*v]);
     for(const z of [-2.41,.45,2.94])crate(58,side*2.41,-.68,z,.31,2.03,.29);
   }
-  if(boathouse){
-    crate(58,0,1.36,-1.74,3.7,2.17,.12);
-    for(const x of [-1,1])grid(59,1,1,(u,v)=>point(x+(u-.5)*1.34,1.81+.47*v,-1.812));
-  }else crate(58,0,1.36,-1.74,.98,1.97,.082);
-  grid(59,1,1,(u,v)=>point((u-.5)*.72,2.96+.86*v,-1.72));
   if(boathouse)return;
+  crate(58,0,1.31,-1.74,.72,1.84,.082);
+  crate(58,0,2.24,-1.83,.87,.083,.31);
   crate(58,1.18,4.35,1.22,.48,2.12,.51);
   crate(57,1.18,5.42,1.22,.59,.11,.62);
   crate(58,0,.174,-5.33,1.63,.17,5.74);

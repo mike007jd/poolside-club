@@ -4,9 +4,10 @@ const {ITEMS}=require('../meta/shop.js');
 const {VENUES}=require('../venues.js');
 
 const COMMON=['wave','finish','marble_01','teak_veneer','bay'];
-const REQUIRED={sunset:['sunset','loggia'],rain:['rain','court','grove'],baths:['baths','vault'],
-  aurora:['ridges','spruce','summits','gneiss'],canyon:['strata'],reef:['reef','seafan','canopy','islets','gneiss']};
-const MAPS=new Set([...COMMON,'mineral','spruce','summits','strata','gneiss','seafan','canopy','islets','loggia','court','grove','vault','dermis','pores']);
+const REQUIRED={sunset:['sunset','loggia','yachts'],rain:['rain','court','grove'],baths:['baths','vault'],
+  aurora:['ridges','spruce','summits','gneiss','cabins'],canyon:['strata'],reef:['reef','seafan','canopy','islets','gneiss','yachts','plaster','whale']};
+const LOCAL_MAPS=[...new Set(Object.values(REQUIRED).flat().filter(k=>k!=='ridges'&&!VENUES.some(v=>v.id===k)))];
+const MAPS=new Set([...COMMON,...LOCAL_MAPS,'mineral','dermis','pores','koi']);
 const LOW=['bay','loggia','wave','finish','dermis','pores'];
 const HANDS=Object.fromEntries(Object.entries(presets.HANDS).map(([type,h])=>[h.asset,type]));
 const ROOMS=Object.fromEntries(VENUES.map(v=>[v.id,COMMON.concat(REQUIRED[v.id]||[])]));
@@ -49,6 +50,7 @@ function createPool({screen,club,preview,assets,world,install}){
   const textures={},worlds={},tasks=new Map(),loaded=new Set(),drafts=new Set(),pending=new Map();
   let fullSize=!!preview;
   let render,engine,pendingSize,closed=false,picked,nail,band,watch,painted=false,room;
+  let target,checkScenery=false,companion=0;
 
   function start(){
     if(engine)return engine;
@@ -94,6 +96,7 @@ function createPool({screen,club,preview,assets,world,install}){
       if(closed){image.close?.();return;}
       if(texture.image){texture.dispose();texture.image.close?.();}
       texture.image=image;texture.needsUpdate=true;
+      checkScenery=true;
       if(id===key)drafts.delete(key);else drafts.add(key);
     }else if(key==='ridges')worlds.aurora=data;
     else{
@@ -136,8 +139,21 @@ function createPool({screen,club,preview,assets,world,install}){
   }
   function prepare(v,swim){
     if(swim?.slot)return prepareKeys(skin(swim));
+    if(!swim)target=v;
     if(swim)dress();
     return prepareKeys(swim?skin():scenery(v));
+  }
+  // Keep the displayed venue alive through loading, retries and cross-venue
+  // entry. A late, cancelled request may finish during the next transition.
+  function releaseScenery(){
+    checkScenery=false;
+    for(const key of LOCAL_MAPS){
+      if(!loaded.has(key)||scenery(room).includes(key)||
+        (target&&scenery(target).includes(key))||tasks.has(key))continue;
+      const tex=textures[key];
+      tex.dispose();tex.image?.close?.();tex.image=null;
+      loaded.delete(key);drafts.delete(key);
+    }
   }
   async function refine(key){
     // A newly selected venue may still be loading its small texture.
@@ -157,12 +173,20 @@ function createPool({screen,club,preview,assets,world,install}){
     if(!render||closed)return false;
     if(room!==s.venue){
       if(!scenery(s.venue).every(key=>loaded.has(key)))return false;
-      room=s.venue;
+      room=s.venue;checkScenery=true;
     }
     dress(s.fitting);
+    // Voyage companions are selected on admission. Fetch the flank once
+    // they are known, without putting an optional skin on the entry path.
+    const fish=s.stage==='gallery'?0:club.ledger.fish;
+    if(fish!==companion){
+      companion=fish;
+      if(fish&&fish!==2&&!loaded.has('koi'))request('koi').catch(warn);
+    }
     // Resizing clears the WebGL buffer. Keep the last frame until we can replace it.
     if(pendingSize){render.resize(...pendingSize);pendingSize=null;}
     render.draw(s);painted=true;
+    if(checkScenery)releaseScenery();
     return true;
   }
   function resize(...dims){pendingSize=dims;}
@@ -171,7 +195,7 @@ function createPool({screen,club,preview,assets,world,install}){
     get renderer(){return render;},
     async poster(report){return (await start()).poster(window,report);},
     async open(v){
-      await prepareKeys(preview?[...scenery(v),...skin(),'mineral']:scenery(v));
+      await prepareKeys(preview?[...scenery(v),...skin(),'mineral','koi']:scenery(v));
     }};
 }
 module.exports={createPool};

@@ -1,6 +1,6 @@
 'use strict';
 // Rest poses point along +X. Sweep the actual cross-sections rather than stretching spheres for fins.
-const {builder,plus,TAU,sequence}=require('./geometry.js');
+const {builder,TAU}=require('./geometry.js');
 const {sin,cos,sqrt,abs,PI}=Math;
 const sides=[-1,1];
 function turtle(T){
@@ -48,18 +48,27 @@ const PORPOISE=[
 const WHALE=[
   [-1.33,.024,.05,.014],[-1.25,.073,.035,.081],[-1.05,.071,.029,.114],
   [-.82,.11,.026,.164],[-.52,.163,.024,.22],[-.15,.24,.036,.291],
-  [.18,.292,.018,.316],[.36,.318,.004,.314],[.56,.316,-.008,.269],
-  [.71,.303,-.027,.228],[.846,.27,-.032,.176],[1.02,.207,-.025,.12],
-  [1.13,.108,-.024,.072],[1.166,.013,-.021,.01]
+  [.18,.292,.018,.316],[.36,.318,.004,.314],[.51,.32,-.006,.293],
+  [.64,.312,-.017,.26],[.73,.299,-.026,.216],[.851,.271,-.037,.174],
+  [.984,.215,-.049,.141],[1.064,.159,-.059,.129],[1.126,.094,-.049,.098],
+  [1.158,.045,-.042,.054],[1.166,0,-.042,0]
 ];
 function cetacean(T,large){
-  const b=builder(T),{surface,rod,oval}=b,rand=sequence(88724);
+  const b=builder(T),{surface}=b;
   const stations=large?WHALE:PORPOISE;
   const id=large?20:10,coat=large?0x233f5b:0x5482a1;
-  surface(id,coat,32,stations.length-1,(u,v,i,j)=>{
-    const [x,w,y,h]=stations[j],a=u*TAU;
-    const fold=large&&x>.18&&sin(a)<-.2?.004*(1+cos(14*a)):0;
-    return [x,y+sin(a)*(h+fold),cos(a)*(w+fold)];
+  // Interpolate cross sections so the rostrum rolls smoothly into the
+  // shoulder. The eye, jaw and pleats share its skin, including in motion.
+  const rows=(stations.length-1)*(large?2:1);
+  surface(id,coat,large?40:28,rows,(u,v,i,j)=>{
+    const a=u*TAU,k=large?j>>1:j;
+    let station=stations[k];
+    if(large&&j%2){
+      const before=stations[k-1]||station,next=stations[k+1],after=stations[k+2]||next;
+      station=station.map((n,d)=>(9*(n+next[d])-before[d]-after[d])/16);
+    }
+    const [x,w,y,h]=station;
+    return [x,y+sin(a)*h,cos(a)*w];
   });
   // Dorsal fin, rolled backwards at the tip.
   surface(id+1,coat,13,9,(u,v)=>{
@@ -73,31 +82,12 @@ function cetacean(T,large){
       const a=u*TAU,w=.163*sqrt(1-v*v),r=(large?.501:.396)*v;
       return [-1.21-.22*v-.065*v*v+cos(a)*w*(.72+.47*sin(v*PI)),.026+.075*v*v+.044*sin(a)*(1-v),side*r];
     });
-    surface(id+3,coat,16,large?26:12,(u,v)=>{
+    surface(id+3,coat,12,large?20:12,(u,v)=>{
       const a=u*TAU,w=(large?.119:.11)*sqrt(1-v**3);
-      const nodule=large?.012*sin(v*46.71):0;
+      const nodule=large?.008*Math.max(0,cos(a))*sin(v*46.71)*(1-v):0;
       return [(large?.387:.361)-(large?.667:.366)*v+w*cos(a)+nodule,
         -.035-(large?.416:.242)*sin(v*1.73)+.052*sin(a)*(1-v),side*((large?.221:.166)+(large?.658:.381)*v)];
     });
-    const face=large?[.626,-.002,.304*side]:[.702,.067,.196*side];
-    oval(id+4,0x0c1c28,face,.028,.024,.011,12,7);
-    oval(id+4,0xfaffe3,plus(face,.007,.005,.009*side),.006,.006,.004,7,5);
-    if(large){
-      // Pectoral tubercles, the folds around the mouth and the lower jaw.
-      let from;
-      for(let i=8;i<stations.length;i++){
-        const [x,w,y,h]=stations[i],p=[x,y+h*.017,w*side];
-        if(from)rod(id+4,0x0b121c,from,p,.007,.004);
-        for(let j=0;j<5;j++){
-          const u=rand()*1.29+.14,s=.008+.01*rand();
-          oval(id+5,0x435562,[x,y+h*sin(u),side*w*cos(u)],s,s*.82,s,6,4);
-        }
-        from=p;
-      }
-    }else{
-      rod(id+4,0x1b3442,[.764,.005,.168*side],[.918,.008,.091*side],.009,.005);
-      rod(id+4,0x1b3442,[.918,.008,.091*side],[1.154,.011,.038*side],.006,.003);
-    }
   }
   return b.finish();
 }
@@ -148,7 +138,7 @@ function jellyfish(T){
   return b.finish();
 }
 function yellowtail(T){
-  const b=builder(T),{surface,rod}=b;
+  const b=builder(T),{surface}=b;
   // Continuous peduncle and forked caudal fin. The gold edge follows the
   // silhouette even at the end of the sweep, when it faces the camera.
   const sections=[
@@ -170,14 +160,11 @@ function yellowtail(T){
       const x=.09-.21*u-.035*v,root=.008+.057*sin(.27+u*PI*.89);
       return [x,side*(root+v*.031*sin(PI*u)**.7)*(.96-.11*side),.003*sin(u*6.)];
     });
-    // Slim pectoral fins, a dark mouth and a raised, domed eye.
+    // The eye and mouth are painted directly on the flank.
     surface(53,0xe4bb63,3,4,(u,v)=>{
       const width=.004+.017*sin(v*PI);
       return [.054-v*(.057+.017*u),-.002-.013*v+(u-.5)*width,side*(.032+.016*v)];
     });
-    rod(54,0x2f322c,[.163,-.006,0],[.145,-.007,side*.014],.0017,.0012,4);
-    surface(52,0xffd26b,12,3,(u,v)=>[.108+.0131*cos(TAU*u)*v,.018+.0131*sin(TAU*u)*v,
-      side*(.0306-.0045*cos(TAU*u)*v-.003*v*v)]);
   }
   return b.finish();
 }

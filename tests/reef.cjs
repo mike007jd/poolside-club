@@ -55,14 +55,19 @@ function inspect(T){
   }
   assert(horizon===1&&station===1);
   for(let slot=0;slot<COUNT;slot++)check(garden(T,slot),true);
-  check(forms.turtle(T));check(forms.cetacean(T,true));check(forms.cetacean(T,false));
+  const whale=forms.cetacean(T,true);
+  assert(whale.index.count/3<5000);
+  assert.deepEqual([...new Set(whale.attributes.part.array)],[20,21,22,23]);
+  assert(whale.attributes.normal.normalized&&whale.attributes.uv.normalized);
+  assert.equal(whale.attributes.uv.array.at(-1),65535,'packed UV must reach the bottom row');
+  check(forms.turtle(T));check(whale);check(forms.cetacean(T,false));
   check(forms.manta(T));check(forms.jellyfish(T));check(forms.yellowtail(T));check(forms.gull(T));
   const coast=require('../src/regatta.js').regatta(T,()=>new T.RawShaderMaterial(),'');
   const before=triangles;
   assert.equal(coast.layer.children.length,1);
   const skiff=coast.layer.children[0];
   check(skiff.geometry);
-  assert(triangles-before<8000,'bay sailing scene exceeds one background batch');
+  assert(triangles-before<2200,'bay sailing scene exceeds one background batch');
   skiff.material.dispose();
   return before;
 }

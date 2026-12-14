@@ -34,8 +34,8 @@ function lightstation({surface,rod,box,oval},crag){
   // Land the stair on the seabed, not on the shifting waterline.
   for(let i=0;i<10;i++){
     const y=1.55-i*.177,r=2.16+i*.236;
-    box(6,0xaa9679,at((y-1.97)*.5,.02,r),.236,y+1.92,1.16,-.02);
-    box(6,0xd6bd97,at(y-.036,.02,r+.012),.266,.072,1.19,-.02);
+    box(25,0x998674,at((y-1.97)*.5,.02,r),.236,y+1.92,1.16,-.02);
+    box(25,0xd6bd97,at(y-.036,.02,r+.012),.266,.072,1.19,-.02);
   }
   for(const side of [-.526,.526]){
     const post=i=>at(2.19-i*.177,.02,2.16+i*.236,side);
@@ -101,8 +101,8 @@ function lightstation({surface,rod,box,oval},crag){
   band(iron,lamp+.44,9.043,.74);
   band(iron,9.043,9.065,.74,1.029);
   band(paint,9.065,9.16,1.035);
-  band(paint,9.16,9.42,1.035,.528);
-  band(0xae301d,9.42,9.53,.528,.197);
+  band(paint,9.16,9.42,1.035,.528,26,32);
+  band(0xae301d,9.42,9.53,.528,.197,26,32);
   band(iron,9.53,9.68,.202,.16,6,12);
   oval(6,brass,at(9.69),.122,.147,.122,10,5);
   rod(6,iron,at(9.75),at(10.19),.032,.015);

@@ -51,6 +51,14 @@ function builder(T){
       geo.setAttribute(name,new T.Float32BufferAttribute(data,n));
     }
     geo.setIndex(index);geo.computeVertexNormals();
+    // The static reefs share these buffers between the CPU and GPU copies.
+    // UVs cover exactly one chart, parts are integer tags, normals are unit length.
+    // Keep positions and the HDR tints at full precision.
+    const {normal,uv:chart,part}=geo.attributes;
+    normal.array=Int16Array.from(normal.array,x=>Math.round(32767*x));
+    chart.array=Uint16Array.from(chart.array,x=>Math.round(65535*x));
+    normal.normalized=chart.normalized=true;
+    part.array=Uint8Array.from(part.array);
     xyz.length=tints.length=uv.length=ids.length=index.length=0;
     return geo;
   }

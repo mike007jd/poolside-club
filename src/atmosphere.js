@@ -226,24 +226,25 @@ const ice=`
       c+=vec3(.0,.48,.41)*crest*(.091+.22*web);
       if(k==62.)c+=pulse*pow(sat(T.y),4.)*(.35+.75*streak);
       return c*light;
-    }else if(k==59.){
-      vec2 window=abs(T-.5);
-      float pane=smoothstep(.012,.054,min(window.x,window.y));
-      float room=texture2D(teakMap,q.xy*.46+q.z*.31).r;
-      float mask=.68+.32*smoothstep(.0,.069,min(.5-window.x,.5-window.y));
-      vec3 bulb=mix(vec3(3.38,.88,.133),vec3(4.03,1.66,.43),room);
-      c=mix(vec3(.067,.031,.01),bulb*mask*(.43+.71*T.y),pane);
+    }else if(k==56.){
+      vec3 timber=texture2D(cabins,T).rgb;
+      // Restore light behind the panes before tone mapping and bloom.
+      float pane=smoothstep(.39,.79,timber.r)*smoothstep(.055,.22,timber.r-timber.b);
+      c=timber*timber*vec3(1.03,1.14,1.42)*(.79+.43*light);
+      c+=vec3(3.7,1.37,.29)*pane*(.27+.96*timber.g);
+      c+=vec3(.084,.037,.012)*exp(-2.4*abs(p.y-1.48));
     }else if(k==60.)c=vec3(7.2,3.49,.79);
     else if(k==57.){
-      c=frost*(.37+.32*up+.21*light)*(.68+.36*texture2D(rockMap,q.xz*.47).r);
-      c+=pulse*.13;
+      vec2 drift=q.xz+vec2(.33,.09)*q.y;
+      float snow=texture2D(rockMap,drift*.54).r;
+      float lip=.42+.58*smoothstep(.0,.37,up);
+      c=frost*(.28+.37*up+.21*light)*(.39+.69*snow)*lip;
+      c+=pulse*.077*lip;
     }else{
       float grain=texture2D(teakMap,vec2(q.x+q.z,q.y)*vec2(.42,.88)).r;
-      float seam=smoothstep(.03,.13,fract(4.1*p.y));
       c=vec3(.074,.047,.031)*(.22+.86*grain+.73*up);
       c+=vec3(.027,.055,.079)*rim;
-      if(k==56.)c*=vec3(1.28,1.14,1.03)*(.41+.61*seam);
-      c+=vec3(.39,.156,.023)*exp(-2.31*abs(p.y-1.65))*(k==56.?.61:.073);
+      c+=vec3(.029,.012,.002)*exp(-2.31*abs(p.y-1.65));
     }
     float fog=1.-exp(-.0031*dist-.006*dist*exp(-max(.0,p.y)*.64));
     return mix(c,air,fog);

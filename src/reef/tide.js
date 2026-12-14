@@ -84,8 +84,6 @@ const land=`
         float lens=.5+.5*cos(82.*Tex.y);
         c+=vec3(3.7,1.67,.37)*(.23+.34*lens+.3*sat(dot(n,V))+1.04*focus);
       }
-      if(kind==23.)c+=vec3(2.61,1.35,.31);
-      if(kind==19.)c+=vec3(.078,.044,.026)*C*sat(P.y*.49)*(.21+facing);
       c+=beaconLight(-V,d);
       c+=vec3(1.62,.71,.17)*exp(-1.66*length(beacon-P))*(kind==6.?.31:1.);
       if(kind==24.)c+=vec3(.102,.05,.021)*exp(-2.75*abs(P.y-2.49));

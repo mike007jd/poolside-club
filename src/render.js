@@ -30,6 +30,12 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
   renderer.autoClear=false;
   renderer.setClearColor(0,0);
   const solar=pack(2048),contact=pack(640);
+  // Both depth encoders write two bytes. The trimmed Three r186 build
+  // supports RG8 / R8 but doesn't export RGFormat / RedFormat by name.
+  const RG=1030,RED=1028;
+  solar.texture.format=contact.texture.format=RG;
+  for(const t of [textures.summits,textures.seafan,textures.canopy,textures.plaster,textures.whale])t.format=RED;
+  textures.spruce.format=RG;
   solar.texture.minFilter=solar.texture.magFilter=T.NearestFilter;
   const baseMap=pack(1),mirrorMap=pack(1),mainMap=pack(1,1,false),soft=pack(1,1,false),glow=pack(1,1,false);
   const haloA=pack(1,1,false),halation=pack(1,1,false);
@@ -45,7 +51,8 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     tex.flipY=false;tex.anisotropy=4;
     tex.wrapS=tex.wrapT=T.RepeatWrapping;
   }
-  for(const tex of [textures.spruce,textures.summits,textures.seafan,textures.islets])tex.flipY=false;
+  for(const tex of [textures.spruce,textures.summits,textures.seafan,textures.islets,textures.cabins,textures.yachts,textures.plaster,textures.whale,textures.koi])tex.flipY=false;
+  textures.plaster.wrapS=textures.plaster.wrapT=T.RepeatWrapping;
   textures.summits.wrapS=T.RepeatWrapping;
   const waterMap=new T.DataTexture(new Uint8Array(4),1,1,T.RGBAFormat);
   waterMap.magFilter=waterMap.minFilter=T.LinearFilter;waterMap.generateMipmaps=false;
@@ -56,6 +63,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     sun:vec(...SUN).normalize(),eye:vec(),look:vec(),upV:vec(),rightV:vec(),lens:new T.Vector2(),now:0,
     horizon:textures.bay,dermis,pores,stoneMap,teakMap,finishMap,handDepth:contact.texture,handCenter:vec(),
     mineral:stoneMap,rockMap:stoneMap,summits:textures.summits,firMap:textures.spruce,fanMap:textures.seafan,canopy:textures.canopy,islets:textures.islets,
+    yachts:textures.yachts,cabins:textures.cabins,plaster:textures.plaster,whaleSkin:textures.whale,koiSkin:textures.koi,
     mirror:0,solar:solar.texture,baseMap:baseMap.texture,mirrorMap:mirrorMap.texture,mainMap:mainMap.texture,
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,halation:halation.texture,px:new T.Vector2(),
     beacon:vec(),sweep:vec(),reefShade:new T.Vector4(),breakers:Array.from({length:4},()=>new T.Vector4()),
@@ -97,6 +105,9 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     venue=s.venue;trimRoom=null;solarNight=-1;
     for(const id of ['station','lake','canyon','reef'])unis[id].value=s[id]?1:0;
     unis.rockMap.value=s.canyon?textures.strata:s.lake||s.reef?textures.gneiss:stoneMap;
+    const sunlit=!s.baths&&!s.lake&&!s.station;
+    unis.solar.value=sunlit?solar.texture:blank;
+    if(!sunlit)solar.dispose();
     if(s.reef){reef.bake(renderer,solar,camera);architecture=[];}
     else if(venue.index>=3){
       const g=landscape(T,venue,loadWorld(venue));
@@ -115,13 +126,13 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     for(const mesh of architecture)mesh.frustumCulled=false;
     unis.garden.value=s.rain?1:0;
     unis.baths.value=s.baths?1:0;
-    unis.bounce.value=s.baths?textures.vault:s.rain?textures.court:textures.loggia;
+    unis.bounce.value=s.baths?textures.vault:s.rain?textures.court:venue.id===BAY.id?textures.loggia:stoneMap;
     unis.horizon.value=s.rain?textures.grove:textures.bay;
     const night=(s.reef?s.club.ledger.tide:venue.id===BAY.id&&s.club.ledger.night)?1:0;
     unis.night.value=night;
     if(venue.id===BAY.id)data.sun.copy(night?BAY_NIGHT:BAY_DAY);
     else data.sun.set(...(s.station?[.24,.81,-.52]:s.lake?[.48,.67,-.53]:s.canyon?[.098,.255,-.96]:s.baths?[1,.218,-.143]:s.rain?[-.29,.54,-.82]:SUN)).normalize();
-    if(!s.baths&&!s.lake&&!s.station&&!s.reef){bakeShadow();solarNight=night;}
+    if(sunlit&&!s.reef){bakeShadow();solarNight=night;}
   }
   function bakeShadow(){
     scene.overrideMaterial=shadow;
@@ -361,7 +372,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     tri.material=state.reef?reef.sky:sky;
     renderer.render(screen,flat);
     if(state.reef)renderer.render(reef.animals,camera);
-    if(following)renderer.render(swimmersBelow.layer,camera);
+    if(following&&(!refl||camera.position.y>=0))renderer.render(swimmersBelow.layer,camera);
     if(venue.id===BAY.id)renderer.render(unis.night.value?lanterns.layer:regatta.layer,camera);
     if(glinting)renderer.render(glints.layer,camera);
   }
@@ -423,7 +434,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     unis.speed.value=s.speed;
     const hasSpray=droplets(field.particles);
     glinting=glints.update(s);
-    following=swimmersBelow.update(s,unis);
+    following=(s.club.ledger.fish===2||!!textures.koi.image)&&swimmersBelow.update(s,unis);
     legs(s);
     // The chosen hand is fetched on demand; until its mesh arrives there is nothing to pose.
     arms.visible=arrival<.72&&s.photo?.hands!==false&&!!swimmers[handId];

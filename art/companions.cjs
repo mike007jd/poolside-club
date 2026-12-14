@@ -4,14 +4,18 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
 const {browser,findChrome}=require('../tools/closeup.cjs');
-function portraits(T,make){
+async function portraits(T,make,skin){
   const out=[],render=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
   const W=1024,H=552;
   render.setSize(W,H);render.setClearColor(0,0);
   const camera=new T.PerspectiveCamera(26,W/H,.02,30);
   const texture=new T.DataTexture(new Uint8Array([0,0,121,255]),1,1);
   texture.needsUpdate=true;
+  const bitmap=await createImageBitmap(await (await fetch('data:image/webp;base64,'+skin)).blob());
+  const koiSkin=new T.Texture(bitmap);
+  koiSkin.flipY=false;koiSkin.needsUpdate=true;
   const uniforms={};
+  uniforms.koiSkin={value:koiSkin};
   for(const [key,value] of Object.entries({eye:camera.position,mirror:0,night:0,lake:0,now:0,fish:0,fishBeat:0,waveMap:texture}))uniforms[key]={value};
   const team=make(T,(v,f)=>new T.RawShaderMaterial({glslVersion:'300 es',side:T.DoubleSide,uniforms,
     vertexShader:'#define attribute in\n#define varying out\n'+v,
@@ -36,7 +40,7 @@ function portraits(T,make){
     render.render(team.layer,camera);
     out.push(render.domElement.toDataURL().split(',')[1]);
   }
-  team.dispose();render.dispose();
+  team.dispose();koiSkin.dispose();bitmap.close();render.dispose();
   return out;
 }
 async function main(){
@@ -48,8 +52,9 @@ async function main(){
     const {targetId}=await bin.send('Target.createTarget',{url:'about:blank'});
     const {sessionId}=await bin.send('Target.attachToTarget',{targetId,flatten:true});
     const read=f=>fs.readFileSync(path.join(base,f),'utf8');
-    const expression=read('libs/three.js')+'\nvar module={};\n'+read('src/companions.js')+'\n;('+portraits.toString()+')(PoolThree,module.exports.companions)';
-    const r=await bin.send('Runtime.evaluate',{expression,returnByValue:true},sessionId);
+    const skin=fs.readFileSync(path.join(base,'assets/koi.webp')).toString('base64');
+    const expression=read('libs/three.js')+'\nvar module={};\n'+read('src/companions.js')+'\n;('+portraits.toString()+')(PoolThree,module.exports.companions,"'+skin+'")';
+    const r=await bin.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},sessionId);
     if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);
     r.result.value.forEach((v,i)=>{
       const stem=path.join(dir,'guide-'+(i+1)),file=stem+'.'+process.pid+'.png';

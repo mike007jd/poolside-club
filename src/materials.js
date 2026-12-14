@@ -247,24 +247,13 @@ ${scan?`
     shine*=smoothstep(.02,.22,border)*(1.-.35*through);
     c=mix(c,body+shine*gloss*ambient*(1.-through*.5),enamel);
   }`:''}
-  // Individual droplets use a separate normal lobe and disappear below the water.
-  vec2 beadUV=grainUV*.527+vec2(.041*side,.06);
-  beadUV+=.056*vec2(sin(uv.y*42.7+side),sin(uv.x*64.+uv.y*17.));
-  float dome=texture2D(pores,beadUV).b;
-  dome=mix(dome,texture2D(pores,upper*8.669+vec2(.67,.24)*side).b,sideEdge*(1.-arm));
-  float film=(1.-sunken)*smoothstep(.035,.268,dome);${scan?`
-  film*=mix(1.-.25*silk,.04,plate);`:''}
-  vec2 surf=vec2(dFdx(dome),dFdy(dome));
-  if(film>.0001){
-    vec3 bead=detailedNormal(n,gradient(surf*.00109,n,dx,dy),1.34);
-    vec3 w=reflect(-v,bead);
-    float F=pow(1.-sat(dot(bead,v)),3.);
-    float hot=pow(sat(dot(w,sun)),69.);
-    float cool=pow(sat(w.y),8.);
-    vec3 glint=vec3(2.4,1.38,.49)*hot*exposed+vec3(.53,.721,.91)*cool;
-    glint+=skyHit(p,w)*(.056+.38*F);
-    c=mix(c,c*(.49+.81*dome)+glint*ambient,film);
-  }
+${scan?`
+  // A thin sheet drains along the back of the hand. Modulate the existing
+  // reflection only, so the skin silhouette and pigment stay uninterrupted.
+  float runoff=uv.y-.19*now+.12*side+.009*sin(uv.x*88.+uv.y*22.);
+  float flow=.5+.5*cos(runoff*27.+.63*sin(uv.x*132.));
+  float film=onBack*(1.-plate)*(1.-sunken)*(1.-.66*finger)*smoothstep(.006,.055,p.y);
+  c+=min(spec,vec3(.38))*film*ambient*(.07+.25*flow*flow);`:''}
   float shimmer=caustic(p.xz*2.72+vec2(.411*p.y,p.y*1.78));
   vec3 bent=c*vec3(.634,.83,.925)*(.771+min(shimmer,1.76)*.429);
   bent+=vec3(.076,.245,.267)*sat(N.y)*(.14+shimmer)*sat(-p.y*3.8)*ambient;

@@ -33,7 +33,8 @@ module.exports=async function verify(){
       if(mode==='crossing'&&key==='low_loggia')await pending;
       return key;
     }
-    const view=createPool({club:{hand:'female',ledger:{}},assets:{blob:data,mesh:data},install(){}});
+    const ledger={};
+    const view=createPool({club:{hand:'female',ledger},assets:{blob:data,mesh:data},install(){}});
     if(mode==='world'){
       await assert.rejects(view.open(BAY),/PoolWorld/);
       win.PoolWorld=runtime;
@@ -73,16 +74,34 @@ module.exports=async function verify(){
     assert(view.draw({venue:BAY}));
     assert.deepEqual(frames,[[844,390,2,1200000],'paint',[844,390,2,720000],'paint','paint']);
     // Do not make anyone download the reef for the opening pool.
-    const reefMaps=['seafan','canopy','islets','gneiss'];
+    const reefMaps=['seafan','canopy','islets','gneiss','whale','plaster'];
     for(const key of reefMaps)assert.equal(calls[key],undefined);
     assert.equal(calls.island,undefined);
     await Promise.all([view.prepare(REEF,false),view.prepare(REEF,false)]);
+    // The old frame can still be presented while the next venue is ready.
+    assert(view.draw({venue:BAY}));
+    assert(!disposed.includes('loggia'));
     assert(view.draw({venue:REEF}));
+    assert(disposed.includes('loggia')&&!disposed.includes('yachts'));
     assert.equal(calls.island,1);
     for(const key of reefMaps){
       assert.equal(calls[key],1);
       assert.equal(textures[key].image.key,key);
     }
+    await view.prepare(BAY,false);
+    assert(view.draw({venue:BAY}));
+    assert.equal(calls.loggia,2);
+    assert.equal(calls.yachts,1);
+    for(const key of reefMaps){
+      assert.equal(textures[key].image,null);
+      assert.equal(disposed.filter(k=>k===key).length,1);
+    }
+    assert(!calls.koi);
+    ledger.fish=4;
+    for(let i=0;i<4;i++)assert(view.draw({venue:BAY,stage:'swim'}));
+    await new Promise(r=>setImmediate(r));
+    assert.equal(calls.koi,1);
+    assert.equal(textures.koi.image.key,'koi');
     view.destroy();
   }
   console.log('Verified interrupted renderer and hand loads, overlapping venues, full-size upgrades and bitmap disposal');

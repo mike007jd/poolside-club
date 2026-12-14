@@ -124,6 +124,8 @@ function texture(key,small=false){
     ['-sharp_yuv','-q',String(quality)];
   if(draft)options.push('-m','6');
   if(small)options.push('-resize',...lod[key].map(String));
+  // Only the distant legs sample this chart. Close-ups use the scanned hands' own 2K maps.
+  else if(key==='dermis')options.push('-resize','512','1024');
   else if(key==='bay'||key==='grove')options.push('-resize','3072','768');
   else if(['loggia','court','vault'].includes(key))options.push('-resize','1536','1536');
   return fs.readFileSync(webp('assets/'+key+'.png',options,key));

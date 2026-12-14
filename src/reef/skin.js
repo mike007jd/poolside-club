@@ -66,6 +66,7 @@ void main(){
 }`;
 const fragment=`
 uniform float mirror;
+uniform sampler2D whaleSkin;
 varying vec3 P,Q,N,C;
 varying vec2 Tex;
 varying float K;
@@ -105,25 +106,40 @@ void main(){
     base=mix(base*(.28+.93*pattern),vec3(.96,.78,.39),smoothstep(.377,.467,edge(tile)));
   }
   if(k==6.)gloss*=.24;
-  if(k==10.||k==20.){
-    float spot=noise(Q.xy*67.+Q.z*31.);
-    float band=Q.y+Q.x*.061;
-    float pale=1.-smoothstep(-.134,.07,band+.062*pattern);
-    if(k==20.)pale=1.-smoothstep(-.205,-.094,Q.y+Q.x*.016+.089*spot);
-    vec3 light=k==10.?vec3(.84,.9,.87):vec3(.71,.748,.686);
-    base=mix(base*(.78+.22*pattern+.155*spot),light,pale);
-    if(k==20.){
-      float throat=smoothstep(.04,.49,Q.x)*(1.-smoothstep(-.131,-.039,Q.y));
-      float pleat=cos(Tex.x*175.929+Q.x*1.83);
-      float lichen=noise(Q.xy*vec2(33.,64.)+Q.z*29.);
-      float mottling=smoothstep(.48,.83,.39*spot+.61*lichen);
-      base*=.83+.22*pattern+.17*mottling+.13*throat*pleat;
-      base+=vec3(.081,.123,.14)*mottling*(.24+.76*throat);
-    }
-    else base*=.93+.07*smoothstep(.0,.11,Q.y);
+  if(k==10.){
+    float pale=1.-smoothstep(-.134,.07,Q.y+Q.x*.061+.042*pattern);
+    base=mix(base*(.78+.25*pattern),vec3(.84,.9,.87),pale);
+    float line=Q.y-.009+.005*sin(15.*(Q.x-.76));
+    base*=1.-.76*smoothstep(.74,.816,Q.x)*exp(-sq(line*185.));
+    vec2 iris=(Q.xy-vec2(.702,.067))*vec2(39.,51.);
+    base=mix(vec3(.004,.009,.018),base,smoothstep(.58,1.24,length(iris)));
+    base+=vec3(1.12)*exp(-sq(length(iris-vec2(.26,.31))*5.));
   }
-  if(k==23.||k==22.)base=mix(base,vec3(.91,.95,.93),smoothstep(.13,.72,Tex.y)*(.64+.36*pattern));
-  if(k==25.)base*=.66+.36*pattern+.16*max(.0,n.y);
+  if(k==20.){
+    // Latitude is continuous over both flanks and follows the moving mesh.
+    float latitude=2.*abs(fract(Tex.x+.25)-.5);
+    float face=smoothstep(.304,.499,Q.x);
+    vec2 chart=vec2((Q.x-.37)/.796,latitude);
+    float ink=texture2D(whaleSkin,chart).r;
+    ink=mix(ink,.305,smoothstep(.958,1.,chart.x));
+    float speck=noise(Q.xy*67.+Q.z*31.);
+    float pleat=cos(144.513*latitude+Q.x*1.83);
+    float throat=smoothstep(-.25,.47,Q.x)*smoothstep(.58,.83,latitude);
+    float grain=texture2D(whaleSkin,vec2(.077+.073*sin(7.5*Q.x),latitude+.027*pattern)).r;
+    vec3 back=vec3(.051,.071,.094)*(.09+.32*pattern+.29*speck+2.1*grain);
+    vec3 belly=vec3(.39,.428,.402)*(.79+.34*speck+.15*pleat);
+    vec3 body=mix(back,belly,throat);
+    vec3 head=vec3(.55,.746,.85)*ink*ink*(.89+.26*speck);
+    base=mix(body,head,face);
+    // Small skylight reflected in the cornea, registered to the baked lid.
+    vec2 iris=(chart-vec2(.217,.468))*vec2(48.,60.);
+    base+=vec3(.57,.84,1.)*exp(-sq(3.1*length(iris-vec2(.19,-.26))));
+    gloss*=.42;
+  }
+  if(k==23.||k==22.){
+    float tip=smoothstep(.13,.84,Tex.y+.23*(pattern-.5));
+    base=mix(base,vec3(.89,.93,.91),tip*(.56+.44*pattern));
+  }
   if(k==30.||k==31.){
     vec2 tile=Q.xz*9.7;
     float spots=1.-smoothstep(.058,.14,length(fract(tile)-.28-.4*hash(floor(tile))));
@@ -152,20 +168,21 @@ void main(){
       float blend=(1.-smoothstep(1.06,2.7,d))*(1.-smoothstep(.044,.081,x));
       base+=blend*(vec3(.051,.135,.156)*edge*sheen-.113*base*(1.-edge));
     }
+    base*=1.-.76*smoothstep(.138,.158,x)*exp(-sq((y+.006)*560.));
+    if(x>.093&&x<.124){
+      vec2 uv=(Q.xy-vec2(.108,.018))/.0131;
+      float radius=length(uv);
+      base=mix(vec3(.004,.012,.018),base,smoothstep(.56,.7,radius));
+      base=mix(base,vec3(.94,.54,.08),smoothstep(.5,.77,radius)*(1.-smoothstep(.77,1.,radius)));
+      base+=vec3(1.77,2.12,2.17)*exp(-38.*sq(length(uv-vec2(.21,.32))));
+      gloss*=mix(.19,1.,smoothstep(.85,1.,radius));
+    }
   }
   if(k==51.||k==53.){
     float ray=.5+.5*cos(Tex.x*75.398);
     base*=vec3(1.03,.94,.87)*(.54+.47*Tex.y+.26*ray);
     if(k==53.)base=mix(base,vec3(.37,.517,.408),.41);
     base+=vec3(.34,.245,.132)*smoothstep(.86,1.,Tex.y);
-  }
-  if(k==52.){
-    vec2 uv=(Q.xy-vec2(.108,.018))/.0131;
-    float radius=length(uv);
-    base=mix(vec3(.004,.012,.018),base,smoothstep(.56,.7,radius));
-    base*=1.-.84*smoothstep(.81,.97,radius);
-    base+=vec3(1.77,2.12,2.17)*exp(-38.*sq(length(uv-vec2(.21,.32))));
-    gloss*=.19;
   }
   if(k>=40.&&k<50.){
     float beat=now*1.67+.31*Q.z;
@@ -193,7 +210,7 @@ void main(){
   c+=vec3(.71,.89,1.)*(.57*gloss+.184*f);
   if(k>=50.&&k<52.)c+=base*.46;
   if(k>=60.)c=base*(.56+.68*facing+.28*abs(n.y));
-  if(k==20.)c+=vec3(.066,.086,.102)*(.86+pattern);
+
   if(night>.5){
     c*=vec3(.21,.36,.58);
     c+=vec3(.015,.202,.42)*f*(.52+.63*wave);

@@ -10,7 +10,7 @@ function landscape(T,v,ridges){
     const first=kind.length;
     for(let y=0;y<=n;y++)for(let x=0;x<=m;x++){
       const a=first+y*(m+1)+x,u=x/m,w=y/n,pt=fn(u,w,x,y);
-      xyz.push(pt[0],pt[1],pt[2]);kind.push(k);uv.push(u*scaleX,w*scaleY);
+      xyz.push(pt[0],pt[1],pt[2]);kind.push(k);uv.push(pt[3]??u*scaleX,pt[4]??w*scaleY);
       if(x&&y)index.push(a-m-2,a-m-1,a,a-m-2,a,a-1);
     }
   }
