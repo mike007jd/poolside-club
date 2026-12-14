@@ -5,8 +5,8 @@ const {VENUES}=require('../venues.js');
 
 const COMMON=['wave','finish','marble_01','teak_veneer','bay'];
 const REQUIRED={sunset:['sunset','loggia'],rain:['rain','court','grove'],baths:['baths','vault'],
-  aurora:['ridges','spruce','summits','gneiss'],canyon:['strata'],reef:['reef','seafan']};
-const MAPS=new Set([...COMMON,'mineral','spruce','summits','strata','gneiss','seafan','loggia','court','grove','vault','dermis','pores']);
+  aurora:['ridges','spruce','summits','gneiss'],canyon:['strata'],reef:['reef','seafan','canopy','islets','gneiss']};
+const MAPS=new Set([...COMMON,'mineral','spruce','summits','strata','gneiss','seafan','canopy','islets','loggia','court','grove','vault','dermis','pores']);
 const LOW=['bay','loggia','wave','finish','dermis','pores'];
 const HANDS=Object.fromEntries(Object.entries(presets.HANDS).map(([type,h])=>[h.asset,type]));
 const ROOMS=Object.fromEntries(VENUES.map(v=>[v.id,COMMON.concat(REQUIRED[v.id]||[])]));

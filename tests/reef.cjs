@@ -7,7 +7,7 @@ const {FAUNA,DEPTH,hint,jump,breaker}=require('../src/reef-route.js');
 const {inFrame}=require('../src/reef/portrait.js');
 const {guidePage,speciesCard}=require('../src/app/nature.js');
 const {REEF}=require('../src/venues.js');
-const {R,land}=require('../src/reef/terrain.js');
+const {R,land,beacon}=require('../src/reef/terrain.js');
 const {garden,COUNT}=require('../src/reef/coral.js');
 const forms=require('../src/reef/animals.js');
 const {course}=require('../src/race.js');
@@ -30,7 +30,30 @@ function inspect(T){
     triangles+=g.index.count/3;
     g.dispose();
   }
-  for(const patch of land(T))check(patch,true);
+  let horizon=0,station=0;
+  for(const patch of land(T)){
+    const {part,position,color}=patch.attributes;
+    if(part.getX(0)===2){
+      horizon++;
+      assert(patch.index.count/3<=256,'distant cliffs should fit in one strip batch');
+      for(let i=0;i<part.count;i++){
+        assert.equal(part.getX(i),2);
+        assert(Math.hypot(position.getX(i),position.getZ(i))>R+15);
+        assert([0,.25,.5,.75].includes(color.getX(i))&&[0,.5].includes(color.getY(i)));
+      }
+    }
+    if(part.array.includes(7)){
+      station++;
+      for(let axis=0;axis<3;axis++){
+        const points=[];
+        for(let i=0;i<part.count;i++)if(part.getX(i)===7)points.push(position.array[3*i+axis]);
+        const centre=(Math.min(...points)+Math.max(...points))/2;
+        assert(Math.abs(centre-beacon[axis])<.001,'the night beam must leave the lens');
+      }
+    }
+    check(patch,true);
+  }
+  assert(horizon===1&&station===1);
   for(let slot=0;slot<COUNT;slot++)check(garden(T,slot),true);
   check(forms.turtle(T));check(forms.cetacean(T,true));check(forms.cetacean(T,false));
   check(forms.manta(T));check(forms.jellyfish(T));check(forms.yellowtail(T));check(forms.gull(T));

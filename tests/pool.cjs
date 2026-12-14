@@ -65,13 +65,16 @@ module.exports=async function verify(){
     assert(view.draw({venue:BAY}));
     assert.deepEqual(frames,[[844,390,2,1200000],'paint',[844,390,2,720000],'paint','paint']);
     // Do not make anyone download the reef for the opening pool.
-    assert.equal(calls.seafan,undefined);
+    const reefMaps=['seafan','canopy','islets','gneiss'];
+    for(const key of reefMaps)assert.equal(calls[key],undefined);
     assert.equal(calls.island,undefined);
     await Promise.all([view.prepare(REEF,false),view.prepare(REEF,false)]);
     assert(view.draw({venue:REEF}));
     assert.equal(calls.island,1);
-    assert.equal(calls.seafan,1);
-    assert.equal(textures.seafan.image.key,'seafan');
+    for(const key of reefMaps){
+      assert.equal(calls[key],1);
+      assert.equal(textures[key].image.key,key);
+    }
     view.destroy();
   }
   console.log('Verified interrupted renderer and hand loads, overlapping venues, full-size upgrades and bitmap disposal');

@@ -79,11 +79,16 @@ const land=`
       vec3 dusk=c*vec3(.038,.054,.143)+vec3(.002,.002,.007);
       float edge=rim*(.38+.62*facing);
       c=dusk+vec3(.019,.047,.117)*edge;
-      if(kind==7.)c+=vec3(4.3,1.92,.41)*(.74+.47*pow(sat(dot(sweep,V)),8.));
+      if(kind==7.){
+        float focus=pow(sat(dot(sweep,V)),9.);
+        float lens=.5+.5*cos(82.*Tex.y);
+        c+=vec3(3.7,1.67,.37)*(.23+.34*lens+.3*sat(dot(n,V))+1.04*focus);
+      }
       if(kind==23.)c+=vec3(2.61,1.35,.31);
       if(kind==19.)c+=vec3(.078,.044,.026)*C*sat(P.y*.49)*(.21+facing);
       c+=beaconLight(-V,d);
-      c+=vec3(1.83,.793,.167)*exp(-1.41*length(beacon-P));
+      c+=vec3(1.62,.71,.17)*exp(-1.66*length(beacon-P))*(kind==6.?.31:1.);
+      if(kind==24.)c+=vec3(.102,.05,.021)*exp(-2.75*abs(P.y-2.49));
       if(kind==16.)c+=vec3(1.62,.63,.17)*(.47+.38*facing);
       if(kind==15.||kind==6.)c+=vec3(.33,.119,.041)*exp(-1.3*abs(Q.y-1.71))*sat(1.17-.19*length(Q.xz-vec2(13.,10.)));
       c+=vec3(.0,.35,.69)*exp(-8.2*P.y)*(.39+.42*noise(Q.xz*2.1+now*.21));

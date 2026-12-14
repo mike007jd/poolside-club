@@ -35,12 +35,12 @@ varying float y;
 void main(){
   vec2 plane=position.xz-position.y*vec2(.35,-.77)/.65;
   y=.5+position.y/48.;
-  // A porous sea fan must not throw a solid rectangular shadow.
-  gl_Position=part==22.?vec4(2.,2.,2.,1.):vec4(plane/38.,1.-2.*y,1.);
+  // Neither the sea fans nor offshore cards may cast a rectangular shadow.
+  gl_Position=part==22.||part==2.?vec4(2.,2.,2.,1.):vec4(plane/38.,1.-2.*y,1.);
 }`;
 const fragment=tide.lighthouse+`
 uniform float mirror;
-uniform sampler2D mineral,fanMap;
+uniform sampler2D mineral,fanMap,canopy,rockMap,islets;
 uniform vec4 reefShade;
 varying vec3 P,N,C,Q;
 varying float K;
@@ -51,6 +51,20 @@ void main(){
   vec3 V=(eye-P)/max(.001,d),n=normalize(N+vec3(.000001));
   if(dot(n,V)<0.)n=-n;
   float kind=floor(K+.5);
+  if(kind==2.){
+    // One texture lookup includes the cliff relief, sunlight and high foliage.
+    vec4 cliff=texture2D(islets,C.xy+vec2(.25*Tex.x,.005+.488*(1.-Tex.y)));
+    if(cliff.a<.47)discard;
+    float face=.42+.58*sat(dot(n,sun));
+    float base=.24+.76*smoothstep(-.08,1.28,P.y);
+    vec3 c=cliff.rgb*cliff.rgb*C.z*base*face;
+    float air=1.-exp(-.0018*d-.000047*d*d);
+    if(night>.5){
+      c=mix(c*vec3(.065,.091,.195)+vec3(.002,.002,.009),vec3(.046,.047,.149),air);
+      c+=beaconLight(-V,d);
+    }else c=mix(c,vec3(.38,.632,.764),air);
+    gl_FragColor=vec4(hdr(c),encodeDepth(P.y,d));return;
+  }
   vec2 coord=Q.xz+Q.y*vec2(.32,.67);
   vec3 tex=texture2D(mineral,coord*.16).rgb;
   float facing=max(0.,dot(n,sun));
@@ -68,7 +82,7 @@ void main(){
     surface+=.72*(1.-damp);
     float crown=noise(Q.xz*.83+vec2(1.4,.13));
     ao=mix(.39+.34*crown,1.,smoothstep(-.72,.5,1.03-Q.y));
-  }else if(kind==1.||kind==2.){
+  }else if(kind==1.){
     // The quarry texture contains value and two normal channels. Blend projections in
     // island space, so veins stay in place while the whole island turns past the camera.
     vec2 upright=vec2(Q.y*.104+Q.x*.012,Q.y*.097-Q.z*.017);
@@ -77,6 +91,12 @@ void main(){
     vec3 localN=vec3(n.x*cos(orbit)+n.z*sin(orbit),n.y,n.z*cos(orbit)-n.x*sin(orbit));
     vec3 weights=localN*localN;
     vec3 rock=ca*weights.z+cb*weights.x+tex*weights.y;
+    // The same granite map used on the lake shore supplies a rougher second scale
+    // to the cliffs above water. Keep the coral garden's limestone untouched.
+    float dry=smoothstep(-.2,.27,Q.y);
+    vec2 plane=vec2(Q.x*.152-Q.z*.105,Q.y*.25+Q.z*.037);
+    vec3 fracture=texture2D(rockMap,plane+.035*rock.gb).rgb;
+    rock=mix(rock,fracture,.55*dry);
     vec2 tilt=rock.gb-.5;
     vec3 bevel=normalize(n+vec3(tilt.x,tilt.y,-tilt.x)*vec3(.73,.72,.42));
     facing=.28*facing+.72*sat(dot(bevel,sun));
@@ -88,6 +108,7 @@ void main(){
     float wall=.37*mask+.63*karst;
     surface*=.09+fissure*(.036+.45*wall+.88*rock.r)+.31*roughness;
     surface*=.63+.52*smoothstep(.13,.54,fissure+.26*karst);
+    surface*=mix(1.,.42+.79*fracture.r+.18*wall,dry);
     surface+=vec3(.119,.101,.082)*smoothstep(.61,.89,rock.r)*smoothstep(.01,.69,bevel.y);
     float ledge=smoothstep(.18,.85,bevel.y*.82+.59*foliage+.22*mask-.145);
     float trees=smoothstep(.18,.65,(Q.y-.12)*.235+foliage*.31)*ledge;
@@ -95,7 +116,7 @@ void main(){
     float scrubEdge=smoothstep(.19,.77,foliage*1.23-.24*karst);
     surface=mix(surface,scrub*(.23+.83*foliage+.58*rock.r),.94*trees*scrubEdge);
     surface+=vec3(.097,.083,.064)*exp(-2.42*abs(P.y-.39))*karst;
-    surface*=.47+.53*smoothstep(.03,.36,abs(P.y)+.04*mask);
+    surface*=.37+.63*smoothstep(.03,.57,abs(P.y)+.08*mask);
     ao=(.64+.36*smoothstep(-.3,1.1,P.y))*(.63+.47*fissure);
   }else if(kind==3.||kind==10.){
     float edge=abs(Tex.x-.5)*2.;
@@ -105,23 +126,42 @@ void main(){
     facing=.23+.47*abs(dot(n,sun))+.32*Tex.y;
     ao=.58+.42*Tex.y;
   }else if(kind==4.){
-    surface*=.46+tex.b*.86;
-    ao=.68+.38*n.y;
-    vec3 detail=texture2D(waveMap,coord*.7).rgb;
-    float leaf=noise(Q.xz*8.41+Q.y*6.28);
-    if(leaf>.66&&rim>.31)discard;
-    surface*=.36+1.17*leaf+.57*smoothstep(.42,.67,detail.r);
+    vec2 sprig=Tex*vec2(2.,1.12)+C.gb*6.4;
+    float leaf=texture2D(canopy,sprig).r;
+    if(leaf<.097+.28*rim)discard;
+    surface*=.16+.48*leaf+1.86*leaf*leaf;
+    surface+=vec3(.073,.078,.009)*pow(leaf,3.);
+    ao=.47+.42*Tex.y+.15*n.y;
+    facing=.21+.47*facing+.16*leaf;
   }else if(kind==11.){
     float w=abs(Tex.x-.5)*2.;
     if(w>pow(sin(Tex.y*3.14159),.53))discard;
-    surface*=.91+.52*Tex.y-.36*w;
+    float side=abs(Tex.x-.5);
+    float veins=sin(57.*Tex.y-18.*side);
+    surface*=.54+.64*Tex.y-.32*w+.08*veins+.18*(1.-smoothstep(.0,.054,side));
     facing=.36+.45*abs(dot(n,sun));
   }else if(kind==5.){
     surface*=.67+.223*tex.g+.22*sin(72.*P.y+.93*tex.r);
   }else if(kind==6.){
     surface*=.77+.26*tex.g+.125*noise(Q.xz*3.22+Q.y*.64);
   }else if(kind==7.){
-    surface+=vec3(4.1,2.8,.84)*(.75+.25*sin(now*3.46));
+    vec3 ray=reflect(-V,n);
+    float prism=.5+.5*cos(82.*Tex.y);
+    surface*=.31+.48*sat(ray.y+.24)+.26*prism+.47*rim;
+    surface+=vec3(.79,.47,.14)*pow(sat(dot(V,n)),9.)*(.46+.54*prism);
+  }else if(kind==24.){
+    // Staggered masonry courses share the island texture. Fade the lime
+    // joints in the distance rather than aliasing into a moving stripe.
+    float base=1.-step(1.6,Q.y);
+    float y=Q.y*mix(3.9,3.04,base);
+    vec2 cell=vec2(Tex.x*mix(14.,23.,base)+.5*mod(floor(y),2.),y);
+    vec2 edge=abs(fract(cell+.014*(tex.gb-.5))-.5);
+    float mortar=smoothstep(.437,.5,max(edge.x,edge.y));
+    float grain=texture2D(mineral,vec2(Tex.x*3.,Q.y*.69)).r;
+    float coat=noise(floor(cell)*.831);
+    surface*=.66+.42*grain+.19*tex.r+(.09+.24*base)*(coat-.5);
+    surface*=1.-(.16+.28*base)*mortar*(1.-smoothstep(13.,32.,d));
+    ao=(.56+.44*smoothstep(.04,.84,Q.y))*(1.-.41*smoothstep(6.78,7.28,Q.y));
   }else if(kind==15.){
     float slat=fract(Q.y*6.1);
     surface*=(.71+.43*tex.r)*(.79+.21*smoothstep(.04,.15,slat));

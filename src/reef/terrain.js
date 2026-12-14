@@ -1,10 +1,10 @@
 'use strict';
 const {builder,tone,times,plus,ring,mix,sequence,TAU}=require('./geometry.js');
 const {boathouse,boats}=require('./harbour.js');
+const {beacon,lightstation}=require('./headland.js');
 const {REEF}=require('../venues.js');
 const {PI,sin,cos,abs,pow}=Math;
 const R=REEF.length/TAU;
-const beacon=ring(14.2,1.12,10.79);
 const cut=n=>Math.min(1,Math.max(0,n));
 const shore=a=>14.48+1.43*sin(3*a+.32)+1.04*cos(5*a-1)+.81*cos(8*a+1.8)+.29*sin(14*a);
 function ground(r,a){
@@ -19,15 +19,13 @@ function ground(r,a){
 
 // Keep landmarks in separate batches so the renderer can skip the ones behind the swimmer.
 function* land(T){
-  const b=builder(T),{rod,box,oval,surface}=b,random=sequence(31873);
-  function crag(p,width,height,depth,tint,density=8,rock=1){
-    const twist=random()*6.28;
+  const b=builder(T),{rod,oval,surface}=b,random=sequence(1939460851);
+  function crag(p,width,height,depth,tint,density=8,rock=1,twist=random()*6.28){
     const cols=density,rows=Math.max(4,Math.floor(density*.64));
     surface(rock,tint,cols,rows,(u,v)=>{
       const a=u*TAU,t=(v-.5)*PI;
       const joint=.103*sin(4*a+twist+.9*sin(5*t))+.15*cos(7*a+3*v)+.09*sin(t*9.+a*3+twist);
-      const rough=rock===2?.074*cos(a*12+twist+v*2.17):0;
-      const r=(1+joint+rough)*pow(Math.max(0,cos(t)),rock===2?.48:.6);
+      const r=(1+joint)*pow(Math.max(0,cos(t)),.6);
       const h=sin(t)+cos(t)*(.076*sin(3*a+twist)+.084*cos(a*4+v*6));
       return plus(p,(r*cos(a)+.08*v)*width,h*height,(r*sin(a)+.16*sin(t))*depth);
     });
@@ -44,43 +42,26 @@ function* land(T){
     return p;
   });
   yield b.finish();
-  function stackRock(a,r,h,radius){
-    const jag=sequence(Math.floor(r*318+215*a));
-    const base=ring(r,a,-3),offset=jag()*TAU;
-    // Clustered limestone needles and shelves. Erosion follows mostly vertical joints.
-    for(let j=0;j<6;j++){
-      const theta=offset+j*2.4;
-      const progress=j?(.49+.56*jag()):0;
-      const top=h*(1-.54*progress+.13*jag())+2;
-      const w=radius*(j?.26+.32*jag():.83);
-      const core=plus(base,progress*radius*cos(theta),0,progress*radius*sin(theta));
-      const lean=(jag()-.5)*.8*w,twist=jag()*TAU;
-      surface(1,0xa7a896,j?7:18,j?6:13,(u,v)=>{
-        const z=u*TAU;
-        const flutes=sin(z*5+twist+v*.59)+.42*sin(z*11+v*.46);
-        const edge=1+.17*flutes+.056*sin(z*13+v*8.23)+.04*sin(v*31.+twist);
-        const profile=1.23-.36*v-.21*pow(v,4)-.648*pow(v,21);
-        const ledge=.08*Math.tanh(sin(v*17.+.65*flutes));
-        const radius=w*(edge*profile+ledge*(1-v));
-        return plus(core,cos(z)*radius+lean*v,top*v+(1-v)*.51*flutes,sin(z)*radius*.9);
-      });
-      for(let k=0;k<5;k++){
-        const t=TAU*jag(),m=.15+.41*jag();
-        crag(plus(core,lean+w*m*cos(t),top*(.99-.29*m)+.36*jag(),w*m*sin(t)),w*.41,w*.28,w*.4,0x487736,5,4);
-      }
-    }
+  // Two offshore belts with real parallax and water reflections. Each group
+  // is a single bowed strip. The v coordinate runs up from below the waves.
+  function islet(a,r,height,width,tile){
+    const origin=[tile%4*.25,Math.floor(tile/4)*.5,r>64?.69:1];
+    surface(2,origin,4,1,(u,v)=>{
+      const lane=(u-.5)*width;
+      const centre=ring(r+lane*lane*.016,a,(height+1.25)*v-1.25);
+      return plus(centre,lane*sin(a),0,lane*cos(a));
+    });
   }
-  // Far cliffs beyond the channel. Leave long openings onto the horizon.
-  for(let i=0;i<28;i++){
-    const a=random()*TAU,h=3+17*random()**2,r=67+random()*44;
-    const x=3.5+random()*8.7;
-    crag(ring(r,a,h*.12-1),x,h,x*1.14,0x76837a,h>6?13:8,2);
-    if(i%2)crag(ring(r,a+.064,h*.59-1),x*.54,.68*h,x*.61,0x547b57,h>6?9:6,2);
+  for(const model of [
+    [.11,55,6.8,15,3],[1.142,57,16.4,22,0],[1.42,53,9.2,14,7],[.87,60,6.9,11,5],
+    [2.85,48,7.4,23,2],[4.47,44,12.7,18,4],[4.81,48,5.8,13,6],[5.38,47,16,22,1]
+  ])islet(...model);
+  const distant=sequence(78214);
+  for(let i=0;i<13;i++){
+    const h=4+12*distant()**2;
+    islet(TAU*(i+.81*distant())/13,82+24*distant(),h,h*1.29+10,(i*5+3)%8);
   }
   yield b.finish();
-  for(const [a,r,h,width] of [[.1,55,6,4],[1.15,57,15,5.05],[1.38,53,10,4.4],[.86,60,6.35,3.4],[2.85,48,6,8],[4.47,44,11,4],[4.81,48,5,6],[5.38,47,16,6.4]]){
-    stackRock(a,r,h,width);yield b.finish();
-  }
   // A broken crown of basalt, with dense scrub below.
   for(let i=0;i<26;i++){
     const a=i/26*TAU,r=2.8+random()*4.2,h=3.2+random()*5+2.6*sin(3*a);
@@ -139,29 +120,7 @@ function* land(T){
     palm(ring(r,a,ground(r,a)-.38),3.15+random()*3.72,-a+(random()-.5)*1.75);
   }
   yield b.finish();
-  // The old light sits on a headland. Cylindrical masonry, lantern gallery and cap.
-  const p=[beacon[0],0,beacon[2]];
-  crag(plus(p,0,-.05,0),3.62,1.4,3.7,0xb5a481,13);
-  const red=0xbd3a22,ivory=0xfff5db,trim=0x32515a;
-  const at=(y,u=0,r=0)=>plus(p,cos(u)*r,y,sin(u)*r);
-  const stack=(y,h,r,w,c,k=6)=>rod(k,c,at(y),at(y+h),r,w,24);
-  stack(.93,.65,1.57,1.47,trim);
-  for(let i=0;i<5;i++)stack(1.58+i*1.63,1.63,1.36-.112*i,1.248-.112*i,i%2?red:ivory);
-  stack(9.73,.28,.81,1.18,trim);
-  stack(10.01,.17,1.19,1.19,red);
-  stack(10.17,1.24,.68,.68,0xffdd7e,7);
-  stack(11.43,.63,1.04,.14,red);
-  stack(12.06,.68,.048,.028,trim);
-  for(let j=0;j<12;j++){
-    const a=j*TAU/12;
-    rod(6,trim,at(10.12,a,1.14),at(10.71,a,1.14),.026,.026,4);
-    rod(6,trim,at(10.71,a,1.14),at(10.71,a+TAU/12,1.14),.03,.03,4);
-    rod(6,trim,at(10.14,a,.685),at(11.46,a,.685),.041,.041,4);
-  }
-  for(let j=0;j<10;j++){
-    const angle=j*2.27,y=2.68+j*.716;
-    box(6,trim,at(y,angle,1.355-.055*j),.16,.51,.31,-angle);
-  }
+  lightstation(b,crag);
   yield b.finish();
   // Natural stone arch crossing the route, with a wide navigable opening.
   const bridge=1.61;

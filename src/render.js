@@ -41,11 +41,11 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
   waveMap.wrapS=waveMap.wrapT=T.RepeatWrapping;
   const {dermis,pores,marble_01:stoneMap,teak_veneer:teakMap,finish:finishMap}=textures;
   dermis.flipY=false;dermis.anisotropy=4;
-  for(const tex of [pores,stoneMap,teakMap,finishMap,textures.mineral,textures.gneiss,textures.strata]){
+  for(const tex of [pores,stoneMap,teakMap,finishMap,textures.mineral,textures.gneiss,textures.strata,textures.canopy]){
     tex.flipY=false;tex.anisotropy=4;
     tex.wrapS=tex.wrapT=T.RepeatWrapping;
   }
-  for(const tex of [textures.spruce,textures.summits,textures.seafan])tex.flipY=false;
+  for(const tex of [textures.spruce,textures.summits,textures.seafan,textures.islets])tex.flipY=false;
   textures.summits.wrapS=T.RepeatWrapping;
   const waterMap=new T.DataTexture(new Uint8Array(4),1,1,T.RGBAFormat);
   waterMap.magFilter=waterMap.minFilter=T.LinearFilter;waterMap.generateMipmaps=false;
@@ -55,7 +55,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
   const data={
     sun:vec(...SUN).normalize(),eye:vec(),look:vec(),upV:vec(),rightV:vec(),lens:new T.Vector2(),now:0,
     horizon:textures.bay,dermis,pores,stoneMap,teakMap,finishMap,handDepth:contact.texture,handCenter:vec(),
-    mineral:stoneMap,rockMap:stoneMap,summits:textures.summits,firMap:textures.spruce,fanMap:textures.seafan,
+    mineral:stoneMap,rockMap:stoneMap,summits:textures.summits,firMap:textures.spruce,fanMap:textures.seafan,canopy:textures.canopy,islets:textures.islets,
     mirror:0,solar:solar.texture,baseMap:baseMap.texture,mirrorMap:mirrorMap.texture,mainMap:mainMap.texture,
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,halation:halation.texture,px:new T.Vector2(),
     beacon:vec(),sweep:vec(),reefShade:new T.Vector4(),breakers:Array.from({length:4},()=>new T.Vector4()),
@@ -94,7 +94,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     for(const mesh of architecture){scene.remove(mesh);mesh.geometry.dispose();}
     venue=s.venue;trimRoom=null;
     for(const id of ['station','lake','canyon','reef'])unis[id].value=s[id]?1:0;
-    unis.rockMap.value=s.canyon?textures.strata:s.lake?textures.gneiss:stoneMap;
+    unis.rockMap.value=s.canyon?textures.strata:s.lake||s.reef?textures.gneiss:stoneMap;
     if(s.reef){reef.bake(renderer,solar,camera);architecture=[];}
     else if(venue.index>=3){
       const g=landscape(T,venue,loadWorld(venue));
