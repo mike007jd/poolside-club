@@ -3,10 +3,20 @@
 // Matrices 0–23 blend the wrist, 24–31 bend the elbow and 32 holds the band.
 const LOWER=.268,UPPER=.305,FOREARM=32,WRIST=24;
 
-// Work back from the palm so entry and both kinds of wall contact stay
-// pinned. The elbow follows the guide at a fixed distance from the wrist.
-// The clavicle is free to slide with the stroke, even as the hand passes
-// the hip, where a shoulder-pinned solver can flip the elbow inside out.
+// In a free stroke the two directions travel with the shoulder. Normalise
+// after interpolation so neither bone telescopes when the elbow folds.
+function sweep(p,x,y,z){
+  const a=UPPER/Math.hypot(p[0],p[1],p[2]);
+  const b=LOWER/Math.hypot(p[6],p[7],p[8]);
+  p[9]=x;p[10]=y;p[11]=z;
+  for(let j=0;j<3;j++){
+    const elbow=p[9+j]+a*p[j];
+    p[j]=elbow+b*p[6+j];
+    p[6+j]=elbow;
+  }
+  return p;
+}
+// Wall contact, stacked hands and breaststroke work back from the palm.
 function bend(p,x,y,z){
   const ex=p[6]-p[0],ey=p[7]-p[1],ez=p[8]-p[2];
   const a=LOWER/Math.hypot(ex,ey,ez);
@@ -16,4 +26,4 @@ function bend(p,x,y,z){
   p[9]=p[6]+ax*b;p[10]=p[7]+ay*b;p[11]=p[8]+az*b;
   return p;
 }
-module.exports={LOWER,UPPER,FOREARM,WRIST,bend};
+module.exports={LOWER,UPPER,FOREARM,WRIST,bend,sweep};

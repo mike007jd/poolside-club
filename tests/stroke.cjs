@@ -50,7 +50,26 @@ function visibility(T,rigs){
   };
 }
 
-module.exports=function stroke(T,swimmer,rigs){
+// Use the scanned fingers, not the controller, to check first contact.
+function fingerBounds(T,{geometry,palette,mesh}){
+  const {position,rig}=geometry.attributes,tip=[];
+  for(let i=0;i<position.count;i++)if(position.getZ(i)<-.125||rig.getX(i)>=49)tip.push(i);
+  const p=new T.Vector3(),q=new T.Vector3();
+  return s=>{
+    mesh.updateMatrixWorld();
+    let gap=Infinity,low=Infinity;
+    for(const i of tip){
+      p.fromBufferAttribute(position,i);q.copy(p);
+      p.applyMatrix4(palette[rig.getX(i)]).lerp(q.applyMatrix4(palette[rig.getY(i)]),rig.getZ(i));
+      p.applyMatrix4(mesh.matrixWorld);
+      gap=Math.min(gap,s.venue.length/2+s.heading*p.z);
+      low=Math.min(low,p.y);
+    }
+    return {gap,low};
+  };
+}
+
+module.exports=function stroke(T,swimmer,rigs,type){
   const {position,rig}=rigs[0].geometry.attributes;
   let hinge=0,upper=0;
   for(let j=0;j<position.count;j++){
@@ -63,9 +82,11 @@ module.exports=function stroke(T,swimmer,rigs){
   const v=new T.Vector3();
   const game=createGame({layers(){},stop(){},play(){}},createClub({},'sunset'));
   const s=game.s;
+  s.club.setHand(type);
   game.standby();
   const checkView=visibility(T,rigs);
-  let high=0,catchWater=0,entries=0,turn=false;
+  const tip=rigs.map(r=>fingerBounds(T,r));
+  let high=0,catchWater=0,entries=0,turn=false,tuck=false,glide=false;
   for(let i=0;i<1900;i++){
     if(i%25===0&&!s.turn){
       const x=i%50?.24:.76;
@@ -91,13 +112,45 @@ module.exports=function stroke(T,swimmer,rigs){
         near(6,LOWER,FOREARM-1);
         near(9,LOWER+UPPER,FOREARM-1);
       }
-      if(s.turn)continue;
+      if(s.turn){
+        if(s.turn>.51&&s.turn<.63){
+          assert(p[2]<-.55,'翻滚前推水到髋旁');tuck=true;
+        }
+        if(s.turn>1.74&&s.turn<2.7){
+          assert(p[0]<.03&&p[2]>.37,'蹬出时先叠掌再滑行');glide=true;
+        }
+        continue;
+      }
       assert(p[2]<.4,'普通划水时手腕过度前探');
+      const forward=palette[0].elements;
+      const align=(-(p[0]-p[6])*a.side*forward[8]-(p[1]-p[7])*forward[9]+(p[2]-p[8])*forward[10])/LOWER;
+      assert(align>Math.cos(36*Math.PI/180),'回臂时手腕过折');
+      if(a.phase>.66&&a.phase<.747)assert(tip[j](s).low>0,'指尖不能在空中移臂时提前入水');
+      if(a.phase>.816&&a.phase<.85&&p[1]>.005){
+        assert(tip[j](s).low<0&&a.entered,'先入指尖，再入手腕');
+      }
       if(a.phase>.24&&a.phase<.34&&p[7]>p[1]+.08)catchWater++;
       if(a.phase>.62&&a.phase<.74&&p[7]>p[1]+.04&&probe(s,j,p,.159).y>0)high++;
       if(a.phase>.85&&a.phase<.95&&a.entered)entries++;
     }
   }
-  assert(turn&&catchWater&&high&&entries,'划水应有抱水、高肘移臂、入水和转身');
+  assert(turn&&catchWater&&high&&entries&&tuck&&glide,'划水应有抱水、高肘移臂、入水和转身');
   checkView();
+  for(const mode of ['open','breast','finish']){
+    s.club.setSetting('calm',mode==='open');game.standby();game.startRound();
+    if(mode==='breast')s.scull=require('../src/breaststroke.js').make();
+    if(mode==='finish'){
+      const race=require('../src/race.js');
+      s.race=race.begin(race.course('sprint',1));s.heading=-1;s.body=s.yaw=Math.PI;s.lengths=1;
+    }
+    s.advance=24;s.distance=25*s.lengths+s.advance;s.speed=1.95;
+    for(let frame=0;frame<90&&s.turn<.549&&s.touch<1;frame++)game.tick(1/60);
+    swimmer.update(s);
+    assert(mode==='finish'?s.touch===1:s.turn>=.549);
+    for(const [i,a] of s.arms.entries()){
+      const active=mode==='breast'||a.side===(s.touchSide||s.entry.front);
+      const {gap}=tip[i](s);
+      assert(active?Math.abs(gap)<.002:gap>.12,type+' '+mode+' 触壁距离 '+gap);
+    }
+  }
 };

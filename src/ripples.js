@@ -64,10 +64,10 @@ function makeWater(){
     for(let i=0;i<2;i++){
       const a=s.arms[i],phase=a.phase,P=a.pose;
       let drive=0;
-      const impact=phase>.72&&phase<.955;
+      const impact=!s.turn&&!s.touch&&phase>.71&&phase<.935;
       const probeLine=a.probes;
       for(let j=0;j<4;j++){
-        const p=probe(s,i,P,j*.053),prior=probeLine[j];
+        const p=probe(s,i,P,j===3?.176:j*.053),prior=probeLine[j];
         probeLine[j]=p;
         if(!prior)continue;
         const dx=(p.x-prior.x)*60,dz=(p.z-prior.z)*60,dy=(p.y-prior.y)*60;

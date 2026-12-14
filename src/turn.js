@@ -15,7 +15,11 @@ function enter(s){
   const h=s.heading,calm=!!s.club.ledger.calm;
   s.mode='turn';s.turn=0;
   s.entry={z:s.z*h,advance:s.advance,speed:s.speed,number:s.lengths+1,calm,open:!!s.scull||calm};
-  if(s.scull)s.entry.approach=s.arms.map(a=>a.pose);
+  s.entry.approach=s.arms.map(a=>a.pose);
+  if(!s.scull&&s.arms.length){
+    // The more extended arm takes the final pull or touches on an open turn.
+    s.entry.front=s.arms[0].pose[2]>s.arms[1].pose[2]?-1:1;
+  }
   for(const a of s.arms)a.queued=0;
 }
 // Body and head share the somersault, with the chin leading into the tuck.
@@ -25,7 +29,8 @@ function stepTurn(s,dt,emit){
   const old=s.turn,t=s.turn+=dt,h=s.heading,e=s.entry;
   s.burst=gate(kick,kick+.262,t)*(1-gate(kick+.262,kick+1.19,t));
   if(e.open){
-    // Touch with both hands, draw the knees up and pivot around the vertical axis.
+    // Touch, draw the knees up and pivot around the vertical axis.
+    e.contact=gate(.162,.493,t)*(1-gate(.595,.932,t));
     s.body=(h>0?0:PI)+h*PI*gate(.61,1.76,t);
     s.yaw=s.body;
   }else{

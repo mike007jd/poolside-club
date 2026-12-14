@@ -48,7 +48,9 @@ function makeHand(T,side,source){
     body.set(x*side,y,-z);
     elbow.set(p[6]*side,p[7]-eye,-p[8]);
     axis.copy(elbow).sub(body).normalize();
-    wrist.setFromEuler(euler.set(-down,flare*side,tilt*side,'YXZ'));
+    // Pitch the palm through the catch without reversing its lateral angle
+    // at vertical. The fitting-room camera uses a separate, yaw-first pose.
+    wrist.setFromEuler(euler.set(-down,flare*side,tilt*side,p.length>9?'XYZ':'YXZ'));
     // Carry pronation up the forearm. Use the back of the hand as the
     // reference so the frame cannot flip as the wrist passes the hip.
     arm.setFromUnitVectors(V.copy(back).applyQuaternion(wrist),axis).multiply(wrist);
@@ -107,7 +109,7 @@ function makeSwimmer(T,add,source){
       const a=s.arms[i],p=a.pose;
       mesh.visible=!s.fitting||p.length>0;
       if(!mesh.visible)continue;
-      const rest=Math.max(0,1-6.2*Math.min(a.phase,1-a.phase))*(1-s.streamline)*(1-s.touch);
+      const rest=s.turn?0:Math.max(0,1-6.2*Math.min(a.phase,1-a.phase))*(1-s.touch)*Math.max(0,1-s.speed);
       hand.move(p,s.y,a.bones,rest,s.streamline);
       mesh.position.set(s.x,s.y,s.z);
       mesh.rotation.set(-PI*s.somersault,-s.body,s.twist,'YXZ');

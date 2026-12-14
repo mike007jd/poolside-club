@@ -268,7 +268,7 @@ ${scan?`
   vec3 bent=c*vec3(.634,.83,.925)*(.771+min(shimmer,1.76)*.429);
   bent+=vec3(.076,.245,.267)*sat(N.y)*(.14+shimmer)*sat(-p.y*3.8)*ambient;
   c=mix(c,bent,smoothstep(.04,.16,-p.y));
-  if(leg)c=mix(c*vec3(.496,.611,.69),vec3(.018,.077,.098),.11);
+  if(leg)c=mix(c*vec3(.739,.79,.84),vec3(.018,.077,.098),.085);
   return c;
 }
 ${scan?`

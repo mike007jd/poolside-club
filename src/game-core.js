@@ -371,7 +371,7 @@ function createMotion(sound,s){
     const face=cycle?cycle.glide:movingHead?1-breathLift:0;
     s.dive=approach(s.dive,fold?1:face,fold?10:9,dt);
     const base=s.baths||s.station||s.lake||s.canyon?.091:s.reef?.052:s.rain?.015:-.055;
-    s.pitch=approach(s.pitch,base*(1-s.dive)-.114*s.dive+.033*Math.abs(inhale)+.005*sin(t*1.33)+bob*.35-.202*level,9,dt);
+    s.pitch=approach(s.pitch,base*(1-s.dive)-.184*s.dive+.033*Math.abs(inhale)+.005*sin(t*1.33)+bob*.35-.202*level,9,dt);
     const idle=.186+.006*sin(t*1.46);
     const line=-.012+.008*sin(t*6.3)+.021*Math.abs(s.bank)+bob*.55;
     // The breaststroke head comes up as the arms sweep in and returns between the wrists.

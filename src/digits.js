@@ -5,15 +5,16 @@ const {sin,PI}=Math;
 const bump=t=>t>0&&t<1?sin(PI*t)**2:0;
 const relax=[.153,.204,.304,.388],fan=[.094,.016,-.067,-.167];
 const lead=[.044,.026,.012,0],linger=[0,.019,.047,.069];
-function fingers(s,i,brace){
+function fingers(s,i,brace,contact){
   const a=s.arms[i],time=s.time,t=a.phase,side=a.side;
   const bones=a.bones;
-  const reach=side===s.touchSide?s.touch:s.scull&&!s.turn ? .96-.47*bump((t-.08)/.4) : s.streamline;
+  const reach=side===s.touchSide?s.touch:s.scull&&!s.turn ? .96-.47*bump((t-.08)/.4) : s.streamline+contact;
   const grip=a.draw*.065+.055*(a.power-.79);
   const floating=Math.max(0,1-6.2*Math.min(t,1-t));
   const flutter=1.79*time+side*1.14;
   const rest=s.turn?s.tuck:0;
-  const loose=1-.76*brace;
+  const glide=s.scull?0:Math.min(1,s.speed)*floating;
+  const loose=1-.76*Math.max(brace,glide);
   for(let f=0;f<4;f++){
     const o=f*5;
     const idle=relax[f]+(.086+.02*f)*sin(flutter-f*.773)+.039*sin(3.71*time+.81*f+side);
@@ -39,7 +40,7 @@ function fingers(s,i,brace){
       bones[o+j]=(free*(1-rest)+tuck*rest)*(1-reach)+reach*[.012,.023,.018][j];
     }
     const spread=floating*(.354+.194*sin(flutter-.62*f))*loose+.995*dorsal+.826*trail-.42*loading-.332*bump((t-.27)/.204);
-    const closed=[-.033,-.009,.017,.054][f];
+    const closed=[-.081,-.019,.045,.112][f];
     bones[o+3]=side*((fan[f]*spread+.009*sin(1.51*time+f)*floating)*(1-reach)+closed*reach);
     bones[o+4]=side*((f-1.25)*.042*(loading+.77*trail)+f*.012*drift)*(1-reach);
   }
@@ -52,7 +53,7 @@ function fingers(s,i,brace){
   bones[22]=(.042+.37*fold+.167*sweep+.26*thumb)*(1-reach)+.055*reach;
   // Relax the thumb by the index as the hand takes the load. Leave room
   // between them at rest and let it open again on the way out.
-  bones[23]=side*((-.082+.038*bump(t/.216)-.28*flex-.049*brace-.083*rest)*(1-reach)-.104*reach);
+  bones[23]=side*((-.082+.038*bump(t/.216)-.28*flex-.095*Math.max(brace,glide)-.083*rest)*(1-reach)-.156*reach);
   bones[24]=side*(.075+.38*flex+.112*reach);
 }
 module.exports={fingers};
