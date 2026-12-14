@@ -102,11 +102,14 @@ void main(){
   vec2 a=abs(q)/vec2(taper,1.);
   float shape=length(a*a);
   float body=1.-smoothstep(.91,1.04,shape);
-  float ribs=.77+.21*cos(a.x*10.);
+  float ribs=.74+.15*cos(a.x*9.)+.11*cos(a.y*24.);
+  ribs*=1.-.69*smoothstep(.793,.894,a.y);
   float bulb=exp(-9.*dot(q,q));
-  float shade=body*(.51+.26*lamp-.16*q.y)*ribs;
+  float shade=body*(.481+.26*lamp-.16*q.y)*ribs;
+  float cap=(1.-smoothstep(.56,.69,a.x))*smoothstep(.85,.93,a.y)*(1.-smoothstep(1.,1.03,a.y));
+  shade+=.061*cap;
   float halo=exp(-.94*dist)*max(0.,1.-dist*.26);
-  vec3 light=vec3(.9,.26,.067)*shade+vec3(1.,.72,.38)*bulb*.72+vec3(.52,.17,.034)*halo;
+  vec3 light=vec3(.91,.27,.079)*shade+vec3(.99,.74,.41)*bulb*(.41+.21*lamp)+vec3(.39,.147,.03)*halo;
   gl_FragColor=vec4(light*mode.y,0.);
 }
 `;

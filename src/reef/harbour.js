@@ -135,6 +135,7 @@ function boats(batch){
     const center=ring(r,theta,.1);
     const local=(x,y,z)=>plus(center,scale*(x*cos(yaw)+z*sin(yaw)),scale*y,scale*(z*cos(yaw)-x*sin(yaw)));
     sailboat(batch,19,local,theta>.7?0xf5a347:0xee5f38,scale,yaw);
+    batch.oval(23,white,local(0,4.44,0),.067,.086,.067,6,4);
   }
 }
 module.exports={boathouse,boats,sailboat};

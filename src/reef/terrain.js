@@ -4,6 +4,7 @@ const {boathouse,boats}=require('./harbour.js');
 const {REEF}=require('../venues.js');
 const {PI,sin,cos,abs,pow}=Math;
 const R=REEF.length/TAU;
+const beacon=ring(14.2,1.12,10.79);
 const cut=n=>Math.min(1,Math.max(0,n));
 const shore=a=>14.48+1.43*sin(3*a+.32)+1.04*cos(5*a-1)+.81*cos(8*a+1.8)+.29*sin(14*a);
 function ground(r,a){
@@ -25,15 +26,18 @@ function* land(T){
     surface(rock,tint,cols,rows,(u,v)=>{
       const a=u*TAU,t=(v-.5)*PI;
       const joint=.103*sin(4*a+twist+.9*sin(5*t))+.15*cos(7*a+3*v)+.09*sin(t*9.+a*3+twist);
-      const r=(1+joint)*pow(Math.max(0,cos(t)),.6);
+      const rough=rock===2?.074*cos(a*12+twist+v*2.17):0;
+      const r=(1+joint+rough)*pow(Math.max(0,cos(t)),rock===2?.48:.6);
       const h=sin(t)+cos(t)*(.076*sin(3*a+twist)+.084*cos(a*4+v*6));
       return plus(p,(r*cos(a)+.08*v)*width,h*height,(r*sin(a)+.16*sin(t))*depth);
     });
   }
   // Sand banks on the inside of the ring; a deep channel on its outer rim.
   const sand=tone(0xf6dbaa),greener=tone(0x507632);
-  surface(0,sand,240,54,(u,v)=>{
-    const a=u*TAU,r=.004+v*38,y=ground(r,a);
+  // Save samples for the shoreline and the shallow shelf, not the
+  // unseen centre of the island or the deep end of the drop-off.
+  surface(0,sand,196,34,(u,v,i,j)=>{
+    const a=u*TAU,r=.004+(j<5?j*2:j<30?10+(j-5)*.74:28.5+(j-30)*2.375),y=ground(r,a);
     const t=cut((y-.77)*2.2+.3*sin(19*a)+.22*sin(2*r));
     const p=ring(r,a,y);
     p.push(sand.map((c,k)=>mix(c,greener[k],t)));
@@ -51,7 +55,7 @@ function* land(T){
       const w=radius*(j?.26+.32*jag():.83);
       const core=plus(base,progress*radius*cos(theta),0,progress*radius*sin(theta));
       const lean=(jag()-.5)*.8*w,twist=jag()*TAU;
-      surface(1,0xa7a896,j?10:24,j?10:21,(u,v)=>{
+      surface(1,0xa7a896,j?7:18,j?6:13,(u,v)=>{
         const z=u*TAU;
         const flutes=sin(z*5+twist+v*.59)+.42*sin(z*11+v*.46);
         const edge=1+.17*flutes+.056*sin(z*13+v*8.23)+.04*sin(v*31.+twist);
@@ -62,7 +66,7 @@ function* land(T){
       });
       for(let k=0;k<5;k++){
         const t=TAU*jag(),m=.15+.41*jag();
-        crag(plus(core,lean+w*m*cos(t),top*(.99-.29*m)+.36*jag(),w*m*sin(t)),w*.41,w*.28,w*.4,0x487736,6,4);
+        crag(plus(core,lean+w*m*cos(t),top*(.99-.29*m)+.36*jag(),w*m*sin(t)),w*.41,w*.28,w*.4,0x487736,5,4);
       }
     }
   }
@@ -70,8 +74,8 @@ function* land(T){
   for(let i=0;i<28;i++){
     const a=random()*TAU,h=3+17*random()**2,r=67+random()*44;
     const x=3.5+random()*8.7;
-    crag(ring(r,a,h*.12-1),x,h,x*1.14,0x76837a,14,2);
-    if(i%2)crag(ring(r,a+.064,h*.59-1),x*.54,.68*h,x*.61,0x547b57,8,2);
+    crag(ring(r,a,h*.12-1),x,h,x*1.14,0x76837a,h>6?13:8,2);
+    if(i%2)crag(ring(r,a+.064,h*.59-1),x*.54,.68*h,x*.61,0x547b57,h>6?9:6,2);
   }
   yield b.finish();
   for(const [a,r,h,width] of [[.1,55,6,4],[1.15,57,15,5.05],[1.38,53,10,4.4],[.86,60,6.35,3.4],[2.85,48,6,8],[4.47,44,11,4],[4.81,48,5,6],[5.38,47,16,6.4]]){
@@ -116,12 +120,12 @@ function* land(T){
     const bend=(.14+random()*.29)*h;
     const along=u=>plus(p,cos(angle)*u*u*bend,h*u,sin(angle)*u*u*bend);
     const top=along(1);
-    surface(5,0x96603c,7,9,(u,v)=>plus(along(v),cos(u*TAU)*(.154-.071*v),0,sin(u*TAU)*(.154-.071*v)));
+    surface(5,0x96603c,6,6,(u,v)=>plus(along(v),cos(u*TAU)*(.154-.071*v),0,sin(u*TAU)*(.154-.071*v)));
     for(let j=0;j<12;j++){
       const a=j*2.4+angle,c=cos(a),s=sin(a),len=h*(.39+.25*random());
       const droop=1.31-.082*j+.23*random(),width=len*(.12+.05*random());
       const green=times(tone(j>9?0x9ab83d:j%2?0x408332:0x397042),.76+random()*.52);
-      surface(3,green,2,7,(u,v)=>{
+      surface(3,green,2,6,(u,v)=>{
         const dx=u*2-1,w=dx*width*pow(sin(v*PI),.66);
         const d=len*v,y=d*(.86-droop*v)-abs(w)*.49+.054*h*sin(v*PI);
         return plus(top,c*d-s*w,y,s*d+c*w);
@@ -136,7 +140,7 @@ function* land(T){
   }
   yield b.finish();
   // The old light sits on a headland. Cylindrical masonry, lantern gallery and cap.
-  const a=1.12,p=ring(14.2,a,0);
+  const p=[beacon[0],0,beacon[2]];
   crag(plus(p,0,-.05,0),3.62,1.4,3.7,0xb5a481,13);
   const red=0xbd3a22,ivory=0xfff5db,trim=0x32515a;
   const at=(y,u=0,r=0)=>plus(p,cos(u)*r,y,sin(u)*r);
@@ -190,7 +194,7 @@ function* land(T){
       surface(10,0x50852a,1,4,(u,v)=>plus(local,.29*v,.5-lift*v,.058*(u-.5)*(1.-v)));
       for(let i=0;i<6;i++){
         const t=i/6;
-        oval(10,i%2?0x3a742f:0x669339,plus(local,.29*t,.5-t*lift,i%2?-.052:.055),.077,.14,.081,4,3);
+        oval(10,i%2?0x3a742f:0x669339,plus(local,.29*t,.5-t*lift,i%2?-.052:.055),.077,.14,.081,3,2);
       }
     }
   }
@@ -199,4 +203,4 @@ function* land(T){
   boathouse(b);yield b.finish();
   boats(b);yield b.finish();
 }
-module.exports={R,ground,land};
+module.exports={R,ground,land,beacon};

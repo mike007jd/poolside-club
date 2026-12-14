@@ -5,6 +5,28 @@ vec3 openSky(vec3 r){
   if(station>.5){
     // Intersect the barrel once. The reflected light and dark ribs stay
     // locked to the panes even as the swimmer passes underneath.
+    // A cheap deep-water background beyond each real circular window.
+    // Reproject onto the canyon wall, so the distant shelf has parallax.
+    float endZ=sign(r.z)*27.34;
+    float toWall=abs(endZ-eye.z)/max(.001,abs(r.z));
+    vec2 port=eye.xy+toWall*r.xy-vec2(0.,3.41);
+    if(dot(port,port)<8.24){
+      vec2 wall=eye.xy+r.xy*(toWall+16.);
+      float x=wall.x+.29*wall.y;
+      float shaft=texture2D(waveMap,vec2(.099*x-.012*now,.32+.006*now+.006*wall.y)).g;
+      float stripe=.46+.54*sin(1.65*x+.5*sin(x*3.23)+.26*now);
+      float light=smoothstep(-2.,13.,wall.y);
+      vec3 ocean=mix(vec3(.001,.047,.113),vec3(.071,.739,.842),light);
+      ocean+=vec3(.048,.25,.225)*(.21+light)*(2.1*shaft*shaft+.24*stripe);
+      float cliff=abs(.53*wall.x)+2.4*noise(vec2(.45*wall.x,1.))+.82*noise(wall*1.28);
+      float shelf=.76*cliff+1.6*noise(wall*vec2(.61,.22))+.35*noise(wall*3.);
+      ocean*=.71+.29*smoothstep(.0,.21,wall.y-cliff-1.1);
+      ocean*=.53+.47*smoothstep(.0,.13,wall.y-shelf-.13);
+      vec2 dust=texture2D(waveMap,.24*port-.027*now).rg;
+      ocean+=vec3(.91,.97,.86)*pow(sat(dust.g*.84+.43*dust.r),16.);
+      float glass=smoothstep(1.85,2.7,length(port));
+      return ocean*(1.-.47*glass)+vec3(.184,.267,.295)*glass*(.83+.34*sin(port.x*4.));
+    }
     if(r.y<.012)return vec3(.002,.023,.044);
     vec2 normal=normalize(r.xy);
     float along=dot(r.xy,normal);
@@ -49,13 +71,19 @@ vec3 openSky(vec3 r){
     float curtain=.425+.117*sin(4.8*u)+.057*sin(12.*u+.4)+.022*sin(27.*u);
     float h=y-curtain;
     vec2 wave=texture2D(waveMap,vec2(u*1.83+.08*y,now*.006+y*.048)).rg;
-    float rays=.37+.52*wave.x+.21*wave.y+.12*sin(174.*u+wave.x*4.);
+    float detail=texture2D(waveMap,vec2(u*6.1-.032*y,now*.005+y*.023)).r;
+    float rays=.19+.61*wave.x+.38*wave.y+.22*detail+.11*sin(174.*u+wave.x*4.);
+    h+=.011*sin(u*55.+now*.24)+.027*(wave.x-.5);
     float fold=exp(-max(0.,h)*7.7-max(0.,-h)*50.);
     float veil=h-.145-.091*sin(8.*u+.72);
     float echo=exp(-max(0.,veil)*9.-max(0.,-veil)*36.);
     float energy=(.44+.31*sin(6.1*u+.7)+.15*cos(16.*u))*(.58+.105*lights+.57*eventGlow);
     vec3 tint=mix(vec3(.033,.84,.427),vec3(.153,.112,.47),smoothstep(.016,.263,h));
-    c+=energy*rays*(tint*fold+vec3(.053,.426,.385)*echo);
+    vec3 lower=vec3(.073,1.06,.539)*exp(-abs(h)*109.);
+    float violet=exp(-abs(h-.13)*6.4)*(.51+.38*wave.y);
+    c+=energy*(rays*(tint*fold+vec3(.073,.394,.533)*echo)+.198*lower);
+    c+=vec3(.156,.021,.287)*violet*energy+vec3(.021,.037,.053)*echo;
+    c+=vec3(.12,.05,.08)*exp(-9.3*y)*smoothstep(-.23,.83,dir.x);
     return c;
   }
   float d=length(r-sun);
@@ -66,15 +94,22 @@ vec3 openSky(vec3 r){
   return c;
 }
 `;
-const sculpture=`
+const header=`
 vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
   if(dot(n,v)<0.)n=-n;
   vec3 c=vec3(.0);
   float nl=sat(dot(n,sun)),up=sat(n.y);
   float rim=pow(1.-sat(dot(n,v)),3.);
   vec2 tc=T;
-  if(station>.5){
-    if(k>=50.){
+`;
+const steel=`
+    if(k==54.||k==55.){
+      float glint=sq(sat(dot(n,normalize(sun+v))));
+      vec3 sea=vec3(.003,.173,.243)*(.14+.86*smoothstep(4.,21.,dist));
+      float gleam=k==54.?.13:1.07;
+      return sea+vec3(.092,.246,.23)*gleam*(glint+.54*rim);
+    }
+    if(k==50.||k==51.){
       float elevation=sat(-v.y);
       float range=k==51.?abs(p.x):abs(p.z);
       float fog=smoothstep(10.,38.,dist);
@@ -95,7 +130,7 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
     c=metal*(.138+.62*up+.22*nl)*vec3(.49,.87,1.)*(.54+patina.r);
     c+=vec3(.084,.143,.162)*(.38*rim+.13*polish+.39*pow(polish,18.));
     c*=ao*(.61+.39*smoothstep(.0,.014,seam));
-    float strip=exp(-sq((abs(p.x)-6.4)*2.9));
+    float strip=exp(-sq((abs(p.x)-6.4)*2.9))*(1.-smoothstep(25.,26.9,abs(p.z)));
     c+=vec3(.15,.38,.51)*strip+flow*vec3(.0,.38,.84);
     if(radius>7.8){
       float joint=abs(fract(atan(p.x,p.y)*7.64+.5)-.5);
@@ -106,18 +141,28 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
     }
     if(k==32.)c=vec3(3.7,3.32,2.49)*(.81+flow)+flow*vec3(.2,3.,6.);
     if(k==33.)c=vec3(2.61,.64,.063);
-    if(k==30.&&abs(p.z)>26.6&&abs(p.x)<3.3&&p.y<4.27){
-      vec2 port=p.xy-vec2(0.,2.21);
+    if(k==52.||k==53.){
+      vec2 port=p.xy-vec2(0.,3.41);
       float d=length(port),a=atan(port.y,port.x);
-      c*=.74+.21*cos(19.*d);
-      if(d<1.36)c=mix(vec3(.002,.026,.046),vec3(.04,.235,.243),.51+.32*port.y);
-      if(abs(d-1.45)<.088)c=vec3(.04,.056,.062)*(.8+.65*sin(a));
-      if(abs(d-1.64)<.054&&cos(a*20.)>.85)c=vec3(.24,.202,.137);
-      c*=.38+.62*smoothstep(.01,.044,abs(p.x));
+      float plate=abs(fract(a*3.819719+.5)-.5);
+      float groove=smoothstep(.0,.012,plate);
+      c=mix(vec3(.015,.038,.057),vec3(.097,.174,.193),sat(.21+patina.g*.56+.26*patina.b));
+      c*=.41+.59*groove;
+      c*=.39+.61*smoothstep(3.15,3.84,d);
+      c+=vec3(.051,.303,.356)*exp(-sq(4.*(d-3.63)));
+      if(k==53.){
+        float stud=length(vec2(plate*.776,d-2.995));
+        c=vec3(.055,.096,.107)*(.61+.58*patina.r)+vec3(.053,.153,.186)*rim;
+        c+=vec3(.061,.093,.125)*sat(sin(a*3.+.7));
+        c+=vec3(.135,.309,.321)*exp(-sq(17.*(d-2.85)));
+        c+=vec3(.56,.37,.16)*smoothstep(.035,.047,stud)*(1.-smoothstep(.05,.067,stud));
+        c+=vec3(.31,.37,.41)*(1.-smoothstep(.019,.033,stud));
+        c+=vec3(.38,.183,.036)*(1.-smoothstep(.015,.029,abs(d-3.107)));
+      }
     }
     return mix(c,vec3(.011,.079,.107),1.-exp(-dist*.009));
-  }
-  if(lake>.5){
+`;
+const ice=`
     vec3 frost=vec3(.283,.416,.553),air=vec3(.063,.112,.175);
     vec3 pulse=vec3(.028,.415,.304)*(.31+.21*lights+.43*eventGlow);
     // Recover the island's rest frame, since the swimmer moves around a ring.
@@ -127,12 +172,13 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
     vec3 N=n; N.xz=inv*n.xz;
     float light=sat(dot(N,vec3(.48,.67,-.53)));
     if(k==38.){
-      float detail=texture2D(summits,vec2(T.x+.5/3840.,(T.y*384.+.5)/385.)).r;
+      float detail=texture2D(summits,T+vec2(.5/3840.,0.)).r;
       float high=smoothstep(3.,19.,p.y);
       detail*=.88;
       vec3 shade=mix(vec3(.009,.018,.05),vec3(.073,.136,.196),detail);
       c=shade+vec3(.39,.51,.65)*detail*detail*(.56+.53*high);
-      c+=pulse*detail*.082;
+      c+=pulse*detail*.14;
+      c+=vec3(.023,.009,.042)*smoothstep(.62,.83,T.y)*high;
       float mist=.092+.51*exp(-max(.0,p.y)*.18);
       return mix(c,vec3(.083,.124,.202),mist);
     }
@@ -165,19 +211,50 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
         c*=.54+.46*smoothstep(7.2,10.2,length(q.xz));
       }
       c*=.34+.66*smoothstep(.014,.49,q.y);
-    }else if(k==37.){
-      vec2 bed=q.xz*.27;
-      float gravel=texture2D(rockMap,bed).r;
-      return vec3(.012,.048,.059)*(.31+gravel)*(.64+caustic(bed));
+    }else if(k==37.||k==61.||k==62.){
+      vec2 bed=q.xz+q.y*vec2(.18,.44);
+      vec3 gravel=texture2D(rockMap,bed*.42).rgb;
+      float strata=texture2D(rockMap,bed*1.34).r;
+      float streak=texture2D(waveMap,bed*vec2(.12,.09)+vec2(.009*now,0.)).r;
+      float web=caustic(bed*.62+gravel.gb*.046);
+      float light=.58+.34*gravel.r+.24*web;
+      float crest=exp(-sq((dist-4.7*eventAge)*.84))*eventGlow;
+      c=vec3(.018,.076,.116)*sq(.36+strata*.56+.68*gravel.r);
+      if(k==61.)c*=.33+.78*up+.25*rim;
+      if(k==62.)c=vec3(.022,.174,.16)*(.19+T.y*T.y)*(.69+.56*abs(n.x));
+      c+=pulse*(.059+.64*sq(streak))*web*(.18+.64*up);
+      c+=vec3(.0,.48,.41)*crest*(.091+.22*web);
+      if(k==62.)c+=pulse*pow(sat(T.y),4.)*(.35+.75*streak);
+      return c*light;
+    }else if(k==59.){
+      vec2 window=abs(T-.5);
+      float pane=smoothstep(.012,.054,min(window.x,window.y));
+      float room=texture2D(teakMap,q.xy*.46+q.z*.31).r;
+      float mask=.68+.32*smoothstep(.0,.069,min(.5-window.x,.5-window.y));
+      vec3 bulb=mix(vec3(3.38,.88,.133),vec3(4.03,1.66,.43),room);
+      c=mix(vec3(.067,.031,.01),bulb*mask*(.43+.71*T.y),pane);
+    }else if(k==60.)c=vec3(7.2,3.49,.79);
+    else if(k==57.){
+      c=frost*(.37+.32*up+.21*light)*(.68+.36*texture2D(rockMap,q.xz*.47).r);
+      c+=pulse*.13;
+    }else{
+      float grain=texture2D(teakMap,vec2(q.x+q.z,q.y)*vec2(.42,.88)).r;
+      float seam=smoothstep(.03,.13,fract(4.1*p.y));
+      c=vec3(.074,.047,.031)*(.22+.86*grain+.73*up);
+      c+=vec3(.027,.055,.079)*rim;
+      if(k==56.)c*=vec3(1.28,1.14,1.03)*(.41+.61*seam);
+      c+=vec3(.39,.156,.023)*exp(-2.31*abs(p.y-1.65))*(k==56.?.61:.073);
     }
     float fog=1.-exp(-.0031*dist-.006*dist*exp(-max(.0,p.y)*.64));
     return mix(c,air,fog);
-  }
+`;
+const sandstone=`
   vec2 wall=up>.62?p.xz:vec2(abs(n.x)>.56?p.z:p.x,p.y);
   if(k==47.){
-    float fade=smoothstep(37.,106.,abs(p.z));
+    float fade=smoothstep(31.,96.,abs(p.z));
     vec3 cliff=vec3(.261,.109,.073)*(.48+.51*nl+.47*texture2D(rockMap,p.xy*.072).r);
-    return mix(cliff,vec3(1.15,.583,.294),.23+.59*fade+.17*exp(-.21*max(.0,p.y)));
+    float fold=.38+.38*noise(p.xy*vec2(.67,.19))+.16*noise(p.xy*1.46);
+    return mix(cliff*(.61+fold),vec3(1.15,.583,.294),.19+.59*fade+.21*exp(-.21*max(.0,p.y)));
   }
   vec3 toLamp=vec3(abs(p.x)-6.2,p.y-.8,mod(p.z+20.585,3.17)-1.585);
   float lamp=exp(-3.74*length(toLamp))*smoothstep(.13,.32,length(toLamp));
@@ -219,6 +296,25 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
     float high=smoothstep(3.,14.,p.y+2.4*sin(.36*p.z)+1.9*sin(.72*p.x));
     sunlit=mix(sunlit,1.,high*.92);
     c+=vec3(.163,.052,.017)*rim;
+  }else if(k==63.||k==64.){
+    vec2 radial=vec2(p.x,max(0.,p.y-3.956));
+    float along=p.y<3.956?p.y-3.956:atan(radial.y,abs(radial.x))*4.91;
+    float across=length(radial)-(p.y<3.956?4.61:4.91);
+    float edge=abs(across)/(p.y<3.956?.155:.40);
+    float chevron=abs(fract(1.39*along+.5)-.5)*2.;
+    float cut=abs(edge+chevron-.842);
+    float glint=smoothstep(.73,.96,edge)+1.-smoothstep(.057,.145,cut);
+    if(k==64.){
+      glint=mix(.28,1.,step(.63,T.y));
+      glint+=smoothstep(.12,.83,cos(T.x*75.398))*.48;
+    }
+    if(abs(p.z)>23.)glint=.42;
+    vec3 gold=vec3(.94,.503,.091)*(.58+.83*abs(R.y));
+    vec3 enamel=vec3(.009,.097,.088)*(.42+.54*nl);
+    c=mix(enamel,gold,sat(glint+.07*rim));
+    c*=.76+.54*texture2D(mineral,wall*.92).r;
+    c*=.86+.14*smoothstep(.0,.036,fract(5.42*along));
+    return c+vec3(.56,.256,.043)*(.09+eventGlow*.73)*glint+rim*vec3(.19,.09,.041);
   }else if(k==41.||k==42.||k==30.){
     // Unroll curved reveals along the arch; world XY on the flat ends.
     if(p.y>3.95&&abs(n.z)<.5&&abs(p.z)>21.6){
@@ -232,6 +328,11 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
     vec2 joint=.5-abs(fract(uv)-.5);
     float gap=min(joint.x,joint.y*.65);
     c*=(.52+.94*vein.r)*(.73+.27*smoothstep(.0,.015,gap))*(.86+.24*hash(floor(uv)));
+    if(p.y>3.954&&abs(n.z)>.64&&abs(p.z)>21.45){
+      float wedge=abs(fract(atan(p.x,p.y-3.956)*8.913+.5)-.5);
+      c*=.47+.53*smoothstep(.009,.038,wedge);
+      c*=.91+.09*step(.078,wedge);
+    }
     if(p.y<3.2)c+=vec3(.074,.308,.318)*exp(-abs(p.y-.21)*1.27)*caustic(wall);
     nl=sat(nl+.52*(vein.g-.5)+.13*(vein.b-.5));
   }else if(k==44.||k==31.){
@@ -241,19 +342,34 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
     c=mix(vec3(.017,.029,.019),vec3(.21,.264,.09),tc.y)*(.54+.63*nl);
     c+=vec3(.146,.124,.036)*pow(sat(dot(-v,sun)),4.)*tc.y;
   }else if(k==45.){
-    c=mix(vec3(.018,.049,.012),vec3(.264,.343,.063),.28+.64*nl);
+    float edge=abs(2.*tc.x-1.);
+    float strand=fract(tc.y*17.+.092*sin(tc.y*51.)+.11*edge);
+    if(edge>.076&&strand<(.17+.66*edge*edge)*smoothstep(.08,.36,edge))discard;
+    c=mix(vec3(.018,.049,.012),vec3(.264,.343,.063),.28+.64*nl)*(.78+.38*strand);
     c*=.57+.56*texture2D(teakMap,p.xz*1.16).r;
     c+=vec3(.38,.254,.051)*pow(sat(dot(-v,sun)),4.);
   }
   vec3 light=vec3(1.81,1.067,.581)*sunlit*(.86*nl+.26*up+.054);
   c*=ao*(vec3(.39,.277,.257)*(.51+.42*nl+.48*up)+light);
   c+=vec3(1.54,.533,.089)*lamp;
-  if(k==43.){
-    vec2 fall=vec2(2.7*p.x+.04*T.x,.67*T.y-.82*now);
-    float streak=texture2D(waveMap,fall).g+.55*noise(fall*vec2(5.,2.));
-    if(streak<.24+.23*T.y)discard;
-    c=mix(c,vec3(.94,.708,.461),sat(.062+.57*streak*streak));
-    c+=vec3(.27,.201,.171)*exp(-3.8*abs(p.y));
+  if(k==43.||k==65.){
+    vec2 fall=vec2(p.x*2.18+.047*T.x,1.23*T.y-now*1.83);
+    vec3 veil=texture2D(waveMap,fall).rgb;
+    float streak=noise(fall*vec2(15.,2.7)+vec2(.7*veil.g,0.));
+    float stripe=.47*veil.r+.34*streak+.28*veil.g;
+    float border=smoothstep(.34,.5,abs(T.x-.5));
+    if(k==65.){
+      if(stripe<.25+border*.23)discard;
+      c=vec3(1.44,1.31,.99)*(.26+stripe+.53*veil.b);
+    }else{
+      // A thin layer still shows the darker amber of the wet stone.
+      if(stripe<.037+.29*border+.16*T.y)discard;
+      float frost=smoothstep(.32,.82,stripe)*(.56+.44*T.y);
+      vec3 behind=vec3(.28,.131,.069)*(.62+.71*veil.b);
+      c=mix(behind,vec3(.86,1.15,1.12),frost);
+      c+=vec3(1.43,1.19,.73)*sq(veil.b)*(.32+streak);
+      c+=vec3(.37,.42,.32)*smoothstep(.73,1.,T.y)*streak;
+    }
   }
   if(k==32.||k==33.){
     c=vec3(2.51,1.055,.274);
@@ -264,11 +380,18 @@ vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
   }
   c+=vec3(.45,.152,.038)*eventGlow*exp(-sq((p.z-eye.z+eventAge*4.3)*.38));
   float vapor=exp(-max(.0,p.y)*.77)*(.53+.37*noise(wall*.31-now*.037));
-  float haze=1.-exp(-.0026*dist-.0042*vapor*dist);
+  float gorge=smoothstep(27.,63.,abs(p.z));
+  float haze=1.-exp(-.0026*dist-.0042*vapor*dist-.82*gorge);
+  if(k==41.&&p.z>22.2&&p.y<2.6)c*=.66+.29*caustic(wall);
   vec3 air=mix(vec3(.49,.276,.186),vec3(1.48,.641,.219),pow(sat(dot(-v,sun)),11.));
   return mix(c,air,haze);
-}
 `;
+// Compile only the active venue's material. Skin, gear and the three
+// baked pools never need the procedural scenery program.
+function sculpture(venue){
+  const code=venue&&({station:steel,aurora:ice,canyon:sandstone})[venue.id];
+  return code?header+code+'}\n':'';
+}
 // The procedural coral cord (gear 1); the deep weave (gear 0) is drawn in shaders.js. Every other band is a model.
 const band=`
 vec3 wristwear(vec3 p,vec3 n,vec3 V,vec3 R,vec2 chart,float k){

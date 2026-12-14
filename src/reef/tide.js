@@ -1,7 +1,24 @@
 'use strict';
 // 星潮。月相和星河锁在岛屿的坐标系里，水面的光来自划手与海豚入水留下的波。
 const {stars}=require('../night.js');
-const sky=stars+`
+// Closest point between the sight ray and the rotating beam, truncated
+// at the first surface. No extra render target, cone mesh or ray march.
+const lighthouse=`
+uniform vec3 beacon,sweep;
+vec3 beaconLight(vec3 dir,float depth){
+  vec3 delta=beacon-eye;
+  float c=dot(dir,sweep);
+  float t=(dot(dir,delta)-c*dot(delta,sweep))/max(.001,1.-c*c);
+  float u=t*c-dot(delta,sweep);
+  if(t<0.||u<0.||t>depth+1.||u>54.)return vec3(0.);
+  vec3 closest=dir*t-delta-u*sweep;
+  float width=.41+.057*u;
+  float a=exp(-1.6*dot(closest,closest)/(width*width));
+  float fade=smoothstep(-1.,.42,depth-t)*smoothstep(0.,.8,u)*(1.-smoothstep(24.,54.,u));
+  return vec3(.297,.195,.103)*fade*a/(.88+.051*u);
+}
+`;
+const sky=stars+lighthouse+`
 vec3 tideSky(vec3 ray,vec2 xz,float h,float sea){
   vec2 polar=vec2(atan(xz.x,-xz.y),asin(clamp(ray.y,-1.,1.)));
   vec3 sphere=vec3(xz.x,ray.y,xz.y);
@@ -28,6 +45,7 @@ vec3 tideSky(vec3 ray,vec2 xz,float h,float sea){
   float maria=.76+.25*noise(polar*237.);
   c=mix(c,mix(vec3(.066,.099,.222),vec3(3.21,3.26,3.02)*maria,smoothstep(.029,.033,shadow)),disk);
   c=mix(c,vec3(.162,.107,.24)*(.39+mist),cover);
+  c+=beaconLight(ray,180.);
   return mix(c,vec3(.002,.019,.077)+vec3(.002,.116,.184)*pow(sat(dot(ray,sun)),76.),sea);
 }
 `;
@@ -41,8 +59,18 @@ const land=`
         float tip=pow(sat(Tex.y),5.);
         float shine=.68+.32*sin(1.53*now+2.46*Q.x-.79*Q.z);
         vec3 gem=mix(vec3(.021,.84,.89),vec3(.61,.097,1.11),smoothstep(.11,.47,C.r-C.b+.34));
-        float light=kind==8.?.016:kind==10.?.11:kind==9.?.43:kind==12.?.72:.45;
-        c+=gem*light*shine*(.11+.63*tip+1.02*crest+.36*abs(C.r-C.b));
+        float light=kind==8.?.026:kind==10.?.146:kind==9.?.473:kind==12.?.42:.39;
+        float vein=kind==12.?.71+.29*cos(62.*Tex.y+tex.g*3.):1.;
+        c+=gem*light*shine*vein*(.11+.88*tip+.63*crest+.27*abs(C.r-C.b));
+        if(kind==12.)c+=vec3(.047,.25,.39)*tip*tip;
+      }else if(kind==22.){
+        vec3 tips=mix(vec3(.41,.019,.34),vec3(.99,.219,.174),C.g*3.);
+        c+=tips*Tex.y*(.22+.67*surface.r)*(.76+.21*sin(1.1*now+2.*Q.x-Q.z));
+      }else if(kind==20.||kind==21.){
+        float edge=smoothstep(.58,.99,tex.r+.27*rim);
+        float bloom=pow(noise(7.3*coord+Q.y*2.8),3.)*(.64+.36*sin(.91*now+Q.y+Q.z));
+        c+=vec3(.012,.152,.174)*(.23*edge+bloom)+vec3(.051,.037,.102)*rim;
+        if(kind==21.)c+=vec3(.016,.464,.657)*(.46+edge)*(.27+.73*bloom);
       }else{
         float dust=noise(39.*coord+Q.y*14.);
         c+=pulse*pow(dust,19.)*sat(.62+.54*sin(now*1.65+Q.z))*(.36+.64*facing);
@@ -51,7 +79,11 @@ const land=`
       vec3 dusk=c*vec3(.038,.054,.143)+vec3(.002,.002,.007);
       float edge=rim*(.38+.62*facing);
       c=dusk+vec3(.019,.047,.117)*edge;
-      if(kind==7.)c+=vec3(4.3,1.92,.41)*(.91+.09*sin(now*4.1));
+      if(kind==7.)c+=vec3(4.3,1.92,.41)*(.74+.47*pow(sat(dot(sweep,V)),8.));
+      if(kind==23.)c+=vec3(2.61,1.35,.31);
+      if(kind==19.)c+=vec3(.078,.044,.026)*C*sat(P.y*.49)*(.21+facing);
+      c+=beaconLight(-V,d);
+      c+=vec3(1.83,.793,.167)*exp(-1.41*length(beacon-P));
       if(kind==16.)c+=vec3(1.62,.63,.17)*(.47+.38*facing);
       if(kind==15.||kind==6.)c+=vec3(.33,.119,.041)*exp(-1.3*abs(Q.y-1.71))*sat(1.17-.19*length(Q.xz-vec2(13.,10.)));
       c+=vec3(.0,.35,.69)*exp(-8.2*P.y)*(.39+.42*noise(Q.xz*2.1+now*.21));
@@ -137,4 +169,4 @@ function plankton(T,mat){
   }
   return {mesh,update};
 }
-module.exports={sky,land,wet,plankton};
+module.exports={sky,land,wet,plankton,lighthouse};

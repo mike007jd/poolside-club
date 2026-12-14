@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),vm=require('node:vm');
 const {script}=require('../tools/bundle.cjs');
-const {BAY,GARDEN,CANYON}=require('../src/venues.js');
+const {BAY,GARDEN,CANYON,REEF}=require('../src/venues.js');
 
 // Real pool loader with an isolated browser surface. No GPU or network needed.
 module.exports=async function verify(){
@@ -14,7 +14,8 @@ module.exports=async function verify(){
       T:{Texture:class {dispose(){}},WebGLRenderer:class {}},
       makeRenderer(_t,_r,maps){
         textures=maps;
-        return {prepareSwimmer(){},setHand(){},setNail(){},setWear(){},invalidate(){},destroy(){},
+        return {prepareSwimmer(){},prepareReef(){return data('island');},
+          setHand(){},setNail(){},setWear(){},invalidate(){},destroy(){},
           resize(...size){frames.push(size);},draw(){frames.push('paint');}};
       },
       unpack:async x=>x,makeWorld:x=>x
@@ -63,6 +64,14 @@ module.exports=async function verify(){
     assert(view.draw({venue:BAY}));
     assert(view.draw({venue:BAY}));
     assert.deepEqual(frames,[[844,390,2,1200000],'paint',[844,390,2,720000],'paint','paint']);
+    // Do not make anyone download the reef for the opening pool.
+    assert.equal(calls.seafan,undefined);
+    assert.equal(calls.island,undefined);
+    await Promise.all([view.prepare(REEF,false),view.prepare(REEF,false)]);
+    assert(view.draw({venue:REEF}));
+    assert.equal(calls.island,1);
+    assert.equal(calls.seafan,1);
+    assert.equal(textures.seafan.image.key,'seafan');
     view.destroy();
   }
   console.log('Verified interrupted renderer and hand loads, overlapping venues, full-size upgrades and bitmap disposal');

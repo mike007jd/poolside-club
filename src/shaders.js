@@ -201,6 +201,8 @@ void main(){
 #else
   T=uv;restY=bakeUV.z;
   P=(modelMatrix*vec4(position,1.)).xyz;
+  vec3 localNormal=normal;
+  if(kind==62.)P.xz+=vec2(.084,.043)*uv.y*uv.y*sin(1.32*now+position.x+position.z*.37+uv.y);
   if(kind==13.){
     P.x+=.018*sin(P.z*2.3+now*.86)+.009*sin(3.1*P.x+now*1.81);
     P.y+=.012*sin(P.y*2.42+P.x*1.74-now*1.29);
@@ -218,8 +220,27 @@ void main(){
     P=vec3(x+sign(uv.y)*position.x,
            uv.x+position.y+.52*sin(.33*now+bakeUV.y)+.22*wing*wing*sin(1.87*now-.62*wing+bakeUV.y),
            bakeUV.y+position.z+1.6*sin(.16*x));
+  }else if(kind==54.||kind==55.){
+    // On the far side of each viewport the animals turn around a real
+    // ellipse. Face along its tangent; do not reverse the swim cycle.
+    bool manta=kind==54.;
+    float phase=manta?now*uv.y+bakeUV.x:.32*now+.39*bakeUV.x;
+    vec2 radius=manta?vec2(5.91,3.21):vec2(6.83,2.31);
+    vec2 orbit=vec2(cos(phase),sin(phase));
+    vec2 nose=normalize(radius*vec2(-orbit.y,orbit.x));
+    mat2 orient=mat2(nose,vec2(-nose.y,nose.x));
+    float wing=abs(position.z);
+    float swim=1.74*now-.76*wing+phase;
+    vec3 q=position;
+    if(manta){
+      q.y+=.22*wing*wing*sin(swim)+.35*position.z;
+      q.z+=.14*min(q.x,0.)*cos(swim);
+      localNormal.z-=(.39*position.z*sin(swim)+.35)*normal.y;
+    }else q.z+=.36*min(q.x,0.)*cos(now*8.4+bakeUV.y);
+    P=vec3(0.,uv.x+q.y+.43*sin(phase+uv.x),bakeUV.y);
+    P.xz+=orbit*radius+orient*q.xz;
+    localNormal.xz=orient*localNormal.xz;
   }
-  vec3 localNormal=normal;
   if(kind==19.)localNormal.z/=max(.001,dot(modelMatrix[2].xyz,modelMatrix[2].xyz));
   N=mat3(modelMatrix)*localNormal;
 #endif
@@ -273,7 +294,7 @@ vec3 metal(vec3 p,vec3 n,vec3 v,vec3 R,float s,float nl){
   env+=4.6*pow(max(0.,dot(R,sun)),92.)*s;
   return max(vec3(.01),env)*vec3(.57,.532,.5)*(.56+.23*s+nl*.069);
 }
-`+materials(scan)+mosaic+sculpture+band+`
+`+materials(scan)+mosaic+sculpture(venue)+band+`
 void main(){
   vec3 p=P,n=normalize(N);
   if(mirror>.5){
@@ -288,14 +309,19 @@ void main(){
   float sunVis=station+lake>.5?.44:baths>.5?eastWindow(p):k>=15.||k==13.?1.:garden>.5&&k<=4.&&k!=1.?0.:shadow(p+n*.026);
   vec3 key=station>.5?vec3(.21,.75,.91):lake>.5?vec3(.31,.56,.65):canyon>.5?vec3(2.63,1.68,.89):baths>.5?vec3(1.73,1.36,.91):garden>.5?vec3(.68,.878,.85):vec3(5.26,2.64,.961);
   vec3 c;
-  if(k>=30.)c=finishRoom(p,n,V,R,k,dist);
-  else if(k==1.&&station>.5&&abs(n.y)>.9&&abs(p.x)<1.36&&abs(p.z)<23.4){
+  ${venue&&venue.index>=3&&venue.id!=='reef'?'if(k>=30.)c=finishRoom(p,n,V,R,k,dist);else ':''}if(k==1.&&station>.5&&abs(n.y)>.9&&abs(p.x)<1.36&&abs(p.z)<23.4){
     // The observation strip has no tile joints or ceramic glaze.
     float frame=abs(fract(p.z*.25)-.5);
     float web=caustic(p.xz*1.29+vec2(-1.3,.09));
     c=mix(vec3(.002,.028,.049)+vec3(.005,.102,.16)*web,vec3(.012,.052,.087),smoothstep(.431,.48,frame));
     c+=vec3(.016,.34,.68)*exp(-sq((frame-.422)*158.));
-    c+=vec3(.034,.51,.83)*(1.-smoothstep(.025,.06,1.36-abs(p.x)));
+    float rim=1.36-abs(p.x);
+    float bar=abs(fract(p.z*1.25)-.5);
+    float chase=max(0.,eventGlow)*(1.-smoothstep(.0,2.75,abs(abs(p.z-eye.z)-13.*eventAge)));
+    c+=vec3(.034,.51,.83)*(1.-smoothstep(.025,.06,rim));
+    c+=vec3(.014,.36,.51)*(.83+chase*5.)*(1.-smoothstep(.019,.039,abs(rim-.15)))*(1.-smoothstep(.21,.29,bar));
+    c+=vec3(.0,.38,.74)*chase*(.23+web);
+    c+=vec3(.12,.32,.34)*smoothstep(.41,.5,frame)*smoothstep(.74,.92,abs(p.x));
   }else if(k==1.){
     vec3 gi=vec3(.53,.65,.689);
     float wet=1.-smoothstep(.08,.204,p.y);
@@ -339,6 +365,20 @@ void main(){
       }
       if(abs(oldNormal.x)>.95)stroke=1.-smoothstep(.032,.045,abs(p.y+.059));
       marking=max(stroke,bar);
+      if(canyon>.5){
+        // Travertine courses and a copper-and-malachite border. Keep
+        // the hue variation in the individual tiles under the water.
+        vec2 face=abs(oldNormal.y)>.95?p.xz:vec2(abs(oldNormal.z)>.95?p.x:p.z,p.y);
+        float stoneBand=sin(face.y*3.1+.81*cloud+sin(face.x*2.26)+stone.g*3.1);
+        base=mix(vec3(.23,.48,.394),vec3(.851,.864,.582),sat(.41+.38*q+.14*stoneBand+cloud))*body;
+        float across=abs(oldNormal.y)>.95?abs(abs(p.x)-1.29):abs(p.y+.531);
+        float along=abs(oldNormal.y)>.95?p.z:face.x;
+        float border=abs(.31*abs(fract(along*1.46+.5)-.5)+across-.155);
+        float brass=(1.-smoothstep(.013,.032,border))+(1.-smoothstep(.017,.036,abs(across-.229)));
+        if(across<.20)base=vec3(.019,.099,.092)*body;
+        base=mix(base,vec3(1.49,.674,.167)*(.69+.52*r)*body,sat(brass));
+        marking=0.;
+      }
       if(garden>.5){
         // A submerged jade border and a brass threshold replace lane stripes.
         float inset=abs(abs(p.z)-6.31);
@@ -355,9 +395,6 @@ void main(){
       if(station>.5){
         marking=(1.-smoothstep(.085,.107,abs(abs(p.x)-2.32)))*abs(oldNormal.y);
         base*=vec3(.24,.62,.76);gi*=.49;
-      }else if(canyon>.5){
-        marking=.47*(1.-smoothstep(.023,.051,abs(abs(p.x)-4.55)));
-        base*=vec3(.86,.79,.596);
       }else if(baths>.5){
         marking=0.;
         gi=vec3(.38,.53,.575);
@@ -395,6 +432,10 @@ void main(){
       if(baths>.5){
         c*=vec3(1.61,.92,.88)*(1.+.76*skylight(p));
         c+=max(vec3(0.),base-vec3(1.,.58,.91))*vec3(.96,.48,.024)*(.63+ca);
+      }
+      if(canyon>.5){
+        c*=vec3(1.48,1.02,.86);
+        c+=vec3(.77,.253,.046)*smoothstep(.83,1.36,base.r)*(1.-crack)*(.38+ca);
       }
       if(station>.5){
         vec2 q=abs(p.xz);
@@ -752,14 +793,34 @@ vec3 belowWater(vec3 dir,vec4 raw){
   if(baths>.5)scatter=mix(vec3(.003,.086,.145),vec3(.008,.262,.312),smoothstep(-.52,.28,dir.y));
   if(station+lake>.5)scatter*=vec3(.44,.61,.86);
   scatter+=vec3(.13,.32,.293)*gold;
+  if(canyon>.5){
+    transmission=exp(-vec3(.396,.151,.179)*d);
+    scatter=mix(vec3(.017,.167,.149),vec3(.032,.474,.396),smoothstep(-.64,.46,dir.y));
+  }
   if(reef>.5){
     transmission=exp(-vec3(.161,.091,.059)*d)*(1.-smoothstep(16.,25.,d));
     scatter=mix(vec3(.001,.102,.183),vec3(.01,.461,.547),smoothstep(-.63,.64,dir.y));
     if(night>.5)scatter=mix(vec3(.001,.007,.046),vec3(.004,.091,.236),smoothstep(-.68,.69,dir.y));
   }
   c=c*transmission+scatter*(1.-transmission);
-  if(lake>.5)return c*vec3(.51,.54,.67);
-  if(reef>.5&&night>.5)return c+vec3(.023,.084,.21)*gold*min(1.,d*.29);
+  if(lake>.5){
+    float ribbon=texture2D(waveMap,(eye.xz+dir.xz*min(6.,d))*.143+vec2(now*.008,.067*dir.y)).r;
+    float gleam=.047+.018*lights+.071*eventGlow;
+    return c*vec3(.58,.68,.73)+vec3(.006,.173,.17)*gleam*ribbon*ribbon*min(1.,d*.37);
+  }
+  if(reef>.5&&night>.5){
+    // The moon shafts are infinitely long compared with the swimming
+    // lane. Project onto a plane through the moon and integrate only up
+    // to the visible surface, so the hand and nearby animals occlude them.
+    vec2 axis=dir.xz*.8-.61*dir.y*sun.xz;
+    vec2 screen=axis/max(.29,length(axis))+.0028*eye.xz;
+    vec2 beam=texture2D(waveMap,screen*.44+vec2(.008,-.006)*now).rg;
+    float w=texture2D(waveMap,screen*1.13+beam*.024+.003*now).g;
+    float rays=pow(sat(.64*beam.r+.67*beam.g),3.)*(.16+.59*w);
+    float mist=smoothstep(1.1,14.,d)*(.22+.78*smoothstep(-.43,.31,dir.y));
+    c+=vec3(.016,.106,.164)*mist*rays;
+    return c+vec3(.019,.083,.187)*gold*min(1.,d*.25)*(.7+rays);
+  }
   if(night>.5)return c*vec3(.65,.65,.84);
   // Integrate shafts of sunlight along the water path using projected caustics.
   float beams=0.;
@@ -800,8 +861,11 @@ void main(){
       vec2 driftUV=pos.xz*.42+vec2(wind,-wind*.51);
       vec2 plume=texture2D(waveMap,driftUV*.27).rg;
       float roll=noise(driftUV+plume*.24+vec2(.21,-1.5)*pos.y);
-      float steam=smoothstep(.31,.96,roll)*exp(-2.88*max(.0,pos.y))*.014*run;
-      c=mix(c,vec3(1.23,.771,.483),steam);
+      float billow=texture2D(waveMap,driftUV*.69+.38*plume+vec2(-.019*now,pos.y*.52+.047*now)).b;
+      float haze=exp(-2.99*max(.0,pos.y));
+      float steam=(smoothstep(.28,.97,roll)*.016+.013*billow)*haze*run;
+      float bank=smoothstep(1.8,4.7,abs(pos.x));
+      c=mix(c,vec3(1.28,.884,.58),steam*(.69+.79*bank));
     }
   }
   if(abs(line)<.018){

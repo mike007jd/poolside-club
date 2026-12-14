@@ -1,5 +1,5 @@
 'use strict';
-const {R,land}=require('./terrain.js');
+const {R,land,beacon}=require('./terrain.js');
 const light=require('./light.js');
 const {fauna}=require('./fauna.js');
 const {garden,COUNT}=require('./coral.js');
@@ -9,15 +9,35 @@ function* parts(T){
   for(let slot=0;slot<COUNT;slot++)yield {geo:garden(T,slot),slot};
 }
 
+// Reflection only sees one half of a mesh. Split its existing index
+// buffer into dry / crossing / wet runs once, without adding a draw.
+// Keep mobile leaves, sails and boats on both sides of the cut.
+function waterline(geo){
+  const a=geo.attributes.position.array,part=geo.attributes.part.array;
+  const data=geo.index.array;
+  let dry=0,wet=data.length;
+  const swap=(i,j)=>{for(let d=0;d<3;d++){
+    const value=data[i+d];data[i+d]=data[j+d];data[j+d]=value;
+  }};
+  for(let i=0;i<wet;){
+    const j=data[i],k=part[j];
+    const margin=k===3||k===18||k===19||k===23?.13:.032;
+    const y=a[j*3+1],b=a[data[i+1]*3+1],c=a[data[i+2]*3+1];
+    if(Math.max(y,b,c)< -margin){wet-=3;swap(i,wet);continue;}
+    if(Math.min(y,b,c)>margin){swap(i,dry);dry+=3;}
+    i+=3;
+  }
+  return {dry,wet};
+}
+
 // Build on first selection only. Yield between batches so input and the loading UI keep moving on phones.
 async function createReef(T,mat,shaders,closed){
   const layer=new T.Scene(),material=mat(light.vertex,shaders.root+light.fragment);
   let start=performance.now();
   for(const {geo,slot} of parts(T)){
     geo.computeBoundingSphere();geo.boundingSphere.radius+=.25;
-    geo.computeBoundingBox();
     const mesh=new T.Mesh(geo,material);
-    mesh.userData.slot=slot;layer.add(mesh);
+    mesh.userData={slot,...waterline(geo)};layer.add(mesh);
     if(performance.now()-start>6){
       if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
       else await new Promise(done=>setTimeout(done,0));
@@ -31,7 +51,9 @@ async function createReef(T,mat,shaders,closed){
   sky.depthWrite=false;
   function bake(renderer,solar,camera){
     // The solar pass projects the whole island in local space, independently of the swim camera.
-    for(const m of layer.children){m.visible=true;m.frustumCulled=false;}
+    for(const m of layer.children){
+      m.geometry.setDrawRange(0,Infinity);m.visible=true;m.frustumCulled=false;
+    }
     layer.overrideMaterial=shadow;
     renderer.setRenderTarget(solar);renderer.clear();renderer.render(layer,camera);
     layer.overrideMaterial=null;renderer.setRenderTarget(null);
@@ -43,15 +65,24 @@ async function createReef(T,mat,shaders,closed){
     const a=s.advance/R;
     layer.position.set(-R,0,s.z);layer.rotation.y=-a;
     uniforms.orbit.value=a;
-    uniforms.sun.value.set(.35*Math.cos(a)+.77*Math.sin(a),uniforms.night.value?.267:.65,-.77*Math.cos(a)+.35*Math.sin(a)).normalize();
+    const x=Math.cos(a),z=Math.sin(a);
+    uniforms.sun.value.set(.35*x+.77*z,uniforms.night.value?.267:.65,-.77*x+.35*z).normalize();
+    if(uniforms.night.value){
+      const phase=s.time*.43+a-1.72;
+      uniforms.beacon.value.set(x*beacon[0]-z*beacon[2]-R,beacon[1],z*beacon[0]+x*beacon[2]+s.z);
+      uniforms.sweep.value.set(Math.cos(phase),-.049,Math.sin(phase)).normalize();
+    }
   }
   function place(s,mirror,camera){
+    animals.place(camera,mirror);
     const t=s.advance/s.venue.length;
     for(const mesh of layer.children){
-      const box=mesh.geometry.boundingBox,slot=mesh.userData.slot;
+      const {slot,dry,wet}=mesh.userData,g=mesh.geometry;
       const gap=slot===undefined?0:Math.abs((slot+.5)/COUNT-t);
-      const reflected=camera.position.y<0?box.max.y>-.21:box.min.y<.21;
-      mesh.visible=(!mirror||reflected)&&Math.min(gap,1-gap)<.235;
+      const start=mirror&&camera.position.y>=0?dry:0;
+      const end=mirror&&camera.position.y<0?wet:g.index.count;
+      g.setDrawRange(start,end-start);
+      mesh.visible=end>start&&Math.min(gap,1-gap)<.235;
     }
   }
   function dispose(){

@@ -22,7 +22,7 @@ function landscape(T,v,ridges){
     }
   }
   function arch(k,z,r,width,d,a=0,b=PI){
-    const span=Math.ceil((b-a)*(v.id==='station'?16:28));
+    const span=Math.ceil((b-a)*(v.id==='station'?11:22));
     function at(t,s,l){
       const q=a+(b-a)*t,x=(r+width*s)*cos(q);
       return [x,.026+(r+width*s)*sin(q),z+l];
@@ -86,17 +86,50 @@ function landscape(T,v,ridges){
         if(i%4===0)block(7,s*7.61,.59,i-24,.057,1.01,.054);
       }
       block(7,s*7.61,1.09,0,.044,.043,50);
-      const z=27.32*s;
-      arch(31,z,.005,8.63,.24);
-      for(const r of [4.6,6.86,7.87])arch(30,z-.186*s,r,.17,.161);
-      arch(31,z-.255*s,6.91,.112,.1);
-      block(32,0,4.55,z-.35*s,1.63,.07,.14);
-      for(const k of [-1,1]){
-        block(30,k*1.63,2.131,z-.35*s,3.21,4.29,.62);
-        block(31,k*3.34,2.14,z-.51*s,.054,4.14,.12);
+      observatory(s);
+      // A gasket and a second recessed light rotate around the vault.
+      for(let j=-4;j<=4;j++){
+        const z=5.4*j;
+        const a=s>0?.14:PI-.31;
+        arch(30,z,7.99,.12,.8,a,a+.17);
+        arch(31,z,7.97,.04,.49,a+.015,a+.146);
+        arch(33,z,7.96,.02,.063,a+.022,a+.105);
+        if(j%2===0)arch(32,z,8.07,.035,.093,PI/2-.13,PI/2+.13);
       }
     }
     shoals();
+  }
+  // A real aperture. The sill, gasket and light have different depths;
+  // the sea and the animals behind them remain visible in the reflection.
+  function observatory(sign){
+    const z=27.34*sign,h=3.41;
+    function rim(k,r1,r2,d1,d2,lo=0,hi=TAU){
+      grid(k,Math.ceil((hi-lo)*13),1,(u,t)=>{
+        const a=lo+(hi-lo)*u,r=r1+(r2-r1)*t;
+        return [cos(a)*r,h+sin(a)*r,z-sign*(d1+(d2-d1)*t)];
+      });
+    }
+    grid(52,84,1,(u,t)=>{
+      const a=u*TAU,c=cos(a),s=sin(a);
+      const max=Math.sqrt(8.57**2-(h*c)**2)-h*s;
+      const r=t?Math.min(max,s<0?-(h+.08)/s:max):2.76;
+      return [c*r,h+s*r,z];
+    });
+    for(const [k,r1,r2,d1,d2] of [
+      [31,2.69,2.69,-.24,.35],[30,2.69,2.84,.35,.48],
+      [53,2.84,3.15,.48,.48],[31,3.15,3.3,.48,0],
+      [32,2.68,2.692,.21,.25],[30,3.49,3.56,.015,.1]
+    ])rim(k,r1,r2,d1,d2);
+    for(let j=0;j<16;j++){
+      const a=j*PI/8;
+      rim(33,3.19,3.24,.404,.24,a+.12,a+.255);
+    }
+    for(let i=0;i<2;i++){
+      const s=i?1:-1;
+      block(30,s*4.73,2.61,z-.08*sign,.76,5.22,.3);
+      block(31,s*4.73,2.41,z-.29*sign,.62,4.52,.16);
+      for(let j=0;j<4;j++)block(32,s*4.73,1.11+j*.81,z-.39*sign,.074,.61,.044);
+    }
   }
   // In the room batch, bakeUV stores the path origin, uv stores height
   // and signed speed. The small fish have a keel so they also read from below.
@@ -147,6 +180,13 @@ function landscape(T,v,ridges){
     }
     for(const [x,z,s] of [[-12,-8,1.21],[-7,11,1.06],[26,-22,-1.14]])
       animal(51,x,11.6+rand()*2,z,s,2.34+rand()*.51,ray);
+    for(const side of [-1,1]){
+      animal(54,side*1.87,4.31,side*33.8,side*.235,2.49,ray);
+      for(let i=0;i<52;i++){
+        const f=rand()-.5;
+        animal(55,4.75*f+side,1.28+rand()*2.12+f,side*(32.+rand()*5),.81+.12*rand(),.32+rand()*.39,fish);
+      }
+    }
   }
   // Smooth value noise in metres. Keep angular rings periodic at the seam.
   function field(x,y){
@@ -170,7 +210,10 @@ function landscape(T,v,ridges){
   function crag(x,y,z,r,h,stone=36,spans=16){
     const offset=rand()*43;
     const profile=[.08,.53,.89,1,.88,.51,0],heights=[-1,-.64,-.29,-.05,.145,.26,.29];
-    grid(stone,spans,6,(u,w,i,j)=>{
+    // The lower half of a canyon rock is behind the last stair.
+    const buried=stone===49?2:0;
+    grid(stone,spans,6-buried,(u,w,i,j)=>{
+      j+=buried;
       const a=u*TAU,dx=cos(a),dz=sin(a);
       const f=field(dx*2.55+offset,dz*2.55+j*.28);
       const s=field(dx*5+offset,dz*5+j*.74);
@@ -178,17 +221,29 @@ function landscape(T,v,ridges){
       return [x+dx*q,y+h*(heights[j]+(.086*f+.04*s)*profile[j]),z+dz*q*.84];
     });
   }
-  function waterfall(x,y,z,w,kind){
-    for(let j=0;j<18;j++){
-      const offset=x+w*(rand()-.5),depth=z-.067*rand(),arc=.38+.36*rand();
-      const radius=(.024+.094*rand())*w;
-      grid(kind,2,9,(u,t)=>[offset+radius*(u-.5)*(1+t*.74)+sin(t*9+j)*.021,y*(1-t*t),depth-arc*t-.034*sin(u*PI)],1,1);
+  function waterfall(x){
+    // Free fall leaves the upper lip with horizontal velocity, lands
+    // inside the catch basin, then spills over its lower sill.
+    for(let i=0;i<13;i++){
+      const x0=x+(i-6)*.126+.07*(rand()-.5),width=.128+rand()*.062;
+      const travel=.376+.26*rand();
+      grid(43,2,7,(u,t)=>{
+        const spread=width*(u-.5)*(.99-.36*t+.19*t*t);
+        return [x0+spread+t*.067*sin(3.7*i),2.565-2.012*t*t,23.323-travel*t-.025*sin(u*PI)];
+      });
+    }
+    grid(65,31,3,(u,v)=>{
+      const height=.51+sin(v*PI)*(.089+.094*rand());
+      return [x+2.214*(u-.5),height,23.13-v*.448];
+    });
+    for(let side of [-1,1]){
+      grid(43,9,5,(u,t)=>[x+side*.61+.78*(u-.5)*(1+.13*t),.598-.593*t*t,22.607-.281*t-.015*sin(u*12)]);
     }
   }
   function aurora(){
     const orbit=(a,r,y)=>[r*cos(a),y,-r*sin(a)];
     // One continuous lake bed. The swimmer still follows the 100 m orbit.
-    grid(37,160,1,(u,t)=>orbit(u*TAU,120*t,-1.65));
+    grid(37,56,1,(u,t)=>orbit(u*TAU,75*t,-1.65));
     function bank(a,t){
       const r=t*(10.74+.54*sin(5*a)+.39*cos(9*a)+.19*sin(21*a));
       const x=r*cos(a),z=-r*sin(a);
@@ -220,22 +275,32 @@ function landscape(T,v,ridges){
       if(y<-.18||y>5.6)continue;
       spruce(x,y-.68,z,1.12+rand()*2.98,true);
     }
-    if(!ridges||ridges.length!==768*49)throw Error('环湖山脊数据不完整');
-    // Retain the full angular silhouette and subsample along the line
-    // of sight. Fine snow, cavities and shadows remain in the baked atlas.
-    grid(38,768,24,(u,t,i,j)=>orbit(TAU*u,52+76*t,ridges[j*1536+i%768]*.2-1));
+    require('./lakeshore.js').lakeshore(grid,rand,orbit,R);
+    // The high resolution snow, crags and shadows were already projected
+    // in art/alpine.cjs. Preserve the outline and two parallax planes.
+    const {columns,radii,rows,gutter,levels}=require('./ridge.js');
+    if(!ridges||ridges.length!==columns*radii.length)throw Error('环湖山脊数据不完整');
+    for(const [layer,r] of radii.entries()){
+      const start=kind.length;
+      grid(38,columns,1,(u,t,i)=>orbit(TAU*u,r,t*ridges[layer*columns+i%columns]/levels-1));
+      for(let i=start;i<kind.length;i++){
+        const j=2*i+1;
+        uv[j]=(layer*rows+gutter+.5+(rows-1-2*gutter)*uv[j])/(radii.length*rows);
+      }
+    }
   }
   function palm(x,z,h){
     const tilt=(rand()-.5)*1.87;
-    grid(44,8,12,(u,t)=>[x+tilt*t*t+.115*cos(TAU*u),.17+t*h,z+.115*sin(TAU*u)]);
+    grid(44,7,6,(u,t)=>[x+tilt*t*t+.115*cos(TAU*u),.17+t*h,z+.115*sin(TAU*u)]);
     for(let j=0;j<16;j++){
       const a=j*2.399,span=h*(.24+.24*rand()),arch=.48+rand()*.86;
-      function leaf(t,d){return [x+tilt+span*t*cos(a)+sin(a)*d,h+.11+span*(arch*t-1.13*t*t)-abs(d)*.76,z+span*t*sin(a)-cos(a)*d];}
-      grid(44,1,9,(u,t)=>leaf(t,(u-.5)*.044));
-      for(let k=0;k<12;k++)for(const s of [-1,1]){
-        const t=.12+k/14;
-        grid(45,1,2,(u,w)=>leaf(t+u*(1-w)*.074+w*.14,s*span*.18*w*sin(t*PI)));
-      }
+      // A folded blade keeps the outline and the central rib. Resolve
+      // pinnae on that blade instead of extruding 24 tiny quads.
+      grid(45,2,8,(u,t)=>{
+        const d=(u-.5)*.32*span*sin(t*PI)**.69;
+        const l=span*t+abs(d)*.68;
+        return [x+tilt+l*cos(a)+sin(a)*d,h+.11+span*(arch*t-1.13*t*t)-abs(d)*.91,z+l*sin(a)-cos(a)*d];
+      });
     }
   }
   function canyon(){
@@ -258,7 +323,7 @@ function landscape(T,v,ridges){
       // Agave clumps between the boulders and the last step.
       for(let j=0;j<57;j++){
         const x=side*(7.64+rand()*1.12),z=rand()*46-23,h=.24+.74*rand();
-        for(let leaf=0;leaf<17;leaf++){
+        for(let leaf=0;leaf<12;leaf++){
           const a=leaf*2.4,span=h*(.24+rand()*.73),tip=.28+rand()*.94;
           grid(46,1,2,(u,w)=>{
             const rib=.144*h*(u-.5)*(1-w*w);
@@ -269,26 +334,27 @@ function landscape(T,v,ridges){
       // Three benches of wind-eroded sandstone. Sample the same geology on
       // the top lip and the face. A weathered shoulder turns away into the cap.
       for(let j=0;j<3;j++){
-        grid(40,[202,94,64][j],[33,14,9][j],(u,t)=>{
+        grid(40,[142,68,48][j],[19,10,7][j],(u,t)=>{
           const z=(u-.5)*[87,103,125][j];
           const spur=field(z*.116,side*5+j);
           const heel=field(z*.38,side*18+j);
           const mesa=field(z*.062+1.9*j,side*21);
           const h=9+j*6.15+4.8*mesa+3.32*spur+1.41*heel+.57*field(z*1.5,side);
           const y=t*h-.96;
+          const tail=Math.max(0,abs(2*u-1)-.76)/.24;
           const bed=y+.29*sin(z*.31)+.2*sin(.44*y+.17*z);
           const shelf=.43*Math.tanh(3.1*sin(bed*1.24+.24*heel))+.17*sin(4.1*bed);
           const crack=.89*abs(field(z*.63+side,bed*.093))+.31*field(z*1.46,bed*.51);
           const setback=2.41*Math.pow(t,8)+2.31*Math.pow(t,34);
           const x=11.7+7.1*j+2.45*spur+1.54*heel+.62*mesa+shelf+crack+setback;
-          return [side*Math.max(8.38+.15*heel,x),y,z+.31*field(z*.6,y*.55)];
+          return [side*(Math.max(8.38+.15*heel,x)+6*tail*tail),y-t*h*tail**4,z+.31*field(z*.6,y*.55)];
         });
       }
       for(let i=0;i<61;i++){
         const z=(rand()-.5)*58;
         const x=8.54+rand()*2,r=.76+rand()*1.4,h=.62+rand()*3.6;
         // Leave the lit risers clear. Sink the base behind the last ledge.
-        crag(side*Math.max(x,7.42+1.12*r),.62,z,r,h,49,13);
+        crag(side*Math.max(x,7.42+1.12*r),.62,z,r,h,49,9);
       }
       // Split sandstone pylons and a limestone arch frame each end.
       for(const t of [-1,1]){
@@ -298,14 +364,24 @@ function landscape(T,v,ridges){
           block(42,x,3.931,22.55*t,.659,.25,1.64);
           block(42,x,.28,22.55*t,.659,.47,1.62);
         }
-        block(33,side*4.135,2.03,22.55*t,.048,3.92,1.47);
+        block(42,side*4.135,2.03,22.55*t,.064,3.92,1.49);
+        block(33,side*4.095,2.03,21.86*t,.024,3.92,.047);
+        block(63,side*4.61,2.06,21.741*t,.31,3.38,.19);
+        for(const y of [.49,3.57])block(42,side*5.17,y,22.55*t,2.17,.138,1.81);
       }
       const start=kind.length,z=side*22.55;
       arch(41,z,4.166,2.47,1.44);
       arch(42,z,4.154,.267,1.604);
-      arch(33,z,4.127,.047,1.564);
+      arch(33,z-.69*side,4.094,.074,.051);
+      arch(63,z-.76*side,4.51,.8,.134);
+      arch(42,z-.73*side,5.36,.144,.19);
       arch(42,z,5.786,.142,1.552);
       for(let k=start;k<kind.length;k++)xyz[k*3+1]+=3.93;
+      block(42,0,9.32,z,.91,2.59,1.89);
+      grid(64,40,5,(u,v,i,j)=>{
+        const r=[0,.31,.37,.45,.56,.61][j],front=[1.32,1.24,1.2,1.23,1.16,.91][j];
+        return [cos(u*TAU)*r,9.198+sin(u*TAU)*r,z-side*front];
+      });
       for(let i=0;i<14;i++){
         const x=side*(8.55+rand()*15),z=(i%2?-1:1)*(31+rand()*35);
         const h=3+rand()*19,r=1.5+rand()*4;
@@ -334,7 +410,10 @@ function landscape(T,v,ridges){
       const x=(j-1)*3.05;
       block(41,x,1.22,25,3.049,2.54,2.5);
       block(42,x,2.495,25,3.049,.21,2.67);
-      waterfall(x,2.585,23.642,1.66,43);
+      block(63,x,2.58,23.596,1.87,.148,.54);
+      block(41,x,.23,23.3,2.59,.53,1.39);
+      block(42,x,.524,23.3,2.72,.108,1.41);
+      waterfall(x);
     }
   }
   if(v.id==='station')station();

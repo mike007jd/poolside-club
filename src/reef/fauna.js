@@ -3,14 +3,37 @@ const {photograph}=require('./portrait.js');
 const forms=require('./animals.js');
 const skin=require('./skin.js');
 const {R}=require('./terrain.js');
+const {frustum}=require('../visibility.js');
 const {FAUNA,jump,breaker}=require('../reef-route.js');
 const {sequence}=require('./geometry.js');
 const {sin,cos,atan2,PI}=Math;
 const DOLPHIN_AT=FAUNA.find(f=>f.id==='dolphin').at;
+// Blend factors in the bundled Three renderer (its minimal API omits the names).
+const CUSTOM=5,ONE=201,ZERO=200;
 function fauna(T,mat,shaders){
   const solid=mat(skin.vertex,shaders.root+skin.fragment);
-  const glow=mat(skin.vertex,shaders.root+skin.fragment);
-  Object.assign(glow,{blending:2,premultipliedAlpha:true,transparent:true,depthWrite:false});
+  // A flock shares its geometry and one draw. gl_InstanceID addresses
+  // the visible poses; no per-frame vertex uploads or texture lookups.
+  const batches=[];
+  function batch(poses,transparent=false){
+    const geometry=poses[0].geometry;
+    const material=mat('#define FLOCK\n'+skin.vertex,shaders.root+skin.fragment);
+    // RGB is additive. Replace the encoded distance in alpha so the
+    // refraction pass can see a bell even against open water or sky.
+    if(transparent)Object.assign(material,{blending:CUSTOM,blendSrc:ONE,blendDst:ONE,
+      blendSrcAlpha:ONE,blendDstAlpha:ZERO,transparent:true,depthWrite:false});
+    const transforms=Array.from({length:32},()=>new T.Matrix4());
+    material.uniforms={...material.uniforms,transforms:{value:transforms}};
+    const mesh=new T.Mesh(geometry,material);
+    geometry.isInstancedBufferGeometry=true;geometry.instanceCount=0;
+    mesh.frustumCulled=false;
+    // Instance positions are the local origins. Include the offset of
+    // the bounding sphere (particularly the trailing jellyfish arms).
+    const {radius,center}=geometry.boundingSphere;
+    batches.push({poses,geometry,mesh,transforms,radius:radius+center.length()+.17});
+    layer.add(mesh);
+    return mesh;
+  }
   const layer=new T.Scene();
   const random=sequence(2854);
   const models={turtle:forms.turtle(T),dolphin:forms.cetacean(T,false),ray:forms.manta(T),
@@ -22,16 +45,17 @@ function fauna(T,mat,shaders){
   }
   const groups=FAUNA.map(f=>{
     const count=({dolphin:2,jelly:11,school:32})[f.id]||1;
-    const meshes=Array.from({length:count},(_,i)=>{
-      const m=new T.Mesh(models[f.id],f.id==='jelly'?glow:solid);
+    const poses=Array.from({length:count},(_,i)=>{
+      const m=new T.Mesh(models[f.id],solid);
       const size=f.id==='whale'?4.42:f.id==='dolphin'?(i?.78:1.06):
         f.id==='jelly'?.47+random()*.81:f.id==='school'?.81+random()*.61:1;
       m.scale.set(size,size,size);
       m.userData.phase=random()*6.28;
       m.userData.rise=random();
-      layer.add(m);return m;
+      if(count===1)layer.add(m);
+      return m;
     });
-    return {f,meshes};
+    return {f,poses,meshes:count>1?[batch(poses,f.id==='jelly')]:poses};
   });
 
   const gull=forms.gull(T);
@@ -41,9 +65,10 @@ function fauna(T,mat,shaders){
     const a=[1.19,3.16,5.86][Math.floor(i/3)],r=[23.1,33.2,21.6][Math.floor(i/3)];
     m.userData={cx:r*cos(a),cz:-r*sin(a),height:3.26+random()*2.38,
       phase:random()*6.28,radius:4.2+random()*5.22,rate:.56+random()*.27};
-    layer.add(m);
     return m;
   });
+  gull.computeBoundingSphere();
+  batch(birds);
   const leap={},wake={};
   let sparks;
   function update(s,uniforms){
@@ -69,7 +94,7 @@ function fauna(T,mat,shaders){
     }
     const shade=uniforms.reefShade.value;
     shade.w=0;
-    for(const {f,meshes} of groups){
+    for(const {f,poses:meshes} of groups){
       let gap=f.at-s.advance;
       if(gap<-75)gap+=150;
       if(gap>75)gap-=150;
@@ -105,14 +130,21 @@ function fauna(T,mat,shaders){
           pitch=.071*cos(.63*t);bank=.112*sin(t*.43);
         }else if(f.id==='jelly'){
           dr=sin(phase)*(1.7+rise*1.62)+.21*sin(.79*t+phase);
-          y=-1.19-rise*.71+.186*sin(phase+t*1.12);
-          along=(i-5)*.54;
-          dr+=Math.sign(dr)*1.29*Math.exp(-.19*((gap+along)**2));bank=.21*sin(.83*t+phase);
+          y=-.914-rise*1.24+.206*sin(phase+t*1.12);
+          along=(i-5)*.624;
+          dr+=Math.sign(dr)*1.18*Math.exp(-.19*((gap+along)**2));
+          if(dr>2.36)dr=2.36+.63*Math.tanh((dr-2.36)*1.38);
+          bank=.21*sin(.83*t+phase);
         }else{
           const a=t*.57+.086*i,step=.21*cos(t*2.13+phase);
           dr=2.53*sin(a)+.38*cos(phase)+step;
           along=2.47*cos(a)+.71*sin(phase);
           y=-1.65+1.16*(rise-.5)+.56*sin(2*a+phase*.28);
+          // The school parts around the swimmer. Keep a gap even if a
+          // fish reaches the centre of the path just as the camera passes.
+          const gapToHead=gap+along;
+          const away=Math.exp(-.65*(gapToHead*gapToHead+dr*dr));
+          y+=away*((rise>.48?-.52:-2.41)-y);
           yaw=atan2(-2.47*sin(a),2.53*cos(a));
           bank=.14*sin(a+phase);pitch=.33*cos(2*a+phase*.28);
         }
@@ -125,6 +157,21 @@ function fauna(T,mat,shaders){
       }
     }
   }
-  return {layer,update,portrait:(s,draw,mark)=>photograph(groups,s,draw,mark),dispose(){for(const g of geos)g.dispose();}};
+  const view=frustum();
+  function place(camera,mirror){
+    view.prepare(camera,mirror);
+    for(const {poses,geometry,mesh,transforms,radius} of batches){
+      let count=0;
+      for(const pose of poses){
+        if(!pose.visible)continue;
+        if(view.outside(pose.position,radius*pose.scale.x))continue;
+        pose.updateMatrix();
+        transforms[count++].copy(pose.matrix);
+      }
+      mesh.visible=count>0;
+      geometry.instanceCount=count;
+    }
+  }
+  return {layer,update,place,portrait:(s,draw,mark)=>photograph(groups,s,draw,mark),dispose(){for(const g of geos)g.dispose();}};
 }
 module.exports={fauna};

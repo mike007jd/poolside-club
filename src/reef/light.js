@@ -16,11 +16,12 @@ void main(){
   float a=now*.93+position.x*.61+position.z*.31;
   if(part==3.)p+=vec3(.108*sin(a*1.4),.062*cos(a),.134*sin(a))*uv.y;
   if(part==10.)p.xz+=vec2(sin(a*1.46),cos(a*.76))*.096*uv.y*uv.y;
+  if(part==22.)p.xz+=vec2(.133*cos(a),.095*sin(a*.83))*uv.y*uv.y;
   if(part==18.){
     float lift=sin(4.82*now-5.*uv.x+position.z);
     p.x+=.143*uv.x*lift;p.z+=.08*uv.x*lift;p.y+=.081*uv.x*cos(a*5.);
   }
-  if(part==19.)p.y+=.061*sin(now*1.48+dot(p.xz,vec2(.37,.09)));
+  if(part==19.||part==23.)p.y+=.061*sin(now*1.48+dot(p.xz,vec2(.37,.09)));
   P=(modelMatrix*vec4(p,1.)).xyz;N=mat3(modelMatrix)*normal;
   Q=p;C=color;Tex=uv;K=part;
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
@@ -29,15 +30,17 @@ void main(){
 const shadowVertex=`
 precision highp float;
 attribute vec3 position;
+attribute float part;
 varying float y;
 void main(){
   vec2 plane=position.xz-position.y*vec2(.35,-.77)/.65;
   y=.5+position.y/48.;
-  gl_Position=vec4(plane/38.,1.-2.*y,1.);
+  // A porous sea fan must not throw a solid rectangular shadow.
+  gl_Position=part==22.?vec4(2.,2.,2.,1.):vec4(plane/38.,1.-2.*y,1.);
 }`;
-const fragment=`
+const fragment=tide.lighthouse+`
 uniform float mirror;
-uniform sampler2D mineral;
+uniform sampler2D mineral,fanMap;
 uniform vec4 reefShade;
 varying vec3 P,N,C,Q;
 varying float K;
@@ -56,8 +59,10 @@ void main(){
   float rim=pow(1.-sat(dot(n,V)),3.);
   if(kind==0.){
     vec3 sediment=texture2D(mineral,Q.xz*1.3).rgb;
-    float sand=sin(21.*Q.z+Q.x*3.1+sin(Q.x*1.7+sediment.r)+tex.g*6.);
-    surface*=.65+sediment.g*.41+.36*tex.r+.051*sand;
+    float wind=texture2D(waveMap,Q.xz*.093).g;
+    float sand=sin(25.*Q.z+Q.x*6.1+sin(Q.x*1.7)+wind*4.4+tex.g*4.);
+    float shells=smoothstep(.66,.94,sediment.r);
+    surface*=.45+sediment.g*.44+.47*tex.r+.108*sand+.37*shells;
     surface*=.77+.23*smoothstep(.0,.38,P.y);
     float damp=smoothstep(.0,.065,abs(P.y)-.022*tex.b-.015*sin(now*1.85));
     surface+=.72*(1.-damp);
@@ -79,11 +84,17 @@ void main(){
     float fissure=smoothstep(.089,.49,rock.r);
     float foliage=noise(Q.xz*.92+Q.y*.126);
     float roughness=smoothstep(.25,.63,rock.r+.19*mask);
-    surface*=.12+fissure*(.09+.45*mask+.72*rock.r)+.39*roughness;
+    float karst=noise(vec2(3.3*(Q.x+.74*Q.z)+.13*Q.y,.53*Q.y+rock.g));
+    float wall=.37*mask+.63*karst;
+    surface*=.09+fissure*(.036+.45*wall+.88*rock.r)+.31*roughness;
+    surface*=.63+.52*smoothstep(.13,.54,fissure+.26*karst);
+    surface+=vec3(.119,.101,.082)*smoothstep(.61,.89,rock.r)*smoothstep(.01,.69,bevel.y);
     float ledge=smoothstep(.18,.85,bevel.y*.82+.59*foliage+.22*mask-.145);
     float trees=smoothstep(.18,.65,(Q.y-.12)*.235+foliage*.31)*ledge;
     vec3 scrub=mix(vec3(.021,.079,.03),vec3(.145,.256,.039),sat(.12+.34*mask+.71*rock.r));
-    surface=mix(surface,scrub*(.49+.81*foliage+.5*rock.r),.92*trees);
+    float scrubEdge=smoothstep(.19,.77,foliage*1.23-.24*karst);
+    surface=mix(surface,scrub*(.23+.83*foliage+.58*rock.r),.94*trees*scrubEdge);
+    surface+=vec3(.097,.083,.064)*exp(-2.42*abs(P.y-.39))*karst;
     surface*=.47+.53*smoothstep(.03,.36,abs(P.y)+.04*mask);
     ao=(.64+.36*smoothstep(-.3,1.1,P.y))*(.63+.47*fissure);
   }else if(kind==3.||kind==10.){
@@ -130,14 +141,42 @@ void main(){
     facing=.38+.68*abs(dot(n,sun));
     ao=kind==18.?1.23:1.;
   }else if(kind==12.){
-    surface*=.74+.17*sin(314.*Tex.x)+.25*sin(146.*Tex.y)+.28*tex.r;
-    surface=mix(surface,vec3(1.08,.95,.76),.92*smoothstep(.904,.997,Tex.y));
-    ao=.46+.64*Tex.y;
+    float fan=cos(100.531*Tex.x+1.3*sin(Tex.y*12.));
+    float rib=sin(58.*Tex.y+fan+tex.g*3.);
+    surface*=.61+.087*fan+.21*pow(.5+.5*rib,3.)+.51*tex.r;
+    surface=mix(surface,vec3(1.16,.99,.69),.87*smoothstep(.935,.992,Tex.y));
+    ao=.34+.68*Tex.y;
   }else if(kind==13.||kind==14.){
     float spots=noise(vec2(Tex.x*64.,Tex.y*26.)+Q.xz*19.);
     surface*=.66+.46*smoothstep(.25,.28,spots)+.36*tex.r;
   }else if(kind==9.){
     surface*=.77+.43*noise(59.*Q.xz+Q.y*42.);
+  }else if(kind==22.){
+    float vein=texture2D(fanMap,vec2(Tex.x,1.-Tex.y)).r;
+    if(vein<mix(.34,.187,smoothstep(2.,9.,d)))discard;
+    surface*=.23+1.8*vein*vein;
+    surface+=vec3(.46,.227,.091)*smoothstep(.73,.91,vein);
+    facing=.44+.48*abs(dot(n,sun));ao=.46+.54*Tex.y;
+  }else if(kind==20.||kind==21.){
+    vec2 plane=vec2(Q.x+.4*Q.z,Q.y);
+    float patina=noise(plane*3.72+.49*tex.gb);
+    float pits=texture2D(mineral,plane*.94).r;
+    float joint=abs(fract(Q.y*1.22+tex.b*.084)-.5);
+    float groove=.5-.5*cos(100.531*Tex.x);
+    surface*=.37+.59*tex.r+.52*pits;
+    surface*=.53+.47*smoothstep(.006,.034,joint);
+    surface*=.76+.24*groove;
+    float moss=smoothstep(.46,.71,.63*patina+.3*pits+.18*n.y);
+    surface=mix(surface,vec3(.031,.213,.133)*(.36+patina),moss);
+    ao=.33+.67*smoothstep(-5.,-1.24,Q.y);
+    if(kind==21.)surface+=vec3(.39,.197,.041)*smoothstep(.38,.78,pits);
+  }else if(kind==8.){
+    vec2 uv=coord*.47;
+    float grit=texture2D(mineral,uv).r;
+    float crust=texture2D(waveMap,uv*.58).g;
+    surface*=.39+.83*grit+.53*crust;
+    surface=mix(surface,vec3(.038,.167,.078),smoothstep(.44,.88,crust+.12*n.y));
+    ao=.46+.44*Tex.y;
   }else{
     surface*=.77+.51*tex.r+.26*cos(Tex.x*98.+Tex.y*81.);
     ao=.58+.42*Tex.y;
@@ -166,8 +205,8 @@ void main(){
     float flick=texture2D(waveMap,ca.yx*.68+.039*wave.rg+vec2(.025,.036)*now).b;
     float pool=pow(sat(wave.b*.72+flick*.63),3.);
     c*=vec3(.78,1.22,1.23)*(.9+1.8*pool+.34*flick)*(1.-.39*shade);
-    c+=vec3(.75,1.31,1.42)*pool*(.68+.42*facing);
-    if(kind>=8.)c+=surface*vec3(.69,.34,.29)*(.89+rim);
+    c+=vec3(.68,1.12,1.21)*pool*(.49+.58*facing)*(1.-.65*shade);
+    if((kind>=9.&&kind<=14.)||kind==22.)c+=surface*vec3(.84,.34,.24)*(.79+.66*rim);
     c*=exp(P.y*vec3(.079,.018,.01));
   }else{
     c*=.78+.22*smoothstep(.05,.77,P.y);

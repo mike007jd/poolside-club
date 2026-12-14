@@ -430,9 +430,17 @@ for(const v of VENUES.slice(3).filter(v=>v.id!=='reef')){
     for(let i=0;i<a.count;i++)if(k.getX(i)===38){first=i;break;}
     assert(first>=0);
     assert(!k.array.includes(39)&&!k.array.includes(32),'lake has no suspended falls or luminous gates');
-    for(let j=0;j<=24;j++){
-      const i=first+j*769;
-      assert(Math.abs(a.getY(i)-a.getY(i+768))<.0001);
+    const {columns,radii,levels}=require('./src/ridge.js');
+    assert.equal(ridges.length,columns*radii.length);
+    assert(Math.min(...ridges)>0,'every azimuth needs a nonempty profile');
+    assert.equal(k.array.filter(x=>x===38).length,2*(columns+1)*radii.length);
+    for(const [layer,r] of radii.entries())for(let row=0;row<=1;row++){
+      const i=first+(layer*2+row)*(columns+1);
+      assert(Math.abs(a.getY(i)-a.getY(i+columns))<.0001);
+      for(let j=0;j<columns;j++){
+        assert(Math.abs(Math.hypot(a.getX(i+j),a.getZ(i+j))-r)<.001);
+        assert(Math.abs(a.getY(i+j)-(row*ridges[layer*columns+j]/levels-1))<.0001);
+      }
     }
   }
   console.log(v.name,geo.index.count/3,'triangles');
@@ -2376,7 +2384,8 @@ async function testStreams(){
     }
     const rigs=[];
     const swimmer=require('./src/swimmer.js').makeSwimmer(T,(geometry,palette)=>{
-      rigs.push({geometry,palette});return new T.Mesh(geometry);
+      const mesh=new T.Mesh(geometry);
+      rigs.push({geometry,palette,mesh});return mesh;
     },hands);
     require('./tests/stroke.cjs')(T,swimmer,rigs);
     swimmer.update(g.s);

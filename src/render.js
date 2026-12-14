@@ -3,9 +3,10 @@ const {billboards}=require('./billboards.js');
 const S=require('./shaders.js');
 const {COUNT}=require('./ripples.js');
 const {FOREARM}=require('./arm.js');
+const {frustum,palmRange}=require('./visibility.js');
 const {R,landscape}=require('./expeditions.js');
 const {cameraPitch,cameraYaw,wash}=require('./turn.js');
-const {SUN,roomBatch,attribute}=require('./world.js');
+const {SUN,roomBatch,orderByDepth,attribute}=require('./world.js');
 const {BAY}=require('./venues.js');
 const presets=require('./hands.js');
 const {createReef}=require('./reef/index.js');
@@ -44,7 +45,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     tex.flipY=false;tex.anisotropy=4;
     tex.wrapS=tex.wrapT=T.RepeatWrapping;
   }
-  for(const tex of [textures.spruce,textures.summits])tex.flipY=false;
+  for(const tex of [textures.spruce,textures.summits,textures.seafan])tex.flipY=false;
   textures.summits.wrapS=T.RepeatWrapping;
   const waterMap=new T.DataTexture(new Uint8Array(4),1,1,T.RGBAFormat);
   waterMap.magFilter=waterMap.minFilter=T.LinearFilter;waterMap.generateMipmaps=false;
@@ -54,10 +55,10 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
   const data={
     sun:vec(...SUN).normalize(),eye:vec(),look:vec(),upV:vec(),rightV:vec(),lens:new T.Vector2(),now:0,
     horizon:textures.bay,dermis,pores,stoneMap,teakMap,finishMap,handDepth:contact.texture,handCenter:vec(),
-    mineral:stoneMap,rockMap:stoneMap,summits:textures.summits,firMap:textures.spruce,
+    mineral:stoneMap,rockMap:stoneMap,summits:textures.summits,firMap:textures.spruce,fanMap:textures.seafan,
     mirror:0,solar:solar.texture,baseMap:baseMap.texture,mirrorMap:mirrorMap.texture,mainMap:mainMap.texture,
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,halation:halation.texture,px:new T.Vector2(),
-    reefShade:new T.Vector4(),breakers:Array.from({length:4},()=>new T.Vector4()),
+    beacon:vec(),sweep:vec(),reefShade:new T.Vector4(),breakers:Array.from({length:4},()=>new T.Vector4()),
     droplets:Array.from({length:16},()=>new T.Vector4()),motion:new T.Vector4(),
     waterMap,fieldInfo:vec(),fish:0,fishBeat:0,night:0,wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,reef:0,reefRadius:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,opened:0,
     bones:null,bandWidth:1,stepUV:new T.Vector2(),first:1,source:mainMap.texture,
@@ -95,7 +96,11 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     for(const id of ['station','lake','canyon','reef'])unis[id].value=s[id]?1:0;
     unis.rockMap.value=s.canyon?textures.strata:s.lake?textures.gneiss:stoneMap;
     if(s.reef){reef.bake(renderer,solar,camera);architecture=[];}
-    else if(venue.index>=3)architecture=[add(landscape(T,venue,loadWorld(venue)))];
+    else if(venue.index>=3){
+      const g=landscape(T,venue,loadWorld(venue));
+      if(!s.lake)trimRoom=orderByDepth(T,g);
+      architecture=[add(g)];
+    }
     else{
       const batch=roomBatch(T,loadWorld(venue));
       architecture=[add(batch.geometry)];
@@ -122,7 +127,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
   // Each hand type is fetched when it is first chosen. Every pair of arms that has arrived stays
   // in the scene and only the chosen pair is drawn. The skin tone and the lacquer are uniforms,
   // so they switch at run time.
-  const swimmers={};
+  const swimmers={},armView=frustum();
   let handId='male';
   // What the wrists wear (setWear): the procedural band variant, and the band and watch models by id.
   const wear={gear:0,band:'',watch:''};
@@ -134,8 +139,11 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     const paint=colourMap(source.albedo,source.tone),tone=vec(...source.tone),tint=vec(...source.tint);
     const meshes=[],worn=[];
     const rig=require('./swimmer.js').makeSwimmer(T,(g,palette)=>{
-      const arm=new T.Mesh(g,skin);
+      const arm=new T.Mesh(g,skin),clip=palmRange(T,g,palette,source.plainIndexCount);
       arm.onBeforeRender=(renderer,scene,camera,geometry,material)=>{
+        const start=material===occluder?0:clip(arm.matrixWorld,armView);
+        const end=arm.userData.end??geometry.index.count;
+        geometry.setDrawRange(start,end-start);
         unis.bones.value=palette;unis.albedo.value=paint.map;unis.tone.value=tone;unis.tint.value=tint;
         material.uniformsNeedUpdate=true;
       };
@@ -196,7 +204,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
         if(g){piece.geometry=g.shapes[type];piece.userData.id=wear[slot];}
       });
       // The procedural band is the tail of the left arm's index buffer: leave it out under a band model.
-      meshes[0].geometry.setDrawRange(0,wear.band?plain:Infinity);
+      meshes[0].userData.end=wear.band?plain:null;
     }
   }
   // The texture travels inside the hand's mesh file as a compressed image. It decodes in the background;
@@ -344,7 +352,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     renderer.setRenderTarget(refl?mirrorMap:baseMap);renderer.clear();
     if(state.reef){reef.place(state,refl,camera);renderer.render(reef.layer,camera);}
     else renderer.render(scene,camera);
-    renderer.render(arms,camera);
+    if(arms.visible){armView.prepare(camera,refl);renderer.render(arms,camera);}
     tri.material=state.reef?reef.sky:sky;
     renderer.render(screen,flat);
     if(state.reef)renderer.render(reef.animals,camera);

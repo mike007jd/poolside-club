@@ -58,7 +58,7 @@ function cetacean(T,large){
   const id=large?20:10,coat=large?0x233f5b:0x5482a1;
   surface(id,coat,32,stations.length-1,(u,v,i,j)=>{
     const [x,w,y,h]=stations[j],a=u*TAU;
-    const fold=large&&x>.28&&sin(a)<-.2?.007*(1+cos(51*a)):0;
+    const fold=large&&x>.18&&sin(a)<-.2?.004*(1+cos(14*a)):0;
     return [x,y+sin(a)*(h+fold),cos(a)*(w+fold)];
   });
   // Dorsal fin, rolled backwards at the tip.
@@ -131,28 +131,53 @@ function manta(T){
 function jellyfish(T){
   const b=builder(T),{surface}=b;
   surface(40,0xcc98f9,36,12,(u,v)=>{
-    const a=u*TAU,t=v*1.63,r=.31*sin(t)*(1+.054*cos(16*a));
+    const a=u*TAU,t=v*1.68,r=.31*sin(t)*(1+.031*cos(16*a)*v*v);
     return [cos(a)*r,.238*cos(t)+.022*sin(a*12)*v*v,sin(a)*r];
   });
-  for(let i=0;i<12;i++){
-    const a=TAU*i/12,r=i%3?.244:.094,w=i%3?.005:.038,span=.57+.27*cos(i*.84);
-    surface(i%3?41:42,0x94ddfb,4,10,(u,v)=>{
-      const p=TAU*u,radius=w*(1-.67*v),tilt=r+.034*sin(v*7+i);
-      return [tilt*cos(a)+cos(p)*radius,.029-v*span,tilt*sin(a)+sin(p)*radius];
+  for(let i=0;i<16;i++){
+    const oral=i%4===0,a=TAU*i/16,r=oral?.087:.267;
+    const span=oral?.66+.133*cos(i):.32+.23*cos(i*3.7);
+    surface(oral?42:41,0x94ddfb,oral?4:3,oral?15:7,(u,v)=>{
+      const sway=sin(7*v+i)*v,angle=a+.71*v+.27*sway;
+      const fold=oral?.045*(1+.35*sin(39*v+i)):.0047;
+      const radius=fold*(1-.74*v),spread=r+.065*sway;
+      return [spread*cos(angle)+cos(TAU*u)*radius,.016-v*span,
+        spread*sin(angle)+sin(TAU*u)*radius*(oral?.56:1)];
     });
   }
   return b.finish();
 }
 function yellowtail(T){
-  const b=builder(T),{surface,oval}=b;
-  surface(50,0x89c4da,12,10,(u,v)=>{
-    const a=TAU*u,girth=sin(v*PI)**.7*(1.29-.6*v);
-    return [.159-v*.332,.07*girth*sin(a),.031*girth*cos(a)];
+  const b=builder(T),{surface,rod}=b;
+  // Continuous peduncle and forked caudal fin. The gold edge follows the
+  // silhouette even at the end of the sweep, when it faces the camera.
+  const sections=[
+    [.164,.003,.003,-.006],[.145,.023,.014,.0],[.12,.045,.023,.004],
+    [.089,.062,.031,.006],[.037,.071,.035,.004],[-.016,.067,.032,.001],
+    [-.063,.05,.024,.0],[-.11,.024,.012,.0],[-.142,.013,.009,.0],[-.155,.012,.005,.0]
+  ];
+  surface(50,0x98c3cf,16,sections.length-1,(u,v,i,j)=>{
+    const [x,h,w,y]=sections[j],a=TAU*u;
+    return [x,y+h*sin(a),w*cos(a)];
+  });
+  surface(51,0xffb821,8,4,(u,v)=>{
+    const t=u*2-1,s=abs(t);
+    const front=-.12-.107*s,back=-.187-.045*s**1.4;
+    return [front*(1-v)+back*v,.067*t,.007*sin(v*PI)+.006*t];
   });
   for(const side of sides){
-    surface(51,0xffc530,2,3,(u,v)=>[-.121-.109*v,.058*side*v*(.28+.81*u),.013*sin(v*PI)]);
-    surface(51,0xffbc18,3,3,(u,v)=>[.04-.132*u-.05*v,side*(.048+.056*v*(1-u)),0]);
-    oval(52,0x17222a,[.109,.019,.025*side],.011,.011,.009,6,4);
+    surface(51,0xedaa20,8,3,(u,v)=>{
+      const x=.09-.21*u-.035*v,root=.008+.057*sin(.27+u*PI*.89);
+      return [x,side*(root+v*.031*sin(PI*u)**.7)*(.96-.11*side),.003*sin(u*6.)];
+    });
+    // Slim pectoral fins, a dark mouth and a raised, domed eye.
+    surface(53,0xe4bb63,3,4,(u,v)=>{
+      const width=.004+.017*sin(v*PI);
+      return [.054-v*(.057+.017*u),-.002-.013*v+(u-.5)*width,side*(.032+.016*v)];
+    });
+    rod(54,0x2f322c,[.163,-.006,0],[.145,-.007,side*.014],.0017,.0012,4);
+    surface(52,0xffd26b,12,3,(u,v)=>[.108+.0131*cos(TAU*u)*v,.018+.0131*sin(TAU*u)*v,
+      side*(.0306-.0045*cos(TAU*u)*v-.003*v*v)]);
   }
   return b.finish();
 }

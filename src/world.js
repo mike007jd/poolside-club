@@ -132,10 +132,18 @@ function roomBatch(T,world){
     }
     g.setAttribute(name,attribute(T,values,n));
   }
-  const p=g.attributes.position.array,idx=world.idx,leaves=tree?tree.index.array:[];
-  const order=new Uint32Array(idx.length+leaves.length),runs=[];
+  return {geometry:g,trim:orderByDepth(T,g,world,tree)};
+}
+
+// Use the same one-draw culling on the procedural straight pools. A single
+// run holds the tiles near the water line. From above, the underwater
+// reflection can then skip every piece of architecture above it.
+function orderByDepth(T,g,world,tree){
+  const idx=world?world.idx:g.index.array;
+  const p=g.attributes.position.array,leaves=tree?tree.index.array:[];
+  const Type=tree?Uint32Array:idx.constructor,order=new Type(idx.length+leaves.length),runs=[];
   let cursor=0;
-  function run(indices,offset,length,base){
+  function run(indices,offset,length,base,mobile=false){
     const start=cursor;
     let x=Infinity,y=Infinity,z=Infinity,X=-Infinity,Y=-Infinity,Z=-Infinity;
     for(let i=offset;i<offset+length;i++){
@@ -145,29 +153,36 @@ function roomBatch(T,world){
       y=Math.min(y,p[j+1]);Y=Math.max(Y,p[j+1]);
       z=Math.min(z,p[j+2]);Z=Math.max(Z,p[j+2]);
     }
+    if(mobile){x=z=-55;y=.18;X=Z=55;Y=18;}
     // Include wind displacement, sub-pixel edges and camera roundoff.
     runs.push({start,end:cursor,x:x-.04,y:y-.03,z:z-.02,X:X+.04,Y:Y+.03,Z:Z+.02});
   }
-  const bins=new Map();
+  const bins=new Map(),kinds=g.attributes.kind.array;
   for(let i=0;i<idx.length;i+=3){
     const a=idx[i],b=idx[i+1],c=idx[i+2];
     const z0=p[3*a+2],z1=p[3*b+2],z2=p[3*c+2];
     // Keep long strips (floor, fascia) from inflating the end bins.
-    const key=Math.max(z0,z1,z2)-Math.min(z0,z1,z2)>4?0:Math.floor((z0+z1+z2)/3);
+    let key=Math.max(z0,z1,z2)-Math.min(z0,z1,z2)>4?0:Math.floor((z0+z1+z2)/3);
+    if(!world){
+      const k=kinds[a];
+      // Swimming animals carry local coordinates, not world positions.
+      if(k===50||k===51||k===54||k===55)key=.5;
+      else if(Math.min(p[3*a+1],p[3*b+1],p[3*c+1])<.06)key=0;
+    }
     if(!bins.has(key))bins.set(key,[]);
     bins.get(key).push(a,b,c);
   }
   for(const key of [...bins.keys()].sort((a,b)=>b-a)){
     const bin=bins.get(key);
-    run(bin,0,bin.length,0);
+    run(bin,0,bin.length,0,key===.5);
   }
   // Each shoot occupies a contiguous sequence of leaves.
   if(tree){
-    const step=leaves.length/(world.shoots.length/4);
+    const firstLeaf=world.kind.length,step=leaves.length/(world.shoots.length/4);
     const tips=[];
     for(let i=0;i<leaves.length;i+=step)tips.push(i);
-    tips.sort((a,b)=>p[3*(leaves[a]+world.kind.length)]-p[3*(leaves[b]+world.kind.length)]);
-    for(const offset of tips)run(leaves,offset,step,world.kind.length);
+    tips.sort((a,b)=>p[3*(leaves[a]+firstLeaf)]-p[3*(leaves[b]+firstLeaf)]);
+    for(const offset of tips)run(leaves,offset,step,firstLeaf);
   }
   g.setIndex(attribute(T,order,1));
 
@@ -189,6 +204,6 @@ function roomBatch(T,world){
     if(hi<lo)g.setDrawRange(0,0);
     else g.setDrawRange(runs[lo].start,runs[hi].end-runs[lo].start);
   }
-  return {geometry:g,trim};
+  return trim;
 }
-module.exports={makeWorld,canopy,roomBatch,SUN,attribute};
+module.exports={makeWorld,canopy,roomBatch,orderByDepth,SUN,attribute};

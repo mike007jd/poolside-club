@@ -5,11 +5,19 @@ attribute vec3 position,normal,color;
 attribute vec2 uv;
 attribute float part;
 uniform mat4 projectionMatrix,viewMatrix,modelMatrix;
+#ifdef FLOCK
+uniform mat4 transforms[32];
+#endif
 uniform float now;
 varying vec3 P,Q,N,C;
 varying vec2 Tex;
 varying float K;
 void main(){
+#ifdef FLOCK
+  mat4 world=transforms[gl_InstanceID];
+#else
+  mat4 world=modelMatrix;
+#endif
   vec3 p=position,n=normal;
   float k=part,time=now;
   if(k==4.||k==5.){
@@ -42,12 +50,18 @@ void main(){
     else p.y*=1.-.19*beat;
   }
   if(k==61.){
-    float flap=sin(8.7*time-1.65*uv.y)*smoothstep(-.29,.87,sin(time*1.37+modelMatrix[3].x*.1));
+    float flap=sin(8.7*time-1.65*uv.y)*smoothstep(-.29,.87,sin(time*1.37+world[3].x*.1));
     float angle=.69*flap-.13;
     p.y+=abs(p.z)*sin(angle);p.z*=cos(angle);
   }
-  if(k>=50.&&k<60.)p.z+=.79*pow(max(.0,.039-p.x),2.)*sin(time*11.2+p.x*22.);
-  P=(modelMatrix*vec4(p,1.)).xyz;Q=position;N=mat3(modelMatrix)*n;K=k;C=color;Tex=uv;
+  if(k>=50.&&k<60.){
+    float phase=time*11.2+p.x*19.+world[3].x;
+    float bend=max(.0,.042-p.x);
+    p.z+=.74*bend*bend*sin(phase);
+    n.x+=n.z*bend*(1.48*sin(phase)-14.06*bend*cos(phase));
+    if(k==53.)p.z+=sign(p.z)*.008*uv.y*sin(time*6.2+phase*.46);
+  }
+  P=(world*vec4(p,1.)).xyz;Q=position;N=mat3(world)*n;K=k;C=color;Tex=uv;
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`;
 const fragment=`
@@ -97,10 +111,18 @@ void main(){
     if(k==20.)pale=1.-smoothstep(-.205,-.094,Q.y+Q.x*.016+.089*spot);
     vec3 light=k==10.?vec3(.84,.9,.87):vec3(.71,.748,.686);
     base=mix(base*(.78+.22*pattern+.155*spot),light,pale);
-    if(k==20.)base*=.86+.14*sin(Tex.x*182.+Q.y*9.);
+    if(k==20.){
+      float throat=smoothstep(.04,.49,Q.x)*(1.-smoothstep(-.131,-.039,Q.y));
+      float pleat=cos(Tex.x*175.929+Q.x*1.83);
+      float lichen=noise(Q.xy*vec2(33.,64.)+Q.z*29.);
+      float mottling=smoothstep(.48,.83,.39*spot+.61*lichen);
+      base*=.83+.22*pattern+.17*mottling+.13*throat*pleat;
+      base+=vec3(.081,.123,.14)*mottling*(.24+.76*throat);
+    }
     else base*=.93+.07*smoothstep(.0,.11,Q.y);
   }
-  if(k==23.||k==22.)base=mix(base,vec3(.91,.95,.93),smoothstep(.17,.72,Tex.y)*(.6+.4*pattern));
+  if(k==23.||k==22.)base=mix(base,vec3(.91,.95,.93),smoothstep(.13,.72,Tex.y)*(.64+.36*pattern));
+  if(k==25.)base*=.66+.36*pattern+.16*max(.0,n.y);
   if(k==30.||k==31.){
     vec2 tile=Q.xz*9.7;
     float spots=1.-smoothstep(.058,.14,length(fract(tile)-.28-.4*hash(floor(tile))));
@@ -109,14 +131,59 @@ void main(){
     if(k==30.)base+=vec3(.15,.33,.41)*smoothstep(.7,.96,Tex.y);
   }
   if(k==50.){
-    base=mix(base,vec3(.041,.125,.194),.84*smoothstep(.48,.66,sin(61.*Q.x))*(1.-smoothstep(.006,.05,abs(Q.y))));
-    base=mix(base,vec3(1.3,.76,.037),1.-smoothstep(-.122,-.072,Q.x));
+    float y=Q.y,x=Q.x;
+    float stripe=cos(69.*x+9.*y+1.5*sin(y*25.));
+    vec3 back=mix(vec3(.76,.873,.724),vec3(.038,.21,.297),smoothstep(-.037,.069,y));
+    float band=smoothstep(.047,.109,.124-abs(x))*smoothstep(.04,.76,stripe)*smoothstep(-.047,.03,y);
+    base=mix(back,vec3(.015,.073,.087),band*.79);
+    float cheek=x-.061-.009*cos((y-.004)*50.);
+    base*=1.-.53*exp(-sq(cheek*430.))*(1.-smoothstep(.029,.059,abs(y)));
+    float lateral=exp(-sq((y-.011*sin((x+.12)*19.))*285.));
+    base=mix(base,vec3(1.07,.639,.081),.65*lateral*(1.-smoothstep(.033,.077,x)));
+    base=mix(base,vec3(1.09,.607,.018),1.-smoothstep(-.121,-.061,x));
+    // Resolve staggered scale rows only when the fish swims close.
+    if(d<2.7){
+      vec2 q=vec2(x*114.,y*129.);
+      q.x+=.5*mod(floor(q.y),2.);
+      float scale=length(fract(q)-.5);
+      float edge=smoothstep(.361,.465,scale);
+      float sheen=(.55+.45*sin(14.*n.z+91.*x+12.*pattern))*smoothstep(.19,.76,n.y+.46);
+      float blend=(1.-smoothstep(1.06,2.7,d))*(1.-smoothstep(.044,.081,x));
+      base+=blend*(vec3(.051,.135,.156)*edge*sheen-.113*base*(1.-edge));
+    }
+  }
+  if(k==51.||k==53.){
+    float ray=.5+.5*cos(Tex.x*75.398);
+    base*=vec3(1.03,.94,.87)*(.54+.47*Tex.y+.26*ray);
+    if(k==53.)base=mix(base,vec3(.37,.517,.408),.41);
+    base+=vec3(.34,.245,.132)*smoothstep(.86,1.,Tex.y);
+  }
+  if(k==52.){
+    vec2 uv=(Q.xy-vec2(.108,.018))/.0131;
+    float radius=length(uv);
+    base=mix(vec3(.004,.012,.018),base,smoothstep(.56,.7,radius));
+    base*=1.-.84*smoothstep(.81,.97,radius);
+    base+=vec3(1.77,2.12,2.17)*exp(-38.*sq(length(uv-vec2(.21,.32))));
+    gloss*=.19;
   }
   if(k>=40.&&k<50.){
-    float strand=pow(.5+.5*sin(50.265*Tex.x),11.);
-    vec3 light=mix(vec3(.55,.139,.744),vec3(.29,.8,1.),Tex.y);
-    float g=k==40.?.058+.54*f+.33*strand+.5*smoothstep(.87,.99,Tex.y):.64*(1.-.8*Tex.y);
-    gl_FragColor=vec4(hdr(light*g)*exp(-d*.086),.0);return;
+    float beat=now*1.67+.31*Q.z;
+    vec3 light=mix(vec3(.61,.224,.94),vec3(.184,.889,1.18),Tex.y);
+    float g;
+    if(k==40.){
+      float rim=pow(sat(Tex.y),14.);
+      float vein=pow(.5+.5*cos(100.531*Tex.x+.41*sin(7.*Tex.y)),10.);
+      float split=pow(.5+.5*sin(201.062*Tex.x+cos(14.*Tex.y)),8.);
+      vec2 centre=abs(Q.xz)-vec2(.074);
+      float clover=exp(-sq((length(centre)-.057)*81.))*(1.-smoothstep(.067,.11,-centre.y-centre.x));
+      g=.029+.39*f+.24*vein*(.64+.36*Tex.y)+.46*rim+.068*split+.29*clover;
+      light+=vec3(.77,.27,.25)*clover;
+    }else{
+      g=(k==42.?.45:.29)*(.41+.46*f+.18*sin(38.*Tex.y+beat))*(1.-.89*Tex.y);
+      light=mix(vec3(.98,.671,1.09),vec3(.328,.671,1.17),Tex.y);
+    }
+    float strength=(.84+.12*night+.062*cos(beat))*exp(-d*.095);
+    gl_FragColor=vec4(hdr(light*max(.0,g))*strength,encodeDepth(P.y,d));return;
   }
   vec3 amb=mix(vec3(.122,.18,.2),vec3(.39,.52,.64),n.y*.5+.5);
   vec3 c=base*(amb+vec3(1.08,.99,.92)*facing);

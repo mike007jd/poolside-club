@@ -1,7 +1,8 @@
-// Offline cylindrical terrain bake. The landscape uses the same height field
-// for its coarse silhouette and its high resolution snow, light and cavity maps.
+// Offline cylindrical terrain bake. Resolve self-occlusion along each line
+// of sight once; the phone draws only the front and back skylines.
 'use strict';
 const fs=require('fs'),{execFileSync}=require('child_process');
+const {columns,radii,rows,gutter,levels}=require('../src/ridge.js');
 let seed=112331;
 const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
 const {abs,sin,cos,sqrt,PI,max,min,exp,floor}=Math,TAU=2*PI;
@@ -32,9 +33,8 @@ function save(name,width,height,buf,q){
   execFileSync('cwebp',['-quiet','-q',String(q),'-m','6','-sharp_yuv',ppm,'-o','assets/'+name+'.webp']);
 }
 function range(){
-  const W=3840,H=385,dr=76/(H-1),dt=TAU/W;
-  const heights=new Float32Array(W*H),image=Buffer.alloc(3*W*H);
-  const mesh=Buffer.alloc(W/5*49);
+  const W=columns*5,H=385,dr=76/(H-1),dt=TAU/W;
+  const heights=new Float32Array(W*H),lightMap=new Float32Array(W*H);
   for(let j=0;j<H;j++){
     const r=52+j*dr;
     for(let i=0;i<W;i++){
@@ -46,10 +46,8 @@ function range(){
       const massif=18*peak+7.1*max(0,1-abs(r-87)/21-abs(sin(a-1.1))*6.);
       const height=max(-1,(-2.84+massif+9.1*belt+scale*(6+10.9*belt)*mountain(x*.039+32,z*.039+24))*sat(j/80));
       heights[j*W+i]=height;
-      if(i%5===0&&j%8===0)mesh[(j/8)*(W/5)+i/5]=min(255,Math.round((height+1)*5));
     }
   }
-  fs.writeFileSync('assets/ridges.bin',mesh);
   const read=(i,j)=>heights[min(H-1,max(0,j))*W+((i+W)%W)];
   for(let j=0;j<H;j++){
     const r=52+j*dr;
@@ -68,12 +66,56 @@ function range(){
       const crags=n(x*1.2,z*1.2)*.12+.07*n(x*3,z*2);
       const snow=sat((up-.794+.027*(h-12)+crags+.09*n(.28*x,.28*z))*6+.49)*sat((h-4)/7);
       const light=(.22+.18*up+.77*sun*(1-shadow))*(1-.07*ao);
-      const b=(j*W+i)*3;
-      image[b]=255*sat((.141+.77*snow+crags*.68)*light);
-      image[b+1]=image[b+2]=image[b];
+      lightMap[j*W+i]=sat((.161+.79*snow+crags*.76)*light);
     }
   }
-  save('summits',W,H,image,80);
+
+  // Project a column from low to high. Once a pixel is covered by a nearer
+  // ridge it stays covered, even when a farther wall continues behind it.
+  const mesh=Buffer.alloc(columns*radii.length);
+  const image=Buffer.alloc(3*W*rows*radii.length);
+  const split=Math.round((80-52)/dr);
+  const usable=rows-2*gutter;
+  for(const [layer,radius] of radii.entries()){
+    // Include the foothills under the back ridge. The observer can see
+    // below its first visible slope from the opposite shore of the lake.
+    const hi=layer?H:split+1;
+    const slope=Array.from({length:hi},(_,j)=>{
+      const ramp=layer?ease(sat((j-split+74)/78)):1.;
+      return radius*ramp/(52+dr*j);
+    });
+    for(let i=0;i<W;i++){
+      let peak=-1;
+      for(let j=0;j<hi;j++)peak=max(peak,slope[j]*heights[j*W+i]);
+      if(i%5===0){
+        if((peak+1)*levels>255)throw Error('mountain height exceeds skyline range');
+        mesh[columns*layer+i/5]=max(1,Math.round((1+peak)*levels));
+      }
+      const scale=(usable-1)/max(.01,peak+1);
+      let row=0,last=0,shade=.085;
+      for(let j=0;j<hi&&row<usable;j++){
+        const height=(1+slope[j]*heights[j*W+i])*scale;
+        const tone=lightMap[j*W+i];
+        for(;row<=height+1e-5&&row<usable;row++){
+          const t=sat((row-last)/max(.0001,height-last));
+          const value=Math.round(255*mix(shade,tone,t)),b=((layer*rows+gutter+row)*W+i)*3;
+          image[b]=image[b+1]=image[b+2]=value;
+        }
+        last=height;shade=tone;
+      }
+      // Fill both margins so lower mip levels do not sample the other ridge.
+      if(row!==usable)throw Error('unfilled summit');
+      const start=layer*rows;
+      for(let j=0;j<gutter;j++){
+        const bottom=3*((start+j)*W+i),top=3*((start+rows-1-j)*W+i);
+        const l=image[3*((start+gutter)*W+i)],u=image[3*((start+gutter+row-1)*W+i)];
+        image[bottom]=image[bottom+1]=image[bottom+2]=l;
+        image[top]=image[top+1]=image[top+2]=u;
+      }
+    }
+  }
+  fs.writeFileSync('assets/ridges.bin',mesh);
+  save('summits',W,rows*radii.length,image,83);
 }
 range();
 
@@ -124,4 +166,4 @@ function firs(){
   }
   save('spruce',W,H,img,88);
 }
-firs();
+if(!process.argv.includes('--range'))firs();
