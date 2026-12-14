@@ -5,6 +5,7 @@
 // 输出给 tools/pack.cjs：左臂的全部顶点属性（腕带接在尾部）、关节位置和底色贴图的原始字节。
 // 坐标一律换成「静止坐标」：毫米，右手掌心朝下，x 横向（拇指在负侧），y 朝手背，z 指向指尖，腕横纹 z=0。
 const fs=require('fs'),path=require('path');
+const {LOWER,FOREARM,WRIST}=require('../src/arm.js');
 const sat=x=>Math.min(1,Math.max(0,x)),smooth=x=>sat(x)**2*(3-2*sat(x));
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
 const mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -496,11 +497,16 @@ function nails(pos,skin,L,marks,normal,frame){
   return out;
 }
 
-// 前臂截口往后接一段 428 毫米的袖筒，伸到镜头后面（女手截口在 z≈-235、男手 ≈-211，各泳姿取景都看不到末端）。
-// 截面沿用截口的形状，粗细按早先程序化手臂的比例走。
-// 每行：离截口的距离（毫米）、相对截口的粗细。
-const SLEEVE=[[0,1],[57,1.04],[119,.95],[150,.955],[211,1.07],[320,1.18],[377,1.16],[428,.37]];
-function sleeve(m,w,curve){
+// 两个扫描截口距腕不同（女约 235、男约 211 毫米），肘尖对准同一关节。
+// 每行是相对肘心的距离、横径和厚度系数。肘弯处加密截面，上臂渐宽。
+const ELBOW=LOWER*1000;
+const SLEEVE=[
+  [-43,1,1],[-26,.98,.95],[-16,.955,.90],[-6,.973,.91],[0,1,.954],
+  [8,.994,.962],[17,.959,.956],[31,.955,.977],[49,.979,1.026],
+  [72,1.019,1.13],[110,1.077,1.22],[154,1.119,1.27],[213,1.1,1.21],
+  [266,1.20,1.28],[305,1.24,1.27],[344,.45,.48]
+];
+function sleeve(m,w){
   const count=new Map();
   for(let t=0;t<m.idx.length;t+=3)for(let e=0;e<3;e++){
     const a=w.of[m.idx[t+e]],b=w.of[m.idx[t+(e+1)%3]],key=a<b?a+':'+b:b+':'+a;
@@ -527,12 +533,12 @@ function sleeve(m,w,curve){
   const c=[0,0,0];
   for(const i of loop)for(let k=0;k<3;k++)c[k]+=m.pos[3*i+k]/loop.length;
   let ring=loop;
-  const rows=[36,72,110,150,195,245,300,350,395,428];
-  for(const d of rows){
-    const k=curve(SLEEVE,d)[0],made=[];
+  for(const [d,sx,sy] of SLEEVE){
+    if(ELBOW+d<-c[2]+3)continue;
+    const made=[];
     for(const i of loop){
       made.push(m.pos.length/3);
-      m.pos.push(c[0]+(m.pos[3*i]-c[0])*k,c[1]+(m.pos[3*i+1]-c[1])*k,c[2]-d);
+      m.pos.push(c[0]+(m.pos[3*i]-c[0])*sx,c[1]+(m.pos[3*i+1]-c[1])*sy,-ELBOW-d);
       m.uv.push(m.uv[2*i],m.uv[2*i+1]);m.tone.push(0);
     }
     for(let j=0;j<loop.length;j++){
@@ -641,7 +647,17 @@ async function build(type){
   const tz=unit(sub(L.digits[4].tip,L.digits[4].joints[1])),tx=unit(cross(tf.y,tz));
   const thumb=quaternion(tx,cross(tz,tx),tz).map(v=>Math.round(v*1e5)/1e5);
   const bare=m.pos.length/3;
-  const cuff=sleeve(m,w,curve);
+  const cuff=sleeve(m,w);
+  // 扫描截口前沿近似直锥。保留表带区，在前臂近端补出桡侧肌腹，
+  // 再收向肘窝。此时已完成手指定位，不影响扫描标记和贴图接缝。
+  for(let i=0;i<m.pos.length;i+=3){
+    const d=-m.pos[i+2];
+    if(d<=80||d>=ELBOW)continue;
+    const belly=smooth((d-80)/95)*smooth((ELBOW-d)/75);
+    const radial=smooth((20-m.pos[i])/56);
+    m.pos[i]*=1+belly*(.055+.066*radial);
+    m.pos[i+1]*=1+belly*(.09+.034*radial);
+  }
   // 截口附近的贴图带着生成时的白边：提前 45 毫米渐变到均色，均色取再往前一段的皮肤。
   const end=m.pos[3*cuff[0]+2],sample=[];
   for(let i=0;i<bare;i++){
@@ -686,10 +702,18 @@ function emit(b){
     const plain=i<plainVertexCount;
     bakeUV.set([side*(.1+smooth(.5+.749*normal[3*i+1])),plain?(b.shade.charCodeAt(i)-48)/64:0],2*i);
     anatomy.set(i<bare?[chart[2*i],chart[2*i+1],m.tone[i]]:[0,-1,m.tone[i]],3*i);
-    const wrist=sat((RIG.hinge-z)/RIG.span),inHand=i<bare;
-    const digit=inHand?skin.digit[i]:0,bone=inHand?skin.bone[i]:0,blend=inHand?skin.blend[i]:0;
-    const base=33+4*digit+bone;
-    rig.set([wrist?Math.round(32*wrist):base,base+1,blend],3*i);
+    // 一根刚性前臂骨，两端分别向掌根、上臂过渡。腕带和腕饰始终同骨。
+    const wrist=sat((RIG.hinge-z)/RIG.span);
+    if(!wrist){
+      const base=33+4*skin.digit[i]+skin.bone[i];
+      rig.set([base,base+1,skin.blend[i]],3*i);
+    }else if(wrist<1){
+      const at=wrist*WRIST,j=Math.floor(at);
+      rig.set([j,j+1===WRIST?FOREARM:j+1,at-j],3*i);
+    }else{
+      const at=smooth((72-ELBOW-z)/144)*(FOREARM-WRIST),j=Math.floor(at);
+      rig.set([j?WRIST+j-1:FOREARM,WRIST+j,at-j],3*i);
+    }
   }
   const index=Uint32Array.from(m.idx);
   for(let i=0;i<index.length;i+=3){const a=index[i];index[i]=index[i+1];index[i+1]=a;}

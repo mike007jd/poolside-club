@@ -2378,6 +2378,7 @@ async function testStreams(){
     const swimmer=require('./src/swimmer.js').makeSwimmer(T,(geometry,palette)=>{
       rigs.push({geometry,palette});return new T.Mesh(geometry);
     },hands);
+    require('./tests/stroke.cjs')(T,swimmer,rigs);
     swimmer.update(g.s);
     for(const {geometry,palette} of rigs){
       const {position,rig,normal}=geometry.attributes;

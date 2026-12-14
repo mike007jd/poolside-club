@@ -2,6 +2,7 @@
 const {billboards}=require('./billboards.js');
 const S=require('./shaders.js');
 const {COUNT}=require('./ripples.js');
+const {FOREARM}=require('./arm.js');
 const {R,landscape}=require('./expeditions.js');
 const {cameraPitch,cameraYaw,wash}=require('./turn.js');
 const {SUN,roomBatch,attribute}=require('./world.js');
@@ -161,7 +162,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     const n=source.attributes.find(a=>a[0]==='atlas')[1].length/2,shapes={};
     const take=key=>source.attributes.find(a=>a[0]===key)[1];
     const kind=new Float32Array(n).fill(26),rig=new Float32Array(3*n);
-    for(let i=0;i<n;i++){rig[3*i]=32;rig[3*i+1]=32;}
+    for(let i=0;i<n;i++){rig[3*i]=FOREARM;rig[3*i+1]=FOREARM;}
     for(const type of Object.keys(presets.HANDS)){
       const g=new T.BufferGeometry(),position=take('position_'+type),normal=take('normal_'+type);
       // Inner faces turn to the forearm's axis (bind-space z): they sit in the arm's shadow.

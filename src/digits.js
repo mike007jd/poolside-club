@@ -50,7 +50,9 @@ function fingers(s,i,brace){
   bones[20]=(.065+.29*flex)*(1-reach)+.14*reach;
   bones[21]=(.031+.373*flex)*(1-reach)+.13*reach;
   bones[22]=(.042+.37*fold+.167*sweep+.26*thumb)*(1-reach)+.055*reach;
-  bones[23]=side*((.244+.156*bump(t/.216)-.39*flex-.101*brace-.182*rest)*(1-reach)-.104*reach);
+  // Relax the thumb by the index as the hand takes the load. Leave room
+  // between them at rest and let it open again on the way out.
+  bones[23]=side*((-.082+.038*bump(t/.216)-.28*flex-.049*brace-.083*rest)*(1-reach)-.104*reach);
   bones[24]=side*(.075+.38*flex+.112*reach);
 }
 module.exports={fingers};

@@ -1,5 +1,6 @@
 'use strict';
-const {sin,cos,PI}=Math;
+const {sin,cos}=Math;
+const {bend}=require('./arm.js');
 const {fingers}=require('./digits.js');
 const {displacement}=require('./reef-route.js');
 const {toPool,gate,pulse:bump}=require('./turn.js');
@@ -12,25 +13,29 @@ function curve(nodes,t){
     return x+(3*q-2*u*q)*(b[k]-x)+(q*u-2*q+u)*span*(b[k]-m[k])/(b[0]-m[0])+(q*u-q)*span*(n[k]-x)/(n[0]-a[0]);
   });
 }
-// Side, height, reach (metres), adduction, flexion, pronation, elbow.
-// The hand sculls outward at the catch, folds in under the shoulder, then feathers back in.
+// Wrist (out, up, forward), palm (in, down, roll) and elbow guide.
+// Adapted from 海风健身房's 16-key crawl. Keep the high catch and the
+// elbow-led recovery, but enter wider and nearer for the swimmer's view.
+// The guide selects the bend plane. It never changes either bone length.
 const frames=[
- [0,   .165,-.041,.405,.052,.028,.14,.237,-.058,.108],
- [.103,.166,-.039,.435,.049,.086,.147,.242,-.069,.128],
- [.188,.171,-.061,.417,.025,.22,.124,.275,-.046,.116],
- [.265,.154,-.119,.367,.072,.503,.082,.283,-.038,.104],
- [.343,.134,-.186,.256,.114,1.19,-.056,.282,-.061,.048],
- [.419,.144,-.234,.042,.099,1.52,-.08,.302,-.047,-.143],
- [.5,  .241,-.196,-.235,.101,1.76,.42,.35,.024,-.346],
- [.562,.344,-.03,-.218,.193,1.47,.809,.447,.193,-.324],
- [.626,.375,.127,.008,.33,1.16,1.05,.472,.324,-.176],
- [.69, .308,.162,.204,.421,.672,.876,.404,.341,.003],
- [.748,.239,.139,.341,.304,.386,.686,.352,.274,.1],
- [.794,.196,.101,.406,.214,.312,.486,.294,.2,.138],
- [.846,.164,.013,.447,.114,.229,.298,.249,.079,.154],
- [.894,.153,-.05,.455,.062,.151,.181,.214,-.013,.151],
- [.949,.158,-.052,.428,.056,.056,.147,.224,-.049,.123],
- [1,   .165,-.041,.405,.052,.028,.14,.237,-.058,.108]
+ [0,   .195,-.036, .343, .136,.093,.153, .275,-.144, .088],
+ [.092,.209,-.048, .356, .137,.169,.163, .291,-.127, .103],
+ [.164,.225,-.079, .334, .144,.284,.172, .327,-.097, .092],
+ [.234,.231,-.154, .289, .214,.542,.137, .354,-.081, .056],
+ [.302,.217,-.273, .173, .312,1.09,.039, .363,-.087, .048],
+ [.365,.191,-.428,-.079, .342,1.68,.024, .391,-.238,-.104],
+ [.431,.221,-.398,-.414, .039,2.24,.296, .355,-.262,-.299],
+ [.496,.234,-.226,-.668,-.064,2.74,.641, .279,-.124,-.431],
+ [.548,.313,-.071,-.625,-.118,2.54,.986, .315, .065,-.404],
+ [.593,.427, .056,-.496, .215,2.39,1.13, .347, .169,-.266],
+ [.635,.492, .118,-.306, .296,1.97,1.05, .363, .216,-.132],
+ [.671,.519, .139,-.128, .079,1.52,1.04, .357, .268,-.138],
+ [.709,.473, .147, .059,-.114,1.062,.936,.346, .251,-.095],
+ [.749,.358, .137, .206, .202,.694,.764, .357, .213,-.041],
+ [.799,.274, .081, .279, .274,.435,.542, .355, .163, .042],
+ [.851,.243, .005, .315, .187,.314,.335, .337, .069, .071],
+ [.923,.194,-.057, .358, .118,.172,.191, .284,-.072, .112],
+ [1,   .195,-.036, .343, .136,.093,.153, .275,-.144, .088]
 ];
 // Symmetrical catch. The wrists turn out first. Elbows stay high until the
 // palms sweep towards each other, then follow the wrists into a long glide.
@@ -69,12 +74,12 @@ const pivot=[
 function crawl(s,a,brace,d,relax){
   const {side,phase:t}=a,p=curve(frames,t);
   const pull=bump((t-.07)/.51),extension=bump((t-.695)/.296);
-  const reach=.052*brace+.012*sin(d*.84)*relax;
+  const reach=.023*brace+.009*sin(d*.84)*relax;
   const effort=a.power-.78;
   const wet=1-Math.min(1,Math.max(0,Math.min((t-.43)*6.,(.947-t)*7.65)));
   const dip=s.dive*wet;
-  p[0]+=.005*sin(d)*relax-.011*brace+pull*(.036*a.track+.012*effort)+.012*extension*effort;
-  p[1]+=(.006*cos(d*1.3)+.002*cos(d*3.2))*relax-dip*(.026-.018*pull)-.012*pull*effort-.009*brace;
+  p[0]+=.005*sin(d)*relax+.009*brace+pull*(.036*a.track+.012*effort)+.012*extension*effort;
+  p[1]+=(.006*cos(d*1.3)+.002*cos(d*3.2))*relax-dip*(.071-.057*pull)-.012*pull*effort-.016*brace;
   p[2]+=reach+.031*extension*effort-.023*pull*effort;
   p[3]+=.064*dip+.038*cos(d*.72)*relax-.066*pull*a.track;
   p[4]-=.133*dip*relax+.105*pull*effort;
@@ -89,30 +94,40 @@ function crawl(s,a,brace,d,relax){
   // the loaded wrist remains relatively anchored in the water.
   const bank=s.bank*side;
   const anchor=-.08-.026*s.dive;
-  const elbow=bank*.82,wrist=bank*(.47-.254*pull);
+  const elbow=bank*(.82-.5*bump((t-.51)/.34)),wrist=bank*(.47-.254*pull);
   const ey=p[7]-anchor,wy=p[1]-anchor;
   const right=p[0],outer=p[6];
   p[6]=outer*cos(elbow)-ey*sin(elbow);
   p[7]=anchor+outer*sin(elbow)+ey*cos(elbow);
   p[0]=right*cos(wrist)-wy*sin(wrist);
   p[1]=anchor+right*sin(wrist)+wy*cos(wrist);
-  p[2]-=.074*bank;
-  p[8]-=.13*bank;
+  p[2]-=.041*bank;
+  p[8]-=.088*bank;
   p[5]+=.49*bank;
   return p;
+}
+// A hand that is still behind the head comes around the outside of the
+// shoulder when a turn or the finish interrupts its stroke.
+function guide(p,target,w){
+  const around=4*w*(1-w)*gate(.21,-.39,p[2]);
+  for(let k=0;k<9;k++)p[k]+=(target[k]-p[k])*w;
+  p[0]+=.209*around;p[1]-=.072*around;
+  p[6]+=.16*around;p[7]+=.062*around;
 }
 function pose(s,i){
   const a=s.arms[i],t=a.phase,side=a.side;
   const d=s.time*1.32+side*.71,relax=Math.max(0,1-7.8*Math.min(t,1-t));
   const brace=s.scull?1:bump(s.arms[1-i].phase/.63)*relax;
-  let p;
+  const bank=s.bank*side;
+  let p,shoulderY=-.121+.164*sin(bank)-.024*s.dive;
   if(s.scull){
     p=curve(sculling,t);
     // Hands glide just below eye level, then lift with the head on the next catch.
     p[1]+=.003*cos(d)*relax-.086*s.dive;
     p[7]-=.069*s.dive;
     p[4]-=.106*s.dive;
-    p[2]+=.004*sin(d*.84)*relax;
+    p[2]+=.004*sin(d*.84)*relax-.074*gate(.215,.414,p[2]);
+    p[0]+=.012*gate(.235,.388,p[2]);
     if(s.turn&&s.turn<.47&&s.entry.approach)p=s.entry.approach[i].slice();
   }else p=crawl(s,a,brace,d,relax);
   if(s.turn){
@@ -120,33 +135,39 @@ function pose(s,i){
     // Scull the hands toward the hips, bring them past the ears, and stack
     // one palm over the other for the kick. Positive reach follows the torso.
     const turn=curve(s.entry?.open?pivot:turns,tt),w=gate(.0,.47,tt)*(1-gate(2.86,3.71,tt));
+    shoulderY+=(s.y-.114-shoulderY)*w;
     turn[0]+=side*.006*s.streamline;
     turn[1]+=s.y+side*.023*s.streamline;
     turn[7]+=s.y+side*.027*s.streamline;
-    for(let k=0;k<9;k++)p[k]+=(turn[k]-p[k])*w;
+    guide(p,turn,w);
   }
   if(s.touch){
     // At the end of a timed race the fingertips meet the timing wall. The other arm trails in the water.
     const wall=side===s.touchSide?
       [.142,-.064,.507,.117,-.743,.053,.218,-.114,.184]:
-      [.317,-.212,.103,.087,.53,.163,.379,-.143,-.19];
-    for(let k=0;k<9;k++)p[k]+=(wall[k]-p[k])*s.touch;
+      [.317,-.212,.103,.139,.53,.163,.453,-.092,-.109];
+    guide(p,wall,s.touch);
   }
   if(s.depth>0){
     const depth=displacement(s.depth);
-    p[1]-=depth-.042*s.depth;p[7]-=depth-.027*s.depth;
-    // Lower the recovery and keep the forearms in front of the face when gliding beneath the shoal.
-    if(!s.scull){p[1]-=.2*s.depth*bump((t-.49)/.45);p[7]-=.18*s.depth*bump((t-.48)/.44);}
+    shoulderY-=depth;
+    p[1]-=depth+.043*s.depth;p[7]-=depth+.047*s.depth;
+    // Sweep around the outside on submerged recovery, below the line of sight.
+    if(!s.scull){
+      const sweep=s.depth*bump((t-.53)/.45);
+      p[0]+=.071*sweep;p[1]-=.293*sweep;
+      p[6]+=.057*sweep;p[7]-=.221*sweep;
+    }
   }
   fingers(s,i,brace);
-  return p;
+  return bend(p,.183*cos(bank),shoulderY,-.191-.048*bank);
 }
 const turns=[
   [0, .121,-.162,.369,.148,-.034,.132,.209,-.22,.084],
   [.27,.157,-.208,.346,.143,.391,.24,.267,-.138,.115],
-  [.51,.239,-.261,.137,.138,.848,.339,.282,-.109,-.151],
-  [.78,.325,-.227,-.119,.115,1.32,.841,.359,-.074,-.374],
-  [.972,.316,-.193,-.058,.21,.977,.818,.394,-.048,-.297],
+  [.51,.288,-.285,.137,.194,.848,.339,.418,-.119,-.046],
+  [.78,.409,-.227,-.119,.115,1.32,.841,.469,-.045,-.309],
+  [.972,.367,-.193,-.058,.21,.977,.818,.462,-.048,-.260],
   [1.18,.234,-.169,.238,.316,.461,.673,.345,-.055,-.027],
   [1.44,.082,-.121,.382,.198,.128,.221,.18,-.108,.105],
   [1.7,.017,-.143,.441,.045,-.096,.053,.127,-.189,.145],

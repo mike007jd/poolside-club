@@ -1,6 +1,7 @@
 'use strict';
 const PI=Math.PI;
 const {attribute}=require('./world.js');
+const {LOWER,FOREARM,WRIST}=require('./arm.js');
 // The band is appended to the left arm. Mirror the common geometry in bind
 // space, including winding and the sign of the dorsal / volar skin chart.
 function makeHand(T,side,source){
@@ -25,6 +26,7 @@ function makeHand(T,side,source){
   }
   const wrist=new T.Quaternion(),arm=new T.Quaternion(),V=new T.Vector3(),Q=new T.Quaternion(),body=new T.Vector3(),elbow=new T.Vector3();
   const back=new T.Vector3(0,0,1),axis=new T.Vector3(),euler=new T.Euler();
+  const upper=new T.Quaternion(),shoulder=new T.Vector3();
   const one=new T.Vector3(1,1,1),tmp=new T.Vector3();
   const thumb=new T.Quaternion(-tx,-side*ty,side*tz,tw),unthumb=thumb.clone().invert();
   const frames=Array.from({length:5},()=>Array.from({length:4},()=>new T.Matrix4()));
@@ -35,19 +37,37 @@ function makeHand(T,side,source){
   const palette=forearm.concat(...frames);
   // A hand type may trim the shared finger animation to its own proportions:
   // at rest the hand opens and offers its nails, and the last joints curl less.
-  function move(x,y,z,flare,down,tilt,elX,elY,elZ,bones,rest,streamline){
+  function move(p,eye,bones,rest,streamline){
+    const [x,,z,flare,,tilt]=p;
+    let y=p[1]-eye,down=p[4];
     if(style){
       down-=style.present*rest;
       // Separate the wrists slightly during the crossing, then settle.
       y+=side*style.stack*4*streamline*(1-streamline);
     }
     body.set(x*side,y,-z);
-    elbow.set(elX*side,elY,-elZ);
+    elbow.set(p[6]*side,p[7]-eye,-p[8]);
     axis.copy(elbow).sub(body).normalize();
-    arm.setFromUnitVectors(back,axis);
-    arm.multiply(Q.setFromAxisAngle(back,.66*tilt*side));
     wrist.setFromEuler(euler.set(-down,flare*side,tilt*side,'YXZ'));
-    for(let i=0;i<=32;i++)forearm[i].compose(body,Q.copy(wrist).slerp(arm,i/32),one);
+    // Carry pronation up the forearm. Use the back of the hand as the
+    // reference so the frame cannot flip as the wrist passes the hip.
+    arm.setFromUnitVectors(V.copy(back).applyQuaternion(wrist),axis).multiply(wrist);
+    arm.multiply(Q.setFromAxisAngle(back,-.34*tilt*side));
+    for(let j=0;j<WRIST;j++)forearm[j].compose(body,Q.copy(wrist).slerp(arm,j/WRIST),one);
+    forearm[FOREARM].compose(body,arm,one);
+    // Fitting and hand close-ups have a wrist and a direction only.
+    if(p.length>9){
+      shoulder.set(p[9]*side,p[10]-eye,-p[11]);
+      upper.setFromUnitVectors(axis,shoulder.sub(elbow).normalize()).multiply(arm);
+    }else upper.copy(arm);
+    // Rotate each section about the elbow. A spherical bend retains the
+    // thickness of the joint when the hand folds beneath the shoulder.
+    elbow.copy(body).addScaledVector(axis,LOWER);
+    for(let j=WRIST;j<FOREARM;j++){
+      Q.copy(arm).slerp(upper,(j+1-WRIST)/(FOREARM-WRIST));
+      tmp.copy(back).applyQuaternion(Q).multiplyScalar(-LOWER).add(elbow);
+      forearm[j].compose(tmp,Q,one);
+    }
     for(let f=0;f<5;f++){
       const chain=frames[f];
       chain[0].copy(forearm[0]);
@@ -88,7 +108,7 @@ function makeSwimmer(T,add,source){
       mesh.visible=!s.fitting||p.length>0;
       if(!mesh.visible)continue;
       const rest=Math.max(0,1-6.2*Math.min(a.phase,1-a.phase))*(1-s.streamline)*(1-s.touch);
-      hand.move(p[0],p[1]-s.y,p[2],p[3],p[4],p[5],p[6],p[7]-s.y,p[8],a.bones,rest,s.streamline);
+      hand.move(p,s.y,a.bones,rest,s.streamline);
       mesh.position.set(s.x,s.y,s.z);
       mesh.rotation.set(-PI*s.somersault,-s.body,s.twist,'YXZ');
     }
