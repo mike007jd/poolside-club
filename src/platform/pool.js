@@ -3,33 +3,22 @@ const presets=require('../hands.js');
 const {ITEMS}=require('../meta/shop.js');
 const {VENUES}=require('../venues.js');
 
-const COMMON=['wave','finish','marble_01','teak_veneer','bay'];
-const REQUIRED={sunset:['sunset','loggia','yachts'],rain:['rain','court','grove'],baths:['baths','vault'],
-  aurora:['ridges','spruce','summits','gneiss','cabins'],canyon:['strata'],reef:['reef','seafan','canopy','islets','gneiss','yachts','plaster','whale']};
-const LOCAL_MAPS=[...new Set(Object.values(REQUIRED).flat().filter(k=>k!=='ridges'&&!VENUES.some(v=>v.id===k)))];
+const COMMON=['wave','marble_01'];
+const TILES=['finish','teak_veneer'];
+const REQUIRED={sunset:['sunset','bay','loggia','yachts'],rain:['rain','court','grove'],baths:['baths','vault'],
+  aurora:['ridges','spruce','summits','gneiss','cabins'],canyon:['strata'],
+  reef:['reef','seafan','canopy','islets','headstone','yachts','plaster','whale','tradecloud']};
+const LOCAL_MAPS=[...TILES,...new Set(Object.values(REQUIRED).flat().filter(k=>k!=='ridges'&&!VENUES.some(v=>v.id===k)))];
 const MAPS=new Set([...COMMON,...LOCAL_MAPS,'mineral','dermis','pores','koi']);
 const LOW=['bay','loggia','wave','finish','dermis','pores'];
 const HANDS=Object.fromEntries(Object.entries(presets.HANDS).map(([type,h])=>[h.asset,type]));
-const ROOMS=Object.fromEntries(VENUES.map(v=>[v.id,COMMON.concat(REQUIRED[v.id]||[])]));
+const ROOMS=Object.fromEntries(VENUES.map(v=>[v.id,COMMON.concat(v.id==='reef'?[]:TILES,REQUIRED[v.id]||[])]));
 const scenery=v=>ROOMS[v.id];
 const warn=e=>console.warn(e);
 
 const {loadScript}=require('./scripts.js');
 
-async function decode(blob,texture){
-  const source=blob&&typeof blob.slice==='function'&&!blob.type?blob.slice(0,blob.size,'image/webp'):blob;
-  if(typeof createImageBitmap==='function'){
-    try{
-      const bitmap=await createImageBitmap(source,{imageOrientation:texture.flipY?'flipY':'none',
-        premultiplyAlpha:'none',colorSpaceConversion:'none'});
-      texture.flipY=false;
-      return bitmap;
-    }catch(_){/* Some WebViews cannot decode WebP as a bitmap. */}
-  }
-  const image=new Image(),url=URL.createObjectURL(source);
-  try{image.src=url;await image.decode();return image;}
-  finally{URL.revokeObjectURL(url);}
-}
+const {decode,install:installImage,evict}=require('../bitmap.js');
 
 function createPool({screen,club,preview,assets,world,install}){
   const query=new URLSearchParams(preview?location.search:'');
@@ -64,11 +53,8 @@ function createPool({screen,club,preview,assets,world,install}){
       install(runtime);
       const {T,makeRenderer}=runtime;
       for(const key of MAPS)textures[key]=new T.Texture();
-      let renderer;
-      try{renderer=new T.WebGLRenderer({canvas:screen,antialias:false,alpha:false,powerPreference:'high-performance'});}
-      catch(e){e.needsWebGL=true;throw e;}
       const bay=!preview&&!club.active?{night:club.ledger.night}:null;
-      render=makeRenderer(T,renderer,textures,v=>worlds[v.id],bay);
+      render=makeRenderer(T,screen,textures,v=>worlds[v.id],bay);
       return runtime;
     }).catch(e=>{engine=null;throw e;});
     return engine;
@@ -94,8 +80,7 @@ function createPool({screen,club,preview,assets,world,install}){
     if(MAPS.has(key)){
       const texture=textures[key],image=await decode(data,texture);
       if(closed){image.close?.();return;}
-      if(texture.image){texture.dispose();texture.image.close?.();}
-      texture.image=image;texture.needsUpdate=true;
+      installImage(texture,data,image);
       checkScenery=true;
       if(id===key)drafts.delete(key);else drafts.add(key);
     }else if(key==='ridges')worlds.aurora=data;
@@ -139,7 +124,10 @@ function createPool({screen,club,preview,assets,world,install}){
   }
   function prepare(v,swim){
     if(swim?.slot)return prepareKeys(skin(swim));
-    if(!swim)target=v;
+    if(!swim&&target!==v){
+      target=v;
+      render?.prepareVenue(v);
+    }
     if(swim)dress();
     return prepareKeys(swim?skin():scenery(v));
   }
@@ -151,7 +139,7 @@ function createPool({screen,club,preview,assets,world,install}){
       if(!loaded.has(key)||scenery(room).includes(key)||
         (target&&scenery(target).includes(key))||tasks.has(key))continue;
       const tex=textures[key];
-      tex.dispose();tex.image?.close?.();tex.image=null;
+      tex.dispose();evict(tex);
       loaded.delete(key);drafts.delete(key);
     }
   }

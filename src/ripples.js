@@ -5,19 +5,29 @@ const {kick,toPool}=require('./turn.js');
 // Values stay fixed in pool coordinates when the head turns or accelerates.
 const N=144,S=48,COUNT=540;
 const clamp=(v,lo=0,hi=1)=>v<lo?lo:v>hi?hi:v;
-function makeWater(){
-  const height=new Float32Array(N*N),velocity=new Float32Array(N*N);
-  const froth=new Float32Array(N*N),drag=new Float32Array(N*N),pixels=new Uint8Array(N*N*4);
+// WebViews without Wasm SIMD, or with a policy forbidding compilation,
+// run the same stencil and use the same texture format via JS.
+function solver(bytes){
+  if(!bytes||N!==144||S!==48)return null;
+  try{return new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;}
+  catch{return null;}
+}
+function makeWater(bytes=typeof window==='undefined'?null:require('../libs/ripples.wasm')){
+  const fast=solver(bytes);
+  const grid=(key,n=N*N)=>fast?new Float32Array(fast.memory.buffer,fast[key].value,n):new Float32Array(n);
+  const height=grid('height'),velocity=grid('velocity'),froth=grid('foam'),drag=grid('drag',fast?9*N:N*N);
+  const pixels=fast?new Uint8Array(fast.memory.buffer,fast.pixels.value,N*N*4):new Uint8Array(N*N*4);
   const buffers=[height,velocity,froth],tmp={x:0,y:0,z:0};
   const particles=Array.from({length:COUNT},()=>({birth:-32}));
-  let seed=6642,ptr=0,center=600,acc=0,revision=0;
+  let seed=6642,ptr=0,center=600,acc=0,revision=0,epoch=0,packed=false;
   function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
-  for(let z=0;z<N;z++)for(let x=0;x<N;x++)
+  for(let z=0;z<drag.length/N;z++)for(let x=0;x<N;x++)
     drag[z*N+x]=clamp(Math.min(x,z,N-x-1,N-z-1)*.123,0,.955);
   function shift(z){
     const c=Math.round(z*S),skip=(c-center)*N;
     if(!skip)return;
-    for(const buf of buffers){
+    if(fast)fast.shift(skip);
+    else for(const buf of buffers){
       if(skip>0){buf.copyWithin(0,skip);buf.fill(0,Math.max(0,buf.length-skip));}
       else{buf.copyWithin(-skip,0);buf.fill(0,0,-skip);}
     }
@@ -26,7 +36,9 @@ function makeWater(){
   // A depression along the submerged finger line and a rim of displaced water.
   function impulse(x,z,r,amount,foam,vx,vz){
     if(Math.abs(amount)<.00001&&foam<.001)return;
+    packed=false;
     const X=x*S+N*.5,Z=z*S-center+N*.5,R=r*S,ir=1/R;
+    if(fast){seed=fast.impulse(X,Z,R,amount,foam,vx,vz,seed)>>>0;return;}
     for(let j=Math.max(1,Math.ceil(Z-R));j<=Math.min(N-2,Z+R);j++){
       for(let i=Math.max(1,Math.ceil(X-R));i<=Math.min(N-2,X+R);i++){
         const dx=(i-X)*ir,dz=(j-Z)*ir,d=dx*dx+dz*dz;
@@ -133,6 +145,7 @@ function makeWater(){
   }
   function advance(s){
     revision++;shift(s.z);hands(s);
+    if(fast){fast.advance();packed=true;return;}
     for(let k=N;k<N*N-N;k++){
       const lap=height[k-1]+height[k+1]+height[k-N]+height[k+N]-4*height[k];
       velocity[k]=clamp((velocity[k]+.287*lap)*drag[k],-.024,.024);
@@ -148,6 +161,12 @@ function makeWater(){
     while(acc>=1/60-1e-7){acc-=1/60;advance(s);}
   }
   function texture(){
+    if(fast){
+      // Reset or an impulse between simulation steps can invalidate the
+      // texture. Normal advances already emitted it from the rolling rows.
+      if(!packed){fast.pack();packed=true;}
+      return center/S;
+    }
     for(let k=N;k<N*N-N;k++){
       const j=k*4;
       pixels[j]=clamp(128+(height[k-1]-height[k+1])*(S*65),0,255);
@@ -158,11 +177,12 @@ function makeWater(){
     return center/S;
   }
   function reset(s){
-    height.fill(0);velocity.fill(0);froth.fill(0);
+    height.fill(0);velocity.fill(0);froth.fill(0);packed=false;
     for(const q of particles)q.birth=-32;
-    revision++;ptr=0;acc=0;center=Math.round(s.z*S);seed=6642;
+    epoch++;revision++;ptr=0;acc=0;center=Math.round(s.z*S);seed=6642;
     tick(s,0);
   }
-  return {pixels,N,S,particles,reset,tick,texture,impulse,breakSurface,get revision(){return revision;}};
+  return {pixels,N,S,particles,reset,tick,texture,impulse,breakSurface,
+    get births(){return ptr;},get epoch(){return epoch;},get revision(){return revision;}};
 }
 module.exports={makeWater,COUNT};

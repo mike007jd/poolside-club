@@ -3,18 +3,48 @@ const assert=require('node:assert/strict'),vm=require('node:vm');
 const {script}=require('../tools/bundle.cjs');
 const {BAY,GARDEN,CANYON,REEF}=require('../src/venues.js');
 
+// A late context restore must neither revive a departed venue nor
+// overwrite a larger image that arrived while the decode was running.
+async function restoring(){
+  const {js}=await script("module.exports=require('./bitmap.js');",{globalName:'bitmap'});
+  const pending=[],closed=[];
+  const {install,dropImage,restoreImage,evict}=vm.runInNewContext(js+';bitmap',{
+    createImageBitmap:source=>new Promise(done=>pending.push(()=>done(image(source))))
+  });
+  const image=source=>({source,close(){closed.push(source);}});
+  const tex={dispose(){},flipY:false};
+  install(tex,'low',image('low'));
+  dropImage(tex);
+  const old=restoreImage(tex);
+  install(tex,'full',image('full'));
+  pending.shift()();await old;
+  assert.equal(tex.image.source,'full');
+  dropImage(tex);
+  const recover=restoreImage(tex);
+  pending.shift()();await recover;
+  assert.equal(tex.image.source,'full');
+  dropImage(tex);
+  const cancelled=restoreImage(tex);
+  evict(tex);
+  pending.shift()();await cancelled;
+  assert.equal(tex.image,null);
+  assert.equal(tex.asset,null);
+  assert.deepEqual(closed,['low','low','full','full','full']);
+}
+
 // Real pool loader with an isolated browser surface. No GPU or network needed.
 module.exports=async function verify(){
+  await restoring();
   const {js}=await script("module.exports=require('./platform/pool.js');",{globalName:'pool'});
   for(const mode of ['world','hands','crossing','late','mineral']){
-    const calls={},marks=[],disposed=[],frames=[];
+    const calls={},marks=[],disposed=[],frames=[],planned=[];
     let textures,release;
     const pending=new Promise(resolve=>release=resolve);
     const runtime={
-      T:{Texture:class {dispose(){}},WebGLRenderer:class {}},
+      T:{Texture:class {dispose(){}}},
       makeRenderer(_t,_r,maps){
         textures=maps;
-        return {prepareSwimmer(){},prepareReef(){return data('island');},
+        return {prepareSwimmer(){},prepareVenue(v){planned.push(v.id);},prepareReef(){return data('island');},
           setHand(){},setNail(){},setWear(){},invalidate(){},destroy(){},
           resize(...size){frames.push(size);},draw(){frames.push('paint');}};
       },
@@ -57,7 +87,7 @@ module.exports=async function verify(){
     for(const key of ['wave','finish','loggia','bay','pores','dermis','mineral']){
       assert.equal(textures[key].image.key,key);
       assert.equal(calls[key],1,key);
-      const low=key!=='mineral'&&(key!=='loggia'||mode!=='late');
+      const low=key!=='mineral'&&(!['loggia','bay'].includes(key)||mode!=='late');
       assert.equal(calls['low_'+key]||0,+low,key);
       assert.equal(disposed.includes('low_'+key),low,key);
     }
@@ -74,7 +104,7 @@ module.exports=async function verify(){
     assert(view.draw({venue:BAY}));
     assert.deepEqual(frames,[[844,390,2,1200000],'paint',[844,390,2,720000],'paint','paint']);
     // Do not make anyone download the reef for the opening pool.
-    const reefMaps=['seafan','canopy','islets','gneiss','whale','plaster'];
+    const reefMaps=['seafan','canopy','islets','headstone','whale','plaster','tradecloud'];
     for(const key of reefMaps)assert.equal(calls[key],undefined);
     assert.equal(calls.island,undefined);
     await Promise.all([view.prepare(REEF,false),view.prepare(REEF,false)]);
@@ -84,6 +114,7 @@ module.exports=async function verify(){
     assert(view.draw({venue:REEF}));
     assert(disposed.includes('loggia')&&!disposed.includes('yachts'));
     assert.equal(calls.island,1);
+    assert.equal(planned.filter(id=>id==='reef').length,1);
     for(const key of reefMaps){
       assert.equal(calls[key],1);
       assert.equal(textures[key].image.key,key);

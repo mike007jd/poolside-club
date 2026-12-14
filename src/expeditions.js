@@ -424,7 +424,7 @@ function landscape(T,v,ridges){
   const bake=new Float32Array(kind.length*2);
   for(const [i,x,z] of paths){bake[2*i]=x;bake[2*i+1]=z;}
   geo.setAttribute('bakeUV',new T.Float32BufferAttribute(bake,2));
-  geo.setAttribute('kind',new T.Float32BufferAttribute(kind,1));
+  geo.setAttribute('kind',new T.BufferAttribute(Uint8Array.from(kind),1));
   geo.setIndex(index);geo.computeVertexNormals();
   return geo;
 }

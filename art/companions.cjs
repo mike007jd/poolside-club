@@ -53,7 +53,7 @@ async function main(){
     const {sessionId}=await bin.send('Target.attachToTarget',{targetId,flatten:true});
     const read=f=>fs.readFileSync(path.join(base,f),'utf8');
     const skin=fs.readFileSync(path.join(base,'assets/koi.webp')).toString('base64');
-    const expression=read('libs/three.js')+'\nvar module={};\n'+read('src/companions.js')+'\n;('+portraits.toString()+')(PoolThree,module.exports.companions,"'+skin+'")';
+    const expression=require('../tools/bundle.cjs').threeScript(true)+'\nvar module={};\n'+read('src/companions.js')+'\n;('+portraits.toString()+')(PoolThree,module.exports.companions,"'+skin+'")';
     const r=await bin.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},sessionId);
     if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);
     r.result.value.forEach((v,i)=>{

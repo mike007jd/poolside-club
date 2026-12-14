@@ -13,7 +13,7 @@ vec3 lightCoord(vec3 p){
 const skinning=`
 attribute vec3 rig;
 uniform mat4 bones[53];
-uniform float bandWidth;
+uniform float bandWidth,flipX;
 mat4 joint(){
   mat4 a=bones[int(rig.x)];
   if(rig.z>0.)a+=(bones[int(rig.y)]-a)*rig.z;
@@ -35,7 +35,7 @@ attribute vec3 position;
 uniform mat4 modelMatrix;
 varying float y;
 void main(){
-  vec3 p=dressed(position,kind);
+  vec3 p=dressed(vec3(position.x*flipX,position.yz),kind);
   if(kind==25.&&gear<.5)p.y*=.62;
   vec3 v=lightCoord((modelMatrix*joint()*vec4(p,1.)).xyz);
   y=v.z;
@@ -44,7 +44,7 @@ void main(){
 `;
 // scan：手（art/scan.cjs 转出的扫描手模）。底色取自图集贴图，指甲按顶点带来的甲面坐标在片元里裁，甲油只上在手上。
 // 不带 scan 的是场景里的腿：底色、毛孔和静脉取自 dermis 图集。光照、湿膜、水珠、透光和水下焦散两边共用。
-const materials=scan=>`
+const materials=(scan,body)=>`
 uniform sampler2D dermis,pores,handDepth,stoneMap,teakMap,finishMap;
 // complexion: fairness, fineness. lacquer: nail colour and cover. sheen: clear coat, pearl.
 // All zero reproduces the bare default hand exactly.
@@ -86,6 +86,8 @@ float glossPeak(vec3 n,vec3 v,vec3 l,float a){
   float vis=.5/max(.001,nl*mix(nv,1.,a)+nv*mix(nl,1.,a));
   return D*vis*nl*(.023+.977*pow(1.-hv,5.));
 }
+`+(body?skinSource(scan):'');
+const skinSource=scan=>`
 vec3 skin(vec3 p,vec3 n,vec3 v,float k,vec2 uv,vec2 meta){
   bool leg=k==19.;
   float fair=complexion.x,silk=complexion.y;

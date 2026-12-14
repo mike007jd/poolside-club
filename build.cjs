@@ -12,7 +12,7 @@ const {createHash}=require('crypto');
 const {execFileSync}=require('child_process');
 process.chdir(__dirname);
 const pack=require('./tools/pack.cjs');
-const {bundle,worldScript,panelScript,uiImages,forbidden,packShaders}=require('./tools/bundle.cjs');
+const {bundle,threeScript,worldScript,panelScript,uiImages,forbidden,packShaders}=require('./tools/bundle.cjs');
 const {HANDS}=require('./src/hands.js');
 const {VENUES}=require('./src/venues.js');
 const playtest=process.argv.includes('--playtest'),dev=process.argv.includes('--dev');
@@ -23,7 +23,6 @@ const outArg=process.argv.indexOf('--out');
 if(outArg>=0&&!process.argv[outArg+1])throw Error('--out 后面要跟输出目录');
 const DIST=outArg>=0?process.argv[outArg+1]:'out/dist',ROOT=path.join(DIST,NAME),ZIP=path.join(DIST,NAME+'.zip');
 const ZIP_WARN=25000000,ZIP_TARGET=30000000; // 项目按十进制 MB 控制发行包体。
-const min=fs.readFileSync('libs/three.js','utf8');
 
 const {tapConfig}=require('./tools/taptap.cjs');
 const {page}=require('./tools/page.cjs');
@@ -89,7 +88,7 @@ async function main(){
   const [engine,library]=await Promise.all([worldScript(),panelScript()]);
   const panels=hashed(library.js,'panels','js');
   write(panels,library.js,'脚本');
-  const source=min+';\n'+engine.js;
+  const source=threeScript()+';\n'+engine.js;
   if(release&&forbidden(source).length)throw Error(forbidden(source).join('\n'));
   const worldBody='/*!\n'+fs.readFileSync('libs/LICENSE','utf8')+'*/\n'+packShaders(source);
   const world=hashed(worldBody,'world','js');

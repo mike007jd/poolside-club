@@ -24,7 +24,7 @@ function frustum(){
 // The dense scan accounts for most of the arm. Keep a single draw per
 // limb and omit its palm and digits when only the upper arm is visible.
 // Never trim the shadow pass. A hidden finger can still shade the wrist.
-function palmRange(T,g,palette,plain){
+function palmRange(T,g,palette,plain,flip=1){
   const {position,rig}=g.attributes,indices=g.index.array;
   const tail=new Uint16Array(plain),bounds=palette.map(()=>({
     lo:new T.Vector3(Infinity,Infinity,Infinity),hi:new T.Vector3(-Infinity,-Infinity,-Infinity)
@@ -43,6 +43,7 @@ function palmRange(T,g,palette,plain){
   for(let i=0;i<split;i++){
     const k=indices[i];
     point.fromBufferAttribute(position,k);
+    point.x*=flip;
     for(let j=0;j<2;j++){
       const b=bounds[j?rig.getY(k):rig.getX(k)];
       b.lo.min(point);b.hi.max(point);
@@ -52,13 +53,17 @@ function palmRange(T,g,palette,plain){
   const spheres=[];
   for(let i=0;i<bounds.length;i++){
     const {lo,hi}=bounds[i];
-    if(hi.x>=lo.x)spheres.push({bone:palette[i],radius:.001+lo.distanceTo(hi)*.5,center:lo.lerp(hi,.5)});
+    if(hi.x>=lo.x)spheres.push({bone:palette[i],radius:.001+lo.distanceTo(hi)*.5,center:lo.lerp(hi,.5),position:new T.Vector3(),frame:-1});
   }
-  return (world,view)=>{
+  return (world,view,frame)=>{
     let mask=63;
-    for(const {bone,radius,center} of spheres){
-      point.copy(center).applyMatrix4(bone).applyMatrix4(world);
-      mask&=view.outside(point,radius);
+    for(let i=0;i<spheres.length;i++){
+      const s=spheres[i];
+      if(frame===undefined||s.frame!==frame){
+        s.position.copy(s.center).applyMatrix4(s.bone).applyMatrix4(world);
+        s.frame=frame;
+      }
+      mask&=view.outside(s.position,s.radius);
       if(!mask)return 0;
     }
     return split;

@@ -29,7 +29,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   root.id='ui';
   // own：广告弹出后玩家又点到了游戏自己的画面（画布或界面），见 platform/ads.js 的兜底。
   const analytics=createAnalytics(window.tap,report);
-  let lost=false,lostStalled=false,recovery,stall=0,restoreTimer=0,hostHidden=false,returning=false;
+  let lost=false,lostStalled=false,recovery,stall=0,restoreTimer=0,hostHidden=false,returning=false,contextEpoch=0;
   const hidden=()=>hostHidden||document.hidden;
   const ads=createAds({win:window,event:analytics.event,
     blocked:()=>off||lost||hidden()||game.s.portrait,
@@ -264,24 +264,31 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   }
   listen(screen,'webglcontextlost',e=>{
     e.preventDefault();
-    if(lost||off)return;
+    if(off)return;
+    contextEpoch++;clearTimeout(restoreTimer);
+    if(lost){render.renderer?.releaseGPU();return;}
     lost=true;lostStalled=false;syncPause();
     render.renderer?.releaseGPU();
     recovery=UI.renderBusy({text:'正在恢复泳池画面…'});
     root.appendChild(recovery);
     armStall();
   });
-  // Run after Three's own context-restored listener has rebuilt the GL state.
+  // Wait until the WebView has finished dispatching the restore event.
   listen(screen,'webglcontextrestored',()=>{
     clearTimeout(restoreTimer);
-    restoreTimer=setTimeout(()=>{
+    const epoch=contextEpoch;
+    restoreTimer=setTimeout(async()=>{
       restoreTimer=0;
       if(off||!lost)return;
-      clearStall();
       try{
-        render.renderer?.restore();
+        await render.renderer?.restore();
+        if(off||epoch!==contextEpoch)return;
+        clearStall();
         lost=false;lostStalled=false;paint();
-      }catch(e){lost=true;console.warn(e);stalled();return;}
+      }catch(e){
+        if(off||epoch!==contextEpoch)return;
+        clearStall();lost=true;console.warn(e);stalled();return;
+      }
       recovery?.remove();recovery=null;
       syncPause();interactive();
     });

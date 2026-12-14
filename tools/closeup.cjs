@@ -203,7 +203,7 @@ function options(argv){
 
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8',
   '.json':'application/json','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.mp3':'audio/mpeg'};
-function serve(dir){
+function serve(dir,{isolated=false}={}){
   const root=fs.realpathSync(dir);
   if(!fs.existsSync(path.join(root,'index.html')))throw Error(dir+' 里没有 index.html');
   const server=http.createServer((req,res)=>{
@@ -213,6 +213,10 @@ function serve(dir){
     if(!file.startsWith(root+path.sep)){res.writeHead(403);res.end();return;}
     fs.readFile(file,(err,data)=>{
       if(err){res.writeHead(404);res.end();return;}
+      if(isolated){
+        res.setHeader('Cross-Origin-Opener-Policy','same-origin');
+        res.setHeader('Cross-Origin-Embedder-Policy','require-corp');
+      }
       res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream','cache-control':'no-store'});
       res.end(data);
     });

@@ -4,13 +4,13 @@ const {attribute}=require('./world.js');
 const {LOWER,FOREARM,WRIST}=require('./arm.js');
 // The band is appended to the left arm. Mirror the common geometry in bind
 // space, including winding and the sign of the dorsal / volar skin chart.
-function makeHand(T,side,source){
+function makeHand(T,side,source,shared){
   const {attributes,limits,plainIndexCount,plainVertexCount,style}=source;
   // The hand brings its thumb's own frame (rest space, right hand): the two
   // distal thumb joints hinge about the thumb's axes instead of the palm's.
   const [tx,ty,tz,tw]=source.thumb;
-  const geom=new T.BufferGeometry();
-  for(const [key,values,n] of attributes){
+  const geom=shared||new T.BufferGeometry();
+  if(!shared)for(const [key,values,n] of attributes){
     if(key==='index'){
       const indices=side<0?values:values.slice(0,plainIndexCount);
       if(side>0)for(let i=0;i<indices.length;i+=3){
@@ -35,6 +35,23 @@ function makeHand(T,side,source){
   // The same palette drives all three passes. Skinning happens in the vertex
   // shaders, so neither positions nor normals have to be streamed per frame.
   const palette=forearm.concat(...frames);
+  // The cross-sections are at equal angular intervals. Generate their
+  // SLERP weights from a single angle using the sine addition identity.
+  const weights=new Float64Array(WRIST+1);
+  function arc(a,b,n){
+    const dot=a.dot(b);
+    if(Math.abs(dot)>=.9995)return 0; // Match Three's small-angle interpolation.
+    const angle=Math.acos(Math.abs(dot)),step=angle/n,c=2*Math.cos(step);
+    weights[1]=Math.sin(step)/Math.sin(angle);
+    for(let i=2;i<n;i++)weights[i]=c*weights[i-1]-weights[i-2];
+    weights[n]=1;
+    return dot<0?-1:1;
+  }
+  function section(a,b,i,n,sign){
+    if(!sign)return Q.copy(a).slerp(b,i/n);
+    const s=weights[n-i],t=sign*weights[i];
+    return Q.set(a.x*s+b.x*t,a.y*s+b.y*t,a.z*s+b.z*t,a.w*s+b.w*t);
+  }
   // A hand type may trim the shared finger animation to its own proportions:
   // at rest the hand opens and offers its nails, and the last joints curl less.
   function move(p,eye,bones,rest,streamline){
@@ -55,7 +72,8 @@ function makeHand(T,side,source){
     // reference so the frame cannot flip as the wrist passes the hip.
     arm.setFromUnitVectors(V.copy(back).applyQuaternion(wrist),axis).multiply(wrist);
     arm.multiply(Q.setFromAxisAngle(back,-.34*tilt*side));
-    for(let j=0;j<WRIST;j++)forearm[j].compose(body,Q.copy(wrist).slerp(arm,j/WRIST),one);
+    const roll=arc(wrist,arm,WRIST);
+    for(let j=0;j<WRIST;j++)forearm[j].compose(body,section(wrist,arm,j,WRIST,roll),one);
     forearm[FOREARM].compose(body,arm,one);
     // Fitting and hand close-ups have a wrist and a direction only.
     if(p.length>9){
@@ -65,8 +83,9 @@ function makeHand(T,side,source){
     // Rotate each section about the elbow. A spherical bend retains the
     // thickness of the joint when the hand folds beneath the shoulder.
     elbow.copy(body).addScaledVector(axis,LOWER);
+    const bend=arc(arm,upper,FOREARM-WRIST);
     for(let j=WRIST;j<FOREARM;j++){
-      Q.copy(arm).slerp(upper,(j+1-WRIST)/(FOREARM-WRIST));
+      section(arm,upper,j+1-WRIST,FOREARM-WRIST,bend);
       tmp.copy(back).applyQuaternion(Q).multiplyScalar(-LOWER).add(elbow);
       forearm[j].compose(tmp,Q,one);
     }
@@ -97,10 +116,14 @@ function makeHand(T,side,source){
   }
   return {geom,move,palette};
 }
-function makeSwimmer(T,add,source){
+function makeSwimmer(T,add,source,mirrorOnGPU=false){
+  // The game can mirror a shared scan in the vertex shader. The offline
+  // pose inspector consumes actual left/right vertex arrays on the CPU.
+  let geometry;
   const limbs=[-1,1].map(side=>{
-    const hand=makeHand(T,side,source);
-    const mesh=add(hand.geom,hand.palette);mesh.frustumCulled=false;
+    const hand=makeHand(T,side,source,geometry);
+    if(mirrorOnGPU)geometry=hand.geom;
+    const mesh=add(hand.geom,hand.palette,side);mesh.frustumCulled=false;
     return {hand,mesh};
   });
   function update(s){

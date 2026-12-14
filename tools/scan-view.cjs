@@ -56,7 +56,7 @@ const SHAPES={
   wrap:{flex:[1.45,1.7,1.25],fan:0,thumb:[.6,.7,.9,.1,1.2]}
 };
 function posed(built,emitted,shape){
-  const vm=require('vm'),T=vm.runInNewContext(fs.readFileSync('libs/three.js','utf8')+';PoolThree');
+  const T=require('./bundle.cjs').three();
   const attributes=Object.entries(emitted.attributes).map(([key,values])=>[key,values,values.length/emitted.attributes.kind.length]);
   attributes.push(['index',emitted.index,1]);
   // 手型的动画修饰（style）不带：这里要看关节角度的原值。

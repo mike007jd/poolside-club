@@ -8,12 +8,6 @@ const {deflateRawSync}=require('node:zlib');
 const root=path.join(__dirname,'..'),src=path.join(root,'src');
 const IMAGE=/\.(webp|png|jpe?g|gif|svg|avif)$/i;
 
-// libs/three.js 是带全局 PoolThree 的 IIFE，check.cjs 与 pack.hands 用 vm 直接执行它，
-// 与渲染代码一起按需加载，源码里的 require('libs/three.js') 取这个全局。
-const threeGlobal={name:'three-global',setup(b){
-  b.onResolve({filter:/^libs\/three\.js$/},()=>({path:'PoolThree',namespace:'three-global'}));
-  b.onLoad({filter:/.*/,namespace:'three-global'},()=>({contents:'module.exports=PoolThree;',loader:'js'}));
-}};
 const common={bundle:true,write:false,charset:'utf8',legalComments:'none',logLevel:'silent'};
 // 压缩会去掉普通注释：把 tiny-inflate 的 MIT 许可证头放在脚本开头。
 const inflateLicense=fs.readFileSync(path.join(root,'libs','tiny-inflate.js'),'utf8').match(/^\/\*[\s\S]*?\*\//)[0].replace(/^\/\*/,'/*!');
@@ -31,8 +25,8 @@ function entry(config,playtest,dev){
 async function script(contents,{minify=true,globalName,dir=src}={}){
   dir=fs.realpathSync(dir);
   const out=await esbuild.build({...common,stdin:{contents,resolveDir:dir,sourcefile:'boot.js',loader:'js'},
-    format:'iife',globalName,target:'es2020',minify,metafile:true,plugins:[threeGlobal],
-    outdir:'/dist',outbase:dir,entryNames:'game',assetNames:'[dir]/[name]',loader:imageLoaders});
+    format:'iife',globalName,target:'es2020',minify,metafile:true,
+    outdir:'/dist',outbase:dir,entryNames:'game',assetNames:'[dir]/[name]',loader:{...imageLoaders,'.wasm':'binary'}});
   const js=out.outputFiles.find(f=>f.path==='/dist/game.js');
   const files=out.outputFiles.filter(f=>f!==js).map(f=>({path:path.relative('/dist',f.path),contents:f.contents}));
   const inputs=Object.keys(out.metafile.inputs);
@@ -100,8 +94,22 @@ async function panelScript(){
     styles({files:['panels','clubhouse','cafe']})]);
   return {...extra,js:'PoolPage.install('+sheetData(css)+');\n'+extra.js};
 }
+// Production uses only scene graph, geometry and maths. The offline portrait
+// tool also draws into a transparent canvas with Three's own WebGL renderer.
+function threeScript(portraits=false){
+  const contents=`export { REVISION, BufferAttribute, InstancedBufferAttribute, BufferGeometry, Camera, DataTexture,
+    DoubleSide, Euler, Float32BufferAttribute, LinearFilter, Matrix4, Mesh, NearestFilter,
+    NoBlending, PerspectiveCamera, Quaternion, RGBAFormat, RedFormat, RGFormat, DepthFormat,
+    RawShaderMaterial, RepeatWrapping, Scene, Texture, Vector2, Vector3, Vector4,
+    WebGLRenderTarget${portraits?', WebGLRenderer':''} } from 'three/src/${portraits?'Three':'Three.Core'}.js'`;
+  return esbuild.buildSync({...common,stdin:{contents,resolveDir:root},format:'iife',
+    globalName:'PoolThree',target:'es2020',minify:true}).outputFiles[0].text;
+}
+function three(){
+  return require('node:vm').runInNewContext(threeScript()+';PoolThree');
+}
 async function worldScript({minify=true}={}){
-  return script(`module.exports={T:require('libs/three.js'),...require('./render.js'),
+  return script(`module.exports={T:PoolThree,...require('./render.js'),
     createMotion:require('./game-core.js').createMotion,
     hud:{...require('./app/hud.js'),...require('./ui/screens/hud.js'),...require('./ui/screens/race-hud.js')},
     ...require('./world.js'),...require('./unpack.js'),...require('./platform/poster.js')};`,{globalName:'PoolWorld',minify});
@@ -142,4 +150,4 @@ function forbidden(code){
   for(const m of fixtureMarks())if(code.includes(m))found.push('界面假数据 fixtures.js：'+m);
   return found;
 }
-module.exports={bundle,worldScript,panelScript,script,styles,sheetData,packShaders,uiImages,entry,forbidden,inflateLicense,PLAYTEST_MARKS,DEV_MARKS};
+module.exports={bundle,three,threeScript,worldScript,panelScript,script,styles,sheetData,packShaders,uiImages,entry,forbidden,inflateLicense,PLAYTEST_MARKS,DEV_MARKS};

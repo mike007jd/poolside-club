@@ -1,4 +1,6 @@
 'use strict';
+const {createDevice}=require('./device.js');
+const {decode,install,evict,restoreImage}=require('./bitmap.js');
 const {billboards}=require('./billboards.js');
 const S=require('./shaders.js');
 const {COUNT}=require('./ripples.js');
@@ -22,24 +24,28 @@ const GALLERY_CAMERA={
   reef:{x:2.53,y:2.07,pitch:.096,yaw:-.66,span:17.5}
 };
 
-function makeRenderer(T,renderer,textures,loadWorld,bay){
+function makeRenderer(T,canvas,textures,loadWorld,bay){
+  let renderer;
+  try{renderer=createDevice(T,canvas);}
+  catch(e){e.needsWebGL=true;throw e;}
   const vec=(...p)=>new T.Vector3(...p);
   const BAY_DAY=vec(...SUN).normalize(),BAY_NIGHT=vec(.328,.162,-.934).normalize();
   const pack=(width,height=width,depthBuffer=true)=>new T.WebGLRenderTarget(width,height,{depthBuffer,stencilBuffer:false});
-  const scene=new T.Scene(),spray=new T.Scene(),arms=new T.Scene(),screen=new T.Scene(),camera=new T.PerspectiveCamera(74,1,.035,174),flat=new T.Camera();
-  renderer.autoClear=false;
-  renderer.setClearColor(0,0);
+  const scene=new T.Scene(),spray=new T.Scene(),arms=new T.Scene(),camera=new T.PerspectiveCamera(74,1,.035,174);
   const solar=pack(2048),contact=pack(640);
-  // Both depth encoders write two bytes. The trimmed Three r186 build
-  // supports RG8 / R8 but doesn't export RGFormat / RedFormat by name.
-  const RG=1030,RED=1028;
-  solar.texture.format=contact.texture.format=RG;
-  for(const t of [textures.summits,textures.seafan,textures.canopy,textures.plaster,textures.whale])t.format=RED;
-  textures.spruce.format=RG;
+  // The static solar map samples Z directly. The moving hand contact
+  // map keeps its two-channel encoding for bilinear filtering.
+  solar.texture.format=T.DepthFormat;contact.texture.format=T.RGFormat;
+  for(const t of [textures.summits,textures.seafan,textures.whale])t.format=T.RedFormat;
+  textures.spruce.format=textures.finish.format=T.RGFormat;
   solar.texture.minFilter=solar.texture.magFilter=T.NearestFilter;
   const baseMap=pack(1),mirrorMap=pack(1),mainMap=pack(1,1,false),soft=pack(1,1,false),glow=pack(1,1,false);
   const haloA=pack(1,1,false),halation=pack(1,1,false);
+  mainMap.texture.name='mainMap';soft.texture.name='underlay';
+  glow.texture.name='glow';haloA.texture.name='source';
   for(const sky of [textures.bay,textures.grove]){sky.flipY=false;sky.wrapS=T.RepeatWrapping;}
+  textures.tradecloud.flipY=textures.tradecloud.generateMipmaps=false;
+  textures.tradecloud.minFilter=T.LinearFilter;
   for(const bake of [textures.loggia,textures.court,textures.vault]){
     bake.flipY=bake.generateMipmaps=false;bake.minFilter=T.LinearFilter;
   }
@@ -47,12 +53,13 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
   waveMap.wrapS=waveMap.wrapT=T.RepeatWrapping;
   const {dermis,pores,marble_01:stoneMap,teak_veneer:teakMap,finish:finishMap}=textures;
   dermis.flipY=false;dermis.anisotropy=4;
-  for(const tex of [pores,stoneMap,teakMap,finishMap,textures.mineral,textures.gneiss,textures.strata,textures.canopy]){
+  for(const tex of [pores,stoneMap,teakMap,finishMap,textures.mineral,textures.gneiss,textures.strata,textures.headstone]){
     tex.flipY=false;tex.anisotropy=4;
     tex.wrapS=tex.wrapT=T.RepeatWrapping;
   }
   for(const tex of [textures.spruce,textures.summits,textures.seafan,textures.islets,textures.cabins,textures.yachts,textures.plaster,textures.whale,textures.koi])tex.flipY=false;
-  textures.plaster.wrapS=textures.plaster.wrapT=T.RepeatWrapping;
+  textures.canopy.flipY=false;
+  textures.plaster.wrapS=T.RepeatWrapping;
   textures.summits.wrapS=T.RepeatWrapping;
   const waterMap=new T.DataTexture(new Uint8Array(4),1,1,T.RGBAFormat);
   waterMap.magFilter=waterMap.minFilter=T.LinearFilter;waterMap.generateMipmaps=false;
@@ -67,32 +74,48 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     mirror:0,solar:solar.texture,baseMap:baseMap.texture,mirrorMap:mirrorMap.texture,mainMap:mainMap.texture,
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,halation:halation.texture,px:new T.Vector2(),
     beacon:vec(),sweep:vec(),reefShade:new T.Vector4(),breakers:Array.from({length:4},()=>new T.Vector4()),
-    droplets:Array.from({length:16},()=>new T.Vector4()),speed:0,
+    droplets:new Float32Array(64),dropZones:new Float32Array(32),speed:0,
     waterMap,fieldInfo:vec(),fish:0,fishBeat:0,night:0,wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,reef:0,reefRadius:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,
-    bones:null,bandWidth:1,stepUV:new T.Vector2(),first:1,source:mainMap.texture,
+    bones:null,flipX:1,bandWidth:1,stepUV:new T.Vector2(),source:mainMap.texture,
     complexion:new T.Vector4(),lacquer:new T.Vector4(),sheen:new T.Vector4(),albedo:blank,tone:vec(),tint:vec(1,1,1),
     alloy:Array.from({length:8},()=>new T.Vector4())
   };
   const unis={};
   for(const key of Object.keys(data))unis[key]={value:data[key]};
-  const mats=[];
+  const mats=new Set();
   let disposed=false;
   function mat(v,f,depth=true){
     let m=new T.RawShaderMaterial({glslVersion:'300 es',vertexShader:'#define attribute in\n#define varying out\n'+v,fragmentShader:'#define varying in\n#define texture2D texture\n#define gl_FragColor outputPixel\nout highp vec4 outputPixel;\n'+f,uniforms:unis,side:T.DoubleSide,depthTest:depth,depthWrite:depth,blending:T.NoBlending});
-    mats.push(m);return m;
+    mats.add(m);return m;
   }
-  const shadow=mat(S.shadowVert,S.shadowFrag),tiles=mat(S.roomVert(false),S.roomFrag(false,BAY)),occluder=mat(S.contactVert,S.shadowFrag);
+  const shadow=mat(S.shadowVert,S.shadowFrag),occluder=mat(S.contactVert,S.shadowFrag);
   // Draw at far depth after opaque surfaces. Only gaps in the hull, roof
   // and landscape need the ocean, cloud and aurora fragment programs.
-  const sky=mat(S.skyVert,S.skyFrag);
-  sky.depthWrite=false;
-  const [water,blur,post]=[S.waterFrag,S.softFrag,S.postFrag].map(f=>mat(S.triVert,f,false));
-  const copy=mat(S.triVert,S.copyFrag,false);
-  const fsGeom=new T.BufferGeometry(),emptyGeom=new T.BufferGeometry();
-  fsGeom.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
-  const tri=new T.Mesh(fsGeom,sky);tri.frustumCulled=false;screen.add(tri);
-  const add=geo=>{const obj=new T.Mesh(geo,tiles);scene.add(obj);return obj;};
-  const surfaces=[tiles];
+  function background(v){
+    const m=mat(S.skyVert,S.skyFrag(v));m.depthWrite=false;return m;
+  }
+  // Compile the destination while its assets load, but never keep a
+  // full program set for every venue the player has visited.
+  let active,upcoming;
+  function effects(v){
+    const water=mat(S.triVert,S.waterFrag(v),false);
+    if(v.id==='reef')return {id:v.id,water,list:[water]};
+    const sky=background(v),surface=mat(S.roomVert(false,v),S.roomFrag(false,v));
+    return {id:v.id,water,sky,surface,list:[water,sky,surface]};
+  }
+  function releaseEffects(group){
+    if(group)for(const m of group.list){m.dispose();mats.delete(m);}
+  }
+  function prepareVenue(v){
+    if(upcoming?.id===v.id)return;
+    releaseEffects(upcoming);upcoming=null;
+    if(active?.id===v.id)return;
+    upcoming=effects(v);
+    for(const m of upcoming.list)renderer.compile(m);
+  }
+  const [radiance,blur,post]=[S.softFrag(true),S.softFrag(false),S.postFrag].map(f=>mat(S.triVert,f,false));
+  const emptyGeom=new T.BufferGeometry();
+  const add=(geo,material)=>{const obj=new T.Mesh(geo,material);scene.add(obj);return obj;};
   let venue=null,architecture=[],trimRoom=null,reef,reefTask=null,solarNight=-1;
   async function prepareReef(){
     if(reef||disposed)return;
@@ -103,8 +126,13 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     if(venue===s.venue)return;
     for(const mesh of architecture){scene.remove(mesh);mesh.geometry.dispose();}
     venue=s.venue;trimRoom=null;solarNight=-1;
+    if(active?.id!==venue.id){
+      releaseEffects(active);
+      if(upcoming?.id===venue.id){active=upcoming;upcoming=null;}
+      else active=effects(venue);
+    }
     for(const id of ['station','lake','canyon','reef'])unis[id].value=s[id]?1:0;
-    unis.rockMap.value=s.canyon?textures.strata:s.lake||s.reef?textures.gneiss:stoneMap;
+    unis.rockMap.value=s.canyon?textures.strata:s.lake?textures.gneiss:s.reef?textures.headstone:stoneMap;
     const sunlit=!s.baths&&!s.lake&&!s.station;
     unis.solar.value=sunlit?solar.texture:blank;
     if(!sunlit)solar.dispose();
@@ -112,22 +140,18 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     else if(venue.index>=3){
       const g=landscape(T,venue,loadWorld(venue));
       if(!s.lake)trimRoom=orderByDepth(T,g);
-      architecture=[add(g)];
+      architecture=[add(g,active.surface)];
     }
     else{
       const batch=roomBatch(T,loadWorld(venue));
-      architecture=[add(batch.geometry)];
+      architecture=[add(batch.geometry,active.surface)];
       trimRoom=batch.trim;
     }
-    const surface=s.reef?tiles:(surfaces[venue.index]??=mat(S.roomVert(false),S.roomFrag(false,venue)));
-    // Use the same compiled program for everything in this layer, even
-    // objects that only become visible during the first turn.
-    for(const mesh of scene.children)mesh.material=surface;
     for(const mesh of architecture)mesh.frustumCulled=false;
     unis.garden.value=s.rain?1:0;
     unis.baths.value=s.baths?1:0;
     unis.bounce.value=s.baths?textures.vault:s.rain?textures.court:venue.id===BAY.id?textures.loggia:stoneMap;
-    unis.horizon.value=s.rain?textures.grove:textures.bay;
+    unis.horizon.value=s.reef?textures.tradecloud:s.rain?textures.grove:textures.bay;
     const night=(s.reef?s.club.ledger.tide:venue.id===BAY.id&&s.club.ledger.night)?1:0;
     unis.night.value=night;
     if(venue.id===BAY.id)data.sun.copy(night?BAY_NIGHT:BAY_DAY);
@@ -135,8 +159,9 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     if(sunlit&&!s.reef){bakeShadow();solarNight=night;}
   }
   function bakeShadow(){
+    for(const m of architecture)m.geometry.setDrawRange(0,m.geometry.userData.bakeCount||Infinity);
     scene.overrideMaterial=shadow;
-    renderer.setRenderTarget(solar);renderer.clear();renderer.render(scene,camera);
+    renderer.setRenderTarget(solar);renderer.clear();renderer.render(scene,camera,true);
     scene.overrideMaterial=null;renderer.setRenderTarget(null);
   }
 
@@ -154,12 +179,14 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     const skin=skinMat??=mat('#define HAND\n'+S.roomVert(true),S.roomFrag(true));
     const paint=colourMap(source.albedo,source.tone),tone=vec(...source.tone),tint=vec(...source.tint);
     const meshes=[],worn=[];
-    const rig=require('./swimmer.js').makeSwimmer(T,(g,palette)=>{
-      const arm=new T.Mesh(g,skin),clip=palmRange(T,g,palette,source.plainIndexCount);
+    const rig=require('./swimmer.js').makeSwimmer(T,(g,palette,side)=>{
+      const arm=new T.Mesh(g,skin),clip=palmRange(T,g,palette,source.plainIndexCount,-side);
+      if(side>0)arm.userData.end=source.plainIndexCount;
       arm.onBeforeRender=(renderer,scene,camera,geometry,material)=>{
-        const start=material===occluder?0:clip(arm.matrixWorld,armView);
+        const start=material===occluder?0:clip(arm.matrixWorld,armView,renderer.frame);
         const end=arm.userData.end??geometry.index.count;
         geometry.setDrawRange(start,end-start);
+        unis.flipX.value=-side;
         unis.bones.value=palette;unis.albedo.value=paint.map;unis.tone.value=tone;unis.tint.value=tint;
         material.uniformsNeedUpdate=true;
       };
@@ -169,13 +196,14 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
       piece.frustumCulled=false;piece.visible=false;
       piece.onBeforeRender=(renderer,scene,camera,geometry,material)=>{
         const g=gears[piece.userData.id];
+        unis.flipX.value=1;
         unis.bones.value=palette;unis.albedo.value=g.paint.map;unis.alloy.value=g.alloy;
         material.uniformsNeedUpdate=true;
       };
       arm.add(piece);worn.push(piece);
       arm.visible=id===handId;
       arms.add(arm);meshes.push(arm);return arm;
-    },source);
+    },source,true);
     swimmers[id]={rig,meshes,worn,paint,plain:source.plainIndexCount};
     dressWrists();
   }
@@ -229,22 +257,13 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     const flat=new T.DataTexture(Uint8Array.from([...tone.map(v=>Math.round(v*255)),255]),1,1,T.RGBAFormat);
     flat.needsUpdate=true;
     const paint={map:flat},blob=new Blob([image.bytes],{type:image.type});
-    const show=picture=>{
+    const map=new T.Texture();
+    map.flipY=false;map.anisotropy=4;
+    decode(blob,map).then(picture=>{
       if(disposed){picture.close?.();return;}
-      const map=new T.Texture(picture);
-      map.flipY=false;map.anisotropy=4;map.needsUpdate=true;
+      install(map,blob,picture);
       paint.map=map;flat.dispose();invalidate();
-    };
-    const fallback=()=>{
-      if(disposed)return;
-      const picture=new Image(),url=URL.createObjectURL(blob);
-      picture.onload=()=>{URL.revokeObjectURL(url);show(picture);};
-      picture.onerror=()=>URL.revokeObjectURL(url);
-      picture.src=url;
-    };
-    if(typeof createImageBitmap==='function')
-      createImageBitmap(blob,{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'}).then(show,fallback);
-    else fallback();
+    },e=>console.warn(e));
     return paint;
   }
   // An unknown or empty id leaves the nails bare.
@@ -266,42 +285,62 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     renderer.setRenderTarget(contact);renderer.clear();renderer.render(arms,camera);
     arms.overrideMaterial=null;
   }
-  const legs=require('./kick.js').makeKick(T,add);
+  const kickMat=mat(S.roomVert(false),S.roomFrag(false));
+  const legs=require('./kick.js').makeKick(T,g=>add(g,kickMat));
   // Billboards have a spherical normal and a world-space trajectory.
   function waterEntry(){
-    const g=billboards(T,COUNT);
-    const born=new T.Float32BufferAttribute(new Float32Array(COUNT*16),4);
-    const vel=new T.Float32BufferAttribute(new Float32Array(COUNT*16),4);
-    const marks=new Float64Array(COUNT).fill(-100);
+    // Each particle owns one origin and velocity, shared by all four corners.
+    const g=billboards(T,1);
+    g.isInstancedBufferGeometry=true;g.instanceCount=0;
+    const born=new T.InstancedBufferAttribute(new Float32Array(COUNT*4),4);
+    const vel=new T.InstancedBufferAttribute(new Float32Array(COUNT*4),4);
     g.setAttribute('origin',born);g.setAttribute('velocity',vel);
     const obj=new T.Mesh(g,mat(S.sprayVert,S.sprayFrag,false));obj.frustumCulled=false;
     spray.add(obj);
-    return particles=>{
-      let dirty=false,alive=false;
-      for(let j=0;j<COUNT;j++){
-        const a=particles[j];
-        if(unis.now.value-a.birth<1.28)alive=true;
-        if(marks[j]===a.birth)continue;
-        marks[j]=a.birth;dirty=true;
-        for(let k=j*4;k<j*4+4;k++){
-          born.setXYZW(k,a.x||0,a.y||0,a.z||0,a.birth);
-          vel.setXYZW(k,a.vx||0,a.vy||0,a.vz||0,a.radius||0);
-        }
+    let pool,epoch,cursor,last;
+    return field=>{
+      if(pool!==field||epoch!==field.epoch){
+        pool=field;epoch=field.epoch;cursor=0;last=-Infinity;
       }
-      obj.visible=alive;
-      if(dirty)vel.needsUpdate=born.needsUpdate=true;
-      return alive;
+      const end=field.births;
+      if(cursor!==end){
+        for(let i=Math.max(cursor,end-COUNT);i<end;i++){
+          const j=i%COUNT,a=field.particles[j];
+          born.setXYZW(j,a.x,a.y,a.z,a.birth);
+          vel.setXYZW(j,a.vx,a.vy,a.vz,a.radius);
+          last=Math.max(last,a.birth);
+        }
+        vel.needsUpdate=born.needsUpdate=true;cursor=end;
+      }
+      g.instanceCount=Math.min(COUNT,end);
+      return obj.visible=unis.now.value-last<1.28;
     };
   }
   const droplets=waterEntry();
+  // Project each bead's complete footprint, including the curved trail,
+  // onto 16 columns and 16 rows. A pixel only tests their intersection.
+  function lensDrops(beads){
+    const {droplets,dropZones}=data;
+    dropZones.fill(0);
+    for(let i=0;i<beads.length;i++){
+      const d=beads[i];
+      if(d.a<.001)continue;
+      const k=i*4,bit=1<<i,r=Math.max(.0001,d.r),rx=1.28*r*data.lens.y/data.lens.x;
+      droplets[k]=d.x;droplets[k+1]=d.y;droplets[k+2]=d.r;droplets[k+3]=d.a;
+      const left=Math.max(0,Math.floor((d.x-rx)*16)),right=Math.min(15,Math.floor((d.x+rx)*16));
+      const bottom=Math.max(0,Math.floor((d.y-1.56*r)*16)),top=Math.min(15,Math.floor((d.y+8.85*r)*16));
+      for(let x=left;x<=right;x++)dropZones[x]|=bit;
+      for(let y=bottom;y<=top;y++)dropZones[y+16]|=bit;
+    }
+  }
   const glints=require('./gleam.js').makeGleam(T,mat);
   const lanterns=require('./night.js').lanterns(T,mat);
   const regatta=require('./regatta.js').regatta(T,mat,S.root);
-  // Start linking the opening bay while its images and mesh decode. The dummy
-  // mesh groups only the fullscreen and geometry programs. It is never drawn.
-  if(bay&&renderer.extensions.has('KHR_parallel_shader_compile')){
-    renderer.compile(new T.Mesh(fsGeom,[tiles,water,sky,post,blur,shadow]),camera,scene);
-    renderer.compile(bay.night?lanterns.layer:regatta.layer,camera);
+  // Start linking the opening bay while its images and mesh decode.
+  if(bay){
+    prepareVenue(BAY);
+    for(const m of [post,radiance,blur,shadow,kickMat])renderer.compile(m);
+    for(const mesh of (bay.night?lanterns:regatta).layer.children)renderer.compile(mesh.material);
   }
   const swimmersBelow=require('./companions.js').companions(T,mat);
   let glinting=false,following=false;
@@ -347,8 +386,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     invalidate();
   }
   function quad(pass,target){
-    renderer.setRenderTarget(target);tri.material=pass;
-    renderer.render(screen,flat);
+    renderer.setRenderTarget(target);renderer.fullscreen(pass);
   }
   const at=(a,b)=>a+(b-a)*arrival;
   function view(state,refl){
@@ -364,13 +402,13 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     data.look.setFromMatrixColumn(camera.matrixWorld,2).negate();
     data.rightV.setFromMatrixColumn(camera.matrixWorld,0);
     data.upV.setFromMatrixColumn(camera.matrixWorld,1);
+    renderer.setView(data,unis,camera);
     if(trimRoom)trimRoom(camera,refl);
     renderer.setRenderTarget(refl?mirrorMap:baseMap);renderer.clear();
     if(state.reef){reef.place(state,refl,camera);renderer.render(reef.layer,camera);}
     else renderer.render(scene,camera);
     if(arms.visible){armView.prepare(camera,refl);renderer.render(arms,camera);}
-    tri.material=state.reef?reef.sky:sky;
-    renderer.render(screen,flat);
+    renderer.fullscreen(state.reef?reef.sky:active.sky);
     if(state.reef)renderer.render(reef.animals,camera);
     if(following&&(!refl||camera.position.y>=0))renderer.render(swimmersBelow.layer,camera);
     if(venue.id===BAY.id)renderer.render(unis.night.value?lanterns.layer:regatta.layer,camera);
@@ -378,9 +416,14 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
   }
   let lastFrame=null,backdrop=-1,revision=-1;
   function invalidate(){backdrop=-1;lastFrame=null;}
-  function restore(){
+  function pictures(){
+    return [...Object.values(textures),...Object.values(swimmers).map(s=>s.paint.map),
+      ...Object.values(gears).map(g=>g.paint.map)];
+  }
+  async function restore(){
+    renderer.reset();
+    await Promise.all(pictures().map(restoreImage));
     // Render targets have lost their contents, including the static venue shadow.
-    renderer.autoClear=false;renderer.setClearColor(0,0);
     revision=-1;venue=null;solarNight=-1;invalidate();
   }
   function draw(s){
@@ -390,9 +433,10 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     // A paused pool does not change: one frame is enough.
     if(lastFrame===s.time&&venue===s.venue&&s.stage==='paused')return;
     const redraw=!gallery||venue!==s.venue||backdrop<0||s.time<backdrop||s.time-backdrop>=.049;
+    renderer.beginFrame();
     lastFrame=s.time;
     const time=s.time;unis.now.value=time;
-    unis.mineral.value=textures.mineral.image?textures.mineral:stoneMap;
+    unis.mineral.value=textures.mineral.asset?textures.mineral:stoneMap;
     useVenue(s);
     unis.night.value=(s.reef?s.club.ledger.tide:venue.id===BAY.id&&s.club.ledger.night)?1:0;
     if(venue.id===BAY.id){
@@ -426,15 +470,13 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
       data.fieldInfo.set(field.texture(),field.S/field.N,.5/field.N);
       waterMap.needsUpdate=true;
     }
-    for(let i=0;i<s.beads.length;i++){
-      const d=s.beads[i];data.droplets[i].set(d.x,d.y,d.r,d.a);
-    }
+    lensDrops(s.beads);
     unis.glint.value=s.glint;
     unis.wash.value=Math.min(5,s.time-s.emerged);
     unis.speed.value=s.speed;
-    const hasSpray=droplets(field.particles);
+    const hasSpray=droplets(field);
     glinting=glints.update(s);
-    following=(s.club.ledger.fish===2||!!textures.koi.image)&&swimmersBelow.update(s,unis);
+    following=(s.club.ledger.fish===2||!!textures.koi.asset)&&swimmersBelow.update(s,unis);
     legs(s);
     // The chosen hand is fetched on demand; until its mesh arrives there is nothing to pose.
     arms.visible=arrival<.72&&s.photo?.hands!==false&&!!swimmers[handId];
@@ -447,16 +489,16 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     if(redraw){
       view(s,true);view(s,false);
       backdrop=gallery?s.time:-1;
-    }
-    quad(water,mainMap);
+    }else renderer.setView(data,unis,camera);
+    quad(active.water,mainMap);
     if(hasSpray||rain.visible){
       // The first blur target is a temporary refraction buffer until bloom.
-      if(hasSpray)quad(copy,soft);
+      if(hasSpray)renderer.copy(mainMap,soft);
       renderer.setRenderTarget(mainMap);renderer.render(spray,camera);
     }
-    unis.source.value=mainMap.texture;unis.first.value=1;
-    data.stepUV.set(4/W,0);quad(blur,soft);
-    unis.source.value=soft.texture;unis.first.value=0;
+    unis.source.value=mainMap.texture;
+    data.stepUV.set(4/W,0);quad(radiance,soft);
+    unis.source.value=soft.texture;
     data.stepUV.set(0,4/H);quad(blur,glow);
     unis.source.value=glow.texture;
     data.stepUV.set(16/W,0);quad(blur,haloA);
@@ -464,24 +506,22 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     data.stepUV.set(0,16/H);quad(blur,halation);
     quad(post,null);
   }
-  // Remove Three's per-resource listeners while they still refer to the
-  // lost context. Retain the images and vertex data for the restored one.
+  // Release bindings for the lost context. Keep compressed sources and mesh data.
   function releaseGPU(){
-    for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...Object.values(textures),fsGeom,emptyGeom,...mats,blank,...Object.values(swimmers).map(s=>s.paint.map),...Object.values(gears).flatMap(g=>[g.paint.map,...Object.values(g.shapes)])])x.dispose();
+    for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...pictures(),emptyGeom,...mats,blank,...Object.values(gears).flatMap(g=>Object.values(g.shapes))])x.dispose();
     for(const layer of [scene,arms,spray])layer.traverse(obj=>{if(obj.geometry)obj.geometry.dispose();});
     reef?.dispose();glints.dispose();swimmersBelow.dispose();lanterns.dispose();regatta.dispose();
   }
   function destroy(){
     disposed=true;
     releaseGPU();
-    for(const row of [...Object.values(swimmers),...Object.values(gears)])row.paint.map.image?.close?.();
-    for(const tex of Object.values(textures))if(tex.image&&tex.image.close)tex.image.close();
+    for(const tex of pictures())evict(tex);
     renderer.dispose();
   }
   function capture(s,mark){
     const frame=()=>{invalidate();draw(s);return renderer.domElement;};
     return mark&&s.photo&&s.reef&&reef?reef.portrait(s,frame,mark):frame();
   }
-  return {resize,draw,capture,lens:data.lens,prepareReef,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,releaseGPU,restore,destroy};
+  return {resize,draw,capture,lens:data.lens,prepareVenue,prepareReef,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,releaseGPU,restore,destroy};
 }
 module.exports={makeRenderer};

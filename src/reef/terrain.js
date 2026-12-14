@@ -3,6 +3,7 @@ const {builder,tone,times,plus,ring,mix,sequence,TAU}=require('./geometry.js');
 const {boathouse,boats}=require('./harbour.js');
 const {beacon,lightstation}=require('./headland.js');
 const {REEF}=require('../venues.js');
+const {plant}=require('./flora.js');
 const {PI,sin,cos,abs,pow}=Math;
 const R=REEF.length/TAU;
 const cut=n=>Math.min(1,Math.max(0,n));
@@ -17,11 +18,57 @@ function ground(r,a){
   return t*(.201+cut(-t*.17)*.19+deep*.28)+.215*sin(t*1.4)*sin(8*a)-Math.max(0,r-R-2.6)*.49;
 }
 
+// A diving swimmer can see under the outer foot of the arch. Continue
+// the headland down the slope, overlapping the seabed at every azimuth.
+function footing(surface,crag,r,a,across,along){
+  const centre=ring(r,a,0);
+  function ledge(u,v){
+    const t=TAU*u;
+    const seam=.112*cos(5*t+2*v)+.097*sin(t*7-3*v)+.056*sin(t*11+v*9.);
+    const radius=(.83+.46*(1-v)+seam+.047*cos(23*v+t))*Math.min(1,(1-v)*7.6);
+    const x=across*radius*cos(t),z=along*radius*sin(t);
+    const p=plus(centre,x*cos(a)+z*sin(a),0,z*cos(a)-x*sin(a));
+    const bed=ground(Math.hypot(p[0],p[2]),-Math.atan2(p[2],p[0]));
+    p[1]=mix(Math.min(bed-1.4,-3.65),-.33,v)+.24*sin(t*6.-v*3.)*sin(PI*v);
+    return p;
+  }
+  surface(1,0x927a63,30,11,ledge);
+  if(r<R)return;
+  // Break up the outer face with partly embedded shelves. Root the fans
+  // in these ledges so neither the current nor a low camera exposes a gap.
+  const rand=sequence(1741);
+  for(let i=0;i<13;i++){
+    const direction=.27+.46*(i+.5)/13,angle=direction*TAU-a;
+    const p=ledge(direction,.62+.23*rand()),w=.73+.81*rand();
+    crag(p,w,.42+.56*rand(),w*.93,0x936c58,5,1,rand()*TAU);
+    if(i%3===1)continue;
+    const h=Math.min(-p[1]-.39,.76+rand()*.91);
+    surface(22,i%2?0xf3574d:0xff9e52,3,3,(u,v)=>{
+      const across=h*(u-.5),out=.76*w+v*h*.24;
+      return plus(p,out*cos(angle)-across*sin(angle),h*v+.1,out*sin(angle)+across*cos(angle));
+    });
+  }
+}
+
 // Keep landmarks in separate batches so the renderer can skip the ones behind the swimmer.
 function* land(T){
-  const b=builder(T),{rod,oval,surface}=b,random=sequence(1939460851);
+  const b=builder(T),{surface}=b,random=sequence(1939460851);
+  const leaves=sequence(45761);
+  function scrub(p,h,w,light=.9){
+    const flip=leaves()<.5?-1:1;
+    plant(surface,p,2,h,w*flip,light*(.76+.48*leaves()));
+  }
+  function vine(p,h,w){
+    plant(surface,p,3,h,w*(leaves()<.5?-1:1),.77+leaves()*.51);
+  }
   function crag(p,width,height,depth,tint,density=8,rock=1,twist=random()*6.28){
-    const cols=density,rows=Math.max(4,Math.floor(density*.64));
+    if(rock===4){
+      const base=plus(p,0,-height*.52,0);
+      scrub(base,height*1.84,width/height*.91);
+      if(height>1.)scrub(plus(base,.47*width,-.23,.31*depth),height*1.21,width/height,.71);
+      return;
+    }
+    const cols=density+2,rows=Math.max(5,Math.floor(density*.78));
     surface(rock,tint,cols,rows,(u,v)=>{
       const a=u*TAU,t=(v-.5)*PI;
       const joint=.103*sin(4*a+twist+.9*sin(5*t))+.15*cos(7*a+3*v)+.09*sin(t*9.+a*3+twist);
@@ -80,50 +127,34 @@ function* land(T){
     crag(ring(r,a,ground(r,a)),sz,sz*(.41+random()),sz*.94,0xa19274,7);
   }
   yield b.finish();
-  function shrubs(){
-    const rand=sequence(45761);
-    for(let i=0;i<212;i++){
-      const a=TAU*rand(),r=shore(a)-rand()*1.8-.24;
-      const base=ring(r,a,ground(r,a)-.09),h=.48+rand()**2*1.38;
-      for(let j=0;j<8;j++){
-        const th=2.4*j+5*a,dx=cos(th),dz=sin(th),lift=.42+rand()*.93,span=h*(.24+.62*rand());
-        const w=h*(.11+.16*rand());
-        const green=times(tone(j%2?0x619337:0x46732c),.47+rand()*.97);
-        surface(11,green,1,2,(u,v)=>{
-          const t=w*(u*2-1),d=span*v;
-          return plus(base,d*dx-t*dz,h*v*(lift+.35-.53*v),d*dz+t*dx);
-        });
-      }
-    }
-  }
-  shrubs();yield b.finish();
-  function palm(p,h,angle){
-    const bend=(.14+random()*.29)*h;
-    const along=u=>plus(p,cos(angle)*u*u*bend,h*u,sin(angle)*u*u*bend);
-    const top=along(1);
-    surface(5,0x96603c,6,6,(u,v)=>plus(along(v),cos(u*TAU)*(.154-.071*v),0,sin(u*TAU)*(.154-.071*v)));
-    for(let j=0;j<12;j++){
-      const a=j*2.4+angle,c=cos(a),s=sin(a),len=h*(.39+.25*random());
-      const droop=1.31-.082*j+.23*random(),width=len*(.12+.05*random());
-      const green=times(tone(j>9?0x9ab83d:j%2?0x408332:0x397042),.76+random()*.52);
-      surface(3,green,2,6,(u,v)=>{
-        const dx=u*2-1,w=dx*width*pow(sin(v*PI),.66);
-        const d=len*v,y=d*(.86-droop*v)-abs(w)*.49+.054*h*sin(v*PI);
-        return plus(top,c*d-s*w,y,s*d+c*w);
-      });
-    }
-  }
-  for(let i=0;i<33;i++){
-    const a=i*TAU/33+random()*.106;
-    if(a>.37&&a<1.48)continue;
-    const r=shore(a)-.32-random()*3.25;
-    palm(ring(r,a,ground(r,a)-.38),3.15+random()*3.72,-a+(random()-.5)*1.75);
+  // Short shrubs in front, taller coconut palms behind. The cutouts
+  // rotate at their roots, so reflected and direct silhouettes agree.
+  for(let i=0;i<108;i++){
+    const a=TAU*leaves(),r=shore(a)-leaves()*2.06-.18;
+    scrub(ring(r,a,ground(r,a)-.18),.66+leaves()**2*1.26,.84+.62*leaves(),.81);
   }
   yield b.finish();
+  const palms=sequence(89179);
+  for(let i=0;i<33;i++){
+    const a=i*TAU/33+palms()*.106;
+    if(a>.37&&a<1.48)continue;
+    const r=shore(a)-.61-palms()*3.25;
+    const type=palms()<.5?0:1;
+    plant(surface,ring(r,a,ground(r,a)-.28),type,4.3+palms()*3.35,
+      (palms()<.5?1:-1)*(.77+palms()*.23),.86+.32*palms());
+  }
+  // Silhouettes at the seaward edge of the light station.
+  plant(surface,ring(12.65,.804,-.38),1,6.17,-.84,1.07);
+  plant(surface,ring(11.53,.661,-.29),0,5.02,.94,.89);
+  plant(surface,ring(12.11,.892,-.32),0,4.17,-.88,1.13);
+  yield b.finish();
   lightstation(b,crag);
+  footing(surface,crag,17.14,.999,3.11,3.44);
   yield b.finish();
   // Natural stone arch crossing the route, with a wide navigable opening.
   const bridge=1.61;
+  footing(surface,crag,R+9.02,bridge,4.56,4.14);
+  footing(surface,crag,R-8.65,bridge,3.86,3.72);
   surface(1,0xcbb28e,13,45,(u,v)=>{
     const a=v*PI,t=u*TAU,r=7.6+(.86+.311*sin(27*v)+.24*sin(47*v))*(.37+cos(t))*1.94;
     const w=r*cos(a),h=sin(a)*r*.78-.7;
@@ -134,9 +165,10 @@ function* land(T){
     const r=R+side*(7.6+random()*3.4);
     crag(ring(r,bridge+(random()-.5)*.15,.07),2.71,1.62+random()*1.83,2.6,0xbaa582,9);
   }
-  for(let k=0;k<19;k++){
+  for(let k=0;k<13;k++){
     const x=random()*2-1;
-    crag(ring(R+7.9*x,bridge,7*Math.sqrt(1-.7*x*x)-.67),.45+random(),.48+random()*.82,1.11,0x53792d,6,4);
+    const top=ring(R+7.9*x,bridge,6.55*Math.sqrt(1-.76*x*x)-.44);
+    scrub(top,.9+random()*.7,1.18);
   }
   // Weathered overhangs and low shrubs catch the sun above the opening.
   const stone=sequence(750);
@@ -146,16 +178,7 @@ function* land(T){
     const w=radius*cos(a),y=sin(a)*radius*.78-.82+stone()*.51,d=1.31+.47*stone();
     const base=plus(ring(R+w,bridge,y),d*sin(bridge),0,d*cos(bridge));
     crag(base,.39+stone()*.77,.37+stone()*.78,.56+.71*stone(),j%5?0xb1a087:0x548447,j%3?7:9,j%5?1:4);
-    if(j%3)continue;
-    for(let k=0;k<4;k++){
-      const lift=.32+stone()*1.24,local=plus(base,.79,-.16,stone()*.76-.38);
-      rod(10,0x376029,base,plus(local,0,.5,0),.019,.012,4);
-      surface(10,0x50852a,1,4,(u,v)=>plus(local,.29*v,.5-lift*v,.058*(u-.5)*(1.-v)));
-      for(let i=0;i<6;i++){
-        const t=i/6;
-        oval(10,i%2?0x3a742f:0x669339,plus(local,.29*t,.5-t*lift,i%2?-.052:.055),.077,.14,.081,3,2);
-      }
-    }
+    if(j%3===0)vine(plus(base,1.,.33,0),1.78+.71*stone(),1.);
   }
   yield b.finish();
   // The pier comes into view on the home stretch.

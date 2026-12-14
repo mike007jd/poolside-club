@@ -17,6 +17,7 @@ function inspect(T){
   let triangles=0;
   function check(g,water=false){
     const p=g.attributes.position;
+    if(water)assert(p.count<=65535,'each island patch must fit in a 16-bit batch');
     for(const name of ['position','normal','color','part','uv']){
       const a=g.getAttribute(name);
       assert(a.count===p.count&&a.array.every(Number.isFinite),name);
@@ -261,4 +262,4 @@ function verify(T,visit){
   console.log('Whalesong Isle',triangles,'triangles. Verified sign-in, single-finger dive, all six encounters, reload, lap reset and daily fairness');
 }
 module.exports=verify;
-if(require.main===module)verify(require('node:vm').runInNewContext(require('node:fs').readFileSync('libs/three.js','utf8')+';PoolThree'));
+if(require.main===module)verify(require('../tools/bundle.cjs').three());

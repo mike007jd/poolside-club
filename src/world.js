@@ -4,11 +4,9 @@ const {BAY,GARDEN,BATHS}=require('./venues.js');
 const R = Math.PI/180;
 const SUN=[Math.sin(17*R),Math.tan(4.3*R),-Math.cos(17*R)];
 
-// This tree-shaken Three build exposes Float32BufferAttribute. Its base
-// class accepts an existing typed array without copying or boxing its values.
+// Preserve the typed array views from the mesh decoder.
 function attribute(T,array,size){
-  const Attribute=T.BufferAttribute||Object.getPrototypeOf(T.Float32BufferAttribute);
-  return new Attribute(array,size);
+  return new T.BufferAttribute(array,size);
 }
 
 function makeWorld(buffer,venue=BAY){
@@ -128,12 +126,13 @@ function roomBatch(T,world){
   const tree=world.shoots.length?canopy(T,world.shoots,world.venue):null;
   const g=new T.BufferGeometry();
   for(const [name,a,n] of [['position',world.xyz,3],['normal',world.norm,3],['uv',world.uv,2],['kind',world.kind,1],['bakeUV',world.lm,2]]){
+    const Type=name==='kind'?Uint8Array:Float32Array;
     let values=a;
     if(tree){
       const b=tree.attributes[name].array;
-      values=new Float32Array(a.length+b.length);
+      values=new Type(a.length+b.length);
       values.set(a);values.set(b,a.length);
-    }
+    }else if(name==='kind')values=Uint8Array.from(a);
     g.setAttribute(name,attribute(T,values,n));
   }
   return {geometry:g,trim:orderByDepth(T,g,world,tree)};
@@ -189,8 +188,35 @@ function orderByDepth(T,g,world,tree){
     tips.sort((a,b)=>p[3*(leaves[a]+firstLeaf)]-p[3*(leaves[b]+firstLeaf)]);
     for(const offset of tips)run(leaves,offset,step,firstLeaf);
   }
-  g.setIndex(attribute(T,order,1));
+  // The room index also contains a short underwater-only copy. Preserve
+  // the full view's triangle order, especially at coplanar inlays.
+  const count=order.length;
+  let index=order;
+  if(world){
+    const wet=[];
+    for(let i=0;i<idx.length;i+=3){
+      const a=order[i],b=order[i+1],c=order[i+2];
+      if(Math.min(p[3*a+1],p[3*b+1],p[3*c+1])<.06)wet.push(a,b,c);
+    }
+    index=new Type(count+wet.length);
+    index.set(order);index.set(wet,count);
+    g.userData.bakeCount=count;
+  }
+  g.setIndex(attribute(T,index,1));
+  g.setDrawRange(0,count);
 
+  // Skip entire groups of adjacent runs when a camera looks away from
+  // the trees. Use the original boxes for the two visible boundaries.
+  const groups=[],span=12;
+  for(let i=0;i<runs.length;i+=span){
+    const b={...runs[i]},end=Math.min(runs.length,i+span);
+    for(let j=i+1;j<end;j++){
+      const r=runs[j];
+      b.x=Math.min(b.x,r.x);b.y=Math.min(b.y,r.y);b.z=Math.min(b.z,r.z);
+      b.X=Math.max(b.X,r.X);b.Y=Math.max(b.Y,r.Y);b.Z=Math.max(b.Z,r.Z);
+    }
+    groups.push(b);
+  }
   const clip=new T.Matrix4();
   const m=clip.elements;
   function outside(box,axis,sign){
@@ -202,8 +228,15 @@ function orderByDepth(T,g,world,tree){
     return outside(box,0,1)||outside(box,0,-1)||outside(box,1,1)||outside(box,1,-1)||outside(box,2,1);
   }
   function trim(camera,mirror){
+    if(world&&mirror&&camera.position.y>=0){
+      g.setDrawRange(count,index.length-count);
+      return;
+    }
     clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    let lo=0,hi=runs.length-1;
+    let first=0,last=groups.length-1;
+    while(first<=last&&hidden(groups[first],mirror,camera.position.y))first++;
+    while(last>first&&hidden(groups[last],mirror,camera.position.y))last--;
+    let lo=first*span,hi=Math.min((last+1)*span,runs.length)-1;
     while(lo<=hi&&hidden(runs[lo],mirror,camera.position.y))lo++;
     while(hi>=lo&&hidden(runs[hi],mirror,camera.position.y))hi--;
     if(hi<lo)g.setDrawRange(0,0);

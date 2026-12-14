@@ -10,12 +10,14 @@ function sequence(seed){
 }
 function builder(T){
   const xyz=[],tints=[],uv=[],ids=[],index=[];
-  // The surface can also supply a per-vertex linear colour, useful for foliage and shallow gradients.
+  // Optional fourth and fifth fields give per-vertex colour and atlas UV.
   function surface(id,color,cols,rows,at){
     const c=typeof color==='number'?tone(color):color;
     for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
       const k=ids.length,u=i/cols,v=j/rows,p=at(u,v,i,j),col=p[3]||c;
-      xyz.push(p[0],p[1],p[2]);tints.push(col[0],col[1],col[2]);uv.push(u,v);ids.push(id);
+      xyz.push(p[0],p[1],p[2]);tints.push(col[0],col[1],col[2]);
+      if(p[4])uv.push(p[4][0],p[4][1]);else uv.push(u,v);
+      ids.push(id);
       if(i&&j)index.push(k-cols-2,k-cols-1,k,k-cols-2,k,k-1);
     }
   }

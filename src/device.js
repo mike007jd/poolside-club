@@ -1,0 +1,383 @@
+'use strict';
+// The pool uses a fixed set of 2D samplers, indexed triangle meshes and
+// unlit fullscreen passes. Three still owns transforms, poses and geometry.
+// Keep program layouts, vertex bindings and texture units across passes.
+const {frustum}=require('./visibility.js');
+const {dropImage}=require('./bitmap.js');
+function createDevice(T,canvas){
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
+  if(!gl)throw Error('需要 WebGL 2');
+  const programs=new Map(),geometries=new Map(),images=new Map(),targets=new Map();
+  const bound=[],view=frustum(),center=new T.Vector3();
+  const frameData=new Float32Array(28);
+  let environment;
+  let current,active,depth,write,blend,fbo,w,h,aniso,maxAniso,parallel,multi,fallback,vertexArray;
+  function reset(){
+    current=null;depth=write=blend=fbo=null;active=-1;w=h=0;
+    vertexArray=null;
+    bound.length=0;
+    gl.depthFunc(gl.LEQUAL);
+    gl.clearColor(0,0,0,0);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+    environment=gl.createBuffer();
+    gl.bindBufferBase(gl.UNIFORM_BUFFER,0,environment);
+    gl.bufferData(gl.UNIFORM_BUFFER,frameData.byteLength,gl.DYNAMIC_DRAW);
+    aniso=gl.getExtension('EXT_texture_filter_anisotropic');
+    maxAniso=aniso?gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT):1;
+    parallel=gl.getExtension('KHR_parallel_shader_compile');
+    multi=gl.getExtension('WEBGL_multi_draw');
+    fallback=gl.createTexture();
+    bind(0,fallback);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+  }
+  function setView(data,u,camera){
+    view.prepare(camera,false);
+    data.eye.toArray(frameData);frameData[3]=u.now.value;
+    data.sun.toArray(frameData,4);frameData[7]=u.speed.value;
+    data.look.toArray(frameData,8);frameData[11]=u.wash.value;
+    data.rightV.toArray(frameData,12);data.upV.toArray(frameData,16);
+    data.fieldInfo.toArray(frameData,20);data.lens.toArray(frameData,24);
+    frameData[26]=u.night.value;frameData[27]=u.veil.value;
+    gl.bufferSubData(gl.UNIFORM_BUFFER,0,frameData);
+  }
+  function own(cache,item,data,remove){
+    cache.set(item,data);
+    function release(){
+      item.removeEventListener('dispose',release);
+      cache.delete(item);remove(data);
+    }
+    item.addEventListener('dispose',release);
+    return data;
+  }
+  function use(p){
+    if(current!==p){current=p;gl.useProgram(p.handle);}
+  }
+  function bind(unit,handle){
+    if(bound[unit]===handle)return;
+    if(active!==unit){active=unit;gl.activeTexture(gl.TEXTURE0+unit);}
+    bound[unit]=handle;gl.bindTexture(gl.TEXTURE_2D,handle);
+  }
+  function forget(tex){
+    for(let i=0;i<bound.length;i++)if(bound[i]===tex)bound[i]=null;
+    gl.deleteTexture(tex);
+  }
+  function allocate(tex,unit){
+    const t=gl.TEXTURE_2D,image=tex.image,handle=gl.createTexture();
+    bind(unit,handle);
+    const format=tex.format===T.RedFormat?gl.RED:tex.format===T.RGFormat?gl.RG:gl.RGBA;
+    const storage=tex.format===T.DepthFormat?gl.DEPTH_COMPONENT16:format===gl.RED?gl.R8:format===gl.RG?gl.RG8:gl.RGBA8;
+    const levels=tex.generateMipmaps?1+Math.floor(Math.log2(Math.max(image.width,image.height))):1;
+    gl.texStorage2D(t,levels,storage,image.width,image.height);
+    gl.texParameteri(t,gl.TEXTURE_WRAP_S,tex.wrapS===T.RepeatWrapping?gl.REPEAT:gl.CLAMP_TO_EDGE);
+    gl.texParameteri(t,gl.TEXTURE_WRAP_T,tex.wrapT===T.RepeatWrapping?gl.REPEAT:gl.CLAMP_TO_EDGE);
+    gl.texParameteri(t,gl.TEXTURE_MAG_FILTER,tex.magFilter===T.NearestFilter?gl.NEAREST:gl.LINEAR);
+    gl.texParameteri(t,gl.TEXTURE_MIN_FILTER,tex.minFilter===T.NearestFilter?gl.NEAREST:levels>1?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
+    if(aniso&&tex.anisotropy>1&&levels>1)gl.texParameterf(t,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(tex.anisotropy,maxAniso));
+    const imageGL={handle,format,levels,version:tex.isRenderTargetTexture?tex.version:-1};
+    return own(images,tex,imageGL,()=>forget(handle));
+  }
+  function sample(tex,unit){
+    let rec=images.get(tex);
+    if(!rec){
+      if(!tex.image){bind(unit,fallback);return;}
+      rec=allocate(tex,unit);
+    }
+    bind(unit,rec.handle);
+    if(rec.version===tex.version||tex.isRenderTargetTexture)return;
+    if(active!==unit){active=unit;gl.activeTexture(gl.TEXTURE0+unit);}
+    const t=gl.TEXTURE_2D,image=tex.image;
+    if(tex.isDataTexture){
+      gl.texSubImage2D(t,0,0,0,image.width,image.height,rec.format,gl.UNSIGNED_BYTE,image.data);
+    }else{
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,tex.flipY);
+      gl.texSubImage2D(t,0,0,0,rec.format,gl.UNSIGNED_BYTE,image);
+      if(tex.flipY)gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+      if(tex.asset)dropImage(tex);
+    }
+    if(rec.levels>1)gl.generateMipmap(t);
+    rec.version=tex.version;
+  }
+  function targetBuffer(rt){
+    const handle=gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER,handle);fbo=handle;
+    const img=images.get(rt.texture)||allocate(rt.texture,0);
+    const shadow=rt.texture.format===T.DepthFormat;
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,shadow?gl.DEPTH_ATTACHMENT:gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,img.handle,0);
+    if(shadow){gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);}
+    let z;
+    if(rt.depthBuffer&&!shadow){
+      z=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,z);
+      gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,rt.width,rt.height);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,z);
+    }
+    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('离屏缓冲创建失败');
+    return own(targets,rt,handle,()=>{
+      if(z)gl.deleteRenderbuffer(z);
+      gl.deleteFramebuffer(handle);rt.texture.dispose();
+      if(fbo===handle)fbo=null;
+    });
+  }
+  function setRenderTarget(rt){
+    const next=rt?(targets.get(rt)||targetBuffer(rt)):null;
+    if(fbo!==next){fbo=next;gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);}
+    const x=rt?rt.width:canvas.width,y=rt?rt.height:canvas.height;
+    if(w!==x||h!==y){gl.viewport(0,0,x,y);w=x;h=y;}
+  }
+  function clear(){
+    if(!write)gl.depthMask(write=true);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  }
+  function copy(source,target){
+    setRenderTarget(target);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,targets.get(source));
+    gl.blitFramebuffer(0,0,source.width,source.height,0,0,target.width,target.height,gl.COLOR_BUFFER_BIT,gl.LINEAR);
+  }
+  function setup(m){
+    if(depth!==m.depthTest){
+      depth=m.depthTest;if(depth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
+    }
+    if(write!==m.depthWrite)gl.depthMask(write=m.depthWrite);
+    if(blend!==m.blending){
+      blend=m.blending;
+      if(!blend)gl.disable(gl.BLEND);
+      else{
+        gl.enable(gl.BLEND);
+        if(blend===1)gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+        else if(blend===2)gl.blendFunc(gl.ONE,gl.ONE);
+        else gl.blendFuncSeparate(gl.ONE,gl.ONE,gl.ONE,gl.ZERO);
+      }
+    }
+  }
+  // Compile early when the host supports parallel linking. Inspect once, at first use.
+  function link(mat){
+    const handle=gl.createProgram();
+    function shader(stage,src){
+      const s=gl.createShader(stage);
+      gl.shaderSource(s,'#version 300 es\n'+src);gl.compileShader(s);
+      gl.attachShader(handle,s);gl.deleteShader(s);
+    }
+    shader(gl.VERTEX_SHADER,mat.vertexShader);shader(gl.FRAGMENT_SHADER,mat.fragmentShader);
+    gl.linkProgram(handle);
+    return own(programs,mat,{handle,ready:false},p=>{gl.deleteProgram(p.handle);if(current===p)current=null;});
+  }
+  // Unit numbers are shared across all programs. No single stage needs
+  // all of them at once. Keep static maps bound when switching passes.
+  const units={waveMap:0,solar:1,horizon:2,waterMap:3,baseMap:4,mirrorMap:5,mainMap:6,
+    glow:7,halation:8,underlay:9,handDepth:10,pores:11,albedo:12,mineral:13,
+    rockMap:14,bounce:15,finishMap:16,stoneMap:17,teakMap:18,dermis:19,
+    firMap:20,summits:21,cabins:22,fanMap:23,canopy:24,islets:25,yachts:26,
+    plaster:27,whaleSkin:28,koiSkin:29,source:30};
+  function inspect(p,m){
+    const id=p.handle;
+    if(!gl.getProgramParameter(id,gl.LINK_STATUS)){
+      throw Error('着色器编译失败 '+gl.getProgramInfoLog(id)+' '+gl.getAttachedShaders(id).map(s=>gl.getShaderInfoLog(s)).join('\n'));
+    }
+    const attrs=p.attrs=[],values=p.values=[],textures=p.textures=[];
+    // Only these cells can be changed by a per-mesh onBeforeRender.
+    const instance=p.instance={values:[],textures:[]};
+    for(let i=0,n=gl.getProgramParameter(id,gl.ACTIVE_ATTRIBUTES);i<n;i++){
+      const {name}=gl.getActiveAttrib(id,i);
+      const loc=gl.getAttribLocation(id,name);
+      if(loc>=0)attrs.push({name,loc});
+    }
+    for(let i=0,n=gl.getProgramParameter(id,gl.ACTIVE_UNIFORMS);i<n;i++){
+      const u=gl.getActiveUniform(id,i),name=u.name.replace(/\[0\]$/,''),loc=gl.getUniformLocation(id,u.name);
+      if(!loc)continue; // The environment block has no per-field locations.
+      if(name==='projectionMatrix'||name==='viewMatrix'||name==='modelMatrix'){
+        p[name]={loc,previous:new T.Matrix4(),sent:false};continue;
+      }
+      const cell=m.uniforms[name];if(!cell)throw Error('缺少着色器参数 '+name);
+      if(u.type===gl.SAMPLER_2D){
+        const unit=units[name];
+        if(unit==null)throw Error('缺少纹理单元 '+name);
+        if(name==='source'){p.source={cell,loc,unit:-1};continue;}
+        (name==='albedo'?instance.textures:textures).push({cell,unit});
+        gl.uniform1i(loc,unit);
+      }else{
+        const array=u.size>1&&u.type===gl.FLOAT_VEC4&&!(cell.value instanceof Float32Array)?new Float32Array(4*u.size):null;
+        const variable=name==='bones'||name==='flipX'||name==='alloy'||name==='transforms';
+        (variable?instance.values:values).push({cell,name,loc,type:u.type,array,
+          last:NaN,x:NaN,y:NaN,z:NaN,w:NaN,frame:-1});
+      }
+    }
+    p.ready=true;
+  }
+  const matrix=new Float32Array(16),palettes=new WeakMap();
+  function sendMatrix(u,x){
+    if(u.sent&&u.previous.equals(x))return;
+    u.sent=true;u.previous.copy(x);
+    gl.uniformMatrix4fv(u.loc,false,x.toArray(matrix));
+  }
+  function bones(u,x){
+    if(u.frame===frame&&u.last===x)return;
+    u.frame=frame;u.last=x;
+    let cached=palettes.get(x);
+    if(!cached){
+      cached={frame:-1,data:new Float32Array(x.length*16)};
+      palettes.set(x,cached);
+    }
+    // The contact, reflection and main views share one pose.
+    if(cached.frame!==frame){
+      cached.frame=frame;
+      for(let i=0;i<x.length;i++)x[i].toArray(cached.data,i*16);
+    }
+    gl.uniformMatrix4fv(u.loc,false,cached.data);
+  }
+  function upload(p){
+    if(p.source){
+      const s=p.source,tex=s.cell.value,unit=units[tex.name];
+      if(s.unit!==unit)gl.uniform1i(s.loc,s.unit=unit);
+      sample(tex,unit);
+    }
+    for(const {unit,cell} of p.textures)sample(cell.value,unit);
+    for(const u of p.values){
+      const x=u.cell.value,l=u.loc;
+      if(u.type===gl.FLOAT){
+        if(u.last!==x)gl.uniform1f(l,u.last=x);
+      }else if(u.type===gl.FLOAT_VEC2){
+        if(u.x!==x.x||u.y!==x.y)gl.uniform2f(l,u.x=x.x,u.y=x.y);
+      }else if(u.type===gl.FLOAT_VEC3){
+        if(u.x!==x.x||u.y!==x.y||u.z!==x.z)gl.uniform3f(l,u.x=x.x,u.y=x.y,u.z=x.z);
+      }else if(u.type===gl.FLOAT_VEC4){
+        if(u.array){
+          if(u.name==='alloy'&&u.last===x)continue;
+          u.last=x;
+          for(let i=0;i<x.length;i++)x[i].toArray(u.array,i*4);
+          gl.uniform4fv(l,u.array);
+        }else if(x instanceof Float32Array)gl.uniform4fv(l,x);
+        else if(u.x!==x.x||u.y!==x.y||u.z!==x.z||u.w!==x.w)gl.uniform4f(l,u.x=x.x,u.y=x.y,u.z=x.z,u.w=x.w);
+      }else if(u.type===gl.FLOAT_MAT4){
+        if(u.name==='bones')bones(u,x);
+        else gl.uniformMatrix4fv(l,false,x);
+      }
+    }
+  }
+  function buffer(type,attr){
+    const buf=gl.createBuffer(),a=attr.array;
+    gl.bindBuffer(type,buf);gl.bufferData(type,a,attr.isInstancedBufferAttribute?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);
+    const format=a instanceof Float32Array?gl.FLOAT:a instanceof Uint32Array?gl.UNSIGNED_INT:
+      a instanceof Int16Array?gl.SHORT:a instanceof Uint16Array?gl.UNSIGNED_SHORT:gl.UNSIGNED_BYTE;
+    return {buf,attr,format,version:attr.version};
+  }
+  function geometry(g){
+    gl.bindVertexArray(vertexArray=null);
+    const buffers={},updates=[];
+    for(const name in g.attributes){
+      const data=buffer(gl.ARRAY_BUFFER,g.attributes[name]);
+      buffers[name]=data;
+      if(data.attr.isInstancedBufferAttribute)updates.push(data);
+    }
+    const index=g.index?buffer(gl.ELEMENT_ARRAY_BUFFER,g.index):null,layouts=new Map();
+    return own(geometries,g,{buffers,index,layouts,updates},()=>{
+      for(const v of layouts.values())gl.deleteVertexArray(v);
+      for(const name in buffers)gl.deleteBuffer(buffers[name].buf);
+      if(index)gl.deleteBuffer(index.buf);
+    });
+  }
+  function layout(rec,p){
+    const vao=gl.createVertexArray();
+    gl.bindVertexArray(vertexArray=vao);
+    if(rec.index)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,rec.index.buf);
+    for(const {name,loc} of p.attrs){
+      const b=rec.buffers[name];
+      if(!b)continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER,b.buf);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc,b.attr.itemSize,b.format,b.attr.normalized,0,0);
+      if(b.attr.isInstancedBufferAttribute)gl.vertexAttribDivisor(loc,1);
+    }
+    rec.layouts.set(p,vao);
+  }
+  // A viewport triangle is generated from gl_VertexID. All fullscreen
+  // passes share the empty VAO, independent of scene graphs and cameras.
+  function fullscreen(m){
+    const p=programs.get(m)||link(m);
+    use(p);
+    if(!p.ready)inspect(p,m);
+    setup(m);upload(p);
+    if(vertexArray)gl.bindVertexArray(vertexArray=null);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+  }
+  function draw(mesh,scene,camera,m){
+    const g=mesh.geometry;
+    mesh.onBeforeRender(api,scene,camera,g,m);
+    const first=g.drawRange.start;
+    const count=Math.min(g.drawRange.count,(g.index||g.attributes.position).count-first);
+    if(count<=0)return;
+    const p=programs.get(m)||link(m);
+    use(p);
+    if(!p.ready)inspect(p,m);
+    if(m!==lastMat){
+      setup(m);
+      if(p.viewMatrix)sendMatrix(p.viewMatrix,camera.matrixWorldInverse);
+      if(p.projectionMatrix)sendMatrix(p.projectionMatrix,camera.projectionMatrix);
+      upload(p);
+    }
+    if((m.uniformsNeedUpdate||m!==lastMat)&&(p.instance.values.length||p.instance.textures.length))upload(p.instance);
+    lastMat=m;m.uniformsNeedUpdate=false;
+    if(p.modelMatrix)sendMatrix(p.modelMatrix,mesh.matrixWorld);
+    const rec=geometries.get(g)||geometry(g);
+    const vao=rec.layouts.get(p);
+    if(!vao)layout(rec,p);
+    else if(vao!==vertexArray)gl.bindVertexArray(vertexArray=vao);
+    for(const b of rec.updates){
+      if(b.version===b.attr.version)continue;
+      b.version=b.attr.version;
+      gl.bindBuffer(gl.ARRAY_BUFFER,b.buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,b.attr.array);
+    }
+    if(rec.index){
+      const offset=first*g.index.array.BYTES_PER_ELEMENT;
+      const r=g.userData.ranges;
+      if(r?.length){
+        if(r.length>1&&multi)multi.multiDrawElementsWEBGL(gl.TRIANGLES,r.counts,0,rec.index.format,r.offsets,0,r.length);
+        else for(let i=0;i<r.length;i++)gl.drawElements(gl.TRIANGLES,r.counts[i],rec.index.format,r.offsets[i]);
+      }else if(g.isInstancedBufferGeometry)gl.drawElementsInstanced(gl.TRIANGLES,count,rec.index.format,offset,g.instanceCount);
+      else gl.drawElements(gl.TRIANGLES,count,rec.index.format,offset);
+    }else gl.drawArrays(gl.TRIANGLES,first,count);
+  }
+  const opaque=[],transparent=[];
+  let lastMat,frame=0;
+  function gather(mesh,camera,stamp){
+    if(!mesh.visible)return;
+    // A patch or animal can enter only the second view. Update each
+    // visible transform on demand, including its visible ancestors.
+    if(mesh.poolFrame!==stamp){
+      mesh.updateWorldMatrix(false,false);
+      mesh.poolFrame=stamp;
+    }
+    const g=mesh.geometry;
+    if(g&&mesh.layers.test(camera.layers)){
+      if(mesh.frustumCulled){
+        if(!g.boundingSphere)g.computeBoundingSphere();
+        center.copy(g.boundingSphere.center).applyMatrix4(mesh.matrixWorld);
+        if(view.outside(center,g.boundingSphere.radius*mesh.matrixWorld.getMaxScaleOnAxis()))return;
+      }
+      (mesh.material.transparent?transparent:opaque).push(mesh);
+    }
+    const children=mesh.children;
+    for(let i=0;i<children.length;i++)gather(children[i],camera,stamp);
+  }
+  function render(scene,camera,baking=false){
+    if(!scene.visible)return;
+    lastMat=null;
+    opaque.length=transparent.length=0;
+    // A static sun bake can precede the movement of the island.
+    gather(scene,camera,baking?-frame:frame);
+    for(const m of opaque)draw(m,scene,camera,scene.overrideMaterial||m.material);
+    for(const m of transparent)draw(m,scene,camera,scene.overrideMaterial||m.material);
+  }
+  function compile(m){
+    if(parallel&&!programs.has(m)&&!gl.isContextLost())link(m);
+  }
+  function dispose(){
+    for(const cache of [geometries,programs,targets,images])for(const key of cache.keys())key.dispose();
+    gl.deleteBuffer(environment);gl.deleteTexture(fallback);
+  }
+  const api={domElement:canvas,setView,setRenderTarget,clear,copy,render,fullscreen,compile,dispose,reset,
+    get frame(){return frame;},
+    beginFrame(){frame++;},setSize(x,y){canvas.width=x;canvas.height=y;w=h=0;}};
+  reset();
+  return api;
+}
+module.exports={createDevice};

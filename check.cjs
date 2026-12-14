@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('assert');
 const {createGame,PACE}=require('./src/game-core.js');
+require('./tests/water.cjs')();
 const {createApp}=require('./src/app/controller.js');
 const model=require('./src/app/model.js');
 const events=[];
@@ -29,7 +30,8 @@ const mute=off=>{for(const k of ['music','ambient'])s.club.setSetting(k,!off);g.
 mute(true);events.length=0;
 tap(.21);step(180);assert(!s.ambient&&!s.music&&!events.length);
 mute(false);assert(s.ambient&&s.music);g.standby();g.startRound();g.startRound();
-const T=require('vm').runInNewContext(require('fs').readFileSync(require('path').join(__dirname,'libs/three.js'),'utf8')+';PoolThree');
+const T=require('./tools/bundle.cjs').three();
+assert.equal(T.WebGLRenderer,undefined,'offline portrait renderer in the game');
 const {dock,kick,cameraPitch}=require('./src/turn.js');
 const {joints}=require('./src/kick.js');
 const orientation=()=>new T.Quaternion().setFromEuler(new T.Euler(cameraPitch(s),-s.yaw,s.roll+s.twist,'YXZ'));
@@ -335,16 +337,29 @@ assert(tree.getIndex().array.every(i=>i<tree.getAttribute('position').count));
 {
   const batch=require('./src/world.js').roomBatch(T,world);
   const g=batch.geometry,camera=new T.PerspectiveCamera(67,2,.035,174);
-  assert.strictEqual(g.index.count,world.idx.length+tree.index.count);
+  const whole=world.idx.length+tree.index.count;
+  assert.strictEqual(g.drawRange.count,whole);
+  assert.strictEqual(g.userData.bakeCount,whole);
   assert(g.index.array.every(i=>i<g.attributes.position.count));
   for(const mirror of [true,false]){
     camera.position.set(0,mirror?-.14:.14,0);camera.updateMatrixWorld();
     batch.trim(camera,mirror);
     const {start,count}=g.drawRange;
-    assert(start>=0&&count>0&&start+count<=g.index.count&&count%3===0);
-    assert(count<.8*g.index.count,'湾中段应剔除视野外的树冠');
+    assert(start>=0&&count>0&&start+count<=whole&&count%3===0);
+    assert(count<.8*whole,'湾中段应剔除视野外的树冠');
     assert(g.index.array.subarray(start,start+count).some(i=>g.attributes.kind.getX(i)===1));
   }
+  batch.trim(camera,true);
+  assert.equal(g.drawRange.start,whole);
+  assert(g.drawRange.count>0&&g.drawRange.count<whole/8);
+  const under=g.index.array.subarray(whole);
+  const vertex=i=>g.attributes.position.getY(g.index.array[i]);
+  let n=0;
+  for(let i=0;i<whole;i+=3){
+    if(Math.min(vertex(i),vertex(i+1),vertex(i+2))>=.06)continue;
+    for(let j=0;j<3;j++)assert.equal(under[n++],g.index.array[i+j]);
+  }
+  assert.equal(under.length,n);
   g.dispose();
 }
 tree.dispose();
@@ -2516,7 +2531,7 @@ async function testStreams(){
       const mesh=new T.Mesh(geometry);
       rigs.push({geometry,palette,mesh});return mesh;
     },hands);
-    require('./tests/stroke.cjs')(T,swimmer,rigs,type);
+    require('./tests/stroke.cjs')(T,swimmer,rigs,type,hands);
     swimmer.update(g.s);
     for(const {geometry,palette} of rigs){
       const {position,rig,normal}=geometry.attributes;

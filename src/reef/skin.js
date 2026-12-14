@@ -53,6 +53,7 @@ void main(){
     float flap=sin(8.7*time-1.65*uv.y)*smoothstep(-.29,.87,sin(time*1.37+world[3].x*.1));
     float angle=.69*flap-.13;
     p.y+=abs(p.z)*sin(angle);p.z*=cos(angle);
+    n.yz=mat2(cos(angle),-sign(p.z)*sin(angle),sign(p.z)*sin(angle),cos(angle))*n.yz;
   }
   if(k>=50.&&k<60.){
     float phase=time*11.2+p.x*19.+world[3].x;
@@ -209,7 +210,18 @@ void main(){
   if(P.y<0.)c*=.84+.98*wave*wave;
   c+=vec3(.71,.89,1.)*(.57*gloss+.184*f);
   if(k>=50.&&k<52.)c+=base*.46;
-  if(k>=60.)c=base*(.56+.68*facing+.28*abs(n.y));
+  if(k>=60.){
+    if(k==60.){
+      float eyeDist=length(Q.xy-vec2(.227,.082));
+      base=mix(vec3(.013,.017,.019),base,smoothstep(.007,.016,eyeDist));
+      base*=mix(vec3(.52,.61,.68),vec3(1.),smoothstep(-.083,.036,Q.y));
+    }else{
+      float web=abs(fract(Tex.y*19.+.38*Tex.x)-.5);
+      base*=.84+.16*smoothstep(.0,.12,web);
+      base+=vec3(.42)*smoothstep(.56,.84,Tex.y)*smoothstep(.74,.97,Tex.x);
+    }
+    c=base*(.42+.72*facing+.24*abs(n.y));
+  }
 
   if(night>.5){
     c*=vec3(.21,.36,.58);

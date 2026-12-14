@@ -9,18 +9,28 @@ const {cameraYaw,cameraPitch}=require('../src/turn.js');
 
 // Compare the cheap joint bounds with actual skinned vertices on both
 // sides of the surface. A clipped triangle must miss one common plane.
-function visibility(T,rigs){
+function visibility(T,rigs,source){
   const view=frustum(),camera=new T.PerspectiveCamera(63,16/9,.012,200);
   const a=new T.Vector3(),b=new T.Vector3(),projected=new T.Vector3();
   const plain=rigs[1].geometry.index.count;
-  const hands=rigs.map(({geometry,palette,mesh})=>{
+  const shared=[];
+  const swimmer=require('../src/swimmer.js').makeSwimmer(T,(geometry,palette,side)=>{
+    const mesh=new T.Mesh(geometry);
+    shared.push({mesh,clip:palmRange(T,geometry,palette,plain,-side)});
+    return mesh;
+  },source,true);
+  assert.equal(shared[0].mesh.geometry,shared[1].mesh.geometry);
+  const hands=rigs.map(({geometry,palette,mesh},index)=>{
     const g=geometry.clone(),{position,rig}=g.attributes;
     const clip=palmRange(T,g,palette,plain),idx=g.index.array;
     assert.deepEqual(idx.subarray(plain),geometry.index.array.subarray(plain),'腕带顺序不能改变');
     let palm;
-    return mirror=>{
+    return (mirror,frame)=>{
       mesh.updateMatrixWorld();
       const start=clip(mesh.matrixWorld,view);
+      const other=shared[index];
+      other.mesh.updateMatrixWorld();
+      assert.equal(other.clip(other.mesh.matrixWorld,view,frame),start,'共享网格的左右手裁剪范围须与独立网格相同');
       if(!start)return false;
       assert(start<plain&&start%3===0);
       palm??=new Set(idx.subarray(0,start));
@@ -38,14 +48,15 @@ function visibility(T,rigs){
       return true;
     };
   });
-  let clipped=0,drawn=0;
+  let clipped=0,drawn=0,frame=0;
   return s=>{
     if(!s)return assert(clipped&&drawn);
+    swimmer.update(s);frame++;
     for(const sign of [1,-1]){
       camera.position.set(s.x,s.y*sign,s.z);
       camera.rotation.set(cameraPitch(s)*sign,-cameraYaw(s),(s.roll+s.twist)*sign,'YXZ');
       camera.updateMatrixWorld();view.prepare(camera,sign<0);
-      for(const test of hands)if(test(sign<0))clipped++;else drawn++;
+      for(const test of hands)if(test(sign<0,frame))clipped++;else drawn++;
     }
   };
 }
@@ -69,7 +80,7 @@ function fingerBounds(T,{geometry,palette,mesh}){
   };
 }
 
-module.exports=function stroke(T,swimmer,rigs,type){
+module.exports=function stroke(T,swimmer,rigs,type,source){
   const {position,rig}=rigs[0].geometry.attributes;
   let hinge=0,upper=0;
   for(let j=0;j<position.count;j++){
@@ -84,7 +95,7 @@ module.exports=function stroke(T,swimmer,rigs,type){
   const s=game.s;
   s.club.setHand(type);
   game.standby();
-  const checkView=visibility(T,rigs);
+  const checkView=visibility(T,rigs,source);
   const tip=rigs.map(r=>fingerBounds(T,r));
   let high=0,catchWater=0,entries=0,turn=false,tuck=false,glide=false;
   for(let i=0;i<1900;i++){
