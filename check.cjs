@@ -485,7 +485,7 @@ function fakeScreens(extra={}){
     createHud:require('./src/app/hud.js').createHud,
     updateHud(node,d){node.d=d;calls.updates++;},
     hudFeedback(node,f){calls.fx.push(f);},
-    patchHud:undefined,updateLobby:undefined,updateTopup:undefined,updateLoading:undefined,...extra
+    patchHud:undefined,updateLobby:undefined,updateTopup:undefined,updateTaskClock:undefined,updateLoading:undefined,...extra
   };
   const screens=new Proxy({},{get:(o,k)=>k in special?special[k]:d=>{calls.renders[k]=(calls.renders[k]||0)+1;return {screen:k,d};}});
   return {screens,calls};
@@ -2194,6 +2194,21 @@ async function testApp(){
   const shows=t.ui.shows;
   c.add(1000);t.app.frame();assert(t.ui.shows===shows,'the countdown alone does not rebuild the lobby every second');
   c.add(2400000);t.app.frame();assert(t.layer('base').d.chest.state==='ad');
+
+  // The reset timer must never discard the task button under a held finger.
+  // Changing tabs or rolling the Beijing day still replaces the actual list.
+  {
+    const w=clock(),user=createClub({now:w.now,load:()=>({v:SAVE,hand:'male',stats:SEASONED}),showAd:()=>true});
+    const ticks=[],a=visit(user,{host:{now:w.now},screens:{updateTaskClock(node,d){ticks.push(d.resetSeconds);}}});
+    a.press('open','tasks');
+    const daily=a.layer('panel'),sec=daily.d.resetSeconds;
+    w.add(1000);a.app.frame();w.add(1000);a.app.frame();
+    assert.equal(a.layer('panel'),daily);
+    assert.deepEqual(ticks,[sec-1,sec-2]);
+    a.press('tab','weekly');const week=a.layer('panel');assert.notEqual(week,daily);
+    w.add(1000);a.app.frame();assert.equal(a.layer('panel'),week);
+    w.add(86400000);a.app.frame();assert.notEqual(a.layer('panel'),week);
+  }
 
   // Three minutes in the pool: the interstitial follows the leave and the settlement can then be doubled.
   const shown=[];

@@ -268,7 +268,7 @@ function tasks(club,{tab='daily',now=Date.now()}={}){
   const list=t[kind].map(row),count=k=>t[k].filter(x=>x.done&&!x.claimed).length;
   return {
     tabs:[{id:'daily',name:'每日',badge:count('daily')+t.chests.filter(c=>c.open&&!c.claimed).length},{id:'weekly',name:'每周',badge:count('weekly')}],
-    tab:kind,resetSeconds:kind==='daily'?untilTomorrow(now):untilNextWeek(now),
+    tab:kind,day:club.today,resetSeconds:kind==='daily'?untilTomorrow(now):untilNextWeek(now),
     swapsLeft:list.some(x=>x.swap)?t.swapLeft:0,
     // 活跃度只来自每日任务，宝箱每天重置；每周任务没有自己的活跃度。
     activity:{value:t.activity,max:100,nodes:t.chests.map((c,i)=>({at:c.at,tier:[0,0,1,1,2][i]||0,

@@ -67,8 +67,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       name=failed?'renderLoadFail':'renderLoading';
       data=failed?{title:'界面载入中断',act:'retry-panels',cancel:'返回',cancelAct:'close'}:{text:'正在打开',cancelAct:'close'};
     }
-    const key=name?name+'\n'+JSON.stringify(data):'';
-    if(shown[layer]===key)return;
+    // Keep the same buttons and scroll position throughout the countdown.
+    // A real change to the day, tab or claim state still renders the panel.
+    const taskClock=name==='renderTasks'&&screens.updateTaskClock;
+    const key=name?name+'\n'+JSON.stringify(taskClock?{...data,resetSeconds:undefined}:data):'';
+    if(shown[layer]===key){
+      if(taskClock)taskClock(nodes[layer],data);
+      return;
+    }
     shown[layer]=key;
     const patch=name&&PATCH[name]&&drawn[layer]===name&&nodes[layer]&&screens[PATCH[name]];
     if(patch&&patch(nodes[layer],data))return;
@@ -804,6 +810,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         claimOrDouble('活跃宝箱',c.reward,'task_double',{at:+arg},()=>club.claimChest(+arg));
       },
       swap(arg){
+        if(club.today!==day)return say('今日任务已刷新，请重新选择');
         const [kind,slot]=String(arg).split(':');
         if(kind==='daily')ad('task_swap',{slot:+slot},r=>say(r&&r.swapped?'换了一条新任务':'没有别的任务可换',r&&r.swapped?'good':''));
       },

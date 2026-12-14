@@ -28,6 +28,11 @@ function task(t,swaps){
 <span class="trow-side">${side}</span></li>`;
 }
 
+const resetText=d=>(d.tab==='weekly'?'本周任务 · ':'')+clock(d.resetSeconds)+' 后刷新';
+export function updateTaskClock(node,d){
+  const label=node.querySelector('.tact-reset'),text=resetText(d);
+  if(label.textContent!==text)label.textContent=text;
+}
 export function renderTasks(d){
   const a=d.activity,RANK={claim:0,doing:1,done:2},daily=d.tab!=='weekly'&&a&&a.nodes;
   return el(board({
@@ -36,8 +41,8 @@ export function renderTasks(d){
     body:`${daily?`<div class="tact">
   <div class="tact-score">${icon('bolt')}<b class="n">${a.value}<i>/${a.max}</i></b></div>
   <div class="tact-track"><span class="bar"><i class="bar-fill" style="width:${pct(a.value,a.max)}"></i></span>${a.nodes.map(n=>node(n,a.max)).join('')}</div>
-  <span class="tact-reset n">${clock(d.resetSeconds)} 后刷新</span>
-</div>`:`<div class="tweek"><span class="tact-reset n">本周任务 · ${clock(d.resetSeconds)} 后刷新</span></div>`}
+  <span class="tact-reset n">${resetText(d)}</span>
+</div>`:`<div class="tweek"><span class="tact-reset n">${resetText(d)}</span></div>`}
 <ul class="tlist scroll">${d.list.slice().sort((x,y)=>RANK[x.state]-RANK[y.state]).map(t=>task(t,d.swapsLeft)).join('')}</ul>`
   }));
 }
