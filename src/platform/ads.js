@@ -1,11 +1,10 @@
 'use strict';
-// 广告宿主。按类型选路：window.PoolsideAds 桥 > TapTap 全局 tap > Google adBreak。
+// TapTap H5 使用宿主的横屏激励视频。其他渠道走 PoolsideAds 桥或 Google adBreak。
 // show() 不能开播时同步返回 false；能开播时返回 Promise，只有明确的完成回调才 resolve(true)
 // （插屏是展示过并关闭）。同一时间只有一个请求；busy 变化时调用 changed()，由宿主页暂停或恢复游戏与音频。
 //
 // env: {
 //   win        window 或测试替身（PoolsideAds / tap / adBreak / setTimeout / clearTimeout / add/removeEventListener）
-//   tapEnabled 该应用已在 TapTap 开通广告变现。H5 激励视频只传横屏方向。
 //   blocked()  竖屏、页面隐藏或已销毁时为 true：不开播
 //   closed()   已销毁：即使完成也不发奖
 //   changed()  busy 变化
@@ -22,24 +21,27 @@ function errorCode(err){
 }
 // 审核、停用及无填充不是素材尚未就绪，无需立刻重复请求。
 const terminalTapError=code=>code>=1004&&code<=1008;
-function createAds({win,tapEnabled=false,event=()=>{},blocked=()=>false,closed=()=>false,changed=()=>{},own=()=>false}){
+function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=()=>{},own=()=>false}){
   let busy=false,cancel=null,lastFailure='';
   const bridgeFn=type=>type==='interstitial'?'showInterstitial':'showRewarded';
   function route(type){
     const host=win.PoolsideAds,tap=win.tap;
+    if(typeof tap?.createRewardedVideoAd==='function')return type==='rewarded'?'tap':null;
     if(host&&typeof host[bridgeFn(type)]==='function')return 'bridge';
-    if(tapEnabled&&type==='rewarded'&&typeof tap?.createRewardedVideoAd==='function')return 'tap';
     if(typeof win.adBreak==='function')return 'adbreak';
     return null;
   }
 
   // TapTap 广告组件是单例（多次 create 返回同一实例），onClose/onError 只注册一次，
-  // 回调交给当前请求 slot.req。超时只放开游戏，slot 保持占用直到这次播放真正收尾，
+  // 回调交给当前请求 slot.req。已弹出的视频超时只放开游戏，等这次播放真正收尾，
   // 迟到的 isEnded:true 不会算到下一次请求上。
   let tapSlot;
   function slot(){
-    if(tapSlot)return tapSlot;
-    const s={ad:win.tap.createRewardedVideoAd({orientation:'landscape'}),req:null};
+    const host=win.tap;
+    if(tapSlot?.host===host)return tapSlot;
+    const ad=host.createRewardedVideoAd({orientation:'landscape'});
+    if(typeof ad?.show!=='function'||typeof ad.onClose!=='function')throw Error('激励视频暂不可用');
+    const s={host,ad,req:null};
     s.ad.onClose(res=>{if(s.req)s.req.close(res);});
     if(typeof s.ad.onError==='function')s.ad.onError(err=>{if(s.req)s.req.error(err);});
     tapSlot=s;
@@ -48,33 +50,35 @@ function createAds({win,tapEnabled=false,event=()=>{},blocked=()=>false,closed=(
   function tapShow({finish,arm,settled,shown}){
     const s=slot(),ad=s.ad;
     if(s.req)return finish(false);
-    const req={shown:false,code:0};
+    const req={shown:false,expired:false};
     s.req=req;
     // 广告弹出后玩家又点到了游戏画面：广告已不在最上层，按没看完放开游戏（slot 仍等真正的关闭）。
     const touch=e=>{if(req.shown&&own(e&&e.target))finish(false,'interrupted');};
     function release(ok,reason='error',err){
       if(s.req===req){s.req=null;win.removeEventListener('pointerdown',touch,true);}
-      const code=errorCode(err)||req.code;
+      const code=errorCode(err);
       finish(ok,reason==='error'&&code===1004?'no_fill':reason,code);
     }
     req.close=res=>release(req.shown&&res?.isEnded===true,'incomplete');
-    // 弹出前的拉取失败由 show() 的 rejection 处理；弹出后或已超时的报错结束这次播放。
-    req.error=err=>{
-      req.code=errorCode(err);
-      if(req.shown||settled()||terminalTapError(req.code))release(false);
-    };
-    arm(TAP_LOAD_MS);
+    // 宿主可能只触发 onError，不结束 show() 的 Promise。
+    req.error=err=>release(false,'error',err);
+    arm(TAP_LOAD_MS,()=>{req.expired=true;release(false,'timeout');});
     (async()=>{
       try{await ad.show();}
       catch(err){
-        if(typeof ad.load!=='function'||settled()||terminalTapError(errorCode(err)||req.code))return release(false,'error',err);
+        if(typeof ad.load!=='function'||settled()||blocked()||terminalTapError(errorCode(err)))return release(false,'error',err);
         await ad.load();
         if(settled()||blocked())return release(false,'interrupted');
         await ad.show();
       }
-      // 超时后才弹出：游戏已恢复，不再接管；slot 等这次播放的关闭回调。
+      // 首次 show() 超时后允许重试。若旧视频此时才弹出，单例的关闭事件没有请求编号，
+      // 不能把它发给正在重试的玩家。终止冲突的请求，等实际关闭后再开放。
+      if(req.expired&&!closed()){
+        s.req?.error();
+        s.req=req;
+      }
       if(settled())return;
-      req.shown=true;req.code=0;shown();arm(PLAY_MS);
+      req.shown=true;shown();arm(PLAY_MS);
       win.addEventListener('pointerdown',touch,true);
     })().catch(err=>release(false,'error',err));
   }
@@ -99,7 +103,7 @@ function createAds({win,tapEnabled=false,event=()=>{},blocked=()=>false,closed=(
         mark(paid?'complete':lastFailure,code);
         changed();resolve(paid);
       }
-      const arm=ms=>{win.clearTimeout(timer);timer=win.setTimeout(()=>finish(false,'timeout'),ms);};
+      const arm=(ms,expire=()=>finish(false,'timeout'))=>{win.clearTimeout(timer);timer=win.setTimeout(expire,ms);};
       cancel=()=>finish(false,'interrupted');
       try{
         if(via==='bridge'){

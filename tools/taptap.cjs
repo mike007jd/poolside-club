@@ -11,12 +11,11 @@ function query(...args){
       encoding:'utf8',timeout:12000,stdio:['ignore','pipe','pipe']});
     const response=JSON.parse(data);
     if(response.ok)return response.data?.result;
-  }catch(_){/* 可离线构建，未核验的服务保持关闭。 */}
-  console.warn('TapTap 无法核验 '+args.join(' ')+'，广告默认关闭，社交能力沿用已核实的公开配置');
+  }catch(_){/* 离线构建沿用已核实的榜单与分享模板。 */}
+  console.warn('TapTap 无法核验 '+args.join(' ')+'，沿用已核实的公开配置');
   return null;
 }
 function tapConfig(read=query){
-  const ad=read('ad-config','get');
   const list=service=>read(service,'list','--data','{"page_size":100}')?.list;
   const leaderboardRows=list('leaderboard'),templates=list('share-template');
   const leaderboards={},rows=leaderboardRows||[];
@@ -28,7 +27,7 @@ function tapConfig(read=query){
     if(matches.length===1)leaderboards[b.id]=matches[0].leaderboard_open_id;
   }
   const template=templates?.find(s=>s.status==='approved'&&s.contents==='来晴湾游一场');
-  return {tapEnabled:ad?.app_id===APP&&ad.status==='active',leaderboards:leaderboardRows?leaderboards:published.leaderboards,
+  return {leaderboards:leaderboardRows?leaderboards:published.leaderboards,
     shareTemplate:templates?template?.template_code||'':published.shareTemplate};
 }
 module.exports={tapConfig};

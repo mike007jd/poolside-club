@@ -51,9 +51,9 @@
 
 ## TapTap 和激励视频
 
-[发行构建](tools/taptap.cjs)用 `taptap-cli` 只读核对 537249 厂商的 1157284 应用。无法读取时关闭 TapTap 激励入口，榜单与分享使用已核实的[公开配置](tools/tap-public.json)。后台变现状态变化后重新构建。横屏 H5 包的根目录下只有一层游戏目录，入口为 `poolside-club/index.html`。
+[发行构建](tools/taptap.cjs)用 `taptap-cli` 只读核对厂商 537249 的应用 1157284 的榜单与分享模板。离线时使用已核实的[公开配置](tools/tap-public.json)。横屏 H5 包的根目录下只有一层游戏目录，入口为 `poolside-club/index.html`。
 
-[TapTap H5 激励视频](https://developer.taptap.cn/minigameapidoc/dev/api/ad/tap.createRewardedVideoAd/)仅在应用已开通且宿主提供接口时展示。调用 `tap.createRewardedVideoAd({orientation:'landscape'})`，只在 `onClose` 明确返回 `isEnded === true` 时发奖。播放期间暂停游戏与音频，取消、报错、无填充或超时都能回到游戏。TapTap H5 不接插屏。[宿主适配](src/platform/ads.js)也支持通用 `PoolsideAds` 桥与 Google `adBreak`。
+[TapTap H5 激励视频](https://developer.taptap.cn/minigameapidoc/dev/api/ad/tap.createRewardedVideoAd/)始终随正式包接入。开关与广告位由 TapTap 后台管理，调整后无需重新构建。宿主提供接口且玩家满足领取条件时显示入口。玩家主动点击后调用 `tap.createRewardedVideoAd({orientation:'landscape'})`，只在 `onClose` 明确返回 `isEnded === true` 时发奖。播放期间暂停游戏与音频，取消、报错、无填充或超时都能回到游戏。TapTap H5 不接插屏。[宿主适配](src/platform/ads.js)也支持通用 `PoolsideAds` 桥与 Google `adBreak`。
 
 [激励点位表](src/meta/ads.js)定义单项上限、冷却和奖励。[运营层](src/meta/index.js)再检查进度和领取条件。累计游满 50 米或入水两次后开放大部分可选奖励。赞助、里程加倍、补券、调饮团购、咖啡营收、赴约回礼、个人目标、宝箱和装扮试用等均由玩家主动选择。看完 15 次激励视频后永久免券。广告不直接奖励经验或改变比赛成绩。
 

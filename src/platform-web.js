@@ -19,7 +19,7 @@ const {vibrate,canVibrate,readCapsule,createPlayer}=require('./platform/tap.js')
 
 const {audioBank}=require('./platform/sound.js');
 
-async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leaderboards,shareTemplate,world,panels,report=false}={}){
+async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemplate,world,panels,report=false}={}){
   const welcome=document.getElementById('launch'),screen=document.createElement('canvas');
   screen.id='drift';
   screen.setAttribute('aria-label','晴湾泳社，横屏左右滑动选馆。入水后左右交替轻点或下划，左上角暂停。');
@@ -30,7 +30,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   const analytics=createAnalytics(window.tap,report);
   let lost=false,recovery,stall,hostHidden=false,returning=false;
   const hidden=()=>hostHidden||document.hidden;
-  const ads=createAds({win:window,tapEnabled,event:analytics.event,
+  const ads=createAds({win:window,event:analytics.event,
     blocked:()=>off||lost||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets),device=deviceStore(window,playtest);
@@ -46,7 +46,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   const budget=createBudget(club.ledger.quality);
   let raf=0,last=0,off=false,paused=false;
   const suspended=()=>paused||hidden();
-  const observeOffers=tapEnabled?analytics.offers(root,suspended):null;
+  const observeOffers=analytics.offers(root,suspended);
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
   const player=createPlayer(window,()=>{if(app)app.refresh();});
   const library=panelLoader(panels,screens,()=>{if(!off)app.refresh();});
@@ -291,7 +291,7 @@ async function mount(assets,preview=false,{playtest=false,tapEnabled=false,leade
   // 返回值只有开发构建的逐帧步进句柄（tools/debug-handle.cjs）在用，发行入口不接。
   return {game,render:render.renderer,club,app};
 }
-// Page entry. config comes from build.cjs: {assets: manifest, tapEnabled, playtest}.
+// Page entry. The host determines ad availability at runtime.
 // ?venue=<id> opens that venue directly as a preview that neither reads nor writes the save.
 function boot(config){
   const id=new URLSearchParams(window.location.search).get('venue');

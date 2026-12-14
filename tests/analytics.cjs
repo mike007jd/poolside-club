@@ -49,7 +49,7 @@ async function verify(){
   };
   const events=[],win={setTimeout,clearTimeout,addEventListener(){},removeEventListener(){},
     tap:{createRewardedVideoAd(o){assert.deepEqual(o,{orientation:'landscape'});return ad;}}};
-  const host=createAds({win,tapEnabled:true,event:(name,d)=>{assert.equal(name,'ad');events.push(d);}});
+  const host=createAds({win,event:(name,d)=>{assert.equal(name,'ad');events.push(d);}});
   const w=fresh({ads:true});
   w.host.showAd=host.show;w.host.adFailure=host.failure;
   const c=w.club;c.admit('sunset');c.track('distance',{meters:52});c.leave();

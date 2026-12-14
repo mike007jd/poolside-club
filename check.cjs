@@ -1332,6 +1332,8 @@ async function testBundle(){
   const release=await B.bundle({config:{assets:{},ads:{}}});
   const trial=await B.bundle({config:{assets:{},ads:{}},playtest:true});
   assert.deepStrictEqual(B.forbidden(release.js),[],'release bundle carries playtest or fixture code');
+  assert(release.js.includes('createRewardedVideoAd({orientation:"landscape"})'));
+  assert(!/tapEnabled|adUnitId|selected_space_id/.test(release.js));
   assert(B.PLAYTEST_MARKS.every(m=>trial.js.includes(m))&&!release.inputs.includes('playtest.cjs'));
   // The frame-stepping handle behind tools/closeup.cjs ships only in `node build.cjs --dev`.
   const dev=await B.bundle({config:{assets:{},ads:{}},dev:true});
@@ -1488,9 +1490,9 @@ function fakeTapAd(script={}){
 const settle=()=>new Promise(r=>setImmediate(r));
 async function testAdHost(){
   const {createAds,PLAY_MS,TAP_LOAD_MS,BREAK_START_MS}=require('./src/platform/ads.js');
-  function host(win,tapEnabled=true,state={}){
+  function host(win,state={}){
     const log=[];
-    const ads=createAds({win,tapEnabled,blocked:()=>!!(state.portrait||state.hidden||state.off),closed:()=>!!state.off,
+    const ads=createAds({win,blocked:()=>!!(state.portrait||state.hidden||state.off),closed:()=>!!state.off,
       changed:()=>log.push(ads.busy),own:el=>el==='game'});
     return {ads,log,state};
   }
@@ -1499,17 +1501,36 @@ async function testAdHost(){
     return {made,createRewardedVideoAd(o){made.push(o);return ad;},
       ...(inter?{createInterstitialAd(o){made.push(o);return inter;}}:{})};
   }
-  // Only the platform's activation status and H5 host capability matter.
+  // A build made with no access to the developer portal must still work
+  // when the host enables ads. Availability can change on the same page.
   {
     const {tapConfig}=require('./tools/taptap.cjs');
-    for(const r of [null,{app_id:1157284,status:'inactive'},{app_id:5,status:'active'}])assert(!tapConfig(()=>r).tapEnabled);
-    assert(tapConfig(()=>({app_id:1157284,status:'active',ad_spaces:[]})).tapEnabled);
-    const ad=fakeTapAd(),tt=tapWith(ad),win=fakeWindow({tap:tt});
-    const {ads}=host(win,false);
+    const queries=[],config=tapConfig(k=>{queries.push(k);return null;});
+    assert.deepEqual(queries,['leaderboard','share-template']);
+    assert.deepEqual(Object.keys(config).sort(),['leaderboards','shareTemplate']);
+    const ad=fakeTapAd(),tt=tapWith(ad),win=fakeWindow({tap:{}});
+    const {ads}=host(win);
     assert(!ads.ready()&&ads.show('tickets')===false&&!tt.made.length);
     assert(!host(fakeWindow({tap:{}})).ads.ready());
     const club=createClub({now:clock().now,showAd:ads.show,adReady:ads.ready});
     assert.strictEqual(club.offer('free_chest'),'unavailable');
+    win.tap=tt;
+    assert(ads.ready()&&!tt.made.length);
+    const show=ad.show;
+    ad.show=()=>Promise.reject({errno:'1007'});
+    assert.equal(await ads.show('tickets'),false);
+    assert(!ad.loads&&!ads.busy&&ads.ready());
+    ad.show=()=>new Promise(()=>{});
+    const rejected=ads.show('tickets');
+    ad.error({errCode:'2004',errno:-1});
+    assert(!ads.busy&&ads.ready());
+    assert.equal(await rejected,false);
+    ad.show=show;
+    const run=ads.show('tickets');await settle();ad.close({isEnded:true});
+    assert.equal(await run,true);
+    assert.deepEqual(tt.made,[{orientation:'landscape'}]);
+    delete win.tap;
+    assert(!ads.ready()&&!ads.show('tickets'));
   }
   // Watched to the end: pauses, pays once, resumes; created once with only landscape orientation.
   {
@@ -1528,6 +1549,7 @@ async function testAdHost(){
     assert(await again===false&&tt.made.length===1&&ad.closes.length===1);
     // Close without a result object.
     const bare=ads.show('tickets');await settle();ad.close();assert(await bare===false);
+    const truthy=ads.show('tickets');await settle();ad.close({isEnded:1});assert(await truthy===false);
   }
   // Not loaded: load() then show() once more, per the official guidance.
   {
@@ -1541,7 +1563,7 @@ async function testAdHost(){
     const ad=fakeTapAd({show:['fail'],load:'fail'}),win=fakeWindow({tap:tapWith(ad)}),{ads,log}=host(win);
     assert(await ads.show('tickets')===false&&!ads.busy&&ads.ready());
     assert.deepStrictEqual(log,[true,false]);
-    // Errors before the ad shows belong to show(); after it shows they end the play.
+    // A host error after the video appears also ends the play.
     const run=ads.show('tickets');await settle();ad.error({errCode:'2004'});
     assert(await run===false);
   }
@@ -1558,7 +1580,32 @@ async function testAdHost(){
     const ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad)}),{ads}=host(win);
     ad.show=()=>new Promise(()=>{});
     const run=ads.show('tickets');win.advance(TAP_LOAD_MS);
-    assert(await run===false&&!ads.busy);
+    assert(await run===false&&!ads.busy&&ads.ready());
+    ad.show=()=>Promise.resolve();
+    const retry=ads.show('tickets');await settle();ad.close({isEnded:true});assert(await retry);
+  }
+  // An incomplete component is not cached. A replacement host supplies its own instance.
+  {
+    const ad=fakeTapAd(),win=fakeWindow({tap:tapWith({onClose(){}})}),{ads}=host(win);
+    assert.equal(await ads.show('tickets'),false);
+    win.tap.createRewardedVideoAd=()=>ad;
+    const first=ads.show('tickets');await settle();ad.close({isEnded:false});assert(!await first);
+    const other=fakeTapAd();win.tap=tapWith(other);
+    const next=ads.show('tickets');await settle();ad.close({isEnded:true});
+    assert(ads.busy&&other.shows===1);
+    other.close({isEnded:false});assert(!await next);
+  }
+  // A timed-out request actually opens after a retry. Never pay that stale close to the new caller.
+  {
+    const ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad)}),{ads}=host(win);
+    let late;
+    ad.show=()=>new Promise(resolve=>{late=resolve;});
+    const first=ads.show('tickets');win.advance(TAP_LOAD_MS);assert(!await first);
+    ad.show=()=>Promise.resolve();
+    const retry=ads.show('tickets');await settle();
+    late();await settle();assert(!ads.busy&&!ads.ready()&&!await retry);
+    ad.close({isEnded:true});assert(ads.ready()&&!win.listening('pointerdown'));
+    const after=ads.show('tickets');await settle();ad.close({isEnded:true});assert(await after);
   }
   // Shown but the host never calls back: released after PLAY_MS. The late isEnded of that play
   // must not pay the next request, and the slot stays taken until it arrives.
@@ -1603,16 +1650,20 @@ async function testAdHost(){
     c.add(2500000);coins=club.coins;r=club.watch('free_chest');await settle();ad.close({isEnded:true});
     assert((await r).ok&&club.coins>coins);
   }
-  // Host order: PoolsideAds bridge, then tap, then adBreak.
+  // The native H5 close event is authoritative, even with a second SDK present.
   {
     const calls=[],ad=fakeTapAd();
     const bridge={showRewarded(o){calls.push('bridge');o.onClose();o.onRewarded();}};
     const adBreak=()=>calls.push('adBreak');
     const win=fakeWindow({PoolsideAds:bridge,tap:tapWith(ad),adBreak});
-    assert(await host(win).ads.show('tickets')===false&&calls[0]==='bridge'&&!ad.shows);
+    const {ads}=host(win);
+    assert(!ads.ready('interstitial'));
+    const viaTap=ads.show('tickets');await settle();assert(ad.shows===1&&!calls.length);
+    ad.close({isEnded:true});assert(await viaTap);
+    delete win.tap;
+    assert(await ads.show('tickets')===false&&calls[0]==='bridge');
     delete win.PoolsideAds;
-    const viaTap=host(win).ads.show('tickets');await settle();assert(ad.shows===1);ad.close({isEnded:true});await viaTap;
-    host(win,false).ads.show('tickets');assert.deepStrictEqual(calls,['bridge','adBreak']);
+    ads.show('tickets');assert.deepStrictEqual(calls,['bridge','adBreak']);
   }
   // Bridge: first terminal callback wins; rejected promise counts as failure; timeout releases.
   {

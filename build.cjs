@@ -105,7 +105,7 @@ async function main(){
   for(const [kind,n] of Object.entries(sizes).sort((a,b)=>b[1]-a[1])){total+=n;console.log('  '+label(kind)+mb(n).padStart(9));}
   console.log('  '+label('合计')+mb(total).padStart(9),'（'+Object.keys(manifest).length+' 个运行时资源）');
   if(!release)return;
-  console.log('  TapTap 横屏激励视频',tap.tapEnabled?'已开通':'未开启');
+  console.log('  TapTap H5 横屏激励视频已接入，投放由宿主和后台控制');
   console.log('  TapTap 公开榜单 '+Object.keys(tap.leaderboards).length+'/5，分享模板'+(tap.shareTemplate?'已通过':'未启用'));
 
   fs.rmSync(ZIP,{force:true});

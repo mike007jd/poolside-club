@@ -272,10 +272,13 @@ async function platform(){
   const list=BOARDS.map(b=>({title:b.title,leaderboard_open_id:'test-'+b.id,whitelist_only:false,
     period_type:b.id==='daily'?'daily':b.id==='week'?'weekly':'always',period_time:'00:00:00',calc_type:'best',
     score_type:b.time?'time':'numeric',score_order:b.time?'asc':'desc',score_unit:b.unit}));
-  const config=()=>tapConfig(service=>service==='leaderboard'?{list}:service==='share-template'?
-    {list:[{status:'approved',contents:'来晴湾游一场',template_code:'template'}]}:{status:'active',app_id:1157284});
+  const config=()=>tapConfig(service=>{
+    if(service==='leaderboard')return {list};
+    assert.equal(service,'share-template');
+    return {list:[{status:'approved',contents:'来晴湾游一场',template_code:'template'}]};
+  });
   const cfg=config();
-  assert(cfg.tapEnabled&&cfg.shareTemplate==='template'&&Object.keys(cfg.leaderboards).length===5);
+  assert(cfg.shareTemplate==='template'&&Object.keys(cfg.leaderboards).length===5);
   list[0].whitelist_only=true;list[1].calc_type='sum';list[2].score_order='desc';
   assert.deepEqual(Object.keys(config().leaderboards),['lake','chain']);
   const empty=createCompetitionHost({},cfg);
