@@ -2,7 +2,7 @@
 const {fill}=require('../meta/cafe.js');
 
 // The cup state lives on the panel. Only a finished order is part of the save.
-function createBar({s,club,open,close,top,ad,buzz,record,say,sound,refresh,paint}){
+function createBar({s,club,open,close,top,ad,buzz,record,say,sound,refresh,paint,submit}){
   let stop;
   function end(){
     stop?.();stop=null;
@@ -24,6 +24,7 @@ function createBar({s,club,open,close,top,ad,buzz,record,say,sound,refresh,paint
     const {face,day,target}=p.order;
     const result=club.pour(face,day,portion);
     if(result){
+      submit?.();
       p.order=club.order(face);p.miss='';
       if(s.ambient)sound.play?.('serve',.8);
       record('club',{action:'drink',recipe:p.order.id,perfect:result.perfect});

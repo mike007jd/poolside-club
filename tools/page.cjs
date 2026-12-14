@@ -11,16 +11,19 @@ function stylesheet(css,assets={}){
   const {outputFiles}=esbuild.buildSync({write:false,bundle:true,minify:true,format:'iife',globalName:'PoolPage',target:'es2020',
     stdin:{resolveDir:__dirname,contents:`
       const inflate=require('../libs/tiny-inflate.js');
-      function install([encoded,size]){
+      function decode([encoded,size]){
         const raw=atob(encoded),data=new Uint8Array(raw.length);
         for(let i=0;i<data.length;i++)data[i]=raw.charCodeAt(i);
-        const [css,assets]=JSON.parse(new TextDecoder().decode(inflate(data,new Uint8Array(size))));
+        return JSON.parse(new TextDecoder().decode(inflate(data,new Uint8Array(size))));
+      }
+      function install(packet){
+        const [css,assets]=decode(packet);
         const style=document.createElement('style');
         style.textContent=css;
         document.head.appendChild(style);
         return assets;
       }
-      module.exports={install,assets:install(${sheetData(css,assets)})};
+      module.exports={install,decode,assets:install(${sheetData(css,assets)})};
       // Resolve system fonts while the game script downloads. Skip if the UI is already here.
       globalThis.requestIdleCallback?.(()=>{
         if(document.readyState!=='loading'||document.getElementById('ui'))return;
@@ -63,7 +66,7 @@ function opening(key,version,avatars,defaults,places){
   };
 }
 function page({title,playtest,assets,css,js}){
-  const setup=[storageKey(playtest),VERSION,AVATARS.map(a=>a.id),BY_HAND,VENUES.map(v=>assets['thumb_'+v.id].url)];
+  const setup=[storageKey(playtest),VERSION,AVATARS.map(a=>a.id),BY_HAND,VENUES.map(v=>assets['tile_'+v.id].url)];
   // One navigation request carries the functioning menus. Nothing in this page depends on Three.
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">

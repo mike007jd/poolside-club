@@ -7,6 +7,8 @@ import * as M from '../app/model.js';
 import * as Cup from '../app/competition.js';
 import {course,medalTarget} from '../race.js';
 import * as House from '../app/clubhouse.js';
+import {operations} from '../app/business.js';
+import {expeditions} from '../app/voyages.js';
 import {guidePage,speciesCard} from '../app/nature.js';
 import {FAUNA} from '../reef-route.js';
 import {logPage,souvenir} from '../app/logbook.js';
@@ -244,7 +246,18 @@ function centered(tab,rank,value,step){
   return Cup.rank(mock,{tab,data:{state:'online',near:true,canSwitch:true,me:{rank,value},
     rows:[-4,-3,-2,-1,1,2,3,4].map(i=>({rank:rank+i,value:value+i*step,name:i===-1?'小满':'海边散步的白鹭'}))}},thumb);
 }
-export const neighbours={near:centered('daily',138,3412,-60),wide:centered('lake',102418,58270,37),week:centered('week',1222,4320,-20)};
+export const neighbours={near:centered('daily',138,3412,-60),wide:centered('lake',102418,58270,37),week:centered('week',1222,4320,-20),
+  turnover:centered('turnover',103,480,-20),praise:centered('praise',85,120,-5)};
+function counter(ads,returning=false){
+  const data={v:VERSION,hand:'female',day,coins:92,tickets:5,house:{cash:returning?180:0},
+    stats:{all:{meters:544},day:{meters:returning?0:175}},business:returning?{stamps:1}:{served:3,likes:6,sales:39}};
+  const club=createClub({now:()=>now,load:()=>data,showAd:ads?()=>false:null});
+  club.setWish('tide_tourbillon');
+  const desk=operations({club,scenic:thumb}),tour=expeditions({club,scenic:thumb});
+  return {orders:desk.screen({tab:'orders'})[1],gifts:desk.screen({tab:'gifts'})[1],wish:desk.screen({tab:'wish'})[1],
+    voyages:tour.screen()[1],house:House.clubhouse(club,{tab:'build'},thumb,photo)};
+}
+export const business=counter(true),quietDesk=counter(false),returnee=counter(true,true);
 export const personal=Cup.rank(mock,{tab:'sprint'},thumb);
 export const events=['daily','sprint','lake'].map(id=>Cup.menu(mock,id,thumb));
 export const pacer=Cup.menu(mock,'sprint',thumb,medalTarget(course('sprint',day),3));

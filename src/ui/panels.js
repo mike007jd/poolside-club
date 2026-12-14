@@ -7,5 +7,6 @@ export * from './screens/logbook.js';
 export * from './screens/avatar.js';
 export * from './screens/rank.js';
 export * from './screens/clubhouse.js';
+export * from './screens/business.js';
 export * from './screens/camera.js';
 export * from './screens/cafe.js';

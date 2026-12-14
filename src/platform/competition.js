@@ -53,27 +53,37 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
     return {state:'online',rows:res.scores.map(scoreRow).filter(Boolean),me,near:false,
       canSwitch:!!me?.rank&&centered&&!near};
   }
-  // Send the best total, never an increment. All five boards use best-value aggregation,
+  // Send the best total, never an increment. All boards use best-value aggregation,
   // so timeout retries cannot double a distance. Forget acknowledged scores when periods change.
   const sent=new Map();
-  let uploads=Promise.resolve(true),pending=null;
+  let uploads=Promise.resolve(true),pending=null,inFlight=null;
   function submit(standings,day){
     if(!Object.keys(leaderboards).length||typeof get()?.submitScores!=='function')return Promise.resolve(false);
-    // Switching tabs while offline must not queue another timeout for the very same scores.
-    if(pending&&pending.day===day&&BOARDS.every(b=>pending.scores[b.id]===standings[b.id]))return uploads;
+    // Retain the best of a burst of orders, even if the host hasn't acknowledged
+    // the first one yet. One slow network call must not cause a timeout per guest.
+    if(pending?.day===day){
+      for(const {id,time} of BOARDS){
+        const score=standings[id],prev=pending.scores[id];
+        if(validScore(score)&&(!validScore(prev)||(time?score<prev:score>prev)))pending.scores[id]=score;
+      }
+      return uploads;
+    }
+    if(inFlight?.day===day&&BOARDS.every(b=>inFlight.scores[b.id]===standings[b.id]))return uploads;
     const entry=pending={scores:{...standings},day};
-    uploads=uploads.then(()=>send(entry.scores,day)).catch(()=>false).finally(()=>{
+    uploads=uploads.then(()=>{
       if(pending===entry)pending=null;
-    });
+      inFlight=entry;
+      return send(entry.scores,day);
+    }).catch(()=>false).finally(()=>{inFlight=null;});
     return uploads;
   }
   async function send(standings,day){
     const today=dayOf(Date.now());
     const batch=[];
-    for(const {id,time} of BOARDS){
+    for(const {id,time,period:scope} of BOARDS){
       const leaderboardId=leaderboards[id],score=standings[id];
-      const period=id==='daily'?day:id==='week'?weekOf(day):0;
-      if(id==='daily'&&day!==today||id==='week'&&period!==weekOf(today))continue;
+      const period=scope==='daily'?day:scope==='weekly'?weekOf(day):0;
+      if(scope==='daily'&&day!==today||scope==='weekly'&&period!==weekOf(today))continue;
       if(!leaderboardId||!validScore(score))continue;
       const best=sent.get(id);
       if(best?.period===period&&(time?score>=best.score:score<=best.score))continue;
@@ -96,11 +106,14 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
   }
   const canInvite=!!shareTemplate&&typeof tap?.showShareboard==='function';
   async function invite(event,score,day){
-    if(!canInvite||!EVENTS.some(e=>e.id===event))return false;
+    const business=BOARDS.some(b=>b.id===event&&b.business);
+    if(!canInvite||!business&&!EVENTS.some(e=>e.id===event))return false;
     // Success means the host displayed its share sheet. Never assume a post or grant anything.
     const target=targetFor(event,score,day);
     if(event==='daily'&&day!=null&&day!==dayOf(Date.now()))return false;
-    const sceneParam='race='+event+(target?'&score='+score+(event==='daily'?'&day='+day:''):'');
+    // An invitation opens the live board. Names, earnings and ranks are
+    // never imported from a share link.
+    const sceneParam=business?'board='+event:'race='+event+(target?'&score='+score+(event==='daily'?'&day='+day:''):'');
     return !!await request((success,fail)=>tap.showShareboard({templateId:shareTemplate,sceneParam,success,fail}));
   }
   async function copy(text){
@@ -115,7 +128,10 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
       const param=res?.query?.sceneParam;
       if(typeof param!=='string'){last='';return;}
       if(param===last)return;
-      const query=new URLSearchParams(param),id=query.get('race');
+      const query=new URLSearchParams(param),id=query.get('race'),board=query.get('board');
+      if(BOARDS.some(b=>b.id===board&&b.business)){
+        last=param;openEvent(board,null);return;
+      }
       if(!EVENTS.some(e=>e.id===id))return;
       last=param;
       const number=key=>/^[1-9][0-9]{0,6}$/.test(query.get(key))?Number(query.get(key)):0;

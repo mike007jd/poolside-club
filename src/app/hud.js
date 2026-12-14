@@ -126,6 +126,7 @@ function createHud({club,ui,screens,host={},sound={},model:M}){
       const next=M.hudTask(club,s.seek,session.task);
       if(next&&next.value>=next.goal&&task&&task.value<task.goal){
         if(next.letter)praise('邀约达成，离馆后读回信');
+        else if(next.voyage)praise('巡游达成，离馆后留印');
         else if(s.seek)praise('寻景成功，离馆后可收录');
       }
       if(!task||!next||next.name===task.name||s.clock>=busyUntil)task=next;

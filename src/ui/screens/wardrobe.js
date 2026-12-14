@@ -41,8 +41,9 @@ function actions(g,none,d){
   const was=g.was?`<s class="gd-was n">${num(g.was)}</s>`:'';
   const tryon=g.trying?btn(word(g,3),{kind:'off',disabled:true}):g.trial?btn(word(g,2),{kind:'plain',ad:'try_on',act:'tryon',arg:g.id}):'';
   if(!g.price)return `${g.source?`<p class="gd-note">${icon('gift')}${esc(g.source)}</p>`:''}<div class="gd-btns">${tryon}${g.go?btn('去看看',{kind:tryon?'plain':'main',act:'open',arg:g.go,wide:true}):''}</div>`;
-  const earn=d.earnCoins?btn('领金币',{act:'topup',arg:'coin',wide:true}):btn('去做任务',{act:'open',arg:'tasks',wide:true});
-  if(g.price>coins)return `<div class="gd-short">${icon('coin')}<span class="gd-short-t">还差 <b class="n">${num(g.price-coins)}</b></span>${bar(coins,g.price,{kind:'acc'})}</div>
+  const earn=d.fund?.item===g.id?btn('看广告',{act:'fund',arg:d.fund.token,ad:'wish_fund',wide:true,sub:icon('coin')+'+'+num(d.fund.amount)}):
+    d.earnCoins?btn('领金币',{act:'topup',arg:'coin',wide:true}):btn('去做任务',{act:'open',arg:'tasks',wide:true});
+  if(g.price>coins)return `<div class="gd-short">${icon('coin')}<span class="gd-short-t">${d.fund?.item===g.id?'心愿还差':'还差'} <b class="n">${num(g.price-coins)}</b></span>${bar(coins,g.price,{kind:'acc'})}</div>
 ${off}<div class="gd-btns">${tryon}${earn}</div>`;
   return `${off}<div class="gd-btns">${tryon}${btn('购买',{act:'buy',arg:g.id,wide:true,sub:icon('coin')+num(g.price)+was})}</div>`;
 }

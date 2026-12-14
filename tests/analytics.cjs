@@ -34,6 +34,17 @@ async function verify(){
   offers();suspended=false;offers.select('tickets');offers.dispose();
   assert.deepEqual(logged.filter(([name])=>name==='pool_ad').map(([,p])=>[p.placement,p.step]),
     ['offer','select','offer','select'].map(step=>['tickets',step]));
+  const rack=[{dataset:{placement:'service_goal',arg:'goal:today:1'}}];
+  const grants=held.offers({querySelectorAll:()=>rack},()=>false);
+  const beforeOffers=logged.length;
+  for(const goal of [1,1,3,3]){
+    const data=rack[0].dataset;
+    data.arg='goal:today:'+goal;
+    grants();grants.select(data.placement,data.arg);
+  }
+  grants.dispose();
+  assert.deepEqual(logged.slice(beforeOffers).map(([,p])=>p.step),['offer','select','offer','select']);
+  assert(!JSON.stringify(logged).includes('goal:today'));
   const {validate}=require('../tools/tap-events.cjs');
   for(const [name,props] of logged)validate(name.slice(5),props);
   assert.throws(()=>validate('enter',{goal:true}));

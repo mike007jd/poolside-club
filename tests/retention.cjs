@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {simulate,economics}=require('../tools/retention.cjs');
+const {actual,forecast,grid}=require('../tools/d3.cjs');
 
 module.exports=async function verify(){
   const days=[{shown:4,completed:3},{shown:6,completed:4}];
@@ -24,5 +25,26 @@ module.exports=async function verify(){
   const [open]=await simulate({minutes:5,days:1,accept:1,fill:1,complete:1});
   assert(open.completed&&open.video===open.shown*25&&open.by.race_sponsor);
   assert(open.swum<first.swum);
+  const full=grid(true);
+  assert.equal(new Set(full.map(args=>args.join())).size,full.length);
+  assert(full.every(([m,r,p,b])=>full.some(([x,y,z,v])=>m===x&&r===y&&p===z&&b!==v)));
+  const rows=[4,6,10,8].map(shown=>({shown,completed:shown-1,elapsed:300,video:90,swum:110,
+    funnel:{tickets:{offers:12,requests:shown+1,shown,completed:shown-1}}}));
+  const estimate=forecast(rows,[1,.25,.15,.1],60);
+  assert.equal(estimate.views,7.8);assert.equal(estimate.target,1000/60);
+  assert.equal(estimate.days[2].views,7);assert.equal(estimate.funnel.tickets.shown,estimate.views);
+  assert.equal(estimate.days[0].net,.24);assert.equal(estimate.water,165);
+  assert.equal(forecast(rows,[1,0,0,0],60,'completed',.25).views,2.25);
+  assert.equal(forecast(rows,[1,0,0,0],60,'shown',1).requiredEcpm,null);
+  assert.throws(()=>forecast(rows,[1,.25,.15,.1],0));
+  const receipts=actual(100,[{active:100,paid:1300,revenue:78},{active:25,paid:250,revenue:15}]);
+  assert.deepEqual(receipts[1],{retention:.25,perActive:10,units:15.5,arpu:.93,ecpm:60,shortfall:7});
+  assert.throws(()=>actual(10,[{active:11,paid:0,revenue:0}]));
+  assert.throws(()=>actual(10,[{active:10,paid:-7,revenue:1}]));
+  const skipped=await simulate({minutes:4,returnDays:[true,false,true,false],accept:0});
+  assert(!skipped[1]&&!skipped[3]&&skipped[2].day===2);
+  const [baseline]=await simulate({minutes:5,days:1,operations:false,shopping:true,accept:1});
+  assert(!baseline.orders&&!baseline.opening&&!baseline.funnel.booking_sponsor);
+  assert(first.orders>0&&first.opening&&!first.shown);
   console.log('Verified time budgets, invitation and mileage loops, unfilled ads, skips and cohort denominators');
 };

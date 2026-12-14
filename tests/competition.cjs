@@ -270,7 +270,7 @@ async function accounting(){
 }
 async function platform(){
   const list=BOARDS.map(b=>({title:b.title,leaderboard_open_id:'test-'+b.id,whitelist_only:false,
-    period_type:b.id==='daily'?'daily':b.id==='week'?'weekly':'always',period_time:'00:00:00',calc_type:'best',
+    period_type:['daily','turnover'].includes(b.id)?'daily':['week','praise'].includes(b.id)?'weekly':'always',period_time:'00:00:00',calc_type:'best',
     score_type:b.time?'time':'numeric',score_order:b.time?'asc':'desc',score_unit:b.unit}));
   const config=()=>tapConfig(service=>{
     if(service==='leaderboard')return {list};
@@ -278,8 +278,10 @@ async function platform(){
     return {list:[{status:'approved',contents:'来晴湾游一场',template_code:'template'}]};
   });
   const cfg=config();
-  assert(cfg.shareTemplate==='template'&&Object.keys(cfg.leaderboards).length===5);
+  assert(cfg.shareTemplate==='template'&&Object.keys(cfg.leaderboards).length===7);
   list[0].whitelist_only=true;list[1].calc_type='sum';list[2].score_order='desc';
+  assert.deepEqual(Object.keys(config().leaderboards),['lake','chain','turnover','praise']);
+  list[5].period_type='always';list[6].period_time='08:00:00';
   assert.deepEqual(Object.keys(config().leaderboards),['lake','chain']);
   const empty=createCompetitionHost({},cfg);
   assert.equal((await empty.load('daily')).state,'local');
@@ -302,9 +304,9 @@ async function platform(){
   const win={tap:{getLeaderboardManager:()=>manager,onShow(f){onShow=f;},offShow(f){assert.equal(f,onShow);onShow=null;},
     showShareboard({templateId,sceneParam,success}){template=[templateId,sceneParam];success();}}};
   const live=createCompetitionHost(win,cfg);
-  const marks={daily:700,week:303,sprint:32333,chain:25,lake:42012};
+  const marks={daily:700,week:303,sprint:32333,chain:25,lake:42012,turnover:39,praise:6};
   await Promise.all([live.submit(marks,dayOf(Date.now())),live.submit(marks,dayOf(Date.now()))]);
-  assert.equal(sent.length,1);assert.equal(sent[0].length,5);
+  assert.equal(sent.length,1);assert.equal(sent[0].length,7);
   const board=await live.load('sprint');
   assert.equal(board.rows.length,1);
   assert.deepEqual(board.me,{rank:2,value:32333,name:'泳友',photo:''});
@@ -312,10 +314,11 @@ async function platform(){
   assert(await live.open('sprint')&&await live.invite('sprint'));
   assert.deepEqual(template,['template','race=sprint']);
   let reads=0,active=0;
-  const callbacks=[];
+  const callbacks=[],batches=[];
   const manager2={
     submitScores({scores,callback}){
       active++;
+      batches.push(scores);
       callbacks.push(()=>{
         assert.equal(active--,1);
         callback.onSuccess({results:scores.map(s=>({leaderboardId:s.leaderboardId,scoreResult:{rawScore:s.score}}))});
@@ -325,13 +328,18 @@ async function platform(){
   };
   const queued=createCompetitionHost({tap:{getLeaderboardManager:()=>manager2}},cfg);
   const day=dayOf(Date.now()),turn=()=>new Promise(resolve=>setImmediate(resolve));
-  const uploads=[queued.submit(marks,day),queued.submit({...marks,chain:26},day),
-    queued.submit({...marks,chain:27},day),queued.submit(marks,day)];
+  const uploads=[queued.submit(marks,day)];
+  await turn();
+  uploads.push(queued.submit({...marks,chain:26,sprint:31800,turnover:80},day),
+    queued.submit({...marks,chain:27,turnover:131},day),queued.submit(marks,day));
   const loading=queued.load('sprint');
-  for(let i=0;i<3;i++){
+  for(let i=0;i<2;i++){
     await turn();
     assert.equal(reads,0);assert.equal(callbacks.length,1);callbacks.shift()();
   }
+  assert.deepEqual(batches[1],[
+    {leaderboardId:'test-sprint',score:31800},{leaderboardId:'test-chain',score:27},{leaderboardId:'test-turnover',score:131}
+  ]);
   assert((await Promise.all(uploads)).every(Boolean));
   assert.equal((await loading).state,'online');assert.equal(reads,1);
   let failures=0;

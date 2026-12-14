@@ -12,7 +12,7 @@ function counter(d){
   return `<div class="house-counter" style="${scene(d.photo)}">
     <div class="house-cash">${icon('coin')}<b class="n">${num(d.wallet.coins)}</b>
       ${d.letters?`<button class="tap mail-link" data-act="mail" data-arg="${esc(d.mail||'')}">${icon('letter')}${d.tomorrow&&!d.mail?'明日来信':'来信'}${badge(!!d.mail)}</button>`:''}</div>
-    <div class="house-brand"><span>晴湾泳社</span><small>${esc(d.coverName)}</small></div>
+    <button class="tap house-brand" data-act="business"><span>营业台 ${icon('next')}</span><small>${d.waiting?'待接待 '+num(d.waiting)+' 位':esc(d.coverName)+' · 去接单'}</small></button>
     <div class="house-ret">${esc(detail)}</div>
     ${d.cash?btn('领取营收',{act:'collect',sub:gain('coin',d.cash,'+')}):d.checkin?btn('去签到',{act:'checkin',ic:'checkin',kind:'plain'}):''}
   </div>`;
@@ -39,18 +39,19 @@ function guests(d){
   </div>`;
 }
 function facilities(d){
-  const choices=d.choices.map((name,i)=>`<button class="${cx('tap htab',d.fish===i&&'on')}" data-act="fish" data-arg="${i}">${esc(name)}</button>`).join('');
+  const pick=(name,i)=>`<button class="${cx('tap htab',d.fish===i&&'on')}" data-act="fish" data-arg="${i}">${esc(name)}</button>`;
+  const choices=d.choices.map(pick).join('')+(d.golden?pick('流金锦鲤',4):'');
   return `<div class="house-column">
-    <div class="house-summary"><b>泳社设施</b><span>认识 ${d.friends} 位泳友 · 调饮 ${d.cups} 杯</span></div>
+    <div class="house-summary"><b>泳社设施</b><button class="tap trip-panel" data-act="voyages">${icon('drop')} 泳伴巡游 ${icon('next')}</button></div>
     <div class="house-list scroll" data-key="build">${d.facilities.map(f=>`<div class="house-row">
       <div class="house-ic">${icon(f.icon)}</div>
       <div class="guest-main">
         <div class="guest-head"><b>${esc(f.name)}</b><small>${f.level} / ${f.max}</small></div>
-        <div class="guest-ask">${f.next?'升级后 · '+esc(f.next):esc(f.benefit)}</div>
+        <div class="guest-ask">${f.next?(f.aid?'升级需 '+num(f.cost)+' 金币 · ':'升级后 · ')+esc(f.next):esc(f.benefit)}</div>
       </div>
-      ${f.cost?btn('升级',{act:'upgrade',arg:f.id,kind:'plain',sub:gain('coin',f.cost)}):line('已满级','check')}
+      ${f.aid?btn('广告补贴',{act:'fund',arg:f.aid.token,ad:'build_fund',kind:'plain',sub:gain('coin',f.aid.amount,'+')}):f.cost?btn('升级',{act:'upgrade',arg:f.id,kind:'plain',sub:gain('coin',f.cost)}):line('已满级','check')}
     </div>`).join('')}</div>
-    ${d.choices.length>1?`<span class="fish-switch htabs">${choices}</span>`:'<span class="house-note">升级水族廊，解锁休闲游专属泳伴</span>'}
+    ${d.choices.length>1||d.golden?`<span class="fish-switch htabs">${choices}</span>`:'<span class="house-note">升级水族廊，解锁休闲游专属泳伴</span>'}
   </div>`;
 }
 function album(d){

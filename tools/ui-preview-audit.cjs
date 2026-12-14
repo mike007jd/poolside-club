@@ -34,10 +34,11 @@ const CASES={
   confirm:['','buy','nail','danger'],
   topup:['','ticket','empty','refill'],
   busy:[''],
-  rank:['','sprint','local','near','wide','week'],
+  rank:['','sprint','local','near','wide','week','turnover','praise'],
+  business:['','gifts','wish','return','noads','noads-gifts','noads-wish'],voyages:['','noads','start','gold'],
   events:['','sprint','lake','pacer'],podium:['','noads','wish','wish-ready','wish-guest','first','tomorrow','today'],report:['','log','nature'],
   nature:['','trial','part','full','active'],
-  club:['','build','album'],letters:['','tomorrow','gift','read'],postcards:[''],drink:['','served'],camera:[''],fitting:['','bought','wish'],
+  club:['','build','album','fund'],letters:['','tomorrow','gift','read'],postcards:[''],drink:['','served'],camera:[''],fitting:['','bought','wish'],
   portrait:[''],
   loading:['','progress','fail','fail-only'],
   toasts:['','panel','pop','reward']
@@ -45,6 +46,7 @@ const CASES={
 // 有意叠放的（同一单元内）：红点、数字角标、文字小旗压在图标角上；选中勾压在卡片角上
 const WHITE=['.dot','.flag','.tag','.gcard-check','.scard-ok'];
 const SHOTS=[
+  ['business','business',''],['opening','business','gifts'],['window','business','wish'],['voyages','voyages',''],
   ['lobby','lobby',''],['lobby-launch','lobby','launch'],['lobby-noads','lobby','noads'],['lobby-canyon','lobby','asis','&venue=canyon'],['lobby-rain','lobby','','&venue=rain'],
   ['hud','hud',''],['hud-hands','hud','','&hands=1'],['hud-feedback','hud','feedback','&hands=1'],['hud-boost','hud','boost'],['hud-sprint','hud','fx-sprint','&hands=1'],['hud-winded','hud','fx-winded','&hands=1'],['hud-rushed','hud','fx-rushed'],['hud-canyon','hud','','&venue=canyon'],
   ['result','result',''],['result-plain','result','plain'],['result-noads','result','noads'],

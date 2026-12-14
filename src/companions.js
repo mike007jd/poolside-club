@@ -39,20 +39,26 @@ function geometry(T,ray){
   }else{
     // Koi. The aft body narrows into a caudal peduncle, then two swept lobes.
     patch(0,24,40,(u,t)=>{
-      const a=u*TAU,r=pow(Math.max(0,sin(PI*pow(t,.76))),.57)*(1.-.59*t)+.105*pow(t,4);
-      return [.081*r*cos(a),.097*r*sin(a)+.012*cos(PI*(t-.14)),-.256+.404*t];
+      const a=u*TAU,r=pow(Math.max(0,sin(PI*pow(t,.82))),.71)*(1.-.59*t)+.11*pow(t,4);
+      return [.077*r*cos(a),.088*r*sin(a)+.011*cos(PI*(t-.14)),-.266+.414*t];
     });
     for(const side of [-1,1]){
-      patch(3,16,10,(u,t)=>[.005*sin(PI*u)+side*.007*t*t,
-        -.007+side*(.019*u+t*(.031+.052*u)),.127+t*(.075+.046*u+.018*sin(PI*u))]);
-      patch(3,12,12,(u,t)=>[side*(.039+.099*t*(1-.44*u)),.003-.032*t-.01*sin(u*PI),
-        -.181+.055*u+t*(.056+.089*u+.032*sin(u*PI))]);
-      patch(3,10,7,(u,t)=>[side*(.03+.066*t*(1-.62*u)),-.031-.019*t,.006+.033*u+t*(.057+.032*u)]);
-      bulb(1,side*.048,.03,-.196,.0118,.012,.0136);
-      bulb(2,side*.056,.033,-.199,.0068,.0078,.0084);
+      // Each ray grows out of a curved socket. Shorter outer rays round off the fins.
+      const fan=u=>pow(Math.max(0,sin(PI*u)),.57);
+      patch(3,16,10,(u,t)=>[.007*sin(PI*u)+side*.012*t*t,
+        -.009+side*(.018*u+t*(.012+.073*u+.005*fan(u))),.122+t*(.063+.049*u+.037*fan(u))]);
+      patch(3,12,12,(u,t)=>[side*(.038+t*(.046-.036*u+.053*fan(u))),-.009-.026*t-.012*sin(u*PI),
+        -.16+.038*u+t*(.039+.052*u+.059*fan(u))]);
+      patch(3,10,7,(u,t)=>[side*(.026+t*(.021+.029*fan(u)-.019*u)),-.031-.02*t,
+        .001+.022*u+t*(.04+.022*u+.023*fan(u))]);
+      bulb(1,side*.047,.026,-.196,.0118,.012,.0136);
+      bulb(2,side*.054,.029,-.199,.0068,.0078,.0084);
+      patch(3,4,6,(u,t)=>[side*(.014+.026*t)+.0023*(1-t)*cos(u*TAU),
+        -.002-.018*sin(2.*t)+.0023*(1-t)*sin(u*TAU),-.255+.028*t*t]);
     }
     patch(3,20,5,(u,t)=>[0,.054-.049*u+t*(.015+.045*sin(PI*pow(u,.6))),-.109+.19*u+.028*t]);
-    bulb(1,0,-.004,-.25,.023,.009,.008);
+    bulb(1,0,.002,-.26,.021,.008,.008);
+    bulb(2,0,.001,-.264,.015,.003,.0045);
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
@@ -128,10 +134,10 @@ void main(){
     emissive=.32*spot+.16*stripe;
   }else{
     vec2 p=local.xz*vec2(17.,14.);
-    vec2 tile=tex*vec2(28.,31.);
+    vec2 tile=tex*vec2(35.,39.);
     tile.x+=.5*mod(floor(tile.y),2.);
     vec2 cell=fract(tile)-.5;
-    float scale=1.-.26*smoothstep(.34,.51,length(cell));
+    float scale=1.-.19*smoothstep(.34,.51,length(cell))*smoothstep(-.199,-.13,local.z);
     float patchy=noise(p*1.2+1.83)*.81+.19*noise(p*3.4);
     float red=1.-smoothstep(.44,.49,patchy);
     float head=1.-smoothstep(.031,.038,length(local.xz-vec2(0.,-.19)));
@@ -139,7 +145,14 @@ void main(){
     base=mix(vec3(.97,.9,.78),vec3(1.12,.083,.008),red);
     float ink=smoothstep(.66,.72,noise(p.yx*1.8-31.))*smoothstep(-.16,-.04,local.z);
     base=mix(base,vec3(.019,.028,.038),ink);
-    if(fish>2.5){
+    if(fish>3.5){
+      // A pale belly, copper back and warm scales on the golden koi.
+      float glint=.5+.5*sin(51.*local.z+31.*local.y+7.*noise(p));
+      float wash=smoothstep(-.063,.042,local.y);
+      base=mix(vec3(.99,.83,.48),mix(vec3(.93,.21,.016),vec3(1.22,.68,.055),patchy+.26*glint),wash);
+      base+=vec3(.48,.27,.08)*glint*smoothstep(.32,.46,length(cell));
+      emissive=.17;
+    }else if(fish>2.5){
       float side=smoothstep(.012,.04,abs(local.x));
       base=mix(vec3(.12,.48,.75),vec3(.79,.93,1.),side);
       base=mix(base,vec3(.01,.14,.28),.72*smoothstep(.45,.7,sin(57.*local.z)));
@@ -149,7 +162,8 @@ void main(){
     base*=scale;
     if(part>2.5){
       base=mix(base,vec3(.95,.86,.7),.58)*(1.-.22*sin(tex.x*97.));
-      if(fish>2.5)base=vec3(1.15,.58,.095);
+      if(fish>3.5)base=mix(vec3(.96,.34,.035),vec3(1.,.87,.44),tex.y)*(.88+.12*sin(tex.x*84.));
+      else if(fish>2.5)base=vec3(1.15,.58,.095);
     }
   }
   if(part>.5&&part<2.5)base=part<1.5?vec3(.62,.32,.07):vec3(.012,.015,.025);
@@ -159,6 +173,7 @@ void main(){
   float spec=pow(max(0.,dot(n,normalize(v+vec3(.21,.78,-.48)))),64.);
   vec3 c=base*(vec3(.21,.3,.44)+light*vec3(.82,.86,.79))*(.8+1.1*caustic*caustic);
   c+=vec3(.91,.978,1.)*(.42*spec+.24*rim);
+  if(part>1.5&&part<2.5)c+=vec3(.96)*pow(max(0.,dot(n,normalize(v+vec3(.21,.62,-.28)))),18.);
   c=mix(c,c*vec3(.37,.58,.79),max(night,lake));
   c+=emissive*base;
   gl_FragColor=vec4(sqrt(.1*max(vec3(0.),c)),.499-.486*sqrt(min(1.,distance(eye,world)/27.)));

@@ -15,8 +15,10 @@ const EVENTS=[
 const GOLD={sunset:3200,rain:2650,baths:3300,station:3500,aurora:3800,canyon:3400,reef:3800};
 const MEDALS=['完赛','铜牌','银牌','金牌'];
 const BOARDS=[
-  ['daily','今日挑战','分'],['week','本周里程','米'],['sprint','落日湾50米','秒'],['lake','环湖100米','秒'],['chain','最长连划','划']
-].map(([id,title,unit])=>({id,title,unit,time:unit==='秒'}));
+  ['daily','今日挑战','分','daily'],['week','本周里程','米','weekly'],['sprint','落日湾50米','秒'],['lake','环湖100米','秒'],['chain','最长连划','划'],
+  ['turnover','今日营业额','金币','daily','接待、调饮和订单收入，赞助金不计入'],
+  ['praise','本周好评','赞','weekly','团课好评更多，完美调饮可得 2 赞']
+].map(([id,title,unit,period='always',business])=>({id,title,unit,period,business,time:unit==='秒'}));
 function course(id,day){
   const event=EVENTS.find(e=>e.id===id);
   if(!event)return null;

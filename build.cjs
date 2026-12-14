@@ -12,7 +12,7 @@ const {createHash}=require('crypto');
 const {execFileSync}=require('child_process');
 process.chdir(__dirname);
 const pack=require('./tools/pack.cjs');
-const {bundle,worldScript,panelScript,uiImages,forbidden}=require('./tools/bundle.cjs');
+const {bundle,worldScript,panelScript,uiImages,forbidden,packShaders}=require('./tools/bundle.cjs');
 const {HANDS}=require('./src/hands.js');
 const {VENUES}=require('./src/venues.js');
 const playtest=process.argv.includes('--playtest'),dev=process.argv.includes('--dev');
@@ -65,6 +65,7 @@ async function main(){
   for(const v of VENUES){
     const data=fs.readFileSync(path.join('design','venues','thumbs',v.id+'.webp'));
     emit('thumb_'+v.id,data,'webp','界面图片');
+    emit('tile_'+v.id,pack.lobbyTile(data),'webp','界面图片');
   }
 
   // 手部网格：pack.hands() 每种手型生成一个文件，运行时 platform-web 的 load() 只取用到的那只，
@@ -77,7 +78,9 @@ async function main(){
   const [engine,library]=await Promise.all([worldScript(),panelScript()]);
   const panels=hashed(library.js,'panels','js');
   write(panels,library.js,'脚本');
-  const worldBody='/*!\n'+fs.readFileSync('libs/LICENSE','utf8')+'*/\n'+min+';\n'+engine.js;
+  const source=min+';\n'+engine.js;
+  if(release&&forbidden(source).length)throw Error(forbidden(source).join('\n'));
+  const worldBody='/*!\n'+fs.readFileSync('libs/LICENSE','utf8')+'*/\n'+packShaders(source);
   const world=hashed(worldBody,'world','js');
   write(world,worldBody,'脚本');
   const out=await bundle({config:{world,panels,report:release,...tap},playtest,dev});
@@ -106,7 +109,7 @@ async function main(){
   console.log('  '+label('合计')+mb(total).padStart(9),'（'+Object.keys(manifest).length+' 个运行时资源）');
   if(!release)return;
   console.log('  TapTap H5 横屏激励视频已接入，投放由宿主和后台控制');
-  console.log('  TapTap 公开榜单 '+Object.keys(tap.leaderboards).length+'/5，分享模板'+(tap.shareTemplate?'已通过':'未启用'));
+  console.log('  TapTap 公开榜单 '+Object.keys(tap.leaderboards).length+'/'+require('./src/race.js').BOARDS.length+'，分享模板'+(tap.shareTemplate?'已通过':'未启用'));
 
   fs.rmSync(ZIP,{force:true});
   execFileSync('zip',['-r','-X','-q','-9',path.basename(ZIP),NAME,'-x','*.DS_Store','*/._*'],{cwd:DIST});

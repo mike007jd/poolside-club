@@ -18,17 +18,20 @@ function rank(club,p,thumb){
   const b=boardOf(p.tab),own=club.standings()[b.id];
   const event=club.competition().events.find(e=>e.id===b.id);
   const today=club.today,stamp=p.data?.day;
-  const expired=stamp!=null&&(b.id==='daily'&&stamp!==today||b.id==='week'&&weekOf(stamp)!==weekOf(today));
+  const expired=stamp!=null&&(b.period==='daily'&&stamp!==today||b.period==='weekly'&&weekOf(stamp)!==weekOf(today));
   const data=expired?{state:'error',rows:[]}:p.data||{state:'local',rows:[]};
   const row=r=>({...r,text:scoreText(b.id,r.value)});
   const me=data.me?.value;
-  const best=better(b.id,me,own)?me:own;
+  const best=b.time&&own&&me?Math.min(me,own):Math.max(me||0,own||0);
   // A selection is an index into this response. Scores and ranks never come from a button.
   let closest=null,pick=null;
   const rows=data.rows.map((r,i)=>{
-    const goal=event&&r.rank&&better(b.id,r.value,best)&&targetFor(b.id,r.value,today,r.rank);
+    // The ranking shows the gap on the public board. The desk separately
+    // computes what this device still needs to earn from actual orders.
+    const goal=b.business&&r.rank&&r.value>best?{board:b.id,score:r.value,rank:r.rank,day:today,need:r.value-best+1}:
+      event&&r.rank&&better(b.id,r.value,best)&&targetFor(b.id,r.value,today,r.rank);
     if(!goal)return row(r);
-    if(!closest||better(b.id,closest.score,r.value))closest=goal;
+    if(!closest||(b.time?r.value>closest.score:r.value<closest.score))closest=goal;
     if(i===p.rival)pick=goal;
     return {...row(r),candidate:true};
   });
@@ -36,8 +39,8 @@ function rank(club,p,thumb){
   return {tab:b.id,tabs:BOARDS.map(x=>({id:x.id,name:x.title})),unit:b.unit,title:b.title,local:scoreText(b.id,own),
     state:data.state,rows,me:data.me?row(data.me):null,near:!!data.near,canSwitch:!!data.canSwitch,
     venue:event?venue(event.venue).name:'',photo:thumb(event?.venue||(b.id==='chain'?'aurora':'sunset')),
-    hint:event?event.rule:b.id==='chain'?'一左一右交替划水，去环湖试试':'北京时区每周一零点重新累计',
-    target,auto:!pick,event:event?.id||'',canShare:!!own};
+    business:b.business,storeTarget:b.business?target:null,hint:b.business||(event?event.rule:b.id==='chain'?'一左一右交替划水，去环湖试试':'北京时区每周一零点重新累计'),
+    target:b.business?null:target,auto:!pick,event:event?.id||'',canShare:!!own};
 }
 function lesson(e,strokes){
   if(!e.valid||!e.form)return '';
@@ -85,10 +88,12 @@ function report(club,id,thumb,player,result){
   const v=venue(record?result.venue:event?.venue||(id==='chain'?'aurora':'sunset'));
   const score=scoreText(id,value),title=event?.name||b.title;
   const tier=record?.tier??event?.medal;
-  const summary=record?(id==='daily'?record.hits+' 次追光   ·   '+record.perfect+' 次正中   ·   '+record.maxCombo+' 连击':
+  const counter=b.business&&club.business();
+  const summary=counter?(id==='turnover'?'今日订单 '+counter.served+' 人   ·   本周好评 '+counter.likes+' 赞':
+    '今日营业额 '+counter.sales+' 金币   ·   今日订单 '+counter.served+' 人'):record?(id==='daily'?record.hits+' 次追光   ·   '+record.perfect+' 次正中   ·   '+record.maxCombo+' 连击':
     '峰值 '+result.speed.toFixed(2)+' m/s   ·   '+result.strokes+' 划   ·   最长连划 '+result.chain+' 次'):'';
-  return {id,title,score,value,day,summary,medal:tier?MEDALS[tier]:'',unit:b.unit,photo:thumb(v.id),venue:v.name,date,player:player?.name||'自由泳者',
+  return {id,title,score,value,day,summary,business:!!counter,medal:tier?MEDALS[tier]:'',unit:b.unit,photo:thumb(v.id),venue:v.name,date,player:player?.name||'自由泳者',
     message:'《晴湾泳社》'+title+' · '+score+' '+b.unit+'，来比一比！',
-    canInvite:!!event&&(id!=='daily'||day===club.today)};
+    canInvite:!!counter||!!event&&(id!=='daily'||day===club.today)};
 }
 module.exports={menu,rank,podium,report};

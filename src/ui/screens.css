@@ -15,6 +15,13 @@
 .pcard-row{display:flex;align-items:center;gap:.5rem;font-size:1.15rem;line-height:1}
 .pcard-row .bar{width:4.6rem;height:.3rem;background:rgba(255,255,255,.3)}
 .lob-top .pill+.pill{margin-left:-.7rem}
+.lob-day{position:relative;flex:none;display:flex;align-items:center;gap:.55rem;min-height:4.4rem;font-size:1.4rem;text-shadow:var(--ts)}
+.lob-day .ic{font-size:1.9rem}
+.lob-day .dot{position:static}
+@container (max-width:48rem){
+  .lob-day .ic{display:none}
+  .lob-day{font-size:1.3rem;gap:.25rem}
+}
 .lob-banner{position:relative;display:flex;align-items:center;gap:.85rem;flex:0 1 auto;min-width:7rem;margin-left:auto;height:4.4rem;font:700 1.45rem/1.5 var(--font);color:#fff;text-shadow:var(--ts);white-space:nowrap}
 .lob-banner>span{overflow:hidden;text-overflow:ellipsis;padding:.8rem .6rem;margin:-.8rem -.6rem}
 @container (max-width:51rem){
@@ -202,6 +209,8 @@
    没有相框、印章和光效；入场时数字自己跳上去，金币落下来，经验条长出去。动画都只写起点，关掉动画就是终态。 */
 .result .board-body{gap:2.4rem}
 .photo-goto{position:absolute;left:1.3rem;top:1.3rem;min-height:4rem;padding:0 1.3rem;border-radius:.5rem;background:var(--plate2)}
+.desk-link{display:flex;flex-direction:column;align-items:flex-start;gap:.45rem;padding:.8rem 1.1rem;font-size:1.44rem;font-weight:700}
+.desk-link small{color:var(--txs);font-size:1.18rem;font-weight:500}
 .finish-week,.return-link{display:flex;flex:none;flex-direction:column;gap:.52rem;align-items:flex-start;justify-content:center;white-space:nowrap;color:white;min-height:4.4rem}
 .finish-week>span,.return-link>span{display:flex;align-items:center;gap:.6rem;font-size:1.38rem}
 .finish-week small,.return-link small{font:500 1.12rem/1.2 var(--font);color:var(--txs)}

@@ -10,6 +10,8 @@ const {createProfile,obj,int,num}=require('./profile.js');
 const S=require('./stats.js'),A=require('./achievements.js'),T=require('./tasks.js');
 const G=require('./signin.js'),P=require('./shop.js'),L=require('./level.js'),D=require('./ads.js');
 const C=require('./competition.js'),H=require('./clubhouse.js');
+const Business=require('./business.js');
+const Trips=require('./voyages.js');
 const Mail=require('./letters.js');
 const Nature=require('./nature.js');
 const Log=require('./logbook.js');
@@ -21,7 +23,7 @@ const TICKET_CAP=5;
 const COIN_METERS=10;
 const mileage=m=>Math.floor(m/COIN_METERS+1e-7);
 const BOOST=D.PLACEMENT.swim_boost.reward,CUPS=D.PLACEMENT.group_order.reward.cups;
-// Keep the opening clean. A real swim of 50 m or two shorter swims introduces optional rewards.
+// The general offers appear after 50 m or two visits. Bookings have their own 25 m threshold.
 const EARLY_VISITS=2;
 const PLAY=new Set(['sample','pause','kick','glide','distance','time','speed','stroke','breath','turn','length','note','sighting','float']);
 // Lacquer put on the first time a hand type is picked: an item every profile owns.
@@ -32,7 +34,7 @@ function normalize(raw){
   for(const id of Object.keys(obj(o.passes)))if(findVenue(id))passes[id]=1;
   const trial=obj(o.trial).item,item=P.ITEMS[trial],v=obj(o.visit);
   const seen=FAUNA.filter(f=>Array.isArray(v.seen)&&v.seen.includes(f.id)).map(f=>f.id);
-  const visit={seen,discovered:!!v.discovered,started:!!v.started,paid:v.paid==='ticket'||v.paid==='pass'?v.paid:'',day:int(v.day),
+  const visit={seen,discovered:!!v.discovered,started:!!v.started,paid:['ticket','pass','voyage'].includes(v.paid)?v.paid:'',day:int(v.day),
     coins:int(v.coins),boostCoins:Math.min(int(v.coins),int(v.boostCoins)),xp:int(v.xp),event:typeof v.event==='string'?v.event:'',
     task:typeof v.task==='string'&&v.task.length<=32?v.task:'',
     letter:Mail.LETTERS.some(x=>x.face===v.letter&&x.venue===o.active)?v.letter:'',
@@ -51,7 +53,7 @@ function normalize(raw){
     avatar:o.avatar==='host'||faces.find(o.avatar)?o.avatar:'',
     settings:{music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,zen:!!set.zen,breast:!!set.breast,
       vibrate:set.vibrate!==false,quality:validQuality(set.quality)?set.quality:'auto'},
-    stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
+    business:Business.normalize(o.business),voyages:Trips.normalize(o.voyages),stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
     nature:Nature.normalize(o.nature),log:Log.normalize(o.log),tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
   };
 }
@@ -71,6 +73,8 @@ function createClub(host={},preview=false){
   const d=profile.data;
   const stats=S.createStats(d.stats),level=L.createLevel(d.level),shop=P.createShop(d.shop);
   const competition=C.createCompetition(d.competition),house=H.createHouse(d.house,read);
+  const counter=Business.openCounter(d.business,read,Object.keys(d.house.served).length);
+  const trips=Trips.createVoyages(d.voyages);
   const mail=Mail.mailbox(d.letters,H.GUESTS,read);
   const journal=Log.logbook(d.log,read);
   const wildlife=Nature.naturalist(d.nature);
@@ -107,10 +111,11 @@ function createClub(host={},preview=false){
     const today=dayOf(t),week=weekOf(today);
     // Only forwards: a device clock set back keeps the day it had, with its ad counts, sign-in and tasks.
     // (Setting it forwards cannot be told from waiting without a server.)
-    if(d.week==null||week>d.week){d.week=week;stats.resetWeek();tasks.rollWeek(week);competition.nextWeek();}
+    if(d.week==null||week>d.week){d.week=week;stats.resetWeek();tasks.rollWeek(week);competition.nextWeek();counter.nextWeek();}
     if(d.day==null||today>d.day){
       journal.next(d.day,today);
       house.nextDay(today);
+      counter.nextDay();trips.nextDay();
       d.day=today;stats.resetDay();ads.rollDay();tasks.rollDay(today);competition.nextDay();
       if(d.tickets<TICKET_CAP)d.tickets=TICKET_CAP;
     }
@@ -176,14 +181,14 @@ function createClub(host={},preview=false){
     if(preview)return event||letter?'unknown':'ok';
     if(letter)return !event&&mail.accepts(letter,id,d.day)?'ok':'unknown';
     if(event)return course(event,d.day)?.venue===id?'ok':'unknown';
-    if(d.passes[id])return 'ok';
+    if(d.passes[id]||trips.held(id))return 'ok';
     if(!unlocked(id))return 'locked';
     return ads.vip||d.tickets>0?'ok':'tickets';
   }
   function admit(id,event='',letter='',focus=null){
     if(entry(id,event,letter)!=='ok')return false;
     race=event?competition.start(event,d.day):null;
-    const paid=preview||race||letter?'':d.passes[id]?'pass':ads.vip?'':'ticket';
+    const paid=preview||race||letter?'':trips.held(id)?'voyage':d.passes[id]?'pass':ads.vip?'':'ticket';
     if(paid==='pass')delete d.passes[id];
     if(paid==='ticket')d.tickets--;
     d.active=id;settlement=null;
@@ -221,7 +226,8 @@ function createClub(host={},preview=false){
     }
     const prize=event?event.prize+event.milestone:0;
     d.coins+=prize;
-    settlement={...s,delivered,mode:s.event,event,coins:s.coins+prize,mileage:s.coins,sponsor:0,interstitial:false};
+    const voyage=s.paid==='voyage'?trips.finish(s.venue,s.meters):null;
+    settlement={...s,voyage,delivered,mode:s.event,event,coins:s.coins+prize,mileage:s.coins,sponsor:0,interstitial:false};
     if(event?.valid){
       stats.apply('race',event,{venue:s.venue});settle();
       if(refillByRace()){d.tickets++;settlement.ticket=true;}
@@ -333,11 +339,53 @@ function createClub(host={},preview=false){
 
   // The clubhouse's orders, upgrades and album are available out of the water.
   const atDesk=()=>{roll();return !preview&&!d.active&&!pending;};
+  function booking(arg,sponsored){
+    const order=counter.seat(arg,d.day);
+    if(!order)return null;
+    const bonus=sponsored?order.bonus:0;
+    d.coins+=order.coins+bonus;
+    return {coins:order.coins+bonus,bonus,likes:order.likes,size:order.size};
+  }
+  function receive(arg){
+    if(!atDesk())return null;
+    const sale=booking(arg,false);
+    if(sale)save();
+    return sale;
+  }
+  function payCounter(kind,arg,sponsored){
+    const r=counter.prize(kind,arg,d.day,true);
+    return r?grant({coins:r.coins+(sponsored?r.bonus:0),item:r.item}):null;
+  }
+  function claimBusiness(kind,arg){
+    if(!atDesk())return null;
+    const r=payCounter(kind,arg,false);
+    if(r)save();
+    return r;
+  }
+  function business(){
+    roll();
+    const b=counter.info(d.day);
+    const prize=counter.prize('opening',b,d.day);
+    return {...b,opening:prize&&payable(prize),voyage:trips.ready(d.day,b.served)};
+  }
+  function noticeBusiness(quiet){
+    if(!atDesk())return;
+    counter.seen();
+    if(typeof quiet==='boolean')counter.mute(quiet);
+    save();
+  }
+  function embark(arg){
+    if(!atDesk())return null;
+    const result=trips.book(arg,d.day,d.business.served,false);
+    if(result)save();
+    return result;
+  }
   function serve(face){
     if(!atDesk())return null;
     const guest=house.serve(d.day,face);
     if(!guest)return null;
     guest.writing=mail.send(face,d.day);
+    counter.sale(guest.coins,1);
     d.coins+=guest.coins;save();return guest;
   }
   function openLetter(face){
@@ -362,10 +410,12 @@ function createClub(host={},preview=false){
     if(!atDesk()||d.day!==day)return null;
     const receipt=house.finishDrink(day,face,portion);
     if(!receipt)return null;
+    counter.sale(receipt.coins,receipt.perfect?2:1);
     d.coins+=receipt.coins;save();return receipt;
   }
   function upgrade(id,price){
     if(!atDesk()||!house.upgrade(id,d.coins,price))return false;
+    if(id==='tank')trips.setGold(false);
     d.coins-=price;save();return true;
   }
   function albumStamp(id){
@@ -375,7 +425,13 @@ function createClub(host={},preview=false){
     d.coins+=stamped.coins;save();return stamped;
   }
   function decorate(kind,value){
-    if(!atDesk()||!house.select(kind,value))return false;
+    if(!atDesk())return false;
+    if(kind==='fish'&&value===Trips.GOLD){
+      if(!trips.setGold(true))return false;
+    }else{
+      if(!house.select(kind,value))return false;
+      if(kind==='fish')trips.setGold(false);
+    }
     save();return true;
   }
   function withdraw(){
@@ -445,6 +501,27 @@ function createClub(host={},preview=false){
     return true;
   }
 
+  // Never use a client-supplied price or bonus. An offer is tied to the exact
+  // outstanding cost and the day shown, so a stale button cannot spend a view.
+  function funding(id,item){
+    const p=D.PLACEMENT[id],w=id==='wish_fund';
+    if(!w&&id!=='build_fund')return 0;
+    if(w&&(!item||d.shop.wish!==item))return 0;
+    const cost=w?priceOf(item):house.facilities().find(f=>f.id===item)?.cost;
+    const gap=cost-d.coins;
+    if(!(gap>=20))return 0;
+    if(w&&wholeMetres()<(p.daily-ads.left(id)+1)*p.reward.metres)return 0;
+    return Math.min(gap,p.reward.cap);
+  }
+  const wholeMetres=()=>Math.floor(read('day.meters')+1e-7);
+  function fund(id,item){
+    roll();
+    const amount=funding(id,item);
+    if(!amount)return null;
+    const arg={day:d.day,item,amount,left:ads.left(id)};
+    return offer(id,arg)?null:arg;
+  }
+
   // Ads. Returns null when the placement can run now, otherwise the reason.
   function offer(id,arg={}){
     roll();
@@ -455,9 +532,16 @@ function createClub(host={},preview=false){
     if(d.active)return 'active';
     const why=ads.check(id,now());
     if(why)return why;
+    // Allow a first 25 m booking, even on a single short swim. These
+    // placements only exist after actual activity, never on a fresh account.
+    if(id==='booking_sponsor')return counter.order(arg,d.day)?null:'invalid';
+    if(id==='opening_gift'||id==='service_goal')return counter.prize(D.PLACEMENT[id].reward.prize,arg,d.day)?null:'invalid';
+    if(id==='voyage')return wholeMetres()>=Business.METRES&&trips.mayBook(arg,d.day,d.business.served,true)?null:'invalid';
     if(id!=='swim_sponsor'&&id!=='race_sponsor'&&id!=='house_double'&&stats.get('all','visits')<EARLY_VISITS&&stats.get('all','meters')<50-1e-7)return 'early';
     if(id==='leave_break'&&stats.get('all','visits')<=EARLY_VISITS)return 'early';
     switch(id){
+      case 'build_fund':
+      case 'wish_fund':return arg.day===d.day&&arg.left===ads.left(id)&&arg.amount>0&&funding(id,arg.item)===arg.amount?null:'invalid';
       case 'swim_boost':return boostLeft()?'held':null;
       case 'shop_discount':return onSale()?'held':null;
       case 'task_double':{
@@ -479,7 +563,7 @@ function createClub(host={},preview=false){
         const t=d.tasks.daily[arg.slot];
         return t&&!t.done?null:'invalid';
       }
-      case 'venue_trial':return findVenue(arg.venue)&&!unlocked(arg.venue)&&!d.passes[arg.venue]?null:'invalid';
+      case 'venue_trial':return findVenue(arg.venue)&&!unlocked(arg.venue)&&!d.passes[arg.venue]&&!trips.held(arg.venue)?null:'invalid';
       case 'try_on':{
         if(d.trial)return 'held';
         const item=P.ITEMS[arg.item];
@@ -498,6 +582,12 @@ function createClub(host={},preview=false){
   }
   function reward(id,arg){
     switch(id){
+      case 'voyage':return trips.book(arg,d.day,d.business.served,true);
+      case 'booking_sponsor':return booking(arg,true);
+      case 'opening_gift':
+      case 'service_goal':return payCounter(D.PLACEMENT[id].reward.prize,arg,true);
+      case 'build_fund':
+      case 'wish_fund':return grant({coins:arg.amount});
       case 'tickets':return grant({tickets:3});
       case 'house_double':return grant({coins:house.withdraw()},2);
       case 'distance_double':return takeGoal(arg.day,arg.goal,2);
@@ -519,6 +609,7 @@ function createClub(host={},preview=false){
   }
   // Plays an ad through host.showAd. Only an explicit `true` completion pays.
   async function watch(id,arg={}){
+    arg={...arg};
     const why=offer(id,arg);
     if(why)return {ok:false,reason:why,reward:null};
     const type=D.PLACEMENT[id].type;
@@ -535,7 +626,8 @@ function createClub(host={},preview=false){
   // Plain-data views for interfaces.
   function venues(){
     return GALLERY.map(v=>({id:v.id,name:v.name,en:v.en,length:v.length,loop:v.loop,hint:v.hint,note:v.note,
-      unlockLevel:v.unlockLevel,signedOpen:v.id==='reef'&&islandPass(),unlocked:unlocked(v.id),pass:!!d.passes[v.id],entry:entry(v.id),
+      unlockLevel:v.unlockLevel,signedOpen:v.id==='reef'&&islandPass(),unlocked:unlocked(v.id),voyage:trips.held(v.id),
+      pass:!!d.passes[v.id]||trips.held(v.id),entry:entry(v.id),
       visits:stats.get('all','visits',v.id),meters:stats.get('all','meters',v.id),
       notes:stats.get('all','notes',v.id),fastest:stats.get('all','fastest',v.id)??null}));
   }
@@ -582,7 +674,11 @@ function createClub(host={},preview=false){
     get breast(){return d.active?d.visit.breast:d.settings.breast;},
     get quality(){return d.settings.quality;},
     get zen(){return d.settings.zen;},
-    get fish(){return !preview&&!race?d.house.fish:0;},
+    get fish(){
+      if(preview||race)return 0;
+      if(d.active&&d.visit.paid==='voyage')return trips.fish(d.active);
+      return trips.gold?Trips.GOLD:d.house.fish;
+    },
     get night(){return !preview&&!race&&d.house.night;},
     get tide(){return !preview&&!race&&d.nature.tide;}
   };
@@ -590,7 +686,16 @@ function createClub(host={},preview=false){
     // Commands.
     admit,leave,track,entry,claimAchievement,claimAchievements,claimTask,claimChest,claimLevel,signIn,
     serve,order,pour,upgrade,albumStamp,decorate,withdraw,
-    clubhouse:()=>{roll();return house.info(d.day);},
+    business,receive,claimBusiness,noticeBusiness,fund,embark,
+    voyages:()=>{roll();return trips.view(d.day,d.business.served);},
+    voyageGoal:()=>d.active&&d.visit.paid==='voyage'?trips.goal(d.active,stats.get('session','meters')):null,
+    announceBusiness:()=>atDesk()&&counter.announce,
+    clubhouse:()=>{
+      roll();const h=house.info(d.day);
+      if(trips.gold)h.fish=Trips.GOLD;
+      h.golden=trips.unlocked;
+      return h;
+    },
     album:()=>house.album(),
     houseReady:()=>{roll();return house.ready(d.day)||!!mail.list(d.day).alert||wildlife.hasNews();},
     nature:wildlife.book,
@@ -609,7 +714,8 @@ function createClub(host={},preview=false){
     dismiss(){if(settlement&&!pending)settlement.sponsor=0;},
     competition:()=>{roll();return competition.view(d.day);},
     standings:()=>{roll();const r=d.competition.records;return {
-      daily:r.daily.score,sprint:r.sprint.score,lake:r.lake.score,week:Math.floor(stats.get('week','meters')+1e-7),chain:stats.get('all','chain')};},
+      daily:r.daily.score,sprint:r.sprint.score,lake:r.lake.score,week:Math.floor(stats.get('week','meters')+1e-7),chain:stats.get('all','chain'),
+      turnover:counter.sales,praise:counter.likes};},
     get race(){return race;},
     archive(){
       if(!d.hand||preview||d.active||pending)return null;

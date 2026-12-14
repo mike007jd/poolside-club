@@ -4,9 +4,10 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const fields={
   number:{cohort_day:'本机建档后第几天，首日为 0',ms:'从本次导航起算的毫秒数',wait_ms:'异步加载等待总毫秒数，包含切后台',active_ms:'本段前台有效时长（毫秒）',swim_ms:'本段已开始的游泳时长（毫秒）',
-    level:'泳社等级',metres:'米数',seconds:'游泳秒数',strokes:'划水次数',medal:'奖牌档位',code:'视频结果码',stamp:'本轮签到日',count:'已收录水景数',rarity:'装备稀有度'},
+    level:'泳社等级',metres:'米数',seconds:'游泳秒数',strokes:'划水次数',medal:'奖牌档位',code:'视频结果码',stamp:'本轮签到日',count:'已收录水景数',rarity:'装备稀有度',
+    waiting:'待接待人数',served:'今日订单人数',sales:'今日营业额',likes:'本周好评',coins:'到账金币'},
   boolean:{video:'激励入口可用',seek:'寻景入水',finished:'有效完赛',personal_best:'刷新个人成绩',has_target:'邀请含有效成绩',
-    online:'榜单接口可用',near:'选择相近名次',double:'双倍领取',perfect:'完美出杯',opened:'宿主确认打开分享板',owned:'已经拥有',selected:'选为心愿',wish:'购买心愿装备',enabled:'已开启'},
+    online:'榜单接口可用',near:'选择相近名次',double:'双倍领取',sponsored:'已领取广告加赠',perfect:'完美出杯',opened:'宿主确认打开分享板',owned:'已经拥有',selected:'选为心愿',wish:'购买心愿装备',enabled:'已开启'},
   string:{screen:'启动界面',stage:'所处阶段',source:'来源',mode:'游泳模式',venue:'场馆',style:'泳姿',goal:'目标类型',placement:'广告点位',
     step:'激励视频环节',guest:'游戏内泳客代号',board:'榜单',from:'入口界面',action:'操作',recipe:'配方',facility:'设施',item:'装备',slot:'装备类别',task:'任务',subject:'图鉴物种'}
 };
@@ -16,6 +17,8 @@ const events={
   enter:['入水','venue mode style seek goal level'],start:['开始划水','venue mode'],
   leave:['离馆','venue mode metres seconds strokes finished medal personal_best'],
   ad:['激励入口、首次点选、请求、播放、关闭与发奖','placement step code'],
+  business:['营业台开张、接单、领奖、返回游泳和补贴','action source mode waiting served sales likes coins item facility sponsored enabled'],
+  voyage:['泳伴巡游选择、入水、离馆与永久泳伴','action venue count metres sponsored finished enabled'],
   invited:['打开泳赛邀请','mode has_target'],share_panel:['请求打开分享板','mode opened'],
   board:['打开或切换榜单','board online near'],rival:['选择追赶对象','mode near'],goal:['设置奖牌目标','mode medal'],
   checkin:['领取签到奖励','stamp double'],island:['从结算查看鲸歌岛签到','from stage'],

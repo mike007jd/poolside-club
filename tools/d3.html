@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>晴湾泳社 · D3 经营测算</title>
+<style>
+*{box-sizing:border-box}html{background:#eff2f0;color:#162f32;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif;font-variant-numeric:tabular-nums}
+body,h1,h2,p,figure{margin:0}button,select,input{font:inherit;color:inherit;border:1px solid #cbd6d3;border-radius:7px;background:white;padding:7px 10px}button,select{cursor:pointer}input{width:100%;min-width:0;display:block}input:focus,button:focus-visible,select:focus{outline:3px solid #5cd8c4;outline-offset:2px}input:invalid{border-color:#cc5133}button:hover{border-color:#2b9284}button:disabled{opacity:.5;cursor:default}
+[hidden]{display:none!important}.wrap{max-width:1210px;margin:auto;padding:0 clamp(14px,4vw,56px) 32px}
+header,.row,.brand,nav,.tabs,.tiles,.title{display:flex;align-items:center;gap:12px}
+header,.row,.title{justify-content:space-between}header{padding:27px 0 22px;flex-wrap:wrap}h1{font-size:22px;letter-spacing:.02em}h2{font-size:17px;letter-spacing:.02em}.brand svg{width:42px;height:42px}.brand span,small,.hint,details{font-size:13px;color:#596f70}.brand span{display:block;line-height:1.35}
+nav,.tabs{border-radius:9px;gap:2px;background:#e0e9e6;padding:3px}nav button,.tabs button{border:none;background:none;padding:7px 14px;font-weight:650;font-size:14px;color:#51676b}
+button[aria-pressed=true]{background:#fff;color:#133538;box-shadow:0 1px 4px #0d30331c}
+.tabs button{padding:7px 3px;flex:1;font-size:13px;white-space:nowrap}
+section,aside,article{border:1px solid #dbe3e0;background:#fff;border-radius:16px;padding:22px;min-width:0}
+.layout{display:grid;grid-template-columns:minmax(254px,300px) minmax(0,1fr);gap:18px;align-items:start}
+aside{padding:20px;display:grid;gap:18px}aside select{width:100%}label,legend,.caption{font-size:13px;font-weight:620}label input,label select,.fields,.tabs{margin-top:6px}fieldset{border:0;padding:0;margin:0;min-width:0}
+legend{padding:0}.fields,.pair{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.pair{grid-template-columns:1fr 1fr}.fields label{color:#506868}.fields input{color:#153639}.link{color:#196c61;background:none;border:0;padding:4px;font-size:13px}
+.stack{display:grid;gap:16px;min-width:0}
+.hero{background:#0b353a;position:relative;isolation:isolate;color:#fff;border:0;padding:21px 26px;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-91px;top:-186px;width:410px;height:390px;border-radius:48%;background:repeating-radial-gradient(ellipse at center,transparent 0 13px,#a1fbea22 14px 15px);transform:rotate(-16deg) scaleX(1.38);z-index:-1;pointer-events:none}
+.hero h2{font-size:14px;color:#cbe1e1;font-weight:620}.hero p{font-size:14px;color:#d8edeb}.hero strong{display:block;font-size:clamp(40px,5.3vw,62px);letter-spacing:-.04em;line-height:1.25}
+.tag{background:#cef58d;color:#0e3937;padding:5px 10px;border-radius:6px;font-size:13px;font-weight:670;white-space:nowrap}
+.tiles{align-items:flex-start;gap:16px;margin-top:19px;padding-top:15px;border-top:1px solid #ffffff29;flex-wrap:wrap}
+.tiles div{flex:1;min-width:max-content}.tiles b{display:block;font-size:21px;line-height:1.35;letter-spacing:-.4px}.tiles small{color:#c6d9d9}
+.key{font-size:12px;color:#546969;display:flex;gap:15px}.key span:before{content:"";display:inline-block;width:10px;height:10px;background:var(--k,#108a7c);border-radius:3px;margin-right:5px}
+.plot{height:199px;margin:20px 0 41px;position:relative;border-bottom:1px solid #bbcfc9;display:flex;padding-right:45px}
+.plot:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 calc(25% - 1px),#eef3f1 calc(25% - 1px) 25%)}
+.guide{position:absolute;right:0;left:0;border-top:1.6px dashed #d39143;color:#a76821;text-align:right;line-height:1;font-size:12px}
+.guide span{display:inline-block;transform:translateY(-53%);background:white;padding-left:5px}
+.group{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:4px;position:relative}
+.group i{position:relative;width:min(36%,43px);background:#c3d3d1;border-radius:4px 4px 0 0}
+.group i+ i{background:#10897b}.group b,.group em{position:absolute;left:50%;transform:translateX(-50%);font-weight:650;line-height:1.2}
+.group b{bottom:calc(100% + 5px);font-size:13px;background:#ffffffde;font-style:normal;font-weight:720}
+.group em{top:calc(100% + 7px);font-size:13px;font-style:normal;color:#5a7070}
+.strip{height:10px;border-radius:8px;background:#dfe7e4;margin:18px 0 9px;overflow:hidden;display:flex}
+.strip i:first-child{background:#127d78}.strip i+i{background:#e5aa58}
+.scroll{overflow:auto}.scroll input{min-width:85px}.scroll table{white-space:nowrap}
+table{width:100%;border-spacing:0;font-size:13px;text-align:right}
+td,th{padding:10px 7px;border-bottom:1px solid #edf1f0}
+th{font-weight:550;color:#627475}td:first-child,th:first-child{text-align:left;padding-left:0}
+td:last-child,th:last-child{padding-right:0}tbody tr:last-child td{border-bottom:0}
+td.tone{font-weight:700;color:#096d65}.rail{width:85px;display:inline-block;background:#e9f1ef;height:6px;border-radius:4px;margin-right:10px;text-align:left;vertical-align:middle}
+.rail i{display:block;height:100%;background:#1a9689;border-radius:inherit}
+details{border-top:1px solid #d5dfdb;padding:13px 2px}summary{cursor:pointer;color:#345556;font-size:14px;font-weight:620}details p{margin-top:10px;max-width:77em}
+#actual .scroll{margin-top:13px}#actual th{font-size:14px}#actual td{font-size:15px}#actual input{max-width:175px;margin-left:auto;text-align:right}#actual .row{flex-wrap:wrap}
+#notice{margin-top:15px;color:#855c1e}.intro{margin-top:5px;color:#546d70;font-size:14px}
+@media(max-width:810px){
+ .layout{grid-template-columns:1fr}aside{grid-template-columns:1fr 1fr;align-items:start}aside .title,aside fieldset,aside>.hint{grid-column:1/-1}
+ .wrap{max-width:720px}header{gap:18px;padding-block:22px}nav{width:100%}nav button{flex:1}
+ .rail{display:none}.hero{padding:19px}.tiles{column-gap:20px}
+}
+@media(max-width:535px){
+ h1{font-size:19px}h2{font-size:16px}section,aside,article{padding:16px}
+ .wrap{padding-inline:10px}.title{flex-wrap:wrap;gap:5px}aside{display:flex;flex-direction:column;align-items:stretch;gap:14px}
+ .tiles{display:grid;grid-template-columns:1fr 1fr}.key{gap:8px}.hero p{font-size:13px}
+ .plot{height:164px;padding-right:34px}.group b{font-size:12px}
+ th,td{padding:8px 5px}.tag{font-size:12px}.stack{gap:12px}
+}
+</style>
+<div class="wrap">
+<header>
+ <div class="brand"><svg viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="13" fill="#0b3c42"/><circle cx="29" cy="13" r="4.5" fill="#cef58d"/><path d="M7 23q5-5 10-1t10 0 10-2M7 30q5-5 10-1t10 0 10-2" stroke="#91e3d8" stroke-width="2.8" stroke-linecap="round" fill="none"/></svg>
+ <div><h1>晴湾泳社 · 经营测算</h1><span>按新增用户核算累计广告收入</span></div></div>
+ <nav><button id="simMode" aria-pressed="true">模拟路径</button><button id="actualMode" aria-pressed="false">实收核对</button></nav>
+</header>
+<main id="simulation" class="layout">
+ <aside>
+  <div class="title"><h2>情景设置</h2><button class="link" id="reset">恢复默认</button></div>
+  <div class="pair"><label>净 eCPM（元）<input type="number" id="ecpm" value="60" min="0.01" step="any"></label><label>D0 零展示短访 %<input type="number" id="short" value="0" min="0" max="100" step="any"></label></div>
+  <label id="combo" hidden>每日分钟 · 自选率 · 菜单触达<select id="preset"></select></label>
+  <fieldset id="duration"><legend>每个活跃日的时长（分钟）</legend><div class="tabs" id="minutes"></div></fieldset>
+  <fieldset id="rate"><legend>遇到机会时主动看视频的比例</legend><div class="tabs" id="accept"></div></fieldset>
+  <fieldset id="visit"><legend>每次进入可选菜单的概率</legend><div class="tabs" id="reach"></div></fieldset>
+  <fieldset><legend>各日活跃人数占 D0 新增的比例</legend>
+   <div class="fields"><label>D1 %<input id="r1" type="number" min="0" max="100" value="25" step="any"></label>
+   <label>D2 %<input id="r2" type="number" min="0" max="100" value="15" step="any"></label>
+   <label>D3 %<input id="r3" type="number" min="0" max="100" value="10" step="any"></label></div>
+  </fieldset>
+  <label>估算计费方式<select id="metric"><option value="shown">每次展示均计费</option><option value="completed">仅完播计费</option></select></label>
+  <p class="hint" id="sample"></p>
+ </aside>
+ <div class="stack">
+  <article class="hero" aria-live="polite">
+    <div class="row"><h2>D0–D3 累计广告 ARPU</h2><span class="tag" id="gap"></span></div>
+    <strong id="arpu"></strong>
+    <p id="headline"></p>
+    <div class="tiles" id="summary"></div>
+  </article>
+  <section>
+   <div class="title"><h2>每名新增累计收入（元）</h2><div class="key"><span style="--k:#c3d3d1">对照路径</span><span>经营路径</span></div></div>
+   <figure class="plot" id="plot"></figure>
+   <p class="hint" id="compare"></p>
+   <p class="hint" id="threshold"></p>
+   <div class="strip" aria-hidden="true" id="strip"></div>
+   <div class="key" id="time"></div>
+  </section>
+  <section id="focus" hidden>
+   <div class="title"><h2>15 分钟内的自选率与累计收入</h2><span class="hint">按决策次数计算自选率</span></div>
+   <p class="hint">单独复测，固定每天 15 分钟、菜单触达 65%，各取 64 条路径。净 eCPM、短访、回访和计费方式沿用当前设置。</p>
+   <div class="scroll"><table>
+    <thead><tr><th>自选率</th><th>D0</th><th>累计到 D1</th><th>累计到 D2</th><th>累计到 D3</th><th>人均计费次数</th></tr></thead>
+    <tbody id="spot"></tbody>
+   </table></div>
+  </section>
+  <section>
+   <div class="title"><h2>广告点位贡献</h2><span class="hint">D0–D3 每名新增的累计次数</span></div>
+   <div class="scroll"><table>
+     <thead><tr><th>点位</th><th>选择机会</th><th>请求</th><th>展示</th><th>完播</th><th>估算收入（元）</th></tr></thead>
+     <tbody id="lines"></tbody>
+   </table></div>
+  </section>
+  <details><summary>怎么算的，哪些因素会改变结果</summary>
+    <p>每条路径从一份新存档开始，连续模拟四个活跃日。首日一半先游落日湾，一半先参加 50 米泳赛。按日龄分别乘以回访占比，再按 D0 新增人数分摊。间断回访者的存档进度可能不同。短访比例只从首日计费次数扣减，后续活跃率仍以全体新增为分母。</p>
+    <p>两组使用相同的时长预算、划水规则、广告供应假设、商品选择和消费策略。对照路径关闭营业台及五个经营点位，保留原有签到、调饮、泳赛和试戴。经营路径会接单、领开业礼和订单奖励、申请心愿或扩建补贴。模型未加入泳伴巡游和其他未走到的分支。</p>
+    <p>每次出现可执行决策就抽样一次，菜单触达控制主动打开的可选页面。时长计入游泳、界面和视频。填充假设为 90%，完播假设为 85%，完整视频按 25 秒，提前退出按 6 秒。重复选择之间没有模拟疲劳。短局占比、用户偏好和渠道实际计费均需用线上数据核对。</p>
+    <p>累计广告 ARPU 等于同一批新增用户截至当日的广告净收入除以首日新增人数。净 eCPM 等于广告净收入除以计费展示次数再乘 1,000。两种估算口径均为情景假设，平台的实际计费展示和结算金额优先。</p>
+  </details>
+ </div>
+</main>
+<main id="actual" class="stack" hidden>
+ <section>
+  <div class="row"><h2>核对同一批新增用户</h2><button class="link" id="clear">清空数据</button></div>
+  <p class="intro">先填 D0。按日龄填当天的增量，未结算的整行留空。D1 至 D3 只填首日这批人的后续数据。输入留在当前页面，关闭后清空。</p>
+  <div class="scroll"><table><thead><tr><th>日龄</th><th>新增或回访人数</th><th>计费展示</th><th>净收入（元）</th><th>回访率</th><th>累计 ARPU</th></tr></thead><tbody id="raw"></tbody></table></div>
+  <p id="notice" role="status"></p>
+ </section>
+ <article id="verified" class="hero" hidden><h2 id="realTitle"></h2><strong id="net"></strong><p id="status"></p><div class="tiles" id="receipts"></div></article>
+</main>
+</div>
+<script>
+'use strict';
+/* MODEL */
+const records=/* RECORDS */;
+const focusRows=/* FOCUS */;
+const el=id=>document.getElementById(id);
+const fmt=n=>Number.isFinite(n)?n.toFixed(2):'—';
+const pct=n=>Math.round(n*100)+'%';
+const money=n=>'¥'+fmt(n);
+const value=(label,num)=>'<div><small>'+label+'</small><b>'+num+'</b></div>';
+const format={booking_sponsor:'接单赞助',service_goal:'订单目标',opening_gift:'开业礼',wish_fund:'心愿补贴',build_fund:'扩建补贴',
+  swim_sponsor:'离馆赞助',race_sponsor:'泳赛赞助',tickets:'补券',house_double:'咖啡营收',signin_double:'签到',letter_double:'回信礼',
+  distance_double:'个人里程',achievement_double:'成就',task_double:'任务和宝箱',try_on:'装扮试用',swim_boost:'里程加倍',
+  shop_discount:'商店八折',free_chest:'金币宝箱',group_order:'调饮团购'};
+const keys=['minutes','accept','reach'];
+const match=(r,q)=>keys.every(k=>r[k]===q[k]);
+const pairs=records.filter(r=>r.operations&&records.some(o=>!o.operations&&match(r,o)));
+const full=pairs.length===keys.reduce((a,k)=>a*new Set(pairs.map(r=>r[k])).size,1);
+const choice={};
+const options=k=>[...new Set(pairs.map(r=>r[k]))].sort((a,b)=>a-b);
+const updateMode=actual=>{
+  el('simulation').hidden=actual;el('actual').hidden=!actual;
+  el('simMode').setAttribute('aria-pressed',String(!actual));el('actualMode').setAttribute('aria-pressed',String(actual));
+};
+el('simMode').onclick=()=>updateMode(false);el('actualMode').onclick=()=>updateMode(true);
+if(full){
+  for(const k of keys)for(const v of options(k)){
+    const b=document.createElement('button');
+    b.dataset.value=v;b.textContent=k==='minutes'?v:pct(v);el(k).append(b);
+    b.onclick=()=>{choice[k]=v;refresh();};
+  }
+}else{
+  for(const id of ['duration','rate','visit'])el(id).hidden=true;
+  el('combo').hidden=false;
+  pairs.forEach((r,i)=>el('preset').add(new Option([r.minutes+' 分钟',pct(r.accept),pct(r.reach)].join(' · '),i)));
+}
+function refresh(){
+  const pick=full?pairs.find(r=>match(r,choice)):pairs[+el('preset').value];
+  if(!pick)return;
+  for(const k of keys)for(const b of el(k).children)b.setAttribute('aria-pressed',String(+b.dataset.value===choice[k]));
+  const ecpm=el('ecpm').valueAsNumber,short=el('short').valueAsNumber/100;
+  const active=[1,...[1,2,3].map(i=>el('r'+i).valueAsNumber/100)],metric=el('metric').value;
+  const card=el('simulation').querySelector('.stack');
+  if(![ecpm,short,...active].every(Number.isFinite)||el('simulation').querySelector('input:invalid')){
+    card.hidden=true;el('sample').textContent='请补全净 eCPM 和 0 到 100 之间的各项比例。';return;
+  }
+  card.hidden=false;
+  const f=forecast(pick.days,active,ecpm,metric,short),old=forecast(records.find(r=>!r.operations&&match(r,pick)).days,active,ecpm,metric,short);
+  const alt=forecast(pick.days,active,ecpm,metric==='shown'?'completed':'shown',short);
+  el('sample').textContent='每组 '+pick.count+' 条四日模拟路径。填充 90%，完播 85%。结果仅供调参，请用实收核对。';
+  el('gap').textContent=(f.net>=1?'超过目标 ':'距目标 ')+money(Math.abs(f.net-1));
+  el('arpu').textContent=money(f.net);
+  el('headline').textContent='人均估算计费 '+fmt(f.views)+' 次，达到 1 元需要 '+fmt(f.target)+' 次。'+
+    (metric==='shown'?'仅计完播为 ':'每次展示都计费为 ')+money(alt.net)+'。';
+  el('summary').innerHTML=value('D0 当天',money(f.days[0].net))+value('D0–D2 累计',money(f.days[2].net))+
+    value('还需人均计费',fmt(f.needed)+' 次')+value('达标净 eCPM',f.requiredEcpm?money(f.requiredEcpm):'—');
+  const limit=Math.max(1,f.net,old.net)*1.2;
+  el('plot').innerHTML='<div class="guide" style="bottom:'+100/limit+'%"><span>¥1</span></div>'+f.days.map((r,i)=>
+    '<div class="group"><i title="对照 '+money(old.days[i].net)+'" style="height:'+old.days[i].net*100/limit+'%"></i>'+
+    '<i style="height:'+r.net*100/limit+'%"><b>'+fmt(r.net)+'</b></i><em>D'+i+'</em></div>').join('');
+  el('compare').textContent='同一时长预算下，对照路径累计 '+money(old.net)+'，经营路径'+(f.net>=old.net?'多 ':'少 ')+money(Math.abs(f.net-old.net))+'。';
+  const passed=pairs.concat(focusRows).filter(x=>x.reach===pick.reach&&forecast(x.days,active,ecpm,metric,short).net>=1);
+  const rate=Math.min(...passed.filter(x=>x.minutes===pick.minutes).map(x=>x.accept));
+  const minutes=Math.min(...passed.filter(x=>x.accept===pick.accept).map(x=>x.minutes));
+  el('threshold').textContent='已测档位中，'+pick.minutes+' 分钟'+(rate<Infinity?'最先过线的自选率为 '+pct(rate):'没有过线的自选率')+
+    '，自选率 '+pct(pick.accept)+(minutes<Infinity?' 时最短过线时长为 '+minutes+' 分钟。':' 时暂未过线。');
+  el('focus').hidden=!focusRows.length;
+  el('spot').innerHTML=focusRows.map(x=>{
+    const row=forecast(x.days,active,ecpm,metric,short);
+    const cells=row.days.map(d=>'<td class="'+(d.net>=1?'tone':'')+'">'+money(d.net)+'</td>').join('');
+    return '<tr><td>'+pct(x.accept)+'</td>'+cells+'<td>'+fmt(row.views)+'</td></tr>';
+  }).join('');
+  const share=n=>Math.max(0,n)/Math.max(.001,f.elapsed);
+  el('strip').innerHTML='<i style="width:'+100*share(f.water)+'%"></i><i style="width:'+100*share(f.video)+'%"></i>';
+  el('time').innerHTML='<span>游泳 '+pct(share(f.water))+'</span><span style="--k:#e5aa58">视频 '+pct(share(f.video))+'</span><span style="--k:#dfe7e4">界面 '+pct(share(f.elapsed-f.water-f.video))+'</span>';
+  const points=Object.entries(f.funnel).sort((a,b)=>b[1][metric]-a[1][metric]);
+  el('lines').innerHTML=points.map(([id,r])=>'<tr><td>'+format[id]+'</td>'+
+    ['offers','requests','shown','completed'].map(k=>'<td>'+fmt(r[k])+'</td>').join('')+
+    '<td class="tone"><span class="rail"><i style="width:'+100*r[metric]/Math.max(.001,points[0][1][metric])+'%"></i></span>'+(r[metric]*ecpm/1000).toFixed(3)+'</td></tr>').join('');
+}
+el('simulation').addEventListener('input',refresh);
+el('reset').onclick=()=>{
+  for(const e of el('simulation').querySelectorAll('input'))e.value=e.defaultValue;
+  for(const k of keys)choice[k]=pairs[0][k];
+  el('metric').selectedIndex=0;el('preset').selectedIndex=0;refresh();
+};
+const names=['活跃人数','计费展示','净收入'];
+for(let i=0;i<4;i++){
+  el('raw').insertAdjacentHTML('beforeend','<tr><td>D'+i+'</td>'+names.map((name,k)=>'<td><input type="number" inputmode="decimal" min="0" step="'+(k===2?'any':1)+'" aria-label="D'+i+' '+name+'"></td>').join('')+'<td>—</td><td>—</td></tr>');
+}
+function reconcile(){
+  const nodes=[...el('raw').rows];
+  el('verified').hidden=true;
+  for(const row of nodes)row.cells[4].textContent=row.cells[5].textContent='—';
+  try{
+    const rows=[];
+    nodes.forEach((r,d)=>{
+      const values=Array.from(r.querySelectorAll('input'),x=>x.valueAsNumber);
+      if(values.every(Number.isNaN))return;
+      if(rows.length!==d||!values.every(Number.isFinite))throw Error('请从 D0 起逐行填写，D'+d+' 数据尚未核对。');
+      rows.push({active:values[0],paid:values[1],revenue:values[2]});
+    });
+    if(!rows.length)throw Error('等待输入结算数据。');
+    const result=actual(rows[0].active,rows);
+    result.forEach((r,i)=>{nodes[i].cells[4].textContent=pct(r.retention);nodes[i].cells[5].textContent=money(r.arpu);});
+    const r=result.at(-1),d=result.length-1;
+    el('notice').textContent='全程按首日新增 '+rows[0].active+' 人计算。';
+    el('verified').hidden=false;el('realTitle').textContent='截至 D'+d+' 累计实收 ARPU';
+    el('net').textContent=money(r.arpu);
+    el('status').textContent=r.shortfall?'当前距离每名新增 1 元，合计还差 '+money(r.shortfall)+'。':'这批用户的人均实收已达到 1 元。';
+    el('receipts').innerHTML=value('人均累计计费',fmt(r.units)+' 次')+value('D'+d+' 活跃人均计费',fmt(r.perActive)+' 次')+value('累计净 eCPM',r.ecpm?money(r.ecpm):'—');
+  }catch(e){el('notice').textContent=e.message;}
+}
+el('actual').addEventListener('input',reconcile);
+el('clear').onclick=()=>{for(const input of el('raw').querySelectorAll('input'))input.value='';reconcile();};
+el('reset').click();reconcile();
+</script>
+</html>

@@ -1076,8 +1076,12 @@ async function testEconomy(){
   assert(P.free_chest.reward.coins[0]>=10*minute&&P.free_chest.cooldown>=600&&P.free_chest.cooldown<=900&&P.free_chest.daily>=6&&P.free_chest.daily<=8);
   assert(P.swim_sponsor.reward.cap>=20*minute&&P.swim_sponsor.daily>=10&&P.swim_boost.reward.boost===2&&P.swim_boost.daily>=5);
   assert(P.task_double.reward.min>=2*minute&&P.achievement_double.reward.min>=2*minute);
-  // Every placement is held by a daily count, and the day's rewarded ads come to a few dozen at most.
-  assert(M.ads.PLACEMENTS.every(p=>p.daily>=1&&p.daily<=12)&&M.ads.PLACEMENTS.filter(p=>p.type==='rewarded').reduce((n,p)=>n+p.daily,0)<=60);
+  // Keep the swim offers bounded separately from rewards that require a booking,
+  // an outstanding expense or a completed service goal.
+  const operating=['booking_sponsor','opening_gift','service_goal','wish_fund','build_fund','voyage'];
+  assert(M.ads.PLACEMENTS.every(p=>p.daily>=1&&p.daily<=12));
+  assert(M.ads.PLACEMENTS.filter(p=>p.type==='rewarded'&&!operating.includes(p.id)).reduce((n,p)=>n+p.daily,0)<=60);
+  assert.deepEqual(operating.map(id=>P[id].daily),[10,1,8,5,3,2]);
   // Two days of 25 minutes: with ads the cheapest epic item is in reach, without them not half of it.
   const [plain2,ads2]=[await E.week('casual',{days:2}),await E.week('casual',{days:2,ads:true})];
   assert(plain2.total<epic*.5&&ads2.total>=epic&&ads2.rows[1].coins>=plain2.rows[1].coins*2.5&&ads2.rows[1].coins<=plain2.rows[1].coins*3.6,
@@ -1379,7 +1383,7 @@ async function testBundle(){
   assert.equal(extra(),'failed');assert.equal(requests,1);
   assert.equal(extra(true),'loading');extra(true);await Promise.resolve();
   assert.equal(extra(),'ready');assert.equal(updates,2);assert.equal(requests,2);assert.equal(kit.renderTasks(),42);
-  for(const file of ['wardrobe','achievements','tasks','checkin','avatar','rank','clubhouse','camera','cafe','logbook']){
+  for(const file of ['wardrobe','achievements','tasks','checkin','avatar','rank','clubhouse','business','camera','cafe','logbook']){
     const path='src/ui/screens/'+file+'.js';
     assert(!release.inputs.includes(path)&&panels.inputs.includes(path),path);
   }
@@ -1410,24 +1414,36 @@ async function testBundle(){
   stage.install(()=>{throw Error('duplicate install');});
   assert(stage.pause()&&stage.switchStroke()&&stage.dive()&&state.scull);
   const html=require('./tools/page.cjs').page({title:'晴湾泳社',playtest:false,js:release.js,css:release.css,
-    assets:Object.fromEntries(VENUES.map(v=>['thumb_'+v.id,{url:v.id+'.webp'}]))});
+    assets:Object.fromEntries(VENUES.map(v=>['tile_'+v.id,{url:v.id+'.webp'}]))});
   assert(html.includes('ui/img/bay.webp')&&!html.includes('url(img/')&&!html.includes('<script src='));
   assert.equal(html.match(/<\/script>/g).length,3);
   assert.deepStrictEqual(B.forbidden(html),[]);
   const sampleManifest={hands:{size:10719,mesh:{layout:[['ns',3,14]]}},sunset:{url:'assets/海湾.webp',size:37}};
   const sheet=require('./tools/page.cjs').stylesheet(release.css,sampleManifest);
   const head={appendChild(node){this.text=node.textContent;}};
-  const ctx=vm.createContext({atob,TextDecoder,document:{head,createElement:()=>({})}});
+  const ctx=vm.createContext({PoolThree:T,atob,TextDecoder,document:{head,createElement:()=>({})}});
   const decoded=vm.runInContext(sheet+';JSON.stringify(PoolPage.assets)',ctx);
   assert.deepStrictEqual(JSON.parse(decoded),sampleManifest);
   assert.equal(head.text,release.css.replace(/url\((["']?)img\//g,'url($1ui/img/'));
   assert(sheet.includes('Devon Govett')&&sheet.length<release.css.length/2);
+  // Reconstruct the original GLSL bytes, including escapes and interpolated
+  // chunks. Leave tagged templates, non-shader strings and UI copy intact.
+  const shader='uniform vec3 eye;\n'+'float x=0.1;\n'.repeat(30);
+  const raw='(x=>[`'+shader+'${x}\\n'+shader+'`,String.raw`'+shader+'\\n`,`'+('池水'.repeat(100))+'`])(4.5)';
+  const packed=B.packShaders(raw);
+  assert(packed.includes('PoolPage.decode('));
+  assert.deepStrictEqual(vm.runInContext(raw,ctx),vm.runInContext(packed,ctx));
+  const compressed=B.packShaders(engine.js);
+  assert(Buffer.byteLength(compressed)<Buffer.byteLength(engine.js)-45000);
+  assert.strictEqual(typeof vm.runInContext(compressed+';PoolWorld.makeRenderer',ctx),'function');
   assert(release.css.includes('.pc')&&release.css.length>20000);
   for(const name of ['.return-link','.welcome','.photo-goto','.hud-pause','.slist','.kempty'])assert(release.css.includes(name),name);
   vm.runInContext(panels.js,ctx);
   for(const name of ['.wardrobe','.ach-total','.krow-av','.house-wrap','.log-plan','ui/img/bar/tide.webp'])
     assert(!release.css.includes(name)&&head.text.includes(name),name);
   assert.equal(typeof ctx.PoolPanels.renderBar,'function');
+  assert.equal(typeof ctx.PoolPanels.renderBusiness,'function');
+  assert.equal(typeof ctx.PoolPanels.renderVoyages,'function');
   // CommonJS modules and the interface layer's ES modules resolve into one script.
   const probe=await B.script(`module.exports={ui:require('./ui/index.js'),app:require('./app/controller.js'),
     meta:require('./meta/index.js'),core:require('./game-core.js'),a:require('./venues.js'),b:require('./meta/ads.js')};`,{globalName:'probe'});
@@ -2690,6 +2706,8 @@ async function run(){
   await require('./tests/social.cjs')(visit);
   await require('./tests/archive.cjs')(visit);
   await require('./tests/clubhouse.cjs')();
+  await require('./tests/business.cjs')(visit);
+  await require('./tests/voyages.cjs')(visit);
   await require('./tests/letters.cjs')(visit);
   await require('./tests/logbook.cjs')(visit);
   await require('./tests/retention.cjs')();

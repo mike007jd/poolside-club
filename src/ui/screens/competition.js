@@ -52,7 +52,8 @@ export function renderPodium(d){
       <div class="finish-gain${d.ticket?' refill':''}">${earnings}${extras?`<span class="finish-extra">${extras}</span>`:''}</div>
       <div class="finish-links">
         ${next}
-        <button class="tap finish-week" data-act="club">${clubLink}</button>
+        ${d.desk?`<button class="tap finish-week" data-act="business"><span>${icon('buoy')}${esc(d.desk.title)} ${icon('next')}</span><small>${esc(d.desk.note)}</small></button>`:
+          `<button class="tap finish-week" data-act="club">${clubLink}</button>`}
       </div>
     </div>
     <div class="finish-actions">${actions.join('')}</div>
@@ -61,17 +62,17 @@ export function renderPodium(d){
 
 export function renderReport(d){
   const log=d.id==='log',nature=d.id==='nature',label=log?'泳历卡':nature?'纪念卡':'战报';
-  return el(board({cls:'report',title:log?'我的泳历':nature?'观海纪念卡':'泳赛战报',body:`
+  return el(board({cls:'report',title:log?'我的泳历':nature?'观海纪念卡':d.business?'泳社营业战报':'泳赛战报',body:`
     <div class="report-image" style="${photo(d.photo)}">
       <div class="report-top"><b>晴湾泳社</b><span class="n">${d.date}</span></div>
       <div class="report-title">${esc(d.title)}${d.medal?' · '+esc(d.medal):''}</div>
       <b class="report-value n">${esc(d.score)}<small>${d.unit}</small></b>
-      ${log||nature?`<span class="report-sub">${esc(d.summary)}</span>`:''}
+      ${log||nature||d.business?`<span class="report-sub">${esc(d.summary)}</span>`:''}
       <div class="report-bottom">${icon('stroke')}<b>${esc(d.player)}</b><span>${esc(d.venue)}</span></div>
     </div>
     <div class="report-acts">
       ${d.canSave?btn(d.saving?'正在保存…':'导出'+label,{kind:d.canInvite?'plain':'main',act:'save-report',disabled:d.saving,ic:'camera'}):'<span>截屏留念</span>'}
       ${btn(nature?'复制手记':log?'复制泳历':'复制战报',{kind:d.canInvite||d.canSave?'plain':'main',act:'copy'})}
-      ${d.canInvite?btn('邀请泳友',{act:'invite'}):''}
+      ${d.canInvite?btn(d.business?'分享榜单':'邀请泳友',{act:'invite'}):''}
     </div>`}));
 }

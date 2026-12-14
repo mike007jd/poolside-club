@@ -44,10 +44,41 @@ async function styles({minify=true,dir=src,files=['ui','screens','competition']}
     stdin:{contents:files.map(f=>"@import './ui/"+f+".css';").join('\n'),resolveDir:dir,sourcefile:'ui-bundle.css',loader:'css'}});
   return out.outputFiles[0].text;
 }
+function packedJSON(value){
+  const bytes=Buffer.from(JSON.stringify(value));
+  return JSON.stringify([deflateRawSync(bytes,{level:9}).toString('base64'),bytes.length]);
+}
 function sheetData(css,assets){
   const paths=css.replace(/url\((["']?)img\//g,'url($1ui/img/');
-  const bytes=Buffer.from(JSON.stringify([paths,assets]));
-  return JSON.stringify([deflateRawSync(bytes,{level:9}).toString('base64'),bytes.length]);
+  return packedJSON([paths,assets]);
+}
+// The zip can be served without HTTP compression. Pack only long GLSL text
+// fragments. Keep the script itself a normal, directly executable JS file.
+function packShaders(source){
+  const tree=require('acorn').parse(source,{ecmaVersion:'latest'});
+  if(source.includes('PoolShaders'))throw Error('PoolShaders 名称冲突');
+  const parts=[],values=[];
+  function collect(node){
+    if(!node?.type||node.type==='TaggedTemplateExpression')return;
+    if(node.type==='TemplateElement'){
+      const s=node.value.cooked;
+      if(s?.length>150&&s.includes('\n')&&/(?:\b(?:float|vec[234]|uniform|varying|texture2D|mat[234]|void)\b|#include)/.test(s))parts.push(node);
+      return;
+    }
+    for(const child of Object.values(node)){
+      if(Array.isArray(child))child.forEach(collect);
+      else if(child?.type)collect(child);
+    }
+  }
+  collect(tree);
+  if(!parts.length)return source;
+  let offset=0,js='';
+  for(const {start,end,value} of parts.sort((a,b)=>a.start-b.start)){
+    js+=source.slice(offset,start)+'${PoolShaders['+values.length+']}';
+    values.push(value.cooked);
+    offset=end;
+  }
+  return 'var PoolShaders=PoolPage.decode('+packedJSON(values)+');\n'+js+source.slice(offset);
 }
 // dir/ui/img 下的界面图片（目录可能还不存在或正被写入：缺失时为空，跳过点开头的临时文件）。
 function uiImages(dir=src){
@@ -111,4 +142,4 @@ function forbidden(code){
   for(const m of fixtureMarks())if(code.includes(m))found.push('界面假数据 fixtures.js：'+m);
   return found;
 }
-module.exports={bundle,worldScript,panelScript,script,styles,sheetData,uiImages,entry,forbidden,inflateLicense,PLAYTEST_MARKS,DEV_MARKS};
+module.exports={bundle,worldScript,panelScript,script,styles,sheetData,packShaders,uiImages,entry,forbidden,inflateLicense,PLAYTEST_MARKS,DEV_MARKS};

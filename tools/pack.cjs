@@ -46,6 +46,11 @@ function webp(source,options,name){
   }
   return file;
 }
+// Only the opening lobby requests these. High resolution venue photos and
+// full textures remain separate for the gallery, race and reward screens.
+function lobbyTile(source){
+  return fs.readFileSync(webp(source,['-resize','144','90','-m','6','-q','74','-sharp_yuv'],'lobby'));
+}
 // 顶点坐标最大单轴误差约 0.48 微米，2048 贴图的采样偏移不超过 1/64 像素。
 // 关节、蒙皮权重、材质编号和索引保持原值。
 const handGrid={position:20,normal:12,anatomy:16,bakeUV:14,atlas:16};
@@ -98,7 +103,7 @@ async function gear(id){
   parts.push(grid(b.g.uv,14),Buffer.from(b.g.idx.buffer));
   return mesh(Buffer.concat(parts),parts[0].length,rows,{slot:b.slot,alloy:b.alloy,albedo:{type:'image/webp',size:b.image.length}});
 }
-const lod={wave:[320,320],bay:[1600,400],finish:[128,128],loggia:[768,768],dermis:[192,384],pores:[128,128]};
+const lod={wave:[224,224],bay:[1600,400],finish:[128,128],loggia:[512,512],dermis:[192,384],pores:[128,128]};
 // These temporary maps share the first swim download with the stroke sounds.
 const lodQuality={loggia:90,dermis:86};
 function texture(key,small=false){
@@ -124,4 +129,4 @@ function texture(key,small=false){
   }
   return fs.readFileSync(file);
 }
-module.exports={scene,hands,gear,texture,lod};
+module.exports={scene,hands,gear,texture,lod,lobbyTile};

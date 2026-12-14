@@ -61,7 +61,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
       const spot=element&&(element.querySelector('.pcard-av')||element);
       if(spot&&player.request(spot.getBoundingClientRect())){ui.toast('再点一下头像，使用 TapTap 的头像和昵称');return;}
     }
-    observeOffers?.select(element?.dataset.placement);
+    observeOffers?.select(element?.dataset.placement,element?.dataset.arg);
     player.dismiss();
     app.act(act,arg);
   },observeOffers);
@@ -72,7 +72,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     library,event:analytics.event,photos,archive,shortcuts:preview?null:shortcuts(window),
     canSave:canSave(window),
     saveReport:async report=>saveJpeg(window,await render.poster(report),'晴湾泳社-'+report.title+'-'+report.date+'.jpg'),
-    thumb:assetUrl('thumb_'),card:assetUrl('card_'),competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
+    thumb:assetUrl('thumb_'),tile:assetUrl('tile_'),card:assetUrl('card_'),competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
     suspended,player:()=>player.get()
   }});
   if(!preview)player.start();
@@ -96,7 +96,11 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(preview||warming)return;
     warming=true;
     render.warm().then(()=>{
-      if(!off)library();
+      if(off)return;
+      // Paint the sharp photo over the small one without replacing any button
+      // under the player's finger. Let the pool and hands load first.
+      for(const {id} of VENUES)root.style.setProperty('--photo-'+id,'url("'+assets.url('thumb_'+id)+'")');
+      library();
     },e=>{warming=false;if(!off)console.warn(e);});
   }
   function paint(){

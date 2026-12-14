@@ -62,7 +62,7 @@ function venue(club,v,thumb){
     unlock:v.unlocked?'':unlockHint(v),
     thumb:thumb(v.id),hint:!v.unlocked&&v.pass?'试游一次，这次不用泳券':v.hint,
     // 手里有这个馆的一次试游资格：入馆不扣券。
-    free:v.pass};
+    free:v.pass,voyage:v.voyage};
 }
 // 免费宝箱只有看广告一条路：没有广告就没有入口。
 function chest(club,now){
@@ -80,6 +80,7 @@ function boost(club){
 function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
   const w=club.wallet(),l=club.level(),b=club.badges(),ads=adsOn(club);
   const mail=club.mailbox().alert,score=club.standings().daily;
+  const counter=club.business();
   const venues=club.venues().map(v=>venue(club,v,thumb)),on=venues.find(v=>v.id===selected)||venues[0];
   const cap=l.level>=l.max;
   return {
@@ -91,6 +92,7 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     // 成就红点数的是可领的条目（一次领取会把同一条里攒下的各档一起领走），和成就面板页签上的数字一致。
     badges:{checkin:!!b.signin||!!club.logbook().due,tasks:b.tasks+b.chests,achievements:b.achievements,rank:0,shop:club.wish()?.need===0,locker:0,club:club.houseReady(),settings:0},
     chest:chest(club,now),boost:boost(club),
+    business:{waiting:counter.available,ready:counter.ready||!!counter.target?.ready||counter.voyage},
     banner:mail?{text:mail.name+(mail.due?'的回礼':'来信了'),mail:mail.face}:
       {text:'今日追光',detail:score?score+' 分':'60 秒'},
     // 「+」只在真有获取途径时才有意义：金币是免费宝箱，泳券是看广告补券。
@@ -113,6 +115,8 @@ const SCULL=['滑行','划水','伸手','蹬腿'];
 function hudTask(club,seek='',focus=''){
   const invite=club.invitation();
   if(invite)return {name:invite.name+' · '+invite.task,value:invite.progress,goal:invite.goal,letter:true};
+  const tour=club.voyageGoal();
+  if(tour)return tour;
   const card=seek&&club.album().find(x=>x.id===seek&&x.venue===club.active);
   if(card)return {name:card.name+' · '+card.hint,value:card.value,goal:card.goal};
   const list=club.tasks(),preferred=focus&&Tasks.find(list,focus);
@@ -165,7 +169,7 @@ function result(club,{before=null,thumb=()=>''}={}){
   return {
     venue:{id:v.id,name:v.name,loop:v.loop,thumb:thumb(v.id)},
     distance:Math.floor(r.meters+1e-7),laps:r.lengths,topSpeed:top,seconds:r.seconds,glides:r.breast||r.glides?r.glides:null,
-    letter:r.letter,delivered:r.delivered,
+    letter:r.letter,delivered:r.delivered,voyage:r.voyage,
     records:{distance:!!before&&before.meters>0&&r.meters>before.meters+.5,topSpeed:!!before&&before.speed>0&&top>before.speed+.005},
     coins:r.coins,xp,
     level:{level:l.level,from:from.level,xp:cap(l)?1:l.into,xpNext:cap(l)?1:l.need,
@@ -190,6 +194,10 @@ function item(club,i){
     trial:!i.owned&&!i.trial&&!club.offer('try_on',{item:i.id}),trying:i.trial,
     source:src[0],go:src[1],desc:i.trial?'试戴中，下次入馆时戴上，离馆后归还':'',...swatch(i)};
 }
+function funding(club,id,item){
+  const arg=club.fund(id,item);
+  return arg&&{...arg,token:[item,arg.day,arg.left,arg.amount].join(':')};
+}
 function wardrobe(club,{mode='shop',slot='',selected=''}={}){
   const shop=club.shop(),w=club.wallet(),items=shop.items.map(i=>item(club,i));
   for(const s of shop.slots.filter(x=>UNWORN[x.id])){
@@ -200,7 +208,8 @@ function wardrobe(club,{mode='shop',slot='',selected=''}={}){
   const slots=shop.slots.map(x=>({id:x.id,name:x.name,icon:SLOT_ICON[x.id]||'band',badge:0}));
   const ids=slots.map(x=>x.id),ads=adsOn(club);
   return {mode,wallet:{coins:w.coins,tickets:w.tickets},slots,slot:ids.includes(slot)?slot:ids[0],
-    items,selected,earnCoins:!club.offer('free_chest'),topup:{coin:ads,ticket:ads&&!w.vip}};
+    items,selected,fund:mode==='shop'?funding(club,'wish_fund',club.wish()?.id):null,
+    earnCoins:!club.offer('free_chest'),topup:{coin:ads,ticket:ads&&!w.vip}};
 }
 
 // ——— 5. 成就 ———
@@ -362,4 +371,4 @@ function topup(club,kind){
 }
 
 module.exports={returnGoal,face,avatar,lobby,chest,boost,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,
-  rewardPop,gearPop,levelPop,topup,rewards,adsOn,adReason,clock,BARE,UNWORN,GEARS,ROMAN};
+  rewardPop,gearPop,levelPop,topup,rewards,adsOn,adReason,clock,BARE,UNWORN,GEARS,ROMAN,funding};

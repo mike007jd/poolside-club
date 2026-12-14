@@ -4,7 +4,8 @@ import {bindPhoto} from '../art.js';
 import {board,btn} from '../parts.js';
 
 function row(r,d,i){
-  const selected=r.candidate&&d.target?.rank===r.rank&&d.target.score===r.value;
+  const target=d.target||d.storeTarget;
+  const selected=r.candidate&&target?.rank===r.rank&&target.score===r.value;
   const tag=r.candidate?'button':'div';
   const pick=r.candidate?` data-act="rival" data-arg="${i}" aria-pressed="${selected}"`:'';
   const choice=r.candidate?`<span class="kchoice">${selected?icon('check')+'已选':icon('dist')+'追赶'}</span>`:'';
@@ -32,7 +33,8 @@ export function renderRank(d){
   const acts=`<div class="kr-actions">
     ${d.state==='online'?btn('完整榜单',{kind:'plain',act:'full'}):d.state==='error'?btn('重试',{kind:'plain',act:'retry'}):''}
     ${d.canShare?btn('战报',{kind:'plain',ic:'camera',act:'report'}):''}
-    ${btn(d.target?d.target.label:d.event?'去挑战':'去泳赛',{act:'compete',arg:d.event||'daily',ic:'dist',sub:d.target?esc(d.target.value):''})}
+    ${d.business?btn(d.storeTarget?'追第 '+d.storeTarget.rank+' 名':'去经营',{act:'operate',ic:'buoy',sub:d.storeTarget?'差 '+d.storeTarget.need+' '+d.unit:''}):
+      btn(d.target?d.target.label:d.event?'去挑战':'去泳赛',{act:'compete',arg:d.event||'daily',ic:'dist',sub:d.target?esc(d.target.value):''})}
   </div>`;
   const node=el(board({cls:'rank',title:d.near?'相近名次':'排行榜',body:head+`<div class="kboard">${list}${mine}</div>`+acts}));
   const photos=d.rows.filter(r=>r.photo);
@@ -40,7 +42,8 @@ export function renderRank(d){
   if(d.near&&d.auto)queueMicrotask(()=>{
     if(!node.isConnected)return;
     const rows=node.querySelectorAll('.klist>li');
-    const index=d.rows.findIndex(r=>d.target?r.rank===d.target.rank:r.rank>=d.me.rank-1);
+    const target=d.target||d.storeTarget;
+    const index=d.rows.findIndex(r=>target?r.rank===target.rank:r.rank>=d.me.rank-1);
     rows[Math.max(0,index-1)]?.scrollIntoView({block:'start'});
   });
   return node;

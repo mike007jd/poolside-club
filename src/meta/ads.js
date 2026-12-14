@@ -1,14 +1,18 @@
 'use strict';
 // Ad placements with daily caps and cooldowns, plus VIP progress from completed rewarded ads.
 // Context rules (for example "needs an unlocked venue") live in the facade.
-// Ads are the fast lane: a player who watches what is on offer earns about three times the coins of one who
-// watches none (check.cjs holds this to simulated players), and every single ad is worth minutes of swimming.
-// What holds them is a daily count or a cooldown each. No ad pays experience: levels come from the water.
+// No video pays experience, adds visits, changes a race result or buys a leaderboard score.
 // The facade checks each placement against its context before offering it.
 const {obj,int,num}=require('./profile.js');
 const VIP_ADS=15;
 const PLACEMENTS=[
   // id, type, daily cap, cooldown seconds (minimum gap for interstitials), reward
+  ['booking_sponsor','rewarded',10,0,{booking:true}], // 每笔订单按人数给固定赞助
+  ['opening_gift','rewarded',1,0,{prize:'opening'}],
+  ['service_goal','rewarded',8,0,{prize:'goal'}],
+  ['wish_fund','rewarded',5,0,{cap:260,metres:50}], // 每 50 米争取一次心愿补贴
+  ['build_fund','rewarded',3,0,{cap:240}], // 仅在扩建预算不足时补差
+  ['voyage','rewarded',2,0,{pass:'voyage'}], // 每天另有一站凭订单免费进，和试游券分开
   ['distance_double','rewarded',1,0,{double:'distance'}], // 达成个人里程目标后，泳历奖励双倍
   ['letter_double','rewarded',1,0,{double:'letter'}], // 完成泳友邀约后，回信礼金双倍
   ['group_order','rewarded',3,0,{cups:3}], // 完成调饮后接团购，额外收三杯小费

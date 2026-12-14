@@ -7,7 +7,121 @@
 .house-cash{width:100%;display:flex;gap:.65rem;align-items:center;font-size:2rem;margin-bottom:auto}
 .house-brand span{font-size:2.8rem;font-weight:850;letter-spacing:.23rem}
 .house-brand small{font-size:1.3rem}
+.house-brand{position:relative;align-items:flex-start;min-height:4.4rem;text-shadow:var(--ts)}
+.house-brand .ic{font-size:.67em}
+
+/* 营业台，左边的两个累计值各自通往对应的榜单。 */
+.business .board-body{padding-bottom:.32rem}
+.day-wrap{display:grid;grid-template-columns:29% minmax(0,1fr);grid-template-rows:minmax(0,1fr) 3.8rem;gap:.5rem 1.8rem;
+  align-self:center;width:100%;height:100%;max-width:77rem;max-height:33rem;margin:auto}
+.day-cover{display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;gap:.2rem;
+  padding:.7rem 1.6rem .3rem;border-radius:.6rem;background:center/cover no-repeat;text-shadow:var(--ts)}
+.day-balance,.day-stats,.shop-score span,.day-build,.day-foot,.day-foot button,.day-intro,.day-party,.day-pay,.day-pay>span,
+.day-orders-cta,.day-next,.day-reward,.day-claim,.opening-piece>span{display:flex;align-items:center;gap:.55rem}
+.day-balance{font-size:1.8rem;margin-bottom:auto;gap:.65rem}
+.day-buddy,.trip-panel{display:flex;align-items:center;gap:.25rem;font-size:1.4rem;font-weight:700;white-space:nowrap;height:3.8rem}
+.day-buddy{margin-left:auto;padding-left:.4rem;text-shadow:var(--ts)}
+.day-buddy .dot{position:static}
+.house-summary .trip-panel{margin:0 auto 0 1.65rem;height:3.6rem}
+.day-receipt{display:block;align-self:flex-start;background:var(--plate2);border-radius:.4rem;
+  padding:.46rem .65rem;font-size:1.15rem;color:#fff;line-height:1.25;animation:pc-fade .25s ease both}
+.day-balance .ic{font-size:2.2rem}
+.day-stats{flex-direction:column;align-items:stretch;gap:.38rem}
+.shop-score{display:flex;flex-direction:column;align-items:flex-start;gap:.35rem;text-shadow:var(--ts);padding:.34rem 0}
+.shop-score span{font-size:1.3rem;color:var(--txs)}
+.shop-score b{font-size:2.65rem;line-height:1.1}
+.day-build{margin-top:.6rem;border-top:1px solid var(--line);height:4.2rem;flex:none;font-size:1.37rem;font-weight:650;text-shadow:var(--ts)}
+.day-build .ic:last-child{margin-left:auto}
+.day-content,.day-orders,.day-awards,.day-reward-copy{display:flex;flex-direction:column;min-width:0}
+.day-content{height:100%}
+.day-orders,.day-awards{flex:1;min-height:21.6rem;gap:1.24rem}
+.day-intro,.day-foot,.day-party,.day-reward{justify-content:space-between}
+.day-intro{font-size:1.67rem;min-height:2.5rem}
+.day-intro small,.day-foot{font-size:1.2rem;color:var(--tx2)}
+.day-options,.opening-track{display:grid;gap:.85rem;flex:1;min-height:7rem;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+.day-option{display:flex;position:relative;flex-direction:column;align-items:center;justify-content:space-evenly;
+  padding:.42rem .95rem .65rem;background:var(--face);border-radius:.55rem;font-size:1.45rem}
+.day-option.selected{box-shadow:inset 0 0 0 .18rem white;background:var(--face2)}
+.day-party{width:100%;font-size:1.12rem;color:var(--tx2)}
+.day-party em{font-style:normal;color:white}
+.day-option .guest-av{width:auto;aspect-ratio:1;flex:0 1 4.9rem;min-height:0}
+.day-pay{gap:.86rem;font-size:1.2rem;color:var(--txs);white-space:nowrap}
+.day-pay .gain,.day-pay>span{gap:.22rem;font-size:inherit}
+.day-orders-cta{justify-content:space-between;gap:1rem;font-size:1.43rem}
+.day-orders-cta .btn{padding:0 1rem;font-size:1.48rem}
+.day-window,.day-window button,.window-slot b{display:flex;align-items:center;gap:.55rem}
+.day-window{font-size:1.27rem;gap:1rem}
+.day-window button{min-height:3.7rem}
+.day-window .bar{flex:1;height:.4rem}
+.window-slot>div{width:100%;position:relative;min-height:3.4rem;flex:1}
+.window-slot>div>*{position:absolute;inset:0}
+.window-slot b{margin:.36rem 0 .42rem;white-space:nowrap}
+.window-slot b .ic{fill:currentColor}
+.window-slot .art-nail{padding:.22rem}
+.day-next{justify-content:center;font-size:1.38rem;flex:0 0 3.4rem;font-weight:600}
+.day-next .ic:first-child{font-size:1.95rem}
+.day-foot{grid-column:1/-1}
+.day-foot button{font-size:1.2rem;height:100%}
+.day-foot button i{width:1.4rem;height:1.4rem;display:grid;place-items:center;border:1px solid var(--line);border-radius:.28rem}
+.day-foot button[aria-pressed=true] i{color:var(--acc)}
+.opening-track{grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem}
+.opening-piece{display:flex;align-items:center;justify-content:space-between;flex-direction:column;gap:.4rem;font-size:1.23rem;
+  background:var(--face);border-radius:.48rem;padding:.75rem 0;min-width:0;white-space:nowrap}
+.opening-piece.now{background:var(--face2);box-shadow:inset 0 0 0 .14rem rgba(255,255,255,.7)}
+.opening-piece>span{font-size:1.16rem;color:var(--txs)}
+.opening-piece>div{width:85%;flex:1;min-height:0;position:relative}
+.opening-piece .art{position:absolute;inset:0}
+.day-reward{min-height:4.25rem;font-size:1.35rem;gap:1.25rem}
+.day-reward-copy{gap:.68rem;flex:1;max-width:22rem}
+.day-reward-copy .bar{height:.33rem;width:100%}
+.day-reward .gain{font-size:1.3rem}
+.day-claim{gap:.65rem}
+.day-claim .btn{font-size:1.23rem;padding:0 1rem;min-width:6.1rem}
+.day-claim .btn:only-child{min-width:10rem}
+.day-reward .btn-sm:after{left:0;right:0}
+.day-foot .tap[data-act="voyages"]{color:var(--acc);font-weight:700}
+.day-foot .tap[data-act="voyages"] .ic{font-size:1.6rem}
+@media(max-aspect-ratio:16/9){
+  .day-wrap{gap:.5rem 1.24rem;grid-template-columns:26% minmax(0,1fr)}
+  .day-cover{padding:.65rem 1.12rem .2rem}
+  .day-option .guest-av{flex-basis:3.95rem}
+  .day-claim .btn{padding:0 .72rem}
+  .day-option{padding:.45rem .68rem}
+  .day-balance{font-size:1.5rem}
+  .day-buddy{font-size:1.26rem}
+  .business .board-left{gap:1.04rem}
+  .business .htab{min-width:4.45rem;padding:0 .6rem}
+}
+@media(min-aspect-ratio:2/1){
+  .day-intro small,.day-foot,.day-party,.day-pay{font-size:1.32rem}
+}
 .house-ret{font-size:1.3rem}
+.trip-wrap{width:100%;height:100%;max-width:74rem;max-height:32rem;margin:auto;display:grid;grid-template-rows:minmax(0,1fr) 6.3rem;gap:1.25rem}
+.trip-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.2rem}
+.trip-card{display:grid;min-height:0;grid-template-rows:auto minmax(0,1fr) auto 4.4rem;gap:.68rem;
+  padding:1.15rem 1.25rem 1.25rem;background-position:center;background-size:cover;border-radius:.65rem;text-shadow:var(--ts)}
+.trip-date,.trip-date span,.trip-name,.trip-foot,.trip-action{display:flex;gap:.4rem;align-items:center}
+.trip-date,.trip-name{justify-content:space-between}
+.trip-date,.trip-name span,.trip-foot>div>span{font-size:1.28rem;color:var(--txs)}
+.trip-date{font-weight:700;color:white}
+.trip-name{padding-bottom:.7rem}
+.trip-name b,.trip-foot b{font-size:1.75rem;font-weight:800}
+.trip-action .btn{padding-inline:.65rem;font-size:1.48rem}
+.trip-action .btn-plain{background:var(--plate2)}
+.trip-foot{gap:1.6rem;padding:0 1.2rem}
+.trip-foot>div{flex:1;display:flex;flex-direction:column;gap:.53rem}
+.trip-foot .trip-stamps{font-size:2.5rem}
+.guide{display:block;filter:drop-shadow(0 .4rem .5rem rgba(5,18,32,.45));background:center/contain no-repeat}
+.guide-1{background-image:url(img/guide-1.webp)}
+.guide-2{background-image:url(img/guide-2.webp);background-size:auto 132%}
+.guide-3{background-image:url(img/guide-3.webp)}
+.guide-4{background-image:url(img/guide-4.webp);width:11rem;height:100%}
+@media(max-aspect-ratio:16/9){
+  .trip-cards{gap:.82rem}
+  .trip-card{padding:.94rem}
+  .trip-name b,.trip-foot b{font-size:1.56rem}
+  .trip-date,.trip-name span,.trip-foot>div>span{font-size:1.18rem}
+}
 .house-column{display:flex;flex-direction:column;gap:.92rem;min-width:0;flex:1}
 .house-summary,.album-foot{display:flex;align-items:center;justify-content:space-between;min-height:2.3rem;font-size:1.5rem}
 .house-summary span,.house-note,.album-foot>span{font-size:1.2rem;color:var(--tx2)}

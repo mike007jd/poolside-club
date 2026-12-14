@@ -190,7 +190,7 @@ const SCREENS={
     return {base:lobbyBase(),pop:UI.renderTopup(d)};
   }},
   busy:{name:'等待',states:[''],view(){return {base:lobbyBase(),pop:UI.renderBusy(F.busy)};}},
-  rank:{name:'排行榜',states:['','sprint','local','near','wide','week'],view(st){
+  rank:{name:'排行榜',states:['','sprint','local','near','wide','week','turnover','praise'],view(st){
     const d=F.neighbours[st]||(st==='local'?F.personal:st==='sprint'?F.sprint:F.rank);
     return {base:lobbyBase(),panel:UI.renderRank(d)};
   }},
@@ -206,7 +206,16 @@ const SCREENS={
   }},
   nature:{name:'观海手记',states:['','trial','part','full','active'],view(st){return {panel:UI.renderNature(F.nature[st]||F.nature.locked)};}},
   report:{name:'战报',states:['','log','nature'],view(st){return {panel:UI.renderReport(st==='log'?F.logCard:st==='nature'?F.wildlife:F.report)};}},
-  club:{name:'泳社',states:['','build','album'],view(st){return {panel:UI.renderClubhouse({...F.club,tab:st||'guests'})};}},
+  club:{name:'泳社',states:['','build','album','fund'],view(st){return {panel:UI.renderClubhouse(st==='fund'?F.business.house:{...F.club,tab:st||'guests'})};}},
+  business:{name:'营业台',states:['','gifts','wish','return','noads','noads-gifts','noads-wish'],view(st){
+    const d=st.startsWith('noads')?F.quietDesk:st==='return'?F.returnee:F.business;
+    return {panel:UI.renderBusiness(st.endsWith('gifts')||st==='return'?d.gifts:st.endsWith('wish')?d.wish:d.orders)};
+  }},
+  voyages:{name:'泳伴巡游',states:['','noads','start','gold'],view(st){
+    const d=(st==='noads'?F.quietDesk:st==='start'?F.returnee:F.business).voyages;
+    if(st==='gold'){d.stamps=d.total;d.routes.forEach(r=>{r.stamped=true;r.used=true;});}
+    return {panel:UI.renderVoyages(d)};
+  }},
   letters:{name:'泳友来信',states:['','tomorrow','gift','read'],view(st){return {panel:UI.renderLetters(F.letters[this.states.indexOf(st)])};}},
   postcards:{name:'水景册',states:[''],view(){return {panel:UI.renderPostcards(F.postcards)};}},
   drink:{name:'咖啡吧',states:['','served'],view(st){return {panel:UI.renderBar(st==='served'?F.served:F.drink)};}},
@@ -274,6 +283,12 @@ function onAct(act,arg){
   ui.toast(arg?act+' · '+arg:act);
   const w=F.wardrobe;
   if(act==='open'&&OPEN[arg])return go(OPEN[arg]);
+  if(act==='business'||act==='desk'||act==='operate')return go('business');
+  if(act==='voyages')return go('voyages');
+  if(act==='tab'&&S.screen==='business')return go('business',arg==='orders'?'':arg);
+  if(act==='rank')return go('rank',arg);
+  if(act==='shop')return go('shop');
+  if(act==='club')return go('club',arg);
   if(act==='close'||act==='cancel')return go(['pause'].includes(S.screen)||S.screen==='confirm'&&!S.state?'hud':S.screen==='confirm'?'shop':'lobby');
   if(act==='venue'){S.venue=arg;return S.screen==='lobby'?(S.state='asis',render()):render();}
   if(act==='nature')return go('nature','part');
