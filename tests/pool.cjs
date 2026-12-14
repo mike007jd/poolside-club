@@ -1,21 +1,25 @@
 'use strict';
 const assert=require('node:assert/strict'),vm=require('node:vm');
 const {script}=require('../tools/bundle.cjs');
-const {BAY,GARDEN,CANYON,REEF}=require('../src/venues.js');
+const {BAY,GARDEN,BATHS,STATION,LAKE,CANYON,REEF}=require('../src/venues.js');
 
 // A late context restore must neither revive a departed venue nor
 // overwrite a larger image that arrived while the decode was running.
 async function restoring(){
   const {js}=await script("module.exports=require('./bitmap.js');",{globalName:'bitmap'});
-  const pending=[],closed=[];
+  const pending=[],closed=[],coverage=[];
   const {install,dropImage,restoreImage,evict}=vm.runInNewContext(js+';bitmap',{
-    createImageBitmap:source=>new Promise(done=>pending.push(()=>done(image(source))))
+    createImageBitmap:(source,options)=>new Promise(done=>{
+      coverage.push(options.premultiplyAlpha);
+      pending.push(()=>done(image(source)));
+    })
   });
   const image=source=>({source,close(){closed.push(source);}});
   const tex={dispose(){},flipY:false};
   install(tex,'low',image('low'));
   dropImage(tex);
   const old=restoreImage(tex);
+  tex.premultiplyAlpha=true;
   install(tex,'full',image('full'));
   pending.shift()();await old;
   assert.equal(tex.image.source,'full');
@@ -30,6 +34,7 @@ async function restoring(){
   assert.equal(tex.image,null);
   assert.equal(tex.asset,null);
   assert.deepEqual(closed,['low','low','full','full','full']);
+  assert.deepEqual(coverage,['none','premultiply','premultiply']);
 }
 
 // Real pool loader with an isolated browser surface. No GPU or network needed.
@@ -64,7 +69,7 @@ module.exports=async function verify(){
       return key;
     }
     const ledger={};
-    const view=createPool({club:{hand:'female',ledger},assets:{blob:data,mesh:data},install(){}});
+    const view=createPool({club:{hand:'female',ledger},assets:{blob:data,mesh:data,bytes:data},install(){}});
     if(mode==='world'){
       await assert.rejects(view.open(BAY),/PoolWorld/);
       win.PoolWorld=runtime;
@@ -104,7 +109,7 @@ module.exports=async function verify(){
     assert(view.draw({venue:BAY}));
     assert.deepEqual(frames,[[844,390,2,1200000],'paint',[844,390,2,720000],'paint','paint']);
     // Do not make anyone download the reef for the opening pool.
-    const reefMaps=['seafan','canopy','islets','headstone','whale','plaster','tradecloud'];
+    const reefMaps=['seafan','canopy','fern','islets','headstone','whale','plaster','tradecloud'];
     for(const key of reefMaps)assert.equal(calls[key],undefined);
     assert.equal(calls.island,undefined);
     await Promise.all([view.prepare(REEF,false),view.prepare(REEF,false)]);
@@ -133,6 +138,27 @@ module.exports=async function verify(){
     await new Promise(r=>setImmediate(r));
     assert.equal(calls.koi,1);
     assert.equal(textures.koi.image.key,'koi');
+    if(mode==='world'){
+      // The home pool needs one stone map. Nothing from the windows,
+      // snowy bank or courtyard should be fetched to show that room.
+      for(const key of ['acer','inkstone','sprig','pelagic','lido'])assert.equal(calls[key],undefined);
+      assert.equal(textures.pinna.image,null);
+      const stone=calls.palazzo;
+      for(const [v,expected] of [
+        [BATHS,['palazzo','lido']],[CANYON,['palazzo','pinna']],
+        [REEF,['pinna']],[STATION,['pelagic']],[GARDEN,['acer','inkstone']],
+        [LAKE,['sprig']],[BAY,['palazzo']]
+      ]){
+        await view.prepare(v,false);
+        assert(view.draw({venue:v}));
+        for(const map of ['palazzo','lido','pinna','pelagic','acer','inkstone','sprig']){
+          assert.equal(!!textures[map].image,expected.includes(map),v.id+' '+map);
+        }
+        if(v===CANYON)assert.equal(calls.palazzo,stone);
+        if(v===REEF)assert.equal(calls.pinna,2,'canyon and reef share one set of fronds');
+      }
+      assert.equal(calls.palazzo,stone+1);
+    }
     view.destroy();
   }
   console.log('Verified interrupted renderer and hand loads, overlapping venues, full-size upgrades and bitmap disposal');

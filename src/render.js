@@ -10,6 +10,7 @@ const {R,landscape}=require('./expeditions.js');
 const {cameraPitch,cameraYaw,wash}=require('./turn.js');
 const {SUN,roomBatch,orderByDepth,attribute}=require('./world.js');
 const {BAY}=require('./venues.js');
+const {views,layers}=require('./venue-maps.js');
 const presets=require('./hands.js');
 const {createReef}=require('./reef/index.js');
 const {fittingView}=require('./fitting.js');
@@ -44,6 +45,13 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
   mainMap.texture.name='mainMap';soft.texture.name='underlay';
   glow.texture.name='glow';haloA.texture.name='source';
   for(const sky of [textures.bay,textures.grove]){sky.flipY=false;sky.wrapS=T.RepeatWrapping;}
+  for(const group of Object.values(views))for(const [layer,id] of Object.entries(group)){
+    const tex=textures[id];
+    tex.flipY=false;
+    // Weight the colour of leaves by coverage through the mip chain.
+    if(layer==='plantMap'||layer==='pinnaMap'||layer==='fernMap')tex.premultiplyAlpha=true;
+    if(layer!=='outlook')tex.anisotropy=4;
+  }
   textures.tradecloud.flipY=textures.tradecloud.generateMipmaps=false;
   textures.tradecloud.minFilter=T.LinearFilter;
   for(const bake of [textures.loggia,textures.court,textures.vault]){
@@ -58,7 +66,6 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     tex.wrapS=tex.wrapT=T.RepeatWrapping;
   }
   for(const tex of [textures.spruce,textures.summits,textures.seafan,textures.islets,textures.cabins,textures.yachts,textures.plaster,textures.whale,textures.koi])tex.flipY=false;
-  textures.canopy.flipY=false;
   textures.plaster.wrapS=T.RepeatWrapping;
   textures.summits.wrapS=T.RepeatWrapping;
   const waterMap=new T.DataTexture(new Uint8Array(4),1,1,T.RGBAFormat);
@@ -69,7 +76,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
   const data={
     sun:vec(...SUN).normalize(),eye:vec(),look:vec(),upV:vec(),rightV:vec(),lens:new T.Vector2(),now:0,
     horizon:textures.bay,dermis,pores,stoneMap,teakMap,finishMap,handDepth:contact.texture,handCenter:vec(),
-    mineral:stoneMap,rockMap:stoneMap,summits:textures.summits,firMap:textures.spruce,fanMap:textures.seafan,canopy:textures.canopy,islets:textures.islets,
+    mineral:stoneMap,rockMap:stoneMap,summits:textures.summits,firMap:textures.spruce,fanMap:textures.seafan,islets:textures.islets,
     yachts:textures.yachts,cabins:textures.cabins,plaster:textures.plaster,whaleSkin:textures.whale,koiSkin:textures.koi,
     mirror:0,solar:solar.texture,baseMap:baseMap.texture,mirrorMap:mirrorMap.texture,mainMap:mainMap.texture,
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,halation:halation.texture,px:new T.Vector2(),
@@ -82,13 +89,14 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
   };
   const unis={};
   for(const key of Object.keys(data))unis[key]={value:data[key]};
+  for(const key of layers)unis[key]={value:blank};
   const mats=new Set();
   let disposed=false;
   function mat(v,f,depth=true){
     let m=new T.RawShaderMaterial({glslVersion:'300 es',vertexShader:'#define attribute in\n#define varying out\n'+v,fragmentShader:'#define varying in\n#define texture2D texture\n#define gl_FragColor outputPixel\nout highp vec4 outputPixel;\n'+f,uniforms:unis,side:T.DoubleSide,depthTest:depth,depthWrite:depth,blending:T.NoBlending});
     mats.add(m);return m;
   }
-  const shadow=mat(S.shadowVert,S.shadowFrag),occluder=mat(S.contactVert,S.shadowFrag);
+  const shadow=mat(S.shadowVert,S.architectureDepth),occluder=mat(S.contactVert,S.shadowFrag);
   // Draw at far depth after opaque surfaces. Only gaps in the hull, roof
   // and landscape need the ocean, cloud and aurora fragment programs.
   function background(v){
@@ -126,6 +134,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     if(venue===s.venue)return;
     for(const mesh of architecture){scene.remove(mesh);mesh.geometry.dispose();}
     venue=s.venue;trimRoom=null;solarNight=-1;
+    for(const key of layers)unis[key].value=textures[views[venue.id]?.[key]]||blank;
     if(active?.id!==venue.id){
       releaseEffects(active);
       if(upcoming?.id===venue.id){active=upcoming;upcoming=null;}

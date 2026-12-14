@@ -5,7 +5,6 @@ vec3 openSky(vec3 r){
   if(station>.5){
     // Intersect the barrel once. The reflected light and dark ribs stay
     // locked to the panes even as the swimmer passes underneath.
-    // A cheap deep-water background beyond each real circular window.
     // Reproject onto the canyon wall, so the distant shelf has parallax.
     float endZ=sign(r.z)*27.34;
     float toWall=abs(endZ-eye.z)/max(.001,abs(r.z));
@@ -49,6 +48,14 @@ vec3 openSky(vec3 r){
     c+=vec3(.025,.25,.268)*flux*(.17+.83*light*light)*smoothstep(.03,.56,y);
     c+=vec3(.31,.67,.67)*top*sq(fleck.g+.41*swell.y)*(.27+.93*light);
     c+=vec3(1.51,1.94,1.73)*pow(light,19.)*(.09+fleck.b+.33*flux);
+    // A low, distant shelf behind the existing moving shoals. Keep the
+    // upper water column and the direction of the caustics unobstructed.
+    vec2 shelf=eye.zy+r.zy*((18.5-sign(r.x)*eye.x)/max(.026,abs(r.x)));
+    vec2 coast=vec2(.51+.0094*shelf.x,.928-.032*shelf.y)+swell*.003;
+    vec3 coral=texture2D(outlook,coast).rgb;
+    float depth=(1.-smoothstep(4.,13.,shelf.y))*(1.-smoothstep(.405,.52,abs(coast.x-.5)));
+    vec3 blue=coral*coral*vec3(.13,.28,.284)+vec3(.002,.011,.02);
+    c=mix(c,blue,.57*depth);
     float frame=abs(mod(pane.z+2.7,5.4)-2.7);
     float echo=abs(mod(pane.z+reflected.z*7.6+2.7,5.4)-2.7);
     c*=.67+.33*smoothstep(.19,.83,frame);
@@ -116,6 +123,8 @@ const steel=`
       float silver=.46+.78*abs(dot(n,sun))+.36*up;
       vec3 backlight=vec3(.009,.176,.222)*(.16+elevation);
       vec3 body=vec3(.002,.021,.035)*silver+backlight*(.081+.72*fog);
+      float flash=pow(sat(dot(reflect(-v,n),sun)),24.);
+      body+=vec3(.19,.34,.36)*flash*(1.-fog);
       return mix(body,backlight,smoothstep(34.,41.,range));
     }
     float radius=length(p.xy);
@@ -138,8 +147,17 @@ const steel=`
       float bolt=length(vec2(joint-.087,radius-8.27));
       c+=vec3(.092,.127,.141)*(1.-smoothstep(.022,.041,bolt));
       c+=vec3(.53,.409,.242)*exp(-2.48*abs(p.y-3.49)-rib*2.);
+      // Two inset rubber seals, a brushed rim and light raking across
+      // the steel. All three follow the same physical joint in the rib.
+      float gasket=abs(rib-.273);
+      float edge=1.-smoothstep(.012,.033,abs(radius-8.116));
+      float brushing=texture2D(mineral,vec2(atan(p.x,p.y)*2.41,p.z*9.)).r;
+      c*=.9+.18*brushing;
+      c*=.54+.46*smoothstep(.009,.022,gasket);
+      c+=vec3(.072,.107,.124)*edge*(.34+.66*polish);
+      c+=vec3(.031,.067,.076)*pow(sat(dot(R,sun)),5.);
     }
-    if(k==32.)c=vec3(3.7,3.32,2.49)*(.81+flow)+flow*vec3(.2,3.,6.);
+    if(k==32.)c=vec3(3.85,3.13,2.15)*(.81+flow)+flow*vec3(.2,3.,6.);
     if(k==33.)c=vec3(2.61,.64,.063);
     if(k==52.||k==53.){
       vec2 port=p.xy-vec2(0.,3.41);
@@ -190,6 +208,19 @@ const ice=`
       float brightness=(.25+.42*(1.-T.y))*(.78+.18*sin(q.x+q.z));
       c=mix(vec3(.002,.013,.019),frost,density*density)*brightness;
       c+=pulse*.038*density;
+    }else if(k==71.){
+      float wood=texture2D(teakMap,q.xy*vec2(2.,.43)).r;
+      c=vec3(.009,.012,.019)*(.81+.39*wood+light);
+    }else if(k==72.){
+      vec4 leaves=texture2D(plantMap,T,-.4);
+      if(leaves.a<.31)discard;
+      vec3 albedo=leaves.rgb/leaves.a;
+      float snow=smoothstep(.42,.94,albedo.b);
+      float open=.23+.38*abs(N.y)+.28*light;
+      float edge=smoothstep(.14,.93,1.-T.y);
+      c=mix(vec3(.002,.013,.022)+.16*albedo*albedo*frost,.46*frost,snow);
+      c*=open*(.49+.51*edge);
+      c+=pulse*(.005+.033*snow)*edge;
     }else if(k==36.||k==48.){
       // Steep rock sheds its snow cap.
       vec3 t=q*(k==48.?.12:.45);
@@ -233,7 +264,16 @@ const ice=`
       c=timber*timber*vec3(1.03,1.14,1.42)*(.79+.43*light);
       c+=vec3(3.7,1.37,.29)*pane*(.27+.96*timber.g);
       c+=vec3(.084,.037,.012)*exp(-2.4*abs(p.y-1.48));
-    }else if(k==60.)c=vec3(7.2,3.49,.79);
+    }else if(k==60.){
+      c=vec3(4.41,2.13,.586)*(.81+.17*abs(n.y)+.16*sin(55.*p.y));
+    }else if(k==73.){
+      vec2 brick=vec2((q.x+q.z)*3.15,p.y*6.84);
+      brick.x+=.5*mod(floor(brick.y),2.);
+      vec2 gap=.5-abs(fract(brick)-.5);
+      float rough=texture2D(rockMap,brick*.166).r;
+      c=mix(vec3(.085,.087,.091),vec3(.049,.032,.027),smoothstep(.0,.094,min(gap.x,gap.y)));
+      c*=.27+.56*rough+.37*light;
+    }
     else if(k==57.){
       vec2 drift=q.xz+vec2(.33,.09)*q.y;
       float snow=texture2D(rockMap,drift*.54).r;
@@ -241,10 +281,13 @@ const ice=`
       c=frost*(.28+.37*up+.21*light)*(.39+.69*snow)*lip;
       c+=pulse*.077*lip;
     }else{
-      float grain=texture2D(teakMap,vec2(q.x+q.z,q.y)*vec2(.42,.88)).r;
-      c=vec3(.074,.047,.031)*(.22+.86*grain+.73*up);
-      c+=vec3(.027,.055,.079)*rim;
-      c+=vec3(.029,.012,.002)*exp(-2.31*abs(p.y-1.65));
+      vec2 board=abs(n.y)>.61?q.xz:vec2(q.y,q.x+q.z);
+      float grain=texture2D(teakMap,board*vec2(.59,2.58)).r;
+      float timber=pow(.35+1.23*grain,2.);
+      c=vec3(.054,.036,.028)*(.14+.66*light+.63*up)*timber;
+      c+=vec3(.021,.043,.052)*rim;
+      c+=vec3(.041,.016,.003)*exp(-2.31*abs(p.y-1.65))*timber;
+      c+=vec3(.015,.028,.048)*up;
     }
     float fog=1.-exp(-.0031*dist-.006*dist*exp(-max(.0,p.y)*.64));
     return mix(c,air,fog);
@@ -309,12 +352,14 @@ const sandstone=`
     if(k==64.){
       glint=mix(.28,1.,step(.63,T.y));
       glint+=smoothstep(.12,.83,cos(T.x*75.398))*.48;
+      glint*=.74+.26*cos(150.796*T.x+3.2*T.y);
     }
     if(abs(p.z)>23.)glint=.42;
     vec3 gold=vec3(.94,.503,.091)*(.58+.83*abs(R.y));
     vec3 enamel=vec3(.009,.097,.088)*(.42+.54*nl);
     c=mix(enamel,gold,sat(glint+.07*rim));
-    c*=.76+.54*texture2D(mineral,wall*.92).r;
+    c*=.72+.54*texture2D(mineral,wall*.92).r;
+    c+=vec3(.35,.24,.11)*glint*pow(sat(dot(R,sun)),19.);
     c*=.86+.14*smoothstep(.0,.036,fract(5.42*along));
     return c+vec3(.56,.256,.043)*(.09+eventGlow*.73)*glint+rim*vec3(.19,.09,.041);
   }else if(k==41.||k==42.||k==30.){
@@ -325,6 +370,8 @@ const sandstone=`
     }
     vec3 vein=texture2D(mineral,wall*.56).rgb;
     c=k==42.?vec3(.942,.63,.31):vec3(.724,.389,.195);
+    vec3 limestone=blockFace(wall*vec2(.49,.65),vec2(0.));
+    c*=mix(vec3(1.),limestone*vec3(1.16,1.28,1.34),.68);
     vec2 uv=wall*vec2(.91,1.89);
     uv.x+=.5*mod(floor(uv.y),2.);
     vec2 joint=.5-abs(fract(uv)-.5);
@@ -343,13 +390,13 @@ const sandstone=`
   }else if(k==46.){
     c=mix(vec3(.017,.029,.019),vec3(.21,.264,.09),tc.y)*(.54+.63*nl);
     c+=vec3(.146,.124,.036)*pow(sat(dot(-v,sun)),4.)*tc.y;
-  }else if(k==45.){
-    float edge=abs(2.*tc.x-1.);
-    float strand=fract(tc.y*17.+.092*sin(tc.y*51.)+.11*edge);
-    if(edge>.076&&strand<(.17+.66*edge*edge)*smoothstep(.08,.36,edge))discard;
-    c=mix(vec3(.018,.049,.012),vec3(.264,.343,.063),.28+.64*nl)*(.78+.38*strand);
-    c*=.57+.56*texture2D(teakMap,p.xz*1.16).r;
-    c+=vec3(.38,.254,.051)*pow(sat(dot(-v,sun)),4.);
+    c+=vec3(.052,.061,.021)*smoothstep(.38,.5,abs(tc.x-.5));
+  }else if(k==68.){
+    c=bark(tc,p)*vec3(1.12,.96,.79);
+  }else if(k==69.){
+    c=pinnae(tc,p,n)*vec3(.57,.68,.64);
+    nl=.22+.64*abs(dot(n,sun));
+    c+=vec3(.119,.094,.028)*pow(sat(dot(-v,sun)),4.)*(.4+.6*tc.x);
   }
   vec3 light=vec3(1.81,1.067,.581)*sunlit*(.86*nl+.26*up+.054);
   c*=ao*(vec3(.39,.277,.257)*(.51+.42*nl+.48*up)+light);

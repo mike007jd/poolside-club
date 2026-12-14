@@ -2,6 +2,8 @@
 // All measurements in metres. Generate repeated architecture from sections so
 // each arch, spruce and layer of rock costs only its parameters in the package.
 const {sin,cos,PI,abs,pow}=Math,TAU=2*PI,R=100/TAU;
+const {palm}=require('./palm.js');
+const {spruceTree,lakeshore,waterfront}=require('./lakeshore.js');
 function landscape(T,v,ridges){
   const geo=new T.BufferGeometry(),xyz=[],uv=[],kind=[],index=[],paths=[];
   let seed=48547;
@@ -94,7 +96,7 @@ function landscape(T,v,ridges){
         arch(30,z,7.99,.12,.8,a,a+.17);
         arch(31,z,7.97,.04,.49,a+.015,a+.146);
         arch(33,z,7.96,.02,.063,a+.022,a+.105);
-        if(j%2===0)arch(32,z,8.07,.035,.093,PI/2-.13,PI/2+.13);
+        if(s>0&&j%2===0)arch(32,z,8.07,.035,.093,PI/2-.13,PI/2+.13);
       }
     }
     shoals();
@@ -202,8 +204,10 @@ function landscape(T,v,ridges){
   function spruce(x,y,z,h,distant=false){
     const yaw=TAU*rand(),type=rand()<.51?34:35;
     const width=h*(.32+.21*(.5+.5*sin(x*13+z)));
-    for(let j=0;j<(distant?2:3);j++){
-      const a=yaw+j*PI/(distant?2:3);
+    if(!distant)return spruceTree(grid,x,y,z,h,width,yaw);
+    if(waterfront(x,y+.68,z)<y+.68)return;
+    for(let j=0;j<2;j++){
+      const a=yaw+j*PI/2;
       grid(type,1,1,(u,t)=>[x+width*(u-.5)*cos(a)+.034*h*(1-t)*cos(yaw),y+h*(1-t),z+width*(u-.5)*sin(a)]);
     }
   }
@@ -267,7 +271,10 @@ function landscape(T,v,ridges){
       const ridge=field(x*.117,z*.117)+.38*field(x*.39,z*.39)+.16*field(x*1.03,z*1.03);
       return [x,-1.1+t*(7+3.9*sin(5*a)+2.2*sin(13*a))+ridge*(1+3.8*t),z];
     }
-    grid(48,288,12,(u,t)=>foothill(u*TAU,t));
+    grid(48,288,12,(u,t)=>{
+      const [x,y,z]=foothill(u*TAU,t);
+      return [x,waterfront(x,y,z),z];
+    });
     for(let i=0;i<1150;i++){
       const a=TAU*rand(),t=.11+rand()*.62;
       if(sin(11*a)+sin(29*a)<-.69)continue;
@@ -275,7 +282,7 @@ function landscape(T,v,ridges){
       if(y<-.18||y>5.6)continue;
       spruce(x,y-.68,z,1.12+rand()*2.98,true);
     }
-    require('./lakeshore.js').lakeshore(grid,rand,orbit,R);
+    lakeshore(grid,rand,orbit,R);
     // The high resolution snow, crags and shadows were already projected
     // in art/alpine.cjs. Preserve the outline and two parallax planes.
     const {columns,radii,rows,gutter,levels}=require('./ridge.js');
@@ -289,19 +296,12 @@ function landscape(T,v,ridges){
       }
     }
   }
-  function palm(x,z,h){
-    const tilt=(rand()-.5)*1.87;
-    grid(44,7,6,(u,t)=>[x+tilt*t*t+.115*cos(TAU*u),.17+t*h,z+.115*sin(TAU*u)]);
-    for(let j=0;j<16;j++){
-      const a=j*2.399,span=h*(.24+.24*rand()),arch=.48+rand()*.86;
-      // A folded blade keeps the outline and the central rib. Resolve
-      // pinnae on that blade instead of extruding 24 tiny quads.
-      grid(45,2,8,(u,t)=>{
-        const d=(u-.5)*.32*span*sin(t*PI)**.69;
-        const l=span*t+abs(d)*.68;
-        return [x+tilt+l*cos(a)+sin(a)*d,h+.11+span*(arch*t-1.13*t*t)-abs(d)*.91,z+l*sin(a)-cos(a)*d];
-      });
-    }
+  function datePalm(x,z,h){
+    // Keep this course's established distribution, including the random
+    // sequence that places the stone shelves and agaves after each row.
+    const lean=(rand()-.5)*1.87;
+    const fronds=Array.from({length:16},()=>({span:h*(.24+.24*rand()),arch:.48+rand()*.86}));
+    palm(grid,[x,.17,z],h,0,Math.round(x*855+z*318),{lean,fronds});
   }
   function canyon(){
     pool();
@@ -318,16 +318,16 @@ function landscape(T,v,ridges){
       }
       for(let j=0;j<7;j++){
         const z=-22+j*7.45+rand()*3.7;
-        palm(side*(7.4+1.05*rand()),z,3.12+rand()*4.39);
+        datePalm(side*(7.4+1.05*rand()),z,3.12+rand()*4.39);
       }
       // Agave clumps between the boulders and the last step.
       for(let j=0;j<57;j++){
         const x=side*(7.64+rand()*1.12),z=rand()*46-23,h=.24+.74*rand();
         for(let leaf=0;leaf<12;leaf++){
           const a=leaf*2.4,span=h*(.24+rand()*.73),tip=.28+rand()*.94;
-          grid(46,1,2,(u,w)=>{
-            const rib=.144*h*(u-.5)*(1-w*w);
-            return [x+span*w*sin(a)+rib*cos(a),.794+h*w*(tip+.46-.46*w),z+span*w*cos(a)-rib*sin(a)];
+          grid(46,2,4,(u,w)=>{
+            const rib=.153*h*(u-.5)*(1-w*w)*(.78+.36*sin(w*PI));
+            return [x+span*w*sin(a)+rib*cos(a),.794+h*w*(tip+.46-.46*w)+.59*abs(rib),z+span*w*cos(a)-rib*sin(a)];
           });
         }
       }

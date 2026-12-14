@@ -2,9 +2,11 @@
 const tide=require('./reef/tide.js');
 const evening=require('./night.js');
 const {sky,sculpture,band}=require('./atmosphere.js');
-const {windows,mosaic}=require('./baths.js');
+const {windows,mosaic,exterior}=require('./baths.js');
 const {rings,rainVert,rainFrag}=require('./rain.js');
 const {skinning,lightFrame,contactVert,materials}=require('./materials.js');
+const palms=require('./palm.js');
+const halls=require('./halls.js');
 const screenVert=z=>`
 precision highp float;
 varying vec2 st;
@@ -33,6 +35,7 @@ layout(std140) uniform Environment {
 #define upV vertical.xyz
 #define fieldInfo field.xyz
 uniform sampler2D horizon;
+uniform sampler2D outlook;
 uniform sampler2D waveMap;
 uniform highp sampler2D solar;
 vec3 getRay(vec2 tex) {
@@ -105,14 +108,27 @@ vec3 haze(vec3 c,float dist){
 const shadowVert=`
 precision highp float;
 attribute vec3 position;
+attribute float kind;
+attribute vec2 uv;
 uniform mat4 modelMatrix;
 uniform vec3 sun;
-varying float y;
+varying vec3 maskUV;
 void main(){
   vec3 p=(modelMatrix*vec4(position,1.)).xyz;
-  vec2 uv=(p.xy-p.z*sun.xy/sun.z+vec2(15.,3.7))/vec2(30.,15.);
-  y=(19.-p.z)/38.;
-  gl_Position=vec4(uv*2.-1.,1.-2.*y,1.);
+  maskUV=vec3(uv,kind);
+  vec2 q=(p.xy-p.z*sun.xy/sun.z+vec2(15.,3.7))/vec2(30.,15.);
+  gl_Position=vec4(q*2.-1.,p.z/19.,1.);
+}
+`;
+const architectureDepth=`
+precision highp float;
+varying vec3 maskUV;
+uniform sampler2D plantMap,pinnaMap;
+uniform float garden;
+void main(){
+  float k=floor(maskUV.z+.5);
+  if(k==13.&&garden>.5&&texture2D(plantMap,maskUV.xy).a<.32)discard;
+  if(k==69.&&texture2D(pinnaMap,maskUV.xy).a<.45)discard;
 }
 `;
 const shadowFrag=`
@@ -121,7 +137,7 @@ varying float y;
 void main(){vec2 rg=fract(vec2(1.,255.)*y);rg.x-=rg.y/255.; gl_FragColor=vec4(rg,0.,1.);}
 `;
 
-const skyFrag=venue=>root+roomFlags(venue)+sky+evening.sky+`
+const skyFrag=venue=>root+roomFlags(venue)+sky+evening.sky+exterior+`
 varying vec2 st;
 uniform float mirror;
 void main(){
@@ -143,7 +159,10 @@ void main(){
       col=mix(col*glazing,zenith,smoothstep(.48,.71,ray.y));
       glazing=1.;
     }
-    gl_FragColor=vec4(hdr(col*glazing),mirror>.5?.0:1.);return;
+    vec3 vista=lakeside(ray);
+    vista+=vec3(.73,.56,.39)*pow(sat(dot(ray,sun)),87.);
+    col=mix(vista,col*glazing,smoothstep(.45,.83,ray.y));
+    gl_FragColor=vec4(hdr(col),mirror>.5?.0:1.);return;
   }
   // Reproject the grove behind the moon gate from the baked probe position.
   // The distant sky and the return view stay at infinity.
@@ -188,11 +207,12 @@ void main(){
 }
 `;
 // Keep the animated geometry on the same transform path for both views.
-const sceneryMotion=`
+const sceneryMotion=venue=>`
   if(kind==62.)P.xz+=vec2(.084,.043)*uv.y*uv.y*sin(1.32*now+position.x+position.z*.37+uv.y);
   if(kind==13.){
-    P.x+=.018*sin(P.z*2.3+now*.86)+.009*sin(3.1*P.x+now*1.81);
-    P.y+=.012*sin(P.y*2.42+P.x*1.74-now*1.29);
+    float motion=${venue.id==='rain'?'.82*(1.-uv.y)':'1.'};
+    P.x+=motion*(.018*sin(P.z*2.3+now*.86)+.009*sin(3.1*P.x+now*1.81));
+    P.y+=motion*.012*sin(P.y*2.42+P.x*1.74-now*1.29);
   }
   if(kind==50.){
     float beat=now*8.4+bakeUV.x*4.7+uv.x*1.3;
@@ -235,6 +255,7 @@ const roomVert=(scan,venue)=>`
 precision highp float;
 uniform mat4 projectionMatrix,viewMatrix,modelMatrix;
 uniform float now;
+${venue?.id==='canyon'?palms.breeze:''}
 attribute vec3 position,normal;
 #ifdef HAND
 attribute vec2 bakeUV;
@@ -264,7 +285,8 @@ void main(){
   T=uv;restY=0.;
   P=(modelMatrix*vec4(position,1.)).xyz;
   vec3 localNormal=normal;
-  ${venue&&venue.id!=='baths'&&venue.id!=='canyon'?sceneryMotion:''}
+  ${venue?.id==='canyon'?'if(kind==69.)P=windBend(P,uv,now);':''}
+  ${venue&&venue.id!=='baths'&&venue.id!=='canyon'?sceneryMotion(venue):''}
   if(kind==19.)localNormal.z/=max(.001,dot(modelMatrix[2].xyz,modelMatrix[2].xyz));
   N=mat3(modelMatrix)*localNormal;
 #endif
@@ -512,7 +534,8 @@ const architecture=venue=>venue.id==='aurora'?'c=finishRoom(p,n,V,R,k,dist);':`
       }else c+=vec3(.39,.341,.232)*skylight(p)*(.21+.79*abs(n.y));
       if(k==23.)c=c*vec3(.69,.84,1.02)+vec3(.007,.015,.025);
       c+=vec3(.025,.021,.016)*(.52+.48*sat(n.y));
-    }else if(p.z>15.)c+=vec3(.82,.382,.129)*exp(-7.2*abs(length(p.xy-vec2(2.8169,2.53))-2.19));
+    }
+    ${venue.id==='rain'?halls.rain:venue.id==='baths'?halls.tiles:halls.bay}
   }else if(k==5.) c=vec3(.024,.017,.01);
   else if(k==6.) c=vec3(5.7,3.33,1.47);
   else if(k==24.){
@@ -522,7 +545,9 @@ const architecture=venue=>venue.id==='aurora'?'c=finishRoom(p,n,V,R,k,dist);':`
     c+=vec3(1.8,1.19,.44)*pow(sat(dot(R,sd)),39.);
     c=c*.43+vec3(.036,.026,.019);
   }
-  else if(k==21.)c=vec3(.057,.074,.081)*(.38+1.7*nl+.62*max(n.y,0.))+.031*skyHit(p,R);
+  else if(k==21.){
+    ${halls.roof}
+  }
   else if(k==22.){
     float rib=pow(.5+.5*cos(p.y*247.),4.);
     c=vec3(3.87,1.816,.641)*(1.-.145*rib)*(.57+.43*abs(dot(n,V)));
@@ -543,27 +568,20 @@ const architecture=venue=>venue.id==='aurora'?'c=finishRoom(p,n,V,R,k,dist);':`
     vec3 base=k==9.?wood:(k==11.?vec3(.018,.029,.039):k==10.?vec3(.38,.175,.04):vec3(.946,.896,.808));
     c=base*(vec3(.143,.162,.201)+nl*sunVis*key+max(.0,n.y)*.395)+.024*skyHit(p,R);
   }`:''}
-  ${venue.index<2?`else if(k==13.||k==14.){
-    float s=hash(floor(p.xy*6.1));
-    float back=sat(dot(-n,sun));
-    vec3 green=mix(vec3(.004,.042,.034),vec3(.063,.152,.047),sat(T.y*.28+T.x*.39));
-    green*=.72+.42*s;
-    c=green*(vec3(.15,.25,.28)+.35*abs(n.y)+.68*key*nl);
-    c+=back*vec3(.126,.099,.011)*(.41+.59*pow(sat(dot(-V,sun)),2.))*T.x;
-    float midrib=exp(-abs(fract(T.y)-.5)*34.);
-    c*=.747+.287*noise(p.xz*5.5)+.22*midrib+.107*sin(T.y*79.);
-    c+=vec3(.091,.136,.021)*back*sat(T.x)*.51;
-    c*=garden>.5?vec3(.31,.53,.308):vec3(.204,.219,.207);
-    if(k==14.){
-      float cork=texture2D(teakMap,vec2(p.x+p.z,p.y*.87)).r;
-      float bark=fract(p.y*7.4+s*.21+.11*cork);
-      c=vec3(.046,.021,.011)*(.42+.56*bark)*pow(cork/.52,2.)*(key*nl*sunVis+.18);
-    }
-  }`:''}
+  ${venue.index<2?halls.trees:''}
   else c=vec3(.01);
 `;
+function roomMaterials(venue){
+  if(!venue)return '';
+  let code=mosaic;
+  if(venue.index<3||venue.id==='canyon')code+=halls.patterns;
+  if(venue.id==='baths')code+=exterior;
+  if(venue.id==='canyon')code+=palms.fronds;
+  return code+sculpture(venue);
+}
 const roomFrag=(scan,venue)=>root+roomFlags(venue)+lightFrame+`
 uniform sampler2D bounce,mineral,rockMap,summits,firMap,cabins;
+uniform sampler2D plantMap,cladding;
 uniform float mirror;
 
 varying vec3 P,N;
@@ -601,7 +619,7 @@ vec3 metal(vec3 p,vec3 n,vec3 v,vec3 R,float s,float nl){
   env+=4.6*pow(max(0.,dot(R,sun)),92.)*s;
   return max(vec3(.01),env)*vec3(.57,.532,.5)*(.56+.23*s+nl*.069);
 }
-`+materials(scan,!venue)+(scan?band:venue?mosaic+sculpture(venue):'')+`
+`+materials(scan,!venue)+(scan?band:roomMaterials(venue))+`
 void main(){
   vec3 p=P,n=N*inversesqrt(max(1.e-12,dot(N,N)));
   if(mirror>.5){
@@ -1152,4 +1170,4 @@ void main(){
   gl_FragColor=vec4(hdr(c),1.);
 }
 `;
-module.exports={root,rainVert,rainFrag,contactVert,sprayVert,sprayFrag,triVert,skyVert,roomVert,roomFrag,shadowVert,shadowFrag,skyFrag,waterFrag,softFrag,postFrag};
+module.exports={root,rainVert,rainFrag,contactVert,sprayVert,sprayFrag,triVert,skyVert,roomVert,roomFrag,shadowVert,architectureDepth,shadowFrag,skyFrag,waterFrag,softFrag,postFrag};

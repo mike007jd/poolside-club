@@ -91,7 +91,11 @@ function createDevice(T,canvas){
       gl.texSubImage2D(t,0,0,0,image.width,image.height,rec.format,gl.UNSIGNED_BYTE,image.data);
     }else{
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,tex.flipY);
+      // ImageBitmap already applies this during decoding. WebViews that
+      // fall back to an HTMLImageElement instead use this upload flag.
+      if(tex.premultiplyAlpha)gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
       gl.texSubImage2D(t,0,0,0,rec.format,gl.UNSIGNED_BYTE,image);
+      if(tex.premultiplyAlpha)gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
       if(tex.flipY)gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
       if(tex.asset)dropImage(tex);
     }
@@ -166,8 +170,11 @@ function createDevice(T,canvas){
   const units={waveMap:0,solar:1,horizon:2,waterMap:3,baseMap:4,mirrorMap:5,mainMap:6,
     glow:7,halation:8,underlay:9,handDepth:10,pores:11,albedo:12,mineral:13,
     rockMap:14,bounce:15,finishMap:16,stoneMap:17,teakMap:18,dermis:19,
-    firMap:20,summits:21,cabins:22,fanMap:23,canopy:24,islets:25,yachts:26,
-    plaster:27,whaleSkin:28,koiSkin:29,source:30};
+    firMap:20,summits:21,cabins:22,fanMap:23,plantMap:24,islets:25,yachts:26,
+    plaster:27,whaleSkin:28,koiSkin:29,source:30,
+    // Palms and ferns reuse the alpine slots. The island has dedicated
+    // cliff and tower maps in the two building slots.
+    pinnaMap:20,fernMap:21,outlook:25,cladding:27};
   function inspect(p,m){
     const id=p.handle;
     if(!gl.getProgramParameter(id,gl.LINK_STATUS)){

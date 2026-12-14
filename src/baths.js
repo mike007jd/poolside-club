@@ -7,7 +7,7 @@ const windows=`
 float skylight(vec3 p){
   vec2 q=p.xz+vec2(.245,-.137)*(18.6-p.y);
   float bay=abs(mod(q.y+3.,7.)-3.5);
-  float border=(1.-smoothstep(5.16,5.69,abs(q.x)))*smoothstep(.39,.86,bay);
+  float border=(1.-smoothstep(9.4,10.45,abs(q.x)))*smoothstep(.39,.86,bay);
   vec2 grid=abs(fract((q-vec2(.642,.5))/vec2(1.284,2.)+.5)-.5);
   float penumbra=.065+.006*max(0.,18.-p.y);
   return border*(.43+.57*smoothstep(.0,penumbra,min(grid.x,grid.y)));
@@ -18,9 +18,25 @@ float eastWindow(vec3 p){
   float y=p.y+.218*dx;
   float gap=abs(mod(z-1.,7.)-3.5);
   float mullion=abs(fract((z-21.5)/1.15+.5)-.5);
-  return smoothstep(2.08,2.33,y)*(1.-smoothstep(7.21,7.56,y))
+  return smoothstep(.77,.96,y)*(1.-smoothstep(7.21,7.56,y))
     *smoothstep(.84,1.09,gap)*smoothstep(.012,.12,mullion)
     *(1.-smoothstep(20.3,21.4,abs(z-.5)));
+}
+`;
+// The same lake in the clerestory, the low panes and their reflections.
+// Project onto a distant cylinder so the shoreline stays level at a turn.
+const exterior=`
+vec3 lakeside(vec3 r){
+  vec2 flatRay=normalize(r.xz+vec2(0.,.000001));
+  float a=dot(flatRay,eye.xz);
+  float t=sqrt(420.*420.-dot(eye.xz,eye.xz)+a*a)-a;
+  vec2 bank=eye.xz+t*flatRay;
+  float azimuth=.702+atan(bank.x,-bank.y)*.31831;
+  vec2 q=vec2(1.-abs(mod(azimuth,2.)-1.),.861-.964*atan(r.y,length(r.xz)));
+  q.y-=eye.y*.0023;
+  vec3 shore=texture2D(outlook,q).rgb;
+  float mist=.11+.095*smoothstep(.32,.91,abs(r.x));
+  return radiance(mix(shore,vec3(.79,.842,.898),mist));
 }
 `;
 const mosaic=`
@@ -59,4 +75,4 @@ vec3 tesserae(vec3 p,vec3 N,float seed,float seam){
   return stone*(.87+.2*seed)*(1.-.46*seam);
 }
 `;
-module.exports={windows,mosaic};
+module.exports={windows,mosaic,exterior};

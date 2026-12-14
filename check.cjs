@@ -397,6 +397,18 @@ assert.strictEqual(waterVertices,20);
 const leaves=canopy(T,court.shoots,GARDEN);
 assert(leaves.getIndex().array.every(i=>i<leaves.getAttribute('position').count));
 assert(leaves.getAttribute('position').count<70000);
+const shoots=leaves.getAttribute('position');
+const perTip=shoots.count/(court.shoots.length/4);
+assert.equal(perTip,27);
+for(let i=0;i<court.shoots.length;i+=4){
+  // Every folded maple spray has a fixed 3D attachment at the base.
+  for(const start of [1,10,19]){
+    const root=perTip*i/4+start;
+    assert(Math.hypot(shoots.getX(root)-court.shoots[i],shoots.getY(root)-court.shoots[i+1],
+      shoots.getZ(root)-court.shoots[i+2])<.00001);
+  }
+}
+assert(leaves.getAttribute('uv').array.every(x=>x>=0&&x<=1));
 assert(court.shoots.every((v,i)=>i%4!==1||v<3.1),'庭树不穿入檐顶');
 leaves.dispose();
 const vault=require('fs').readFileSync(require('path').join(__dirname,'assets/baths.glb'));
@@ -405,6 +417,12 @@ assert(hall.idx.length%3===0&&hall.idx.every(i=>i<hall.kind.length));
 assert(hall.norm.every(Number.isFinite)&&hall.xyz.every(Number.isFinite));
 assert(hall.lm.every(v=>v>=0&&v<=1));
 assert(hall.kind.includes(23)&&hall.kind.includes(24));
+assert(hall.kind.some((id,i)=>id===0&&Math.abs(hall.xyz[3*i])>13.3&&Math.abs(hall.xyz[3*i+1]-.68)<.001));
+for(let i=0;i<hall.idx.length;i+=3){
+  const [a,b,c]=hall.idx.subarray(i,i+3);
+  if(hall.kind[a]===23)assert(Math.min(hall.xyz[3*a+1],hall.xyz[3*b+1],hall.xyz[3*c+1])<=8.1,
+    'opaque blue shell would cover the glass vault');
+}
 assert.strictEqual(hall.kind.filter(id=>id===1).length,20);
 hall.kind.forEach((id,i)=>{
   if(id===1)assert(Math.abs(hall.xyz[i*3])===9&&Math.abs(hall.xyz[i*3+2])===17.5);

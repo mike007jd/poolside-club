@@ -2,17 +2,19 @@
 const presets=require('../hands.js');
 const {ITEMS}=require('../meta/shop.js');
 const {VENUES}=require('../venues.js');
+const {views}=require('../venue-maps.js');
 
 const COMMON=['wave','marble_01'];
 const TILES=['finish','teak_veneer'];
 const REQUIRED={sunset:['sunset','bay','loggia','yachts'],rain:['rain','court','grove'],baths:['baths','vault'],
   aurora:['ridges','spruce','summits','gneiss','cabins'],canyon:['strata'],
-  reef:['reef','seafan','canopy','islets','headstone','yachts','plaster','whale','tradecloud']};
-const LOCAL_MAPS=[...TILES,...new Set(Object.values(REQUIRED).flat().filter(k=>k!=='ridges'&&!VENUES.some(v=>v.id===k)))];
+  reef:['reef','seafan','islets','headstone','yachts','plaster','whale','tradecloud']};
+const LOCAL_MAPS=[...TILES,...new Set([...Object.values(REQUIRED).flat().filter(k=>k!=='ridges'&&!VENUES.some(v=>v.id===k)),
+  ...Object.values(views).flatMap(m=>Object.values(m))])];
 const MAPS=new Set([...COMMON,...LOCAL_MAPS,'mineral','dermis','pores','koi']);
 const LOW=['bay','loggia','wave','finish','dermis','pores'];
 const HANDS=Object.fromEntries(Object.entries(presets.HANDS).map(([type,h])=>[h.asset,type]));
-const ROOMS=Object.fromEntries(VENUES.map(v=>[v.id,COMMON.concat(v.id==='reef'?[]:TILES,REQUIRED[v.id]||[])]));
+const ROOMS=Object.fromEntries(VENUES.map(v=>[v.id,COMMON.concat(v.id==='reef'?[]:TILES,REQUIRED[v.id]||[],Object.values(views[v.id]||{}))]));
 const scenery=v=>ROOMS[v.id];
 const warn=e=>console.warn(e);
 

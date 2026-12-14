@@ -1,5 +1,6 @@
 'use strict';
 const tide=require('./tide.js');
+const palms=require('../palm.js');
 // Reef geometry uses the same linear colour and signed depth encoding as the swimmer and water passes.
 const vertex=`
 precision highp float;
@@ -12,16 +13,13 @@ uniform float now;
 varying vec3 P,N,C,Q;
 varying float K;
 varying vec2 Tex;
+${palms.breeze}
 void main(){
   vec3 p=position;
   float a=now*.93+position.x*.61+position.z*.31;
-  if(part==27.){
-    vec2 localEye=(vec4(eye-modelMatrix[3].xyz,0.)*modelMatrix).xz;
-    vec2 dir=normalize(localEye-color.xy);
-    float branch=uv.y<.5?1.-smoothstep(.15,.441,uv.y):.42;
-    float wind=.076*branch*sin(a+.13*position.y);
-    p.xz=color.xy+vec2(dir.y,-dir.x)*(position.x-color.x+wind);
-  }
+  if(part==27.)p.xz+=vec2(.018*sin(a),.009*cos(a*.67))*(1.-uv.y);
+  if(part==69.)p=windBend(p,uv,now);
+  if(part==70.)p=mix(p,windBend(p,uv,now),.24);
   if(part==10.)p.xz+=vec2(sin(a*1.46),cos(a*.76))*.096*uv.y*uv.y;
   if(part==22.)p.xz+=vec2(.133*cos(a),.095*sin(a*.83))*uv.y*uv.y;
   if(part==18.){
@@ -45,32 +43,30 @@ void main(){
 const shadowVertex=`
 precision highp float;
 attribute vec3 position;
-attribute vec3 color;
 attribute vec2 uv;
 attribute float part;
-varying vec2 leafUV;
+varying vec3 leafUV;
 void main(){
-  vec2 point=position.xz;
-  leafUV=vec2(-1.);
-  if(part==27.){
-    point=color.xy+normalize(vec2(-.77,-.35))*(position.x-color.x);
-    leafUV=uv;
-  }
-  vec2 plane=point-position.y*vec2(.35,-.77)/.65;
+  leafUV=vec3(uv,part);
+  vec2 plane=position.xz-position.y*vec2(.35,-.77)/.65;
   float y=.5+position.y/48.;
   // Neither the sea fans nor offshore cards may cast a rectangular shadow.
   gl_Position=part==22.||part==2.||part==19.?vec4(2.,2.,2.,1.):vec4(plane/38.,1.-2.*y,1.);
 }`;
 const shadowFragment=`
 precision highp float;
-uniform sampler2D canopy;
-varying vec2 leafUV;
+uniform sampler2D plantMap,pinnaMap,fernMap;
+varying vec3 leafUV;
 void main(){
-  if(leafUV.x>=0.&&texture2D(canopy,leafUV).a<.34)discard;
+  float k=floor(leafUV.z+.5);
+  if(k==27.&&texture2D(plantMap,leafUV.xy).a<.43)discard;
+  if(k==69.&&texture2D(pinnaMap,leafUV.xy).a<.455)discard;
+  if(k==70.&&texture2D(fernMap,leafUV.xy).a<.39)discard;
 }`;
 const fragment=tide.lighthouse+`
 uniform float mirror;
-uniform sampler2D mineral,fanMap,canopy,rockMap,islets,yachts,plaster;
+uniform sampler2D mineral,fanMap,plantMap,fernMap,rockMap,islets,yachts,plaster;
+${palms.fronds}
 uniform vec4 reefShade;
 varying vec3 P,N,C,Q;
 varying float K;
@@ -81,15 +77,6 @@ void main(){
   vec3 V=(eye-P)/max(.001,d),n=normalize(N+vec3(.000001));
   if(dot(n,V)<0.)n=-n;
   float kind=floor(K+.5);
-  if(kind==27.){
-    vec4 leaf=texture2D(canopy,Tex);
-    if(leaf.a<.34-.145*smoothstep(12.,42.,d))discard;
-    vec3 c=leaf.rgb*leaf.rgb*C.z;
-    float air=1.-exp(-.0016*d-.000046*d*d);
-    if(night>.5)c=mix(c*vec3(.049,.073,.174)+vec3(.002,.003,.009),vec3(.046,.047,.149),air)+beaconLight(-V,d);
-    else c=mix(c*vec3(.96,1.03,.951),vec3(.369,.602,.771),air);
-    gl_FragColor=vec4(hdr(c),encodeDepth(P.y,d));return;
-  }
   if(kind==19.){
     vec4 boat=texture2D(yachts,vec2(.5*(C.x+Tex.x),1.-Tex.y));
     if(boat.a<.36)discard;
@@ -109,7 +96,7 @@ void main(){
     if(night>.5){
       c=mix(c*vec3(.065,.091,.195)+vec3(.002,.002,.009),vec3(.046,.047,.149),air);
       c+=beaconLight(-V,d);
-    }else c=mix(c,vec3(.38,.632,.764),air);
+    }else c=mix(c,vec3(.465,.642,.736),air+.18*(1.-air)*smoothstep(14.,52.,d));
     gl_FragColor=vec4(hdr(c),encodeDepth(P.y,d));return;
   }
   vec2 coord=Q.xz+Q.y*vec2(.32,.67);
@@ -128,6 +115,12 @@ void main(){
     float damp=smoothstep(.0,.065,abs(P.y)-.022*tex.b-.015*sin(now*1.85));
     surface+=.72*(1.-damp);
     float crown=noise(Q.xz*.83+vec2(1.4,.13));
+    if(Q.y>.22){
+      vec2 q=vec2(Q.x+.43*Q.y,Q.z+.69*Q.y);
+      vec3 bed=texture2D(rockMap,q*.56).rgb;
+      float humus=smoothstep(.32,.83,Q.y+.29*(bed.r-.5)+.23*(crown-.5));
+      surface=mix(surface,bed*bed*mix(vec3(.58,.48,.28),vec3(.27,.53,.092),crown),humus*.82);
+    }
     ao=mix(.39+.34*crown,1.,smoothstep(-.72,.5,1.03-Q.y));
   }else if(kind==1.){
     // The quarry texture contains value and two normal channels. Blend projections in
@@ -136,7 +129,9 @@ void main(){
     vec3 ca=texture2D(mineral,vec2(.121*Q.x+.02*Q.z,upright.x)).rgb;
     vec3 cb=texture2D(mineral,vec2(.124*Q.z-.02*Q.x,upright.y)).rgb;
     vec3 localN=vec3(n.x*cos(orbit)+n.z*sin(orbit),n.y,n.z*cos(orbit)-n.x*sin(orbit));
-    vec3 weights=localN*localN;
+    vec3 face=cross(dFdx(Q),dFdy(Q));
+    face*=inversesqrt(max(1.e-16,dot(face,face)));
+    vec3 weights=mix(localN*localN,face*face,.61);
     vec3 rock=ca*weights.z+cb*weights.x+tex*weights.y;
     // Anchor the cliff texture in island space. Perturb the projected
     // coordinates with the existing fine-scale stone normals.
@@ -145,7 +140,7 @@ void main(){
     facing=.28*facing+.72*sat(dot(bevel,sun));
     float mask=noise(vec2(Q.x*.51-Q.z*.38,Q.y*1.84+rock.r*.27));
     float fissure=smoothstep(.089,.49,rock.r);
-    vec3 q=.238*Q+.019*rock.rgb;
+    vec3 q=.298*Q+.012*rock.rgb;
     vec3 w=weights*weights;
     w/=dot(w,vec3(1.));
     vec3 chips=texture2D(rockMap,q.zy+vec2(.17,.37)).rgb*w.x+
@@ -156,7 +151,9 @@ void main(){
     surface=chips*chips*(.42+.67*pore+.42*mask)*(.74+.62*stratum);
     surface*=vec3(1.12,1.09,1.04)*(.67+.64*C);
     float growth=smoothstep(.46,.77,mask*.33+.63*stratum+.23*n.y+.18*rock.g-.12);
-    surface=mix(surface,surface*vec3(.42,.712,.127),growth*smoothstep(.28,1.8,Q.y));
+    float ledge=1.-smoothstep(.8,4.07,length(Q.xz-vec2(8.1,-6.35)));
+    growth+=.51*ledge*smoothstep(.23,.75,mask+rock.g*.23);
+    surface=mix(surface,surface*vec3(.42,.712,.127),sat(growth)*smoothstep(.28,1.8,Q.y));
     float level=Q.y+.16*(stratum-.5)+.08*tilt.x;
     float wet=(1.-smoothstep(.19,.54,level))*smoothstep(-.56,-.04,Q.y);
     surface*=1.-wet*.52;
@@ -164,6 +161,29 @@ void main(){
     float glisten=pow(sat(dot(reflect(-V,bevel),sun)),18.);
     surface+=wet*(vec3(.11,.209,.234)*rim+.108*glisten*sat(2.4*coarse-1.02)*pore);
     ao=(.48+.56*smoothstep(-.15,.93,abs(Q.y)))*(.49+.58*fissure);
+  }else if(kind==27.){
+    vec4 shoot=texture2D(plantMap,Tex,-.32);
+    if(shoot.a<.43)discard;
+    vec3 leaf=shoot.rgb/shoot.a;
+    surface*=leaf*leaf;
+    facing=.28+.46*abs(dot(n,sun))+.16*(1.-Tex.y);
+    ao=.86-.36*Tex.y;
+  }else if(kind==70.){
+    vec4 frond=texture2D(fernMap,Tex,-.36);
+    if(frond.a<.39)discard;
+    vec3 green=frond.rgb/frond.a;
+    surface*=green*green;
+    ao=.48+.58*Tex.x;
+    facing=.35+.59*abs(dot(n,sun));
+  }else if(kind==71.){
+    surface*=.57+.83*tex.r;
+    ao=.59+.38*Tex.y;
+  }else if(kind==68.){
+    surface=bark(Tex,Q);
+  }else if(kind==69.){
+    surface=pinnae(Tex,Q,n);
+    facing=.26+.63*abs(dot(n,sun));
+    ao=.62+.42*Tex.x;
   }else if(kind==10.){
     float edge=abs(Tex.x-.5)*2.;
     float frond=fract(Tex.y*21.-edge*2.81+.22*sin(31.*Tex.y));
@@ -331,7 +351,12 @@ void main(){
     c*=exp(P.y*vec3(.079,.018,.01));
   }else{
     c*=.78+.22*smoothstep(.05,.77,P.y);
-    c=mix(c,vec3(.369,.602,.771),1.-exp(-.0016*d-.000046*d*d));
+    // Salt haze builds behind the near waterline. Keep the first few
+    // metres, the underwater pass and the moving night beam clear.
+    float air=1.-exp(-.0016*d-.000046*d*d);
+    float mist=.127*smoothstep(4.,21.,d)+.074*smoothstep(8.,52.,d);
+    if(night<.5)c=mix(c,vec3(.498,.615,.697),mist*(1.-.24*smoothstep(2.,11.,P.y)));
+    c=mix(c,vec3(.369,.602,.771),air);
   }
   ${tide.land}
   gl_FragColor=vec4(hdr(c),encodeDepth(P.y,d));

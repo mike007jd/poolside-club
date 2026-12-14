@@ -3,7 +3,8 @@ const {builder,tone,times,plus,ring,mix,sequence,TAU}=require('./geometry.js');
 const {boathouse,boats}=require('./harbour.js');
 const {beacon,lightstation}=require('./headland.js');
 const {REEF}=require('../venues.js');
-const {plant}=require('./flora.js');
+const {plant,fern}=require('./flora.js');
+const {palm}=require('../palm.js');
 const {PI,sin,cos,abs,pow}=Math;
 const R=REEF.length/TAU;
 const cut=n=>Math.min(1,Math.max(0,n));
@@ -55,11 +56,17 @@ function* land(T){
   const b=builder(T),{surface}=b,random=sequence(1939460851);
   const leaves=sequence(45761);
   function scrub(p,h,w,light=.9){
-    const flip=leaves()<.5?-1:1;
-    plant(surface,p,2,h,w*flip,light*(.76+.48*leaves()));
+    const spread=.9+.2*leaves();
+    const tint=light*(.76+.48*leaves());
+    const angle=Math.atan2(-p[2],p[0]);
+    if(angle>.52&&angle<1.39&&Math.hypot(p[0],p[2])>9.2&&p[1]<4.5){
+      fern(surface,p,Math.min(1.03,h*.63));
+      return;
+    }
+    plant(surface,p,false,h,w*spread,tint);
   }
   function vine(p,h,w){
-    plant(surface,p,3,h,w*(leaves()<.5?-1:1),.77+leaves()*.51);
+    plant(surface,p,true,h,w*(.9+.2*leaves()),.77+leaves()*.51);
   }
   function crag(p,width,height,depth,tint,density=8,rock=1,twist=random()*6.28){
     if(rock===4){
@@ -72,7 +79,8 @@ function* land(T){
     surface(rock,tint,cols,rows,(u,v)=>{
       const a=u*TAU,t=(v-.5)*PI;
       const joint=.103*sin(4*a+twist+.9*sin(5*t))+.15*cos(7*a+3*v)+.09*sin(t*9.+a*3+twist);
-      const r=(1+joint)*pow(Math.max(0,cos(t)),.6);
+      const cleft=density>18?.043*cos(a*17+twist+t*1.54)+.021*sin(t*18.3+twist+sin(4*a)):.0;
+      const r=(1+joint+cleft)*pow(Math.max(0,cos(t)),.6);
       const h=sin(t)+cos(t)*(.076*sin(3*a+twist)+.084*cos(a*4+v*6));
       return plus(p,(r*cos(a)+.08*v)*width,h*height,(r*sin(a)+.16*sin(t))*depth);
     });
@@ -112,8 +120,19 @@ function* land(T){
   // A broken crown of basalt, with dense scrub below.
   for(let i=0;i<26;i++){
     const a=i/26*TAU,r=2.8+random()*4.2,h=3.2+random()*5+2.6*sin(3*a);
-    crag(ring(r,a,2.15),1.61+random()*2.2,h,1.75+random()*1.92,0x917f68,10);
+    crag(ring(r,a,2.15),1.61+random()*2.2,h,1.75+random()*1.92,0x917f68,a>.21&&a<1.79?26:10);
     crag(ring(r,a,1.58+h),2.1,1.08,2.05,0x436d25,8,4);
+  }
+  yield b.finish();
+  // Break the exposed slope into shelves below the lighthouse. Keep the
+  // sequence independent of the beach, the arch and the boat positions.
+  const outcrop=sequence(87814);
+  for(let j=0;j<41;j++){
+    const a=.38+.84*outcrop(),r=8.9+outcrop()*3.32;
+    const h=ground(r,a),w=.3+.76*outcrop(),s=.22+.45*outcrop();
+    if(h<.48)continue;
+    crag(ring(r,a,h-.11),w,s,w*.89,0x81795c,9,1,TAU*outcrop());
+    if(j%3!==0)fern(surface,ring(r,a,h+s*.98-.19),.47+.43*outcrop());
   }
   yield b.finish();
   for(let i=0;i<115;i++){
@@ -127,27 +146,25 @@ function* land(T){
     crag(ring(r,a,ground(r,a)),sz,sz*(.41+random()),sz*.94,0xa19274,7);
   }
   yield b.finish();
-  // Short shrubs in front, taller coconut palms behind. The cutouts
-  // rotate at their roots, so reflected and direct silhouettes agree.
+  // Keep the sightline to the stairs and the rocks below the beacon clear.
   for(let i=0;i<108;i++){
     const a=TAU*leaves(),r=shore(a)-leaves()*2.06-.18;
-    scrub(ring(r,a,ground(r,a)-.18),.66+leaves()**2*1.26,.84+.62*leaves(),.81);
+    const h=.49+leaves()**2*.93;
+    scrub(ring(r,a,ground(r,a)-.16),a>.61&&a<1.28?h*.56:h,.86+.36*leaves(),.81);
   }
   yield b.finish();
   const palms=sequence(89179);
-  for(let i=0;i<33;i++){
-    const a=i*TAU/33+palms()*.106;
-    if(a>.37&&a<1.48)continue;
-    const r=shore(a)-.61-palms()*3.25;
-    const type=palms()<.5?0:1;
-    plant(surface,ring(r,a,ground(r,a)-.28),type,4.3+palms()*3.35,
-      (palms()<.5?1:-1)*(.77+palms()*.23),.86+.32*palms());
+  const stem=(k,w,h,at)=>surface(k,0xffffff,w,h,(u,v)=>{
+    const [x,y,z,s,t]=at(u,v);
+    return [x,y,z,null,[s,t]];
+  });
+  for(let i=0;i<24;i++){
+    const a=i*TAU/24+palms()*.14;
+    if(a>.34&&a<1.58)continue;
+    const r=Math.min(10.85,shore(a)-3.3)-palms()*1.73;
+    palm(stem,ring(r,a,ground(r,a)-.38),4.1+palms()*2.71,-a+.71*(palms()-.5),5141+i*131);
+    if(i%6===5)yield b.finish();
   }
-  // Silhouettes at the seaward edge of the light station.
-  plant(surface,ring(12.65,.804,-.38),1,6.17,-.84,1.07);
-  plant(surface,ring(11.53,.661,-.29),0,5.02,.94,.89);
-  plant(surface,ring(12.11,.892,-.32),0,4.17,-.88,1.13);
-  yield b.finish();
   lightstation(b,crag);
   footing(surface,crag,17.14,.999,3.11,3.44);
   yield b.finish();

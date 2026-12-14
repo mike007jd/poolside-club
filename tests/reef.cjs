@@ -31,9 +31,22 @@ function inspect(T){
     triangles+=g.index.count/3;
     g.dispose();
   }
-  let horizon=0,station=0;
+  let horizon=0,station=0,trunks=0,fronds=0;
   for(const patch of land(T)){
     const {part,position,color}=patch.attributes;
+    for(let i=0;i<part.count;i++){
+      const k=part.getX(i),x=position.getX(i),z=position.getZ(i);
+      if(k===68){
+        trunks++;
+        assert(Math.hypot(x,z)<R-9,'palm trunks should stay inland');
+        const angle=Math.atan2(-z,x);
+        assert(angle<.52||angle>1.39,'palm trunks must not cross the lighthouse steps');
+      }
+      if(k===69){
+        fronds++;
+        assert(Math.hypot(x,z)<R-7,'keep fronds well beyond the lenses at the waterline');
+      }
+    }
     if(part.getX(0)===2){
       horizon++;
       assert(patch.index.count/3<=256,'distant cliffs should fit in one strip batch');
@@ -54,7 +67,7 @@ function inspect(T){
     }
     check(patch,true);
   }
-  assert(horizon===1&&station===1);
+  assert(horizon===1&&station===1&&trunks>0&&fronds>0);
   for(let slot=0;slot<COUNT;slot++)check(garden(T,slot),true);
   const whale=forms.cetacean(T,true);
   assert(whale.index.count/3<5000);

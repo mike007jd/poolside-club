@@ -28,8 +28,8 @@ function lightstation({surface,rod,box,oval},crag){
       const r=2.41+.19*i,w=.19+.28*rand();
       crag(at(.09+rand()*.28,.02,r,side*(.73+rand()*.38)),w,.19+rand()*.31,w,0x897768,6,1,2.1*i);
     }
-    plant(surface,at(.31,.02,2.76,side*1.17),2,.96,.82*side,.86);
-    plant(surface,at(.52,.02,2.14,side*1.69),3,.76,side,.82);
+    plant(surface,at(.31,.02,2.76,side*1.17),false,.68,.91,.86);
+    plant(surface,at(.52,.02,2.14,side*1.69),true,.66,1,.82);
   }
   band(stone,-1.23,1.32,2.58,2.06,24,38);
   band(0x907763,1.31,1.375,2.07,2.102,25,38);

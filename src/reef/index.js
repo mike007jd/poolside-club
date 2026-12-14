@@ -53,15 +53,8 @@ function batch(T,parts,vertices,material){
     geo.computeBoundingSphere();
     const {center,radius}=geo.boundingSphere;
     const count=geo.index.count;
-    // Rotating the cards around their root must not put a leaf outside
-    // the patch's original unrotated bounding sphere.
-    let reach=radius;
-    const {position,part,color}=geo.attributes;
-    for(let i=0;i<part.count;i++)if(part.getX(i)===27){
-      const r=Math.abs(position.getX(i)-color.getX(i));
-      reach=Math.max(reach,center.distanceTo({x:color.getX(i),y:position.getY(i),z:color.getY(i)})+r);
-    }
-    patches.push({center,radius:reach+.25,slot,start,dry,wet,count});
+    // Allow for the small leaf and sail displacement in the vertex pass.
+    patches.push({center,radius:radius+.25,slot,start,dry,wet,count});
     for(let i=0;i<count;i++)index[start+i]=base+geo.index.array[i];
     start+=count;base+=geo.attributes.position.count;
   }

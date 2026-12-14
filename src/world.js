@@ -1,6 +1,7 @@
 'use strict';
 // In the swim frame +Y is up, the sea is at -Z, and the left lane is x=0.
 const {BAY,GARDEN,BATHS}=require('./venues.js');
+const {twig}=require('./twig.js');
 const R = Math.PI/180;
 const SUN=[Math.sin(17*R),Math.tan(4.3*R),-Math.cos(17*R)];
 
@@ -47,11 +48,25 @@ function makeWorld(buffer,venue=BAY){
     }
     // Close the bright gap left behind the side screens after pruning.
     if(venue.id===GARDEN.id&&kind[i]===0&&Math.abs(x)>6.7&&Math.abs(y-3.18)<.01)xyz[a+1]=3.59;
+    if(venue.id===BATHS.id&&kind[i]===0&&Math.abs(x)>13.34&&Math.abs(x)<14.41&&y>=2&&y<2.23){
+      // Lower the long breast wall and sill together. Keep the base
+      // and the half-height iron rails fixed to the existing colonnade.
+      xyz[a+1]=.68+(y-2)*.81;
+    }
+    if(venue.id===BATHS.id&&kind[i]===24&&Math.abs(z+20.44)<.10&&y<3.21){
+      // Carry the old half-height bronze uprights through to the
+      // crown of each glazed alcove, matching the side mullions.
+      const centre=Math.round(x/6.08)*6.08;
+      if(Math.abs(x-centre)<.065){
+        xyz[a]=centre+.58*(x-centre);
+        xyz[a+1]=y*1.935;
+      }
+    }
     xyz[a]+=venue.origin;
   }
   let idx=read(p.indices,1,Uint32Array);
   if(venue.id===BATHS.id){
-    // Open the ceramic shell at the pair of bronze ribs x = ±5.55.
+    // Open the ceramic shell down to the cornices on both sides.
     // Keep the existing lattice in the same draw, including its parallax.
     // The backs of the concentric bands always face away from the
     // swimmer (also in reflection). Leave the annular end caps intact.
@@ -64,7 +79,7 @@ function makeWorld(buffer,venue=BAY){
     for(let i=0;i<idx.length;i+=3){
       const a=idx[i],b=idx[i+1],c=idx[i+2];
       if(back[a]&&back[b]&&back[c])continue;
-      if(kind[a]===23&&Math.min(xyz[3*a+1],xyz[3*b+1],xyz[3*c+1])>17.4)continue;
+      if(kind[a]===23&&Math.min(xyz[3*a+1],xyz[3*b+1],xyz[3*c+1])>8.1)continue;
       idx[count++]=a;idx[count++]=b;idx[count++]=c;
     }
     idx=idx.subarray(0,count);
@@ -72,11 +87,34 @@ function makeWorld(buffer,venue=BAY){
   return {venue,xyz,norm,lm,uv,kind,idx,shoots:mesh.extras.shoots};
 }
 
+function maple(T,shoots,rand){
+  const positions=[],uv=[],index=[];
+  for(let j=0;j<shoots.length;j+=4){
+    const root=shoots.slice(j,j+3),yaw=rand()*Math.PI*2;
+    for(let i=0;i<3;i++){
+      const size=shoots[j+3]*(.39+.21*rand());
+      const leaf=twig(root,.41,size,yaw+i*2.094+.55*rand(),rand()*1.44-.27,rand()*1.87-.93);
+      for(let v=0;v<3;v++)for(let u=0;u<3;u++){
+        const [x,y,z,s,t]=leaf(u/2,v/2),k=positions.length/3;
+        positions.push(x,y,z);uv.push(s,t);
+        if(u&&v)index.push(k-4,k-3,k,k-4,k,k-1);
+      }
+    }
+  }
+  const tree=new T.BufferGeometry();
+  tree.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  tree.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  tree.setAttribute('bakeUV',tree.attributes.uv);
+  tree.setAttribute('kind',attribute(T,new Uint8Array(positions.length/3).fill(13),1));
+  tree.setIndex(index);tree.computeVertexNormals();
+  return tree;
+}
 // Rebuild the individual sprays of needles at their authored branch tips.
 function canopy(T,shoots,venue=BAY){
   let seed=1137;
   function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
-  const perBranch=venue.id===BAY.id?82:11,count=shoots.length/4*perBranch;
+  if(venue.id===GARDEN.id)return maple(T,shoots,rand);
+  const perBranch=82,count=shoots.length/4*perBranch;
   const pos=new Float32Array(count*12),normal=new Float32Array(count*12);
   const uv=new Float32Array(count*8),kind=new Float32Array(count*4).fill(13);
   const index=new Uint32Array(count*6);
@@ -86,15 +124,13 @@ function canopy(T,shoots,venue=BAY){
     for(let k=0;k<perBranch;k++,i++){
       let a=rand()*Math.PI*2;
       const t=Math.sqrt(rand());
-      // Small fans rooted in the garden twigs, clear of screens and columns.
-      const spread=venue.id===BAY.id?1:.46;
-      const x=shoots[j]+venue.origin+.46*r*t*spread*Math.cos(a);
+      const x=shoots[j]+venue.origin+.46*r*t*Math.cos(a);
       const y=shoots[j+1]+.14*r*(2*rand()-1)*Math.sqrt(1-t*t);
-      const z=shoots[j+2]+.41*r*t*spread*Math.sin(a);
+      const z=shoots[j+2]+.41*r*t*Math.sin(a);
       a+=2.6*rand()-1.3;
-      const length=(venue.id===BAY.id?.148:.235)*r;
+      const length=.148*r;
       const dx=length*Math.cos(a),dy=(rand()*.163-.045)*r,dz=length*Math.sin(a);
-      const width=venue.id===BAY.id?.027:.029;
+      const width=.027;
       const wx=-width*r*Math.sin(a),wy=(width+.004)*r*(2*rand()-1),wz=width*r*Math.cos(a);
       const b=4*i,p0=12*i,u0=8*i,i0=6*i;
       pos[p0]=x;pos[p0+1]=y;pos[p0+2]=z;

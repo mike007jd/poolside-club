@@ -6,7 +6,7 @@ async function decode(blob,texture){
   if(typeof createImageBitmap==='function'){
     try{
       const bitmap=await createImageBitmap(source,{imageOrientation:texture.flipY?'flipY':'none',
-        premultiplyAlpha:'none',colorSpaceConversion:'none'});
+        premultiplyAlpha:texture.premultiplyAlpha?'premultiply':'none',colorSpaceConversion:'none'});
       texture.flipY=false;
       return bitmap;
     }catch(_){/* Some WebViews cannot decode WebP as a bitmap. */}
