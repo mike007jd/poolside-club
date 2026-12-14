@@ -168,8 +168,9 @@ function plankton(T,mat){
   const mesh=glow(T,billboards(T,1350),material);
   function update(s){
     for(let i=0;i<2;i++){
-      const a=s.arms[i],p=a.probes[2],v=palms[i];
-      if(p&&a.active)v.set(p.x,p.y,p.z,Math.min(1,a.power));else v.w=0;
+      // A fitting pose has no water probes. Only a live stroke can excite the plankton.
+      const a=s.arms[i],p=a.active&&a.probes[2],v=palms[i];
+      if(p)v.set(p.x,p.y,p.z,Math.min(1,a.power));else v.w=0;
     }
   }
   return {mesh,update};

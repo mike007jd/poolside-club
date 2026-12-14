@@ -115,7 +115,7 @@ function gestures(){
   assert(!s.depth&&!s.holding);
   assert.equal(w.club.read('session.notes'),1);
 }
-function circuit(){
+function circuit(T){
   const w=sign();
   let c=w.club,g=active(w),loaded=false;
   let held=false,saw=false,pulls=0;
@@ -172,8 +172,22 @@ function circuit(){
   const soundings=createGame({play(){},stop(){},layers:(a,b,id)=>rooms.push(id)},c);
   assert.equal(soundings.s.soundscape,'reef');
   c.leave();assert(c.ledger.tide);
-  soundings.show(REEF);assert(c.admit('reef')&&soundings.dive());
+  soundings.show(REEF);
+  const sparks=require('../src/reef/tide.js').plankton(T,()=>new T.RawShaderMaterial());
+  const {palmL,palmR}=sparks.mesh.material.uniforms;
+  const {fittingView}=require('../src/fitting.js');
+  for(const slot of ['nail','band','watch']){
+    soundings.s.fitting={slot,at:soundings.s.time,zoom:1,angle:0};
+    sparks.update(fittingView(soundings.s));
+    assert.equal(palmL.value.w+palmR.value.w,0,'trying on gear must not light up plankton');
+  }
+  soundings.s.fitting=null;
+  assert(c.admit('reef')&&soundings.dive());
   soundings.input('down',.3,.5,4);soundings.input('up',.3,.6,4);
+  advance(soundings,5);
+  sparks.update(soundings.s);
+  assert(palmL.value.w>0||palmR.value.w>0,'a real stroke should still light up plankton');
+  sparks.mesh.geometry.dispose();sparks.mesh.material.dispose();
   assert.deepEqual(rooms,['tide','tide','tide']);
   assert(c.setTide(false));soundings.audio();assert.equal(rooms.at(-1),'reef');
   c.leave();
@@ -201,7 +215,7 @@ function verify(T,visit){
     const p=jump({time:j/60,dolphinAt:0},i);
     assert(Object.values(p).every(Number.isFinite)&&p.y<=1.65&&p.y>=-2.15);
   }
-  gestures();circuit();daily();
+  gestures();circuit(T);daily();
   const blank=new Uint8Array(160*90*4),pixels=blank.slice();
   assert(!inFrame(blank,pixels));
   pixels.fill(255,0,160*6*4);
