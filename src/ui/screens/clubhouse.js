@@ -48,7 +48,8 @@ function facilities(d){
         <div class="guest-head"><b>${esc(f.name)}</b><small>${f.level} / ${f.max}</small></div>
         <div class="guest-ask">${f.next?(f.aid?'升级需 '+num(f.cost)+' 金币 · ':'升级后 · ')+esc(f.next):esc(f.benefit)}</div>
       </div>
-      ${f.aid?btn('视频补贴',{act:'fund',arg:f.aid.token,ad:'build_fund',kind:'plain',sub:gain('coin',f.aid.amount,'+')}):f.cost?btn('升级',{act:'upgrade',arg:f.id,kind:'plain',sub:gain('coin',f.cost)}):line('已满级','check')}
+      ${f.cover?btn(f.cover,{act:'upgrade',arg:f.id,ad:true,kind:'plain',sub:'差 '+gain('coin',f.cost-d.wallet.coins)}):
+        f.aid?btn('视频补贴',{act:'fund',arg:f.aid.token,ad:'build_fund',kind:'plain',sub:gain('coin',f.aid.amount,'+')}):f.cost?btn('升级',{act:'upgrade',arg:f.id,kind:'plain',sub:gain('coin',f.cost)}):line('已满级','check')}
     </div>`).join('')}</div>
     ${d.choices.length>1||d.golden?`<span class="fish-switch htabs">${choices}</span>`:'<span class="house-note">升级水族廊，解锁休闲游专属泳伴</span>'}
   </div>`;

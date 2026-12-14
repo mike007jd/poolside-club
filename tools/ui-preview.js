@@ -29,7 +29,7 @@ function noAds(){
   [F.lobby,F.wardrobe].forEach(d=>{d.topup={coin:false,ticket:false};});
   F.lobby.tickets=0;F.lobby.chest=null;F.lobby.venues.forEach(v=>{if(v.state==='trial')v.state='locked';});
   F.result.sponsor=0;F.lobby.boost=null;F.checkin.canDouble=false;F.tasks.swapsLeft=0;F.popReward.canDouble=false;
-  F.gear.forEach(g=>g.trial=false);F.wardrobe.items.forEach(g=>{g.trial=false;g.discount=false;});
+  F.gear.forEach(g=>g.trial=false);F.wardrobe.items.forEach(g=>{g.trial=false;g.discount=false;g.cover='';});
   F.topup.offers=F.topup.offers.filter(o=>!o.ad);F.tasks.list.forEach(t=>t.swap=false);
 }
 // 没有宿主昵称和设置链接时，仍可参加本地泳赛。
@@ -115,7 +115,8 @@ const SCREENS={
     if(st==='levelup'){d.xp=260;d.level={from:4,level:5,start:0,xp:123,xpNext:1600};}
     return {panel:UI.renderResult(d)};
   }},
-  shop:{name:'商店',states:['','legend','afford','source','owned','stamp','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor','wish'],view(st){
+  shop:{name:'商店',states:['','legend','afford','source','owned','stamp','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor','wish','cover'],view(st){
+    if(st==='cover')return {base:lobbyBase(),panel:UI.renderWardrobe(F.gapShop)};
     if(st==='noads'||st==='poor')noAds();
     const d=F.wardrobe;d.mode='shop';
     const it=id=>d.items.find(g=>g.id===id);
@@ -198,7 +199,9 @@ const SCREENS={
     if(st==='paid'){d.canDouble=false;d.totals={coin:12500,ticket:8,level:15,remain:1200};}
     return {base:lobbyBase(),pop:UI.renderReward(d)};
   }},
-  confirm:{name:'确认框',states:['','buy','nail','danger'],view(st){
+  confirm:{name:'确认框',states:['','buy','nail','danger','cover','funded'],view(st){
+    if(st==='cover')return {panel:UI.renderWardrobe(F.gapShop),pop:UI.renderConfirm(F.gapPrompt)};
+    if(st==='funded')return {pop:UI.renderConfirm({...F.confirmBuy,receipt:'到账 +76 金币',text:'开业礼第 3 天也可领取',gear:F.gapPrompt.gear,cost:{kind:'coin',amount:F.gapPrompt.price}})};
     if(st==='buy'||st==='nail'){
       const d=F.confirmBuy;
       if(st==='nail'){d.gear=F.gear.find(g=>g.id==='nail_red');d.cost.amount=280;F.wardrobe.slot='nail';F.wardrobe.selected='nail_red';}
@@ -238,7 +241,8 @@ const SCREENS={
   nature:{name:'观海手记',states:['','trial','part','full','active'],view(st){return {panel:UI.renderNature(F.nature[st]||F.nature.locked)};}},
   report:{name:'战报',states:['','log','nature'],view(st){return {panel:UI.renderReport(st==='log'?F.logCard:st==='nature'?F.wildlife:F.report)};}},
   club:{name:'泳社',states:['','build','album','fund'],view(st){return {panel:UI.renderClubhouse(st==='fund'?F.business.house:{...F.club,tab:st||'guests'})};}},
-  business:{name:'营业台',states:['','gifts','wish','return','noads','noads-gifts','noads-wish'],view(st){
+  business:{name:'营业台',states:['','gifts','wish','return','noads','noads-gifts','noads-wish','cover'],view(st){
+    if(st==='cover')return {panel:UI.renderBusiness(F.gapWindow)};
     const d=st.startsWith('noads')?F.quietDesk:st==='return'?F.returnee:F.business;
     return {panel:UI.renderBusiness(st.endsWith('gifts')||st==='return'?d.gifts:st.endsWith('wish')?d.wish:d.orders)};
   }},
@@ -251,7 +255,8 @@ const SCREENS={
   postcards:{name:'水景册',states:[''],view(){return {panel:UI.renderPostcards(F.postcards)};}},
   drink:{name:'咖啡吧',states:['','served'],view(st){return {panel:UI.renderBar(st==='served'?F.served:F.drink)};}},
   camera:{name:'取景',states:[''],view(){return {panel:UI.renderCamera({zoom:1,hands:true})};}},
-  fitting:{name:'上手预览',states:['','bought','wish'],view(st){
+  fitting:{name:'上手预览',states:['','bought','wish','cover'],view(st){
+    if(st==='cover')return {panel:UI.renderFitting({item:F.gapShop.items.find(g=>g.id===F.gapShop.selected),coins:F.gapShop.wallet.coins,many:true,zoom:1})};
     const item=F.gear.find(g=>g.id===(st==='wish'?F.wish.id:st==='bought'?'jade_ring':'tide_chain'));
     if(st==='wish')item.wished=true;
     return {panel:UI.renderFitting({item,coins:F.walletData.coins,many:true,zoom:1})};

@@ -207,6 +207,7 @@
 .g-look .ic{font-size:1.45rem}
 .fitting{background:linear-gradient(180deg,rgba(0,12,20,.37),transparent 23%,transparent 75%,rgba(0,12,20,.54));text-shadow:var(--ts)}
 .fit-title{position:absolute;left:50%;top:2.25rem;transform:translateX(-50%);font-size:1.95rem;letter-spacing:.14rem}
+.fit-pin[aria-pressed=true] .ic{fill:currentColor}
 .fitting .fit-prev,.fitting .fit-next{position:absolute;top:calc(50% - 2.2rem);width:4.4rem;height:4.4rem;background:var(--plate)}
 .fit-prev{left:calc(var(--sl) + 1.8rem)}
 .fit-next{right:calc(var(--sr) + 1.8rem)}

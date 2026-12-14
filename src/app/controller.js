@@ -504,8 +504,40 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(!arg||arg.token!==token){say('补贴已更新，请重新查看','warn');return;}
     ad(placement,arg,r=>{
       record('business',{action:placement,coins:r.coins,...(placement==='wish_fund'?{item:arg.item}:{facility:arg.item})});
-      say('补贴到账  +'+r.coins+' 金币','good','coin');
+      const gap=placement==='wish_fund'?club.wish()?.need:club.clubhouse().facilities.find(f=>f.id===arg.item)?.cost-club.coins;
+      say('补贴到账  +'+r.coins+' 金币'+(gap>0?'，还差 '+gap:''),'good','coin');
     });
+  }
+  // Quote again at the video tap. A completed video can lead only to a new
+  // confirmation at the verified price, never to a debit or another video.
+  function cover(i,build=false){
+    const offer=M.checkout(club,i,build),price=build?i.cost:i.price;
+    if(!offer)return say('还差 '+(price-club.coins)+' 金币','warn','coin');
+    const lookup=()=>build?club.clubhouse().facilities.find(f=>f.id===i.id):club.shop().items.find(g=>g.id===i.id);
+    const q=pop('renderConfirm',{
+      title:'还差 '+offer.gap.toLocaleString('en-US')+' 金币',gear:build?null:M.gear(i),name:i.name,
+      balance:club.coins,price,text:offer.text,hint:build?'':desk.giftHint(i.id),
+      ok:'看视频',cancel:'再看看',act:'cover',placement:offer.id,token:offer.token
+    },{
+      cancel(){},
+      cover(token){
+        const fresh=M.checkout(club,lookup(),build);
+        if(token!==offer.token||fresh?.token!==offer.token)return say('价格或补贴已更新，请重新选择','warn');
+        ad(fresh.id,fresh.arg,r=>{
+          dismissPop(q);
+          const receipt=r.discount?'八折已生效':'到账 +'+r.coins+' 金币';
+          const item=lookup(),cost=build?item?.cost:item?.price;
+          if(r.coins)record('business',{action:fresh.id,coins:r.coins,...(build?{facility:i.id}:{item:i.id})});
+          if(cost!==fresh.paid||club.coins<cost||item?.owned){
+            say(receipt+'，请重新确认价格','good','coin');return;
+          }
+          if(build)PANEL.club.upgrade(i.id,receipt);
+          else PANEL.wardrobe.buy(i.id,receipt);
+        });
+        return false;
+      }
+    });
+    q.calendar=true;
   }
   // 能看广告把金币翻倍的领取（成就、每周任务、活跃宝箱；小额的不问，见 ads.js 的 min）。双倍是发奖本身：要在领取之前问。
   // due 是不看广告会到手的奖励，claim() 照常领并返回到手的；of 把看完广告的返回值换成到手的奖励。
@@ -679,11 +711,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         record('club',{action:'serve'});
         chime();buzz('light');say(guest.name+'  +'+guest.coins+' 金币'+(guest.writing?' · 明日来信':''),'good','coin');
       },
-      upgrade(id){
+      upgrade(id,receipt){
         const f=club.clubhouse().facilities.find(x=>x.id===id);
         if(!f?.cost)return;
-        if(f.cost>club.coins){say('还差 '+(f.cost-club.coins)+' 金币','warn','coin');return;}
-        pop('renderConfirm',{title:'升级'+f.name+'？',text:f.next,ok:'升级',cancel:'再想想',tone:'normal',act:'upgrade-now',
+        if(f.cost>club.coins)return cover(f,true);
+        pop('renderConfirm',{title:'升级'+f.name+'？',text:f.next,receipt,ok:'升级',cancel:'再想想',tone:'normal',act:'upgrade-now',
           cost:{kind:'coin',amount:f.cost}},{
           cancel(){},
           'upgrade-now'(){
@@ -906,11 +938,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       },
       preview(arg){top().selected=arg;},
       equip(arg){if(wear(arg)){const p=top();if(p)(p.owner||p).selected=arg;}},
-      buy(arg){
+      buy(arg,receipt){
         const i=club.shop().items.find(x=>x.id===arg);
         if(!i||!i.onSale||i.owned)return;
-        if(i.price>club.coins){say('金币不够，还差 '+(i.price-club.coins),'warn','coin');return;}
-        pop('renderConfirm',{title:'买下'+i.name+'？',text:desk.giftHint(i.id),ok:'购买',cancel:'再看看',tone:'normal',act:'buy-now',
+        if(i.price>club.coins)return cover(i);
+        pop('renderConfirm',{title:'买下'+i.name+'？',text:desk.giftHint(i.id),receipt,ok:'购买',cancel:'再看看',tone:'normal',act:'buy-now',
           cost:{kind:'coin',amount:i.price},gear:M.gear(i)},{
           cancel(){},
           'buy-now'(){
@@ -1011,7 +1043,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   PANEL.shop=PANEL.locker=PANEL.wardrobe;
   const {buy,equip,tryon,wish}=PANEL.wardrobe;
   PANEL.fitting={...fitting.controls,buy,equip,tryon,wish};
-  Object.assign(PANEL.business,{voyages:trips.enter,tryon,wish,fund:PANEL.wardrobe.fund,collect:PANEL.club.collect});
+  Object.assign(PANEL.business,{voyages:trips.enter,tryon,wish,buy,fund:PANEL.wardrobe.fund,collect:PANEL.club.collect});
 
   // 界面上报的动作。
   function act(name,arg=''){

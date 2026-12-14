@@ -52,8 +52,21 @@ export function renderReward(d){
 /** 确认框。带 gear / cost 时显示商品和价格。 */
 export function renderConfirm(d){
   const g=d.gear;
+  if(d.placement)return el(`<div class="modal pop"><section class="dialog gap-dialog">
+<h2 class="dialog-h">${esc(d.title)}</h2>
+<div class="dialog-b">
+  ${g?`<span class="dialog-gear">${gearArt(g)}</span>`:''}
+  <div class="dialog-t"><p><b>${esc(d.name)}</b>${gain('coin',d.price)}</p>
+    <p>已有 ${num(d.balance)} 金币</p>
+    ${d.hint?`<p>${esc(d.hint)}</p>`:''}
+  </div>
+</div>
+<div class="cover-value">${esc(d.text)}</div>
+<div class="dialog-f">${btn(d.cancel,{kind:'plain',act:'cancel',wide:true})}${btn(d.ok,{act:d.act,arg:d.token,ad:d.placement,wide:true})}</div>
+</section></div>`);
   return el(`<div class="modal pop"><section class="dialog">
 <h2 class="dialog-h">${esc(d.title)}</h2>
+${d.receipt?`<div class="cover-value" role="status">${icon('check')}${esc(d.receipt)}</div>`:''}
 ${g||d.text||d.cost?`<div class="dialog-b">${g?`<span class="dialog-gear">${gearArt(g)}</span>`:''}
   <div class="dialog-t">${d.text?`<p>${esc(d.text)}</p>`:''}${g?`<p><b>${esc(g.name)}</b>${rtag(g.rarity)}</p>`:''}${d.cost?`<p class="dialog-cost">${gain(d.cost.kind,d.cost.amount)}</p>`:''}</div></div>`:''}
 <div class="dialog-f">${btn(d.cancel,{kind:'plain',act:'cancel',wide:true})}${btn(d.ok,{kind:d.tone==='danger'?'danger':'main',act:d.act,arg:g?g.id:'',wide:true})}</div>

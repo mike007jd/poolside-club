@@ -194,7 +194,7 @@ function item(club,i){
   return {id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,price:i.price||0,owned:i.owned,equipped:i.equipped,
     // was：八折生效时的原价（没有折扣为 0）；discount：现在能看广告拿今天的八折。
     was:i.was||0,discount:i.onSale&&!i.owned&&!club.offer('shop_discount'),wished:i.wished,
-    discounted:i.onSale?salePrice(i.price):0,
+    discounted:i.onSale?salePrice(i.price):0,cover:checkout(club,i)?.label,
     // trial：现在能不能看广告试戴；trying：已经试戴上了，下次入馆生效。
     trial:!i.owned&&!i.trial&&!club.offer('try_on',{item:i.id}),trying:i.trial,
     source:src[0],go:src[1],desc:i.trial?'试戴中，下次入馆时戴上，离馆后归还':'',...swatch(i)};
@@ -202,6 +202,27 @@ function item(club,i){
 function funding(club,id,item){
   const arg=club.fund(id,item);
   return arg&&{...arg,token:[item,arg.day,arg.left,arg.amount].join(':')};
+}
+// Only promise an affordable checkout if one completed video guarantees it.
+// Use the live price, including any discount the player already earned.
+function checkout(club,i,build=false){
+  if(!i||i.owned)return null;
+  const day=club.today,price=build?i.cost:i.price,gap=price-club.coins;
+  if(!(gap>0))return null;
+  function quote(id,label,text,paid=price,arg={}){
+    return {id,label,text,paid,arg,gap,token:[day,i.id,price,gap,id,club.adStatus(id,arg).left].join(':')};
+  }
+  if(!build&&salePrice(price)<=club.coins&&!club.offer('shop_discount')){
+    const sale=salePrice(price);
+    return quote('shop_discount','八折购买','看完视频，今天下一件八折，折后 '+sale.toLocaleString('en-US')+' 金币',sale);
+  }
+  for(const id of build?['build_fund']:['shop_gap','wish_fund']){
+    const arg=club.fund(id,i.id);
+    if(arg?.amount===gap)return quote(id,'视频补齐','看完视频补 '+gap+' 金币',price,arg);
+  }
+  const [lo,hi]=PLACEMENT.free_chest.reward.coins;
+  if(gap<=lo&&!club.offer('free_chest'))return quote('free_chest','开箱补齐','看完视频开宝箱，领 '+lo+'–'+hi+' 金币');
+  return null;
 }
 function wardrobe(club,{mode='shop',slot='',selected=''}={}){
   const shop=club.shop(),w=club.wallet(),items=shop.items.map(i=>item(club,i));
@@ -376,5 +397,5 @@ function topup(club,kind){
   return {kind:kind==='ticket'?'ticket':'coin',offers};
 }
 
-module.exports={returnGoal,avatar,lobby,chest,boost,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,
+module.exports={returnGoal,avatar,lobby,chest,boost,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,checkout,
   rewardPop,gearPop,levelPop,topup,rewards,sumRewards,adsOn,adReason,clock,untilTomorrow,untilNextWeek,BARE,UNWORN,funding};

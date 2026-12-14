@@ -51,6 +51,7 @@ function showcase(d){
     <span class="day-pay">${gain('coin',x.price)}</span></button>`).join('');
   const gap=g.price-d.wallet.coins;
   const next=gap<=0?btn('去商店购买',{act:'shop',arg:g.id,wide:true}):
+    g.cover?btn(g.cover,{act:'buy',arg:g.id,ad:true,wide:true}):
     !g.wished?btn(d.wish?'更换心愿':'设为心愿',{act:'wish',arg:g.id,ic:'heart',wide:true}):
     d.fund?btn('视频补贴',{ad:'wish_fund',act:'fund',arg:d.fund.token,wide:true,sub:gain('coin',d.fund.amount,'+')}):
     d.available?btn('去接单',{act:'tab',arg:'orders',wide:true}):btn('游 50 米',{act:'swim',arg:'sprint',sub:'免券',wide:true});
@@ -58,6 +59,7 @@ function showcase(d){
     <div class="day-intro"><b>心愿橱窗</b><small>${g.trying?'已试用，下次入水生效':'每天换款，心愿一直保留'}</small></div>
     <div class="day-options">${pieces}</div>
     <div class="day-window"><b>${gap>0?'还差 '+num(gap)+' 金币':'已攒够金币'}</b>${bar(d.wallet.coins,g.price,{kind:'acc'})}
+      ${g.cover?`<button class="tap" data-act="wish" data-arg="${esc(g.id)}">${icon('heart')}${g.wished?'取消心愿':d.wish?'更换心愿':'设为心愿'}</button>`:''}
       <button class="tap" data-act="shop" data-arg="${esc(g.id)}">去商店 ${icon('next')}</button>
     </div>
     <div class="day-orders-cta">

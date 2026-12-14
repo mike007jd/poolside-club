@@ -1085,10 +1085,10 @@ async function testEconomy(){
   assert(P.task_double.reward.min>=2*minute&&P.achievement_double.reward.min>=2*minute);
   // Keep the swim offers bounded separately from rewards that require a booking,
   // an outstanding expense or a completed service goal.
-  const operating=['booking_sponsor','opening_gift','service_goal','wish_fund','build_fund','voyage'];
+  const operating=['booking_sponsor','opening_gift','service_goal','wish_fund','build_fund','voyage','shop_gap'];
   assert(M.ads.PLACEMENTS.every(p=>p.daily>=1&&p.daily<=12));
   assert(M.ads.PLACEMENTS.filter(p=>p.type==='rewarded'&&!operating.includes(p.id)).reduce((n,p)=>n+p.daily,0)<=74);
-  assert.deepEqual(operating.map(id=>P[id].daily),[10,1,8,5,3,2]);
+  assert.deepEqual(operating.map(id=>P[id].daily),[10,1,8,5,3,2,3]);
   // Two days of 25 minutes: with ads the cheapest epic item is in reach, without them not half of it.
   const [plain2,ads2]=[await E.week('casual',{days:2}),await E.week('casual',{days:2,ads:true})];
   assert(plain2.total<epic*.5&&ads2.total>=epic&&ads2.rows[1].coins>=plain2.rows[1].coins*2.5&&ads2.rows[1].coins<=plain2.rows[1].coins*3.6,
@@ -2276,8 +2276,10 @@ async function testApp(){
   t.ok();assert(!club.level().claimable);
   // A venue behind a level opens once for an ad; that visit takes no ticket.
   ({club,t}=fresh({},{v:SAVE,hand:'male',stats:SEASONED}));
-  // Too dear: said in a line, no confirmation.
+  // A small shortfall gets a cancellable offer. A large one never promises a single video.
   t.press('open','shop');t.press('buy','coral_cord');
+  assert(t.view.pop==='renderConfirm'&&t.layer('pop').d.placement==='shop_gap'&&!club.busy);
+  t.press('cancel');t.press('buy','moon_well');
   assert(!t.view.pop&&t.ui.toasts.pop().tone==='warn'&&!club.shop().items.find(i=>i.id==='coral_cord').owned);
   t.press('close');
   assert(t.layer('base').d.venues[2].state==='trial');
@@ -2804,6 +2806,7 @@ async function run(){
   await require('./tests/cafe.cjs')(visit);
   await require('./tests/fitting.cjs')(visit);
   await require('./tests/wish.cjs')(visit);
+  await require('./tests/checkout.cjs')(visit);
   require('./tests/reef.cjs')(T,visit);
   require('./tests/breaststroke.cjs')(visit);
   await require('./tests/camera.cjs')(visit);

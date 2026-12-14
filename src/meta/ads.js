@@ -11,6 +11,7 @@ const PLACEMENTS=[
   ['opening_gift','rewarded',1,0,{prize:'opening'}],
   ['service_goal','rewarded',8,0,{prize:'goal'}],
   ['wish_fund','rewarded',5,0,{cap:260,metres:50}], // 每 50 米争取一次心愿补贴
+  ['shop_gap','rewarded',3,0,{cap:140}], // 购买时一次能补齐才出现，和游泳赚取的补贴分开
   ['build_fund','rewarded',3,0,{cap:240}], // 仅在扩建预算不足时补差
   ['voyage','rewarded',2,0,{pass:'voyage'}], // 每天另有一站凭订单免费进，和试游券分开
   ['distance_double','rewarded',1,0,{double:'distance'}], // 达成个人里程目标后，泳历奖励双倍

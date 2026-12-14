@@ -36,12 +36,13 @@ function actions(g,none,d){
   if(g.equipped)return `<div class="gd-btns">${none&&none!==g?btn(word(none,0),{kind:'plain',act:'equip',arg:none.id,wide:true}):btn(word(g,1),{kind:'off',ic:'check',disabled:true,wide:true})}</div>`;
   if(g.owned)return `<div class="gd-btns">${btn(word(g,0),{act:'equip',arg:g.id,wide:true})}</div>`;
   // 八折：能看广告拿的时候按钮上方多一行可点的字（不占按钮位，三枚并排在窄屏会把「购买」挤出去）；已经生效时价格旁边划掉原价
-  const offer=g.discounted<=coins&&g.price>coins?'看视频，今天打八折就够了':'看视频，今天下一件八折';
-  const off=g.discount?`<button class="tap gd-deal" data-act="discount" data-placement="shop_discount" data-arg="${esc(g.id)}"><i class="adtag"></i>${offer}</button>`:'';
+  const offer=g.discounted>coins?'视频八折 · 折后还差 '+num(g.discounted-coins):'看视频，今天下一件八折';
+  const off=g.discount&&!g.cover?`<button class="tap gd-deal" data-act="discount" data-placement="shop_discount" data-arg="${esc(g.id)}"><i class="adtag"></i>${offer}</button>`:'';
   const was=g.was?`<s class="gd-was n">${num(g.was)}</s>`:'';
   const tryon=g.trying?btn(word(g,3),{kind:'off',disabled:true}):g.trial?btn(word(g,2),{kind:'plain',ad:'try_on',act:'tryon',arg:g.id}):'';
   if(!g.price)return `${g.source?`<p class="gd-note">${icon('gift')}${esc(g.source)}</p>`:''}<div class="gd-btns">${tryon}${g.go?btn('去看看',{kind:tryon?'plain':'main',act:'open',arg:g.go,wide:true}):''}</div>`;
-  const earn=d.fund?.item===g.id?btn('视频补贴',{act:'fund',arg:d.fund.token,ad:'wish_fund',wide:true,sub:icon('coin')+'+'+num(d.fund.amount)}):
+  const earn=g.cover?btn(g.cover,{act:'buy',arg:g.id,ad:true,wide:true}):
+    d.fund?.item===g.id?btn('视频补贴',{act:'fund',arg:d.fund.token,ad:'wish_fund',wide:true,sub:icon('coin')+'+'+num(d.fund.amount)}):
     d.earnCoins?btn('领金币',{act:'topup',arg:'coin',wide:true}):btn('去做任务',{act:'open',arg:'tasks',wide:true});
   if(g.price>coins)return `<div class="gd-short">${icon('coin')}<span class="gd-short-t">${d.fund?.item===g.id?'心愿还差':'还差'} <b class="n">${num(g.price-coins)}</b></span>${bar(coins,g.price,{kind:'acc'})}</div>
 ${off}<div class="gd-btns">${tryon}${earn}</div>`;
@@ -89,15 +90,17 @@ ${g.desc?`<p class="gd-desc">${esc(g.desc)}</p>`:''}
 // same purchase, equip or rewarded-trial action as the rest of the shop.
 export function renderFitting({item:g,coins,many,zoom}){
   if(!g)return el(`<div class="scr fitting">${backKey}</div>`);
-  const trial=g.trial?btn('试用一场',{act:'tryon',arg:g.id,kind:'plain',ad:'try_on'}):'';
-  const take=g.equipped||g.trying?btn(g.trying?word(g,3):word(g,1),{disabled:true,kind:'plain',ic:'check'})
+  const trial=g.trying?btn(word(g,3),{kind:'off',disabled:true,ic:'check'}):
+    g.trial?btn('试用一场',{act:'tryon',arg:g.id,kind:'plain',ad:'try_on'}):'';
+  const take=g.equipped?btn(word(g,1),{disabled:true,kind:'plain',ic:'check'})
     :g.owned?btn(word(g,0),{act:'equip',arg:g.id})
     :g.price&&g.price<=coins?btn('购买',{act:'buy',arg:g.id,sub:icon('coin')+num(g.price)})
+    :g.cover?btn(g.cover,{act:'buy',arg:g.id,ad:true,sub:'差 '+icon('coin')+num(g.price-coins)})
     :g.price?btn(g.wished?'取消心愿':'设心愿',{kind:'plain',act:'wish',arg:g.id,ic:'heart',sub:'差 '+icon('coin')+num(g.price-coins)})
     :`<span class="fit-note">${esc(g.source)}</span>`;
   return el(`<div class="scr fitting">
     ${backKey}
-    <div class="finder-top">${btn(zoom===1?'放大':'还原',{act:'zoom',kind:'plain'})}</div>
+    <div class="finder-top">${btn(zoom===1?'放大':'还原',{act:'zoom',kind:'plain'})}${g.cover?`<button class="tap ibtn fit-pin" data-act="wish" data-arg="${esc(g.id)}" aria-label="${g.wished?'取消心愿':'设为心愿'}" aria-pressed="${!!g.wished}">${icon('heart')}</button>`:''}</div>
     <b class="fit-title">${esc(g.name)}</b>
     ${many?`<button class="tap ibtn fit-prev" data-act="change" data-arg="prev" aria-label="上一件">${icon('back')}</button>
       <button class="tap ibtn fit-next" data-act="change" data-arg="next" aria-label="下一件">${icon('next')}</button>`:''}

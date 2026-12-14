@@ -1,6 +1,6 @@
 'use strict';
 const {venue,unlockHint}=require('../venues.js');
-const {adsOn,funding}=require('./model.js');
+const {adsOn,funding,checkout}=require('./model.js');
 
 function clubhouse(club,p,thumb,image){
   const h=club.clubhouse(),wallet=club.wallet();
@@ -13,7 +13,7 @@ function clubhouse(club,p,thumb,image){
   });
   const signin=club.signin(),box=club.mailbox(),book=club.nature();
   return {...h,waiting:club.business().available,
-    facilities:h.facilities.map(f=>({...f,aid:f.cost>wallet.coins?funding(club,'build_fund',f.id):null})),
+    facilities:h.facilities.map(f=>({...f,cover:checkout(club,f,true)?.label,aid:f.cost>wallet.coins?funding(club,'build_fund',f.id):null})),
     observed:book.count,unread:book.unread,letters:box.items.length,mail:box.alert?.face,tomorrow:box.tomorrow?.name,
     checkin:signin.canSign&&h.visits>0&&signin.total<2,tab:p.tab||'guests',wallet,places,ready:!!book.unread||places.some(v=>v.ready),showVip:adsOn(club)||wallet.vipAds>0,
     coverName:cover?.name||'落日湾',photo:cover?.photo||thumb('sunset')};

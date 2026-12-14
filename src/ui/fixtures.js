@@ -35,6 +35,14 @@ mock.setWish('tide_tourbillon');
 export const wish=mock.wish();
 mock.setWish('');
 export const wardrobe=M.wardrobe(mock,{selected:'aurora_trail'});
+const gapClub=createClub({now:()=>now,showAd:()=>false,load:()=>({
+  v:VERSION,hand:'female',day,coins:104,tickets:3,shop:{wish:'jade_ring'}
+})});
+export const gapShop=M.wardrobe(gapClub,{selected:'jade_ring'});
+const gapItem=gapClub.shop().items.find(i=>i.id==='jade_ring'),cover=M.checkout(gapClub,gapItem);
+export const gapPrompt={title:'还差 '+cover.gap+' 金币',name:gapItem.name,price:gapItem.price,balance:gapClub.coins,
+  gear:M.gear(gapItem),hint:'开业礼第 3 天也可领取',text:cover.text,placement:cover.id,token:cover.token,act:'cover',ok:'看视频',cancel:'再看看'};
+export const gapWindow=operations({club:gapClub,scenic:thumb}).screen({tab:'wish'})[1];
 export const gear=wardrobe.items;
 const gearById=id=>gear.find(g=>g.id===id);
 

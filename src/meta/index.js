@@ -582,12 +582,16 @@ function createClub(host={},preview=false){
   // outstanding cost and the day shown, so a stale button cannot spend a view.
   function funding(id,item){
     const p=D.PLACEMENT[id],w=id==='wish_fund';
-    if(!w&&id!=='build_fund')return 0;
-    if(w&&(!item||d.shop.wish!==item))return 0;
-    const cost=w?priceOf(item):house.facilities().find(f=>f.id===item)?.cost;
+    if(typeof item!=='string'||!item||!w&&id!=='build_fund'&&id!=='shop_gap')return 0;
+    const cost=id==='build_fund'?house.facilities().find(f=>f.id===item)?.cost:priceOf(item);
     const gap=cost-d.coins;
-    if(!(gap>=20))return 0;
-    if(w&&wholeMetres()<(p.daily-ads.left(id)+1)*p.reward.metres)return 0;
+    if(!(gap>0))return 0;
+    if(id==='shop_gap')return gap<=p.reward.cap?gap:0;
+    if(w){
+      if(wholeMetres()<(p.daily-ads.left(id)+1)*p.reward.metres)return 0;
+      // A partial subsidy stays attached to a wish. An exact one can finish any purchase.
+      if(gap>p.reward.cap&&d.shop.wish!==item)return 0;
+    }
     return Math.min(gap,p.reward.cap);
   }
   const wholeMetres=()=>Math.floor(read('day.meters')+1e-7);
@@ -674,6 +678,7 @@ function createClub(host={},preview=false){
     if(id==='voyage')return wholeMetres()>=Business.METRES&&trips.mayBook(arg,d.day,d.business.served,true)?null:'invalid';
     if(id==='leave_break'&&stats.get('all','visits')<=EARLY_VISITS)return 'early';
     switch(id){
+      case 'shop_gap':
       case 'build_fund':
       case 'wish_fund':return arg.day===d.day&&arg.left===ads.left(id)&&arg.amount>0&&funding(id,arg.item)===arg.amount?null:'invalid';
       case 'swim_day':return milestoneValue(arg,true)?null:'invalid';
@@ -718,6 +723,7 @@ function createClub(host={},preview=false){
       case 'booking_sponsor':return booking(arg,true);
       case 'opening_gift':
       case 'service_goal':return payCounter(D.PLACEMENT[id].reward.prize,arg,true);
+      case 'shop_gap':
       case 'build_fund':
       case 'wish_fund':return grant({coins:arg.amount});
       case 'tickets':return grant(D.PLACEMENT.tickets.reward);

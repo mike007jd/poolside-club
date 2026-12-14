@@ -11,7 +11,7 @@ function showcase(club){
     const options=items.filter(x=>x.slot===id&&x.onSale&&!x.owned);
     const display=options.filter(x=>!GIFTS.includes(x.id)&&x.price>=800);
     const pick=options.find(x=>x.wished)||(display.length&&display[(club.today+i)%display.length])||options.find(x=>!GIFTS.includes(x.id));
-    return pick&&{...M.gear(pick),price:pick.price,wished:!!pick.wished,trying:!!pick.trial,trial:!club.offer('try_on',{item:pick.id})};
+    return pick&&{...M.gear(pick),price:pick.price,cover:M.checkout(club,pick)?.label,wished:!!pick.wished,trying:!!pick.trial,trial:!club.offer('try_on',{item:pick.id})};
   }).filter(Boolean);
 }
 function operations({club,open,close,top,ad,say,buzz,chime,record,ranking,submit,scenic,race,award,now}){

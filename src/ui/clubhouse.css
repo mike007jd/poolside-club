@@ -89,7 +89,7 @@
   .day-balance{font-size:1.5rem}
   .day-buddy{font-size:1.26rem}
   .business .board-left{gap:1.04rem}
-  .business .htab{min-width:4.45rem;padding:0 .6rem}
+  .business .htab{min-width:4.45rem;padding:0 .42rem}
 }
 @media(min-aspect-ratio:2/1){
   .day-intro small,.day-foot,.day-party,.day-pay{font-size:1.32rem}
