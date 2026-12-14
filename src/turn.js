@@ -16,7 +16,7 @@ function enter(s){
   const h=s.heading,calm=!!s.club.ledger.calm;
   s.mode='turn';s.turn=0;
   s.entry={z:s.z*h,advance:s.advance,speed:s.speed,number:s.lengths+1,calm,open:!!s.scull||calm};
-  s.entry.approach=s.arms.map(a=>a.pose);
+  s.entry.approach=s.arms.map(a=>a.pose.slice());
   if(!s.scull&&s.arms.length){
     // The more extended arm takes the final pull or touches on an open turn.
     s.entry.front=s.arms[0].pose[2]>s.arms[1].pose[2]?-1:1;
@@ -111,7 +111,7 @@ function cameraPitch(s){
   return s.pitch*(1-fold)-PI*fold-.197*(gate(.51,.943,t)-gate(.97,1.35,t))-.104*fold*(1-lookBack)-s.pitch*lookBack;
 }
 // Convert a point in the rolling swimmer's frame into pool coordinates.
-function toPool(s,x,y,z){
+function toPool(s,x,y,z,out){
   if(s.turn){
     const a=cos(s.twist),b=sin(s.twist),k=cos(PI*s.somersault),l=sin(PI*s.somersault);
     const Y=(y-s.y)*a+x*b;
@@ -119,6 +119,8 @@ function toPool(s,x,y,z){
     y=s.y+k*Y-l*z;z=z*k+Y*l;
   }
   const c=cos(s.body),v=sin(s.body);
-  return {x:s.x+c*x+v*z,y,z:s.z+v*x-c*z};
+  const px=s.x+c*x+v*z,pz=s.z+v*x-c*z;
+  if(out){out.x=px;out.y=y;out.z=pz;return out;}
+  return {x:px,y,z:pz};
 }
-module.exports={gate,pulse,atWall,dock,kick,finish,enter,stepTurn,head,cameraPitch,cameraYaw,wash,toPool};
+module.exports={gate,pulse,atWall,dock,kick,enter,stepTurn,head,cameraPitch,cameraYaw,wash,toPool};

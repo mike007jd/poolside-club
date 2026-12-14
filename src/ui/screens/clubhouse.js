@@ -1,14 +1,13 @@
-import {el,esc,cx,num} from '../dom.js';
+import {el,esc,cx,num,dateText as date} from '../dom.js';
 import {icon} from '../icons.js';
 import {faceArt} from '../art.js';
-import {board,btn,badge,bar,gain} from '../parts.js';
+import {board,btn,badge,bar,gain,backKey,scrim} from '../parts.js';
 
-const scene=(url,strength=.84)=>`background-image:linear-gradient(0deg,rgba(4,13,19,${strength}),rgba(3,18,24,.04) 90%),url('${esc(url)}')`;
-const date=day=>new Date(day*86400000).toISOString().slice(0,10).replace(/-/g,'.');
+const scene=(url,strength=.84)=>scrim(url,`linear-gradient(0deg,rgba(4,13,19,${strength}),rgba(3,18,24,.04) 90%)`);
 const line=(text,iconName)=>`<span class="house-line">${icon(iconName)}${esc(text)}</span>`;
 
 function counter(d){
-  const detail=d.today?'明日营收 '+d.today+' 金币':'今天游满 25 米，明日领 '+d.base+' 金币';
+  const detail=d.today?'明日营收 '+num(d.today)+' 金币':'今天游满 25 米，明日领 '+num(d.base)+' 金币';
   return `<div class="house-counter" style="${scene(d.photo)}">
     <div class="house-cash">${icon('coin')}<b class="n">${num(d.wallet.coins)}</b>
       ${d.letters?`<button class="tap mail-link" data-act="mail" data-arg="${esc(d.mail||'')}">${icon('letter')}${d.tomorrow&&!d.mail?'明日来信':'来信'}${badge(!!d.mail)}</button>`:''}</div>
@@ -32,7 +31,7 @@ function guests(d){
         <div class="guest-main">
           <div class="guest-head"><b>${esc(g.name)}</b>${g.tier?`<span>${'★'.repeat(g.tier)}</span>`:''}</div>
           <div class="guest-ask">${esc(g.served?g.reply:g.request)}</div>
-          ${!g.served?`<div class="guest-goal">${esc(g.task)} · ${g.value}/${g.goal} ${!g.ready?gain('coin',g.reward,'+'):''}</div>`:''}
+          ${!g.served?`<div class="guest-goal">${esc(g.task)} · ${num(g.value)}/${num(g.goal)} ${!g.ready?gain('coin',g.reward,'+'):''}</div>`:''}
         </div>${action}</div>`;
     }).join('')}</div>
     <span class="house-note">${d.showVip?(d.wallet.vip?'会员畅游 · 入馆永久免券':'完整观看视频 '+d.wallet.vipAds+' / '+d.wallet.vipNeed+' 次，达成后永久免券'):'每次接待或调饮，明日营收再加 10 金币'}</span>
@@ -49,7 +48,7 @@ function facilities(d){
         <div class="guest-head"><b>${esc(f.name)}</b><small>${f.level} / ${f.max}</small></div>
         <div class="guest-ask">${f.next?(f.aid?'升级需 '+num(f.cost)+' 金币 · ':'升级后 · ')+esc(f.next):esc(f.benefit)}</div>
       </div>
-      ${f.aid?btn('广告补贴',{act:'fund',arg:f.aid.token,ad:'build_fund',kind:'plain',sub:gain('coin',f.aid.amount,'+')}):f.cost?btn('升级',{act:'upgrade',arg:f.id,kind:'plain',sub:gain('coin',f.cost)}):line('已满级','check')}
+      ${f.aid?btn('视频补贴',{act:'fund',arg:f.aid.token,ad:'build_fund',kind:'plain',sub:gain('coin',f.aid.amount,'+')}):f.cost?btn('升级',{act:'upgrade',arg:f.id,kind:'plain',sub:gain('coin',f.cost)}):line('已满级','check')}
     </div>`).join('')}</div>
     ${d.choices.length>1||d.golden?`<span class="fish-switch htabs">${choices}</span>`:'<span class="house-note">升级水族廊，解锁休闲游专属泳伴</span>'}
   </div>`;
@@ -77,12 +76,12 @@ export function renderPostcards(d){
   const action=c.collected?btn(c.id===d.cover?'当前封面':'设为封面',{act:'cover',kind:'plain',arg:c.id,disabled:c.id===d.cover}):
     c.ready?btn('收录水景',{act:'stamp',arg:c.id,sub:gain('coin',c.coins,'+')}):
     d.locked?btn(d.unlock,{kind:'off',disabled:true}):
-    btn(d.trial?'试游寻景':'入水寻景',{act:'swim',arg:c.venue,ad:d.trial&&'venue_trial',sub:!d.trial&&!d.free?icon('ticket')+' ×1':''});
+    btn(d.trial?'试游寻景':d.needTicket?'去补泳券':'入水寻景',{act:'swim',arg:c.venue,ad:d.trial&&'venue_trial',sub:!d.trial&&!d.needTicket&&!d.free?icon('ticket')+' ×1':''});
   const body=`<section class="page-wrap">
     <div class="page-picture" style="${scene(c.photo)}">
       <h3>${esc(c.name)}</h3>
       <div>${esc(c.collected?c.text:c.hint)}</div>
-      ${c.collected?`<span class="page-date n">${date(c.date)} 收录</span>`:`<span class="page-progress">${bar(c.value,c.goal)} ${c.value} / ${c.goal}</span>`}
+      ${c.collected?`<span class="page-date n">${date(c.date)} 收录</span>`:`<span class="page-progress">${bar(c.value,c.goal)} ${num(c.value)} / ${num(c.goal)}</span>`}
     </div>
     <aside class="page-aside">${choose}
       <div class="page-act">${c.collected?btn('看大图',{act:'photo',ic:'camera'}):''}${action}</div>
@@ -94,13 +93,14 @@ export function renderPostcards(d){
 export function renderPhoto(d){
   return el(`<div class="modal full-card">
     <div class="photo-bg" style="${scene(d.photo,.62)}"></div>
-    <button class="tap ibtn ibtn-close" data-act="close" aria-label="返回">${icon('back')}</button>
+    ${backKey}
     <section><small>晴湾泳社　/　${esc(d.place)}　·　${date(d.date)}</small>
       <b>${esc(d.name)}</b><span>${esc(d.text)}</span></section>
   </div>`);
 }
 
 export function renderLetters({items,letter:l,total,completed}){
+  if(!l)return el(board({cls:'letters',title:'泳友来信',body:''}));
   const stamp=(x)=>x.due?'可领回礼':x.complete?'已赴约':x.unread?'新来信':x.ready?'待赴约':'明日寄到';
   const list=items.map(x=>`<button class="tap mail-from ${x.face===l.face?'on':''}" data-act="select" data-arg="${x.face}">
     <span class="guest-av">${faceArt(x.face)}</span><span><b>${esc(x.name)}</b><small>${stamp(x)}</small></span>${badge(x.unread||x.due)}
@@ -135,7 +135,7 @@ export function renderNature(d){
       sub:!d.trial&&!d.needTicket&&!d.free?icon('ticket')+' ×1':''});
   const night=d.complete?btn(d.tide?'切回白天':'开启星潮夜游',{act:'tide',kind:'plain',ic:'eye'}):'';
   const text=seen?d.fact:d.hint;
-  const label=seen?d.date+' 初见':(f.surface?'水面':'水下')+' · 约 '+f.at+' 米';
+  const label=seen?d.date+' 初见':(f.surface?'水面':'水下')+' · 约 '+f.at+' m';
   return el(board({title:'观海手记',cls:'nature',body:`
     <div class="sea-wrap">
       <section class="sea-photo" style="${scene(d.photo,.97)}">

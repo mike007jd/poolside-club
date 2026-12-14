@@ -40,10 +40,10 @@ function normalize(raw){
 }
 function createStats(state){
   let streak=0,rest=0,ref=0,clock=0,paceAt=-1,span=0,metres=0;
-  // [seconds, metres] of each frame in the last SMOOTH seconds of swimming, and the stretch and run under way per threshold.
-  let sampled=0;
-  const paid=SWIFT.map(()=>0),frames=[],far=SWIFT.map(()=>0),beats=BRISK.map(()=>0);
-  function slow(){frames.length=0;span=metres=sampled=0;far.fill(0);paid.fill(0);paceAt=-1;}
+  // Duration and metres of each frame in the last SMOOTH seconds of swimming, and the stretch and run under way per threshold.
+  let sampled=0,head=0;
+  const paid=SWIFT.map(()=>0),frameDt=[],frameM=[],far=SWIFT.map(()=>0),beats=BRISK.map(()=>0);
+  function slow(){frameDt.length=frameM.length=head=0;span=metres=sampled=0;far.fill(0);paid.fill(0);paceAt=-1;}
   const touched=new Set();
   function fold(scope,key,mode,value){
     const map=state[scope],old=map[key];
@@ -103,19 +103,21 @@ function createStats(state){
         const dt=Math.max(0,+data.dt||0);
         if(!(dt>0&&Number.isFinite(dt)))break;
         if(paceAt>=0&&clock-paceAt>dt+.05)slow();
-        paceAt=clock;sampled+=mps*dt;
-        frames.push([dt,mps*dt]);span+=dt;metres+=mps*dt;
-        while(span-frames[0][0]>=SMOOTH){span-=frames[0][0];metres-=frames[0][1];frames.shift();}
+        const dist=mps*dt;
+        paceAt=clock;sampled+=dist;
+        frameDt.push(dt);frameM.push(dist);span+=dt;metres+=dist;
+        while(head<frameDt.length&&span-frameDt[head]>=SMOOTH){span-=frameDt[head];metres-=frameM[head];head++;}
+        if(head>64&&head*2>=frameDt.length){frameDt.splice(0,head);frameM.splice(0,head);head=0;}
         const mean=span>=SMOOTH?metres/span:0;
-        SWIFT.forEach((limit,i)=>{
-          if(mean<limit){far[i]=0;return;}
+        for(let i=0;i<SWIFT.length;i++){
+          if(mean<SWIFT[i]){far[i]=0;continue;}
           // The stretch starts with the seconds that brought the mean up.
-          const more=far[i]?mps*dt:metres;
+          const more=far[i]?dist:metres;
           far[i]+=more;
           put('swift'+i,far[i],v);
           // Adjacent qualifying windows can overlap after a small dip in speed.
           put('fleet'+i,Math.min(more,sampled-paid[i]),v);paid[i]=sampled;
-        });
+        }
         break;
       }
       case 'stroke':{
@@ -163,7 +165,7 @@ function createStats(state){
   // Lifetime keys changed since the last call, as `all.name[:venue]`.
   function take(){const out=[...touched];touched.clear();return out;}
   return {apply,get,take,get changed(){return touched.size>0;},
-    resetDay(){state.day={};},resetWeek(){state.week={};},
+    resetDay(){state.day={};},resetWeek(){state.week={};},resetSession(){state.session={};},
     get continuous(){return streak;}};
 }
 module.exports={createStats,normalize,KEYS,SCOPES,SWIFT,BRISK,LENGTH_TIMES,QUICK};

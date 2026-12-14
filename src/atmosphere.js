@@ -269,7 +269,8 @@ const sandstone=`
   if(k==40.||k==49.){
     // Weight by the actual face as well as the smoothed normal: a
     // rounded corner must not drag the top projection down the flank.
-    vec3 face=normalize(cross(dFdx(p),dFdy(p)));
+    vec3 f0=cross(dFdx(p),dFdy(p));
+    vec3 face=dot(f0,f0)>1.e-12?normalize(f0):n;
     vec3 w=mix(n*n,face*face,.48);
     w*=w;w/=max(.0001,w.x+w.y+w.z);
     float h=p.y+.48*sin(p.z*.18+p.x*.12)+.19*sin(p.z*.64+.18*p.y)+.12*sin(p.x*.76);

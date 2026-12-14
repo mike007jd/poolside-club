@@ -5,7 +5,9 @@
 .lobby::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;
   background:linear-gradient(180deg,rgba(var(--shade-rgb),.4),rgba(var(--shade-rgb),0)) top/100% 5.6rem no-repeat,linear-gradient(0deg,rgba(var(--shade-rgb),.52),rgba(var(--shade-rgb),0)) bottom/100% 13rem no-repeat}
 /* 顶行到胶囊左边为止；右上角什么都不放 */
-.lob-top{container-type:inline-size;position:absolute;top:.6rem;left:calc(var(--sl) + 1.6rem);right:calc(max(var(--capx),var(--sr) + 104px) + 1.6rem);display:flex;align-items:center;gap:1.5rem;height:4.4rem}
+.lob-top{position:absolute;top:.6rem;left:calc(var(--sl) + 1.6rem);right:calc(max(var(--capx),var(--sr)) + 1.6rem);display:flex;align-items:center;gap:1.5rem;height:4.4rem}
+.lobby .ic-coin{background-image:url(img/lobby-coin.webp)}
+.lobby .ic-ticket{background-image:url(img/lobby-ticket.webp)}
 .pcard{display:flex;align-items:center;gap:.8rem;flex:none;height:4.4rem;text-shadow:var(--ts)}
 .pcard-av{position:relative;flex:none;width:3.6rem;height:3.6rem;border-radius:50%;overflow:hidden;background:var(--plate)}
 .pcard-av .art{position:absolute;left:0;top:0}
@@ -18,22 +20,13 @@
 .lob-day{position:relative;flex:none;display:flex;align-items:center;gap:.55rem;min-height:4.4rem;font-size:1.4rem;text-shadow:var(--ts)}
 .lob-day .ic{font-size:1.9rem}
 .lob-day .dot{position:static}
-@container (max-width:48rem){
-  .lob-day .ic{display:none}
-  .lob-day{font-size:1.3rem;gap:.25rem}
-}
-.lob-banner{position:relative;display:flex;align-items:center;gap:.85rem;flex:0 1 auto;min-width:7rem;margin-left:auto;height:4.4rem;font:700 1.45rem/1.5 var(--font);color:#fff;text-shadow:var(--ts);white-space:nowrap}
-.lob-banner>span{overflow:hidden;text-overflow:ellipsis;padding:.8rem .6rem;margin:-.8rem -.6rem}
-@container (max-width:51rem){
-  .pcard-row .bar{width:3rem}
-  .pcard-name{max-width:6rem}
-  .lob-banner .banner-more{display:none}
-}
+.lob-banner{position:relative;display:flex;align-items:center;gap:.45rem;flex:0 1 auto;min-width:6.4rem;margin-left:auto;height:4.4rem;font:700 1.45rem/1.5 var(--font);color:#fff;text-shadow:var(--ts);white-space:nowrap}
+.lob-banner>span{min-width:0;overflow:hidden;text-overflow:ellipsis;padding:.8rem 0;margin:-.8rem 0}
 
 /* 底部：两列两行。左列上 = 场馆，左列下 = 入口栏；右列上 = 宝箱，右列下 = 入水 */
 .lob-bottom{position:absolute;left:calc(var(--sl) + 1.6rem);right:calc(var(--sr) + 1.6rem);bottom:calc(var(--sb) + 1.2rem);display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:2rem;row-gap:1.5rem;align-items:end}
-.lob-options{container-type:inline-size;grid-column:1/-1;grid-row:1;display:flex;justify-content:space-between;align-items:flex-end;gap:1.6rem}
-.vsel{container-type:inline-size;flex:1;max-width:clamp(41.5rem,100% - 26rem,56.6rem);min-width:0;display:flex;flex-direction:column;gap:1.4rem}
+.lob-options{grid-column:1/-1;grid-row:1;display:flex;justify-content:space-between;align-items:flex-end;gap:1.6rem}
+.vsel{flex:1;max-width:clamp(41.5rem,100% - 26rem,56.6rem);min-width:0;display:flex;flex-direction:column;gap:1.4rem}
 .lob-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:.4rem}
 .lob-nav{grid-column:1;grid-row:2;min-width:0;display:flex;margin-left:-1.5rem}
 .lob-nav .nav{min-width:0}
@@ -45,13 +38,9 @@
 .vsel-meta{flex:none;font-size:1.35rem;line-height:1;color:var(--txs)}
 .stroke-choice{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;align-self:center;margin:-.7rem 0 -.7rem auto;
   flex:none;height:4.4rem;padding:0 1rem;font:700 1.36rem/1 var(--font);text-shadow:var(--ts);color:white;isolation:isolate}
-.stroke-choice::before{content:"";position:absolute;inset:.68rem 0;border-radius:.4rem;background:var(--plate);z-index:-1}
+.stroke-choice::before{content:"";position:absolute;left:0;right:0;top:.68rem;bottom:.68rem;border-radius:.4rem;background:var(--plate);z-index:-1}
 .stroke-choice .ic{font-size:1.8rem;filter:drop-shadow(0 .06rem .16rem rgba(var(--ts-rgb),.7))}
 .vsel-meta+.vsel-meta::before{content:"";display:inline-block;width:.1rem;height:1.1rem;margin-right:1.2rem;background:rgba(255,255,255,.35);vertical-align:-.1rem}
-@container (max-width:39rem){
-  .vsel-meta+.vsel-meta{display:none}
-  .vsel-head{gap:.9rem}
-}
 .vsel-strip{display:flex;gap:.65rem;overflow-x:auto;overflow-y:hidden;padding:.3rem;margin:-.3rem;pointer-events:auto;touch-action:pan-x;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .vsel-strip::-webkit-scrollbar{display:none}
 .vcard{position:relative;flex:1 1 0;min-width:5.1rem;max-width:7.4rem;height:4.2rem;border-radius:.4rem;background:#27495a center/cover no-repeat;overflow:hidden;filter:brightness(.8);transition:filter .15s,transform .1s}
@@ -88,23 +77,14 @@
 .boost-on{display:inline-flex;align-items:center;gap:.3rem;margin-left:.5rem;font:700 1.25rem/1 var(--font);color:var(--acc)}
 .boost-on .ic{font-size:1.3rem}
 .chest-time{margin-left:.5rem;font-size:1.45rem;line-height:1;color:var(--txs)}
-@container (max-width:62rem){
-  .chest{gap:.45rem}
-  .chest-v{font-size:1.3rem}
-  .chest-v .ic{display:none}
-  .chest .chest-go{margin-left:0;padding:0 .65rem}
-}
-@container (max-width:58.5rem){
-  .chest-art{display:none}
-  .chest-v .ic{display:inline-flex}
-}
 .chest.wait .chest-art{filter:grayscale(.75) brightness(.8)}
 .chest.ready .art,.chest.ad .art{animation:pc-wiggle 2.6s ease-in-out infinite}
 
 /* 入水：全屏唯一一整块强调色。平的，没有厚度和高光；醒目靠颜色、字重和一圈向外散的光 */
 .join-btn{position:relative;display:flex;align-items:center;justify-content:center;gap:.9rem;width:15.6rem;height:5rem;padding:0 1.4rem;border-radius:.5rem;white-space:nowrap;transition:transform .08s,filter .08s}
 .join-btn:active,.join-btn.is-press{transform:scale(.97)}
-.join-go{background:var(--acc);color:var(--acc-ink);animation:pc-ping 2.4s ease-out infinite}
+.join-go{background:var(--acc);color:var(--acc-ink)}
+.join-go::after{content:"";position:absolute;left:0;top:0;right:0;bottom:0;border-radius:inherit;border:.2rem solid var(--acc);pointer-events:none;opacity:0;animation:pc-ping 2.4s ease-out infinite}
 .join-main{font:800 2rem/1 var(--font)}
 .join-word{font-size:2.1rem;letter-spacing:.18rem;margin-right:-.18rem}
 .join-cost{position:relative;display:inline-flex;align-items:center;gap:.2rem;margin-left:.5rem;padding-left:1.3rem;font-size:1.6rem;line-height:1}
@@ -117,6 +97,37 @@
 .join-off{width:auto;min-width:15.6rem;background:var(--plate2);color:#fff;box-shadow:inset 0 0 0 .1rem var(--line)}
 .join-cond{font:700 1.4rem/1 var(--font)}
 .join-off>.ic{color:var(--txs)}
+@media (max-aspect-ratio:19/10){
+  .lob-top{gap:1rem}
+  .lob-top .pill+.pill{margin-left:-.3rem}
+  .pcard-row .bar{width:3rem}
+  .pcard-name{max-width:6rem}
+  .lob-banner{font-size:1.35rem}
+  .lob-banner .banner-more{display:none}
+  .lob-day .ic{display:none}
+  .lob-day{font-size:1.3rem;gap:.25rem}
+  .pc .lob-bottom{column-gap:1.2rem}
+  .pc .join{gap:.75rem}
+  .pc .join-btn{min-width:0;width:14.6rem;padding:0 1rem}
+  .pc .join-off,.pc .join-btn[data-act="trial"]{gap:.5rem;padding:0 .6rem}
+  .pc .join-cond{font-size:1.15rem}
+  .pc .join-off>.ic{font-size:1.55rem}
+  .chest{gap:.45rem}
+  .chest-art{display:none}
+  .chest-v{font-size:1.3rem}
+  .chest .chest-go{margin-left:0;padding:0 .65rem}
+  .vsel-meta+.vsel-meta{display:none}
+  .vsel-head{gap:.9rem}
+}
+@media (max-width:720px){
+  .lob-top{gap:.9rem}
+  .lob-top .pill+.pill{margin-left:-.2rem}
+  .pcard-row .bar{width:3rem}
+  .pcard-name{max-width:6rem}
+  .lob-banner .banner-more{display:none}
+  .lob-day .ic{display:none}
+  .lob-day{font-size:1.3rem;gap:.25rem}
+}
 
 /* ============ 2. 泳中 HUD ============ */
 /* 只用顶上一条窄带。底部正中是玩家的双手，两个下角是拇指，都不放东西。除了暂停键和偶发提示条，没有任何底板。 */
@@ -133,6 +144,7 @@
 .hud-mv{font-size:3.4rem;line-height:1;font-style:italic;padding-right:.15rem}
 .hud-lap{display:flex;align-items:center;gap:.6rem;margin-top:.55rem}
 .hud-lap .bar{width:5.6rem;height:.3rem;background:rgba(255,255,255,.32)}
+.hud-lap .bar-fill{width:100%;transform-origin:left center}
 .hud-lapt{font-size:1.15rem;line-height:1;color:var(--txs);white-space:nowrap}
 /* 速度：顶部正中 */
 .spd{position:absolute;left:50%;top:.8rem;width:14.4rem;margin-left:-7.2rem;text-shadow:var(--ts)}
@@ -143,27 +155,27 @@
 .spd-zone{font:800 1.3rem/1 var(--font);letter-spacing:.12rem;margin-right:-.12rem}
 .spd-spm{font-size:1.1rem;line-height:1;color:var(--txs)}
 .spd-spm b{color:#fff}
-.spd-ticks{display:flex;gap:.16rem;height:.9rem;margin-top:.5rem;transform:skewX(-18deg);filter:drop-shadow(0 .05rem .14rem rgba(var(--ts-rgb),.5))}
-.spd-ticks i{position:relative;flex:1;background:rgba(255,255,255,.34)}
+.spd-ticks{display:flex;gap:.16rem;height:.9rem;margin-top:.5rem;transform:skewX(-18deg)}
+.spd-ticks i{position:relative;flex:1;background:rgba(255,255,255,.34);box-shadow:0 .05rem .14rem rgba(var(--ts-rgb),.45)}
 .spd-ticks i.hot{background:rgba(var(--acc-rgb),.42)}
 .spd-ticks i.on{background:#fff}
 .spd-ticks i.hot.on{background:var(--acc)}
 .spd-ticks i.best::before{content:"";position:absolute;left:0;right:0;bottom:-.42rem;height:.2rem;background:#fff}
 /* 刻度下面一行细线：左边六格是节奏，攒满换成强调色；右边一根是冲刺体力，冲刺时是强调色、岔气时变红 */
-.spd-sub{display:flex;align-items:center;gap:.8rem;height:.3rem;margin-top:.8rem;filter:drop-shadow(0 .05rem .14rem rgba(var(--ts-rgb),.5))}
+.spd-sub{display:flex;align-items:center;gap:.8rem;height:.3rem;margin-top:.8rem}
 .spd-rhy{display:flex;gap:.2rem;flex:none}
-.spd-rhy i{width:.8rem;height:.3rem;background:rgba(255,255,255,.34)}
+.spd-rhy i{width:.8rem;height:.3rem;background:rgba(255,255,255,.34);box-shadow:0 .05rem .14rem rgba(var(--ts-rgb),.45)}
 .spd-rhy i.on{background:#fff}
 .flow .spd-rhy i.on{background:var(--acc)}
-.spd-res{flex:1;height:.3rem;background:rgba(255,255,255,.3)}
-.spd-res i{display:block;height:100%;background:#fff}
+.spd-res{flex:1;height:.3rem;background:rgba(255,255,255,.3);box-shadow:0 .05rem .14rem rgba(var(--ts-rgb),.45);overflow:hidden}
+.spd-res i{display:block;width:100%;height:100%;transform-origin:left center;background:#fff}
 /* 挡位名四级：滑行最淡、巡航次之、加速全白、冲刺换强调色（连数字一起）；岔气变红 */
 .gear-0 .spd-zone,.zone-glide .spd-zone{color:var(--tx2)}
 .gear-1 .spd-zone{color:var(--txs)}
 .gear-2 .spd-zone{color:#fff}
 .zone-sprint .spd-v,.zone-sprint .spd-zone{color:var(--acc)}
 .zone-sprint .spd-res i{background:var(--acc)}
-.spd.winded .spd-v,.spd.winded .spd-zone{color:#ff8f82}
+.spd.winded .spd-v,.spd.winded .spd-zone{color:var(--warn)}
 .spd.winded .spd-res i{background:var(--red)}
 .spd.winded .spd-ticks i.hot{background:rgba(255,255,255,.34)}
 .spd.winded .spd-ticks i.on{background:#fff}
@@ -208,14 +220,14 @@
 /* 左边一张场馆照片，右边从上到下：里程（全屏最大的一个数）、三项成绩、拿到的金币和经验、领取。
    没有相框、印章和光效；入场时数字自己跳上去，金币落下来，经验条长出去。动画都只写起点，关掉动画就是终态。 */
 .result .board-body{gap:2.4rem}
-.photo-goto{position:absolute;left:1.3rem;top:1.3rem;min-height:4rem;padding:0 1.3rem;border-radius:.5rem;background:var(--plate2)}
+.photo-goto{position:absolute;left:1.3rem;top:1.3rem;max-width:calc(100% - 2.6rem);min-height:4rem;padding:0 1.3rem;border-radius:.5rem;background:var(--plate2);overflow:hidden}
 .desk-link{display:flex;flex-direction:column;align-items:flex-start;gap:.45rem;padding:.8rem 1.1rem;font-size:1.44rem;font-weight:700}
-.desk-link small{color:var(--txs);font-size:1.18rem;font-weight:500}
+.desk-link small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txs);font-size:1.18rem;font-weight:500}
 .finish-week,.return-link{display:flex;flex:none;flex-direction:column;gap:.52rem;align-items:flex-start;justify-content:center;white-space:nowrap;color:white;min-height:4.4rem}
-.finish-week>span,.return-link>span{display:flex;align-items:center;gap:.6rem;font-size:1.38rem}
-.finish-week small,.return-link small{font:500 1.12rem/1.2 var(--font);color:var(--txs)}
+.finish-week>span,.return-link>span{display:flex;align-items:center;gap:.6rem;font-size:1.38rem;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.finish-week small,.return-link small{font:500 1.12rem/1.2 var(--font);color:var(--txs);max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .return-link.ready small{color:var(--acc)}
-.res-photo .return-link{position:absolute;left:1.3rem;bottom:8.8rem;padding:.84rem 1rem;border-radius:.48rem;background:var(--plate2)}
+.res-photo .return-link{position:absolute;left:1.3rem;bottom:8.8rem;max-width:calc(100% - 2.6rem);padding:.84rem 1rem;border-radius:.48rem;background:var(--plate2);overflow:hidden}
 .res-photo{position:relative;flex:0 1 36%;max-width:30rem;border-radius:.5rem;background:#27495a center/cover no-repeat;overflow:hidden;animation:pc-fade .4s ease both}
 .res-photo::before{content:"";position:absolute;left:0;right:0;bottom:0;height:45%;background:linear-gradient(0deg,rgba(var(--ts-rgb),.75),rgba(var(--ts-rgb),0))}
 .res-log{display:flex;position:absolute;left:0;bottom:0;right:0;flex-direction:column;gap:.9rem;padding:1.35rem;align-items:flex-start;color:white;text-shadow:var(--ts)}
@@ -246,11 +258,6 @@
 .res-lv .bar{flex:1;max-width:14rem;height:.4rem}
 .res-lv .bar-fill{animation:res-xp .8s .7s ease-out both}
 .res-lv b{white-space:nowrap}
-.pr-landscape{display:flex;flex-direction:column;gap:.6rem;justify-content:flex-end;padding:1.2rem;text-shadow:var(--ts)}
-.pr-landscape b{font-size:2.2rem}
-.pr-landscape small{font-size:1.3rem;font-weight:700}
-.k-levelup .pr-main{gap:2rem}
-.k-levelup .pr-items{gap:1.2rem}
 .res-acts{display:flex;gap:1.2rem;flex:none;animation:res-in .3s .5s ease-out both}
 @keyframes res-in{from{opacity:0;transform:translateY(1rem)}}
 @keyframes res-stamp{from{opacity:0;transform:scale(1.9)}}
@@ -304,7 +311,7 @@
 .p-swim .btn{flex:1;min-width:0;padding:0 .25rem;font-size:1.36rem;gap:.6rem}
 
 .settings .board-body{flex-direction:column;align-items:center;gap:1.2rem}
-.slist{overflow-y:auto;touch-action:pan-y;flex:1;min-height:0;display:flex;flex-wrap:wrap;align-content:center;gap:.8rem 1rem;width:100%;max-width:64rem}
+.slist{flex:1;min-height:0;display:flex;flex-wrap:wrap;align-content:flex-start;gap:.8rem 1rem;width:100%;max-width:64rem;padding:.4rem 0}
 .srow{display:flex;align-items:center;gap:1.1rem;flex:1 1 26rem;min-width:0;height:5.4rem;padding:0 1.3rem 0 1.4rem;border-radius:.5rem;background:var(--face)}
 @media(max-height:360px){.pc .slist{gap:.7rem}.pc .srow{min-height:4.4rem}}
 .srow-ic{display:flex;flex:none;font-size:2rem;color:var(--tx2)}
@@ -354,6 +361,11 @@
 .pr-level small{font:700 1.3rem/1 var(--font);letter-spacing:.3rem;margin-right:-.3rem;color:var(--tx2)}
 .pr-lv{font-size:8rem;line-height:.95;font-style:italic;padding-right:.4rem}
 .pr-venue{width:24rem;height:10.5rem;border-radius:.5rem;background:#27495a center/cover no-repeat;box-shadow:0 0 0 .15rem #fff;animation:pr-drop .5s .12s cubic-bezier(.2,.9,.3,1) both}
+.pr-landscape{display:flex;flex-direction:column;gap:.6rem;justify-content:flex-end;padding:1.2rem;text-shadow:var(--ts)}
+.pr-landscape b{font-size:2.2rem}
+.pr-landscape small{font-size:1.3rem;font-weight:700}
+.k-levelup .pr-main{gap:2rem}
+.k-levelup .pr-items{gap:1.2rem}
 .pr-big{display:flex;font-size:9rem;animation:pr-drop .5s .12s cubic-bezier(.2,.9,.3,1) both}
 .pr-acts{display:flex;gap:1.2rem;animation:res-in .3s .55s ease-out both}
 @keyframes pr-band{from{transform:scaleX(0);opacity:0}}
@@ -413,8 +425,6 @@
 .welcome .scard-art{background-size:auto 127%}
 .welcome .sw-male{background-image:url(img/pick-male.webp)}
 .welcome .sw-female{background-image:url(img/pick-female.webp)}
-.lobby .ic-coin{background-image:url(img/lobby-coin.webp)}
-.lobby .ic-ticket{background-image:url(img/lobby-ticket.webp)}
 .welcome .scard-txt{padding:1.5rem 0 .65rem;background:linear-gradient(0deg,rgba(6,15,19,.95),transparent)}
 .welcome .scard-name{font-size:1.26rem;letter-spacing:.12rem}
 .welcome .scard-desc{display:none}

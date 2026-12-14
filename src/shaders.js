@@ -16,8 +16,7 @@ const root=`
 precision highp float;
 uniform vec3 eye, sun, look, rightV, upV;
 uniform vec2 lens;
-uniform float now;
-uniform vec4 motion;
+uniform float now,speed;
 uniform sampler2D horizon;
 uniform sampler2D waveMap, solar;
 vec3 getRay(vec2 tex) {
@@ -26,7 +25,7 @@ vec3 getRay(vec2 tex) {
 }
 uniform sampler2D waterMap;
 uniform vec3 fieldInfo;
-uniform float wash,glint,garden,baths,stillness,veil,opened,night;
+uniform float wash,glint,garden,baths,stillness,veil,night;
 uniform float station,lake,canyon,reef,orbit,eventGlow,eventAge,lights,gear;
 vec4 waveAt(vec2 xz){
   vec2 uv=(xz-vec2(0.,fieldInfo.x))*fieldInfo.y+.5+fieldInfo.z;
@@ -176,8 +175,7 @@ attribute vec3 position,normal;
 #ifdef HAND
 attribute vec2 bakeUV;
 #else
-attribute vec2 uv;
-attribute vec3 bakeUV;
+attribute vec2 uv,bakeUV;
 #endif${scan?`
 attribute vec3 anatomy;
 attribute vec2 atlas;
@@ -199,7 +197,7 @@ void main(){
   P=(skin*vec4(dressed(position,kind),1.)).xyz;
   N=mat3(skin)*normal;
 #else
-  T=uv;restY=bakeUV.z;
+  T=uv;restY=0.;
   P=(modelMatrix*vec4(position,1.)).xyz;
   vec3 localNormal=normal;
   if(kind==62.)P.xz+=vec2(.084,.043)*uv.y*uv.y*sin(1.32*now+position.x+position.z*.37+uv.y);
@@ -214,12 +212,14 @@ void main(){
     P=vec3(bakeUV.x+position.z+.82*bend+.31*min(position.x,0.)*sin(beat),
            uv.x+position.y+.31*sin(.42*z+now*.29)+.05*sin(beat*.38),
            z+sign(uv.y)*position.x+.21*sin(beat*.17));
+    localNormal=vec3(normal.z,normal.y,sign(uv.y)*normal.x);
   }else if(kind==51.){
     float x=mod(bakeUV.x+now*uv.y+42.,84.)-42.;
     float wing=abs(position.z);
     P=vec3(x+sign(uv.y)*position.x,
            uv.x+position.y+.52*sin(.33*now+bakeUV.y)+.22*wing*wing*sin(1.87*now-.62*wing+bakeUV.y),
            bakeUV.y+position.z+1.6*sin(.16*x));
+    localNormal.x*=sign(uv.y);
   }else if(kind==54.||kind==55.){
     // On the far side of each viewport the animals turn around a real
     // ellipse. Face along its tangent; do not reverse the swim cycle.
@@ -265,6 +265,7 @@ varying vec2 T,L;
 varying float K,restY;
 
 vec3 skyHit(vec3 P,vec3 R){
+  if(reef>.5)return night>.5?mix(vec3(.004,.02,.05),vec3(.04,.09,.19),sat(R.y)):mix(vec3(.05,.38,.52),vec3(.45,.76,.98),sat(R.y));
   if(station>.5)return vec3(.069,.414,.681)*(.36+.61*sat(R.y));
   if(lake>.5)return vec3(.073,.319,.359)*(.24+.8*sat(R.y));
   if(canyon>.5)return vec3(.873,.441,.206)*(.41+.49*sat(R.y));
@@ -296,7 +297,7 @@ vec3 metal(vec3 p,vec3 n,vec3 v,vec3 R,float s,float nl){
 }
 `+materials(scan)+mosaic+sculpture(venue)+band+`
 void main(){
-  vec3 p=P,n=normalize(N);
+  vec3 p=P,n=N*inversesqrt(max(1.e-12,dot(N,N)));
   if(mirror>.5){
     if((eye.y<0.&&p.y<-.016)||(eye.y>=0.&&p.y>.014))discard;
   }
@@ -388,14 +389,15 @@ void main(){
         base*=vec3(.48,.758,.716);
         if(abs(oldNormal.z)>.95)base*=vec3(.68,.803,.761);
       }
+      if(station>.5){
+        marking=(1.-smoothstep(.085,.107,abs(abs(p.x)-2.32)))*abs(oldNormal.y);
+        base*=vec3(.24,.62,.76);gi*=.49;
+      }
       base=mix(base,vec3(.003,.014,.029)*(.93+.63*fade*(q-.42)+.49*cloud),marking);
       crack=mix(.064,gap,fade);
       base=mix(base,vec3(.22,.333,.32)*(.87+(glaze.r-.4)*.67),crack*.63);
       base*=1.-.11*crack-.071*dot(abs(bevel),vec2(1.))*fade;
-      if(station>.5){
-        marking=(1.-smoothstep(.085,.107,abs(abs(p.x)-2.32)))*abs(oldNormal.y);
-        base*=vec3(.24,.62,.76);gi*=.49;
-      }else if(baths>.5){
+      if(baths>.5){
         marking=0.;
         gi=vec3(.38,.53,.575);
         base=tesserae(p,oldNormal,r,crack)*mix(.89,1.05,body);
@@ -518,13 +520,9 @@ void main(){
       }else c+=vec3(.39,.341,.232)*skylight(p)*(.21+.79*abs(n.y));
       if(k==23.)c=c*vec3(.69,.84,1.02)+vec3(.007,.015,.025);
       c+=vec3(.025,.021,.016)*(.52+.48*sat(n.y));
-    }else if(p.z>15.)c+=vec3(.82,.382,.129)*opened*exp(-7.2*abs(length(p.xy-vec2(2.8169,2.53))-2.19));
+    }else if(p.z>15.)c+=vec3(.82,.382,.129)*exp(-7.2*abs(length(p.xy-vec2(2.8169,2.53))-2.19));
   }else if(k==5.) c=vec3(.024,.017,.01);
-  else if(k==6.){
-    float sweep=fract(atan(p.x-2.8169,p.y-2.53)/6.2831853+1.);
-    float lamp=p.z>15.&&abs(p.x-2.8169)<2.3?mix(.012,1.,smoothstep(sweep-.008,sweep+.008,opened)):1.;
-    c=vec3(5.7,3.33,1.47)*lamp;
-  }
+  else if(k==6.) c=vec3(5.7,3.33,1.47);
   else if(k==24.){
     float gleam=pow(.5+.5*sin(p.z*2.05+n.x*6.+n.y*7.3+R.z*6.6),4.);
     c=vec3(.356,.169,.033)*(.39+.65*abs(n.y)+.31*nl);
@@ -622,7 +620,7 @@ vec3 water(vec3 dir,vec4 raw){
   grad+=vec2(.064,.179)*wind*smoothstep(.28,2.8,depth);
   grad+=.019*vec2(sin(dot(q,vec2(4.9,7.9))+now*2.45),cos(dot(q,vec2(1.4,10.9))-now*2.12));
   float foam=.0;
-  grad+=small*C*motion.x*.028;
+  grad+=small*C*speed*.028;
   grad+=A*.017*small*sin(now*3.14+depth*14.);
 
   if(baths>.5)grad*=.658;
@@ -847,7 +845,7 @@ void main(){
     float ripple=texture2D(waveMap,nearPoint*.56+now*vec2(.052,-.056)).r-.5;
     line+=.012*ripple-.52*wave.z+.0021*sin(st.x*16.+now*4.8)+.0024*sin(st.x*7.3-now*6.2);
   }
-  if(line<0.)c=belowWater(dir,raw)*mix(vec3(1.),vec3(.69,.794,.635),garden);
+  if(line<0.&&(eye.y<=0.||raw.a<=.5))c=belowWater(dir,raw)*mix(vec3(1.),vec3(.69,.794,.635),garden);
   else if(eye.y>.0&&dir.y<-.0001&&raw.a<.5)c=water(dir,raw);
   else c=expand(raw.rgb);
   // A shallow layer of wind-blown steam. Integrate only up to the first
@@ -896,7 +894,7 @@ void main(){
     float t=float(i);
     sum+=(gatherBright(st+t*stepUV)+gatherBright(st-t*stepUV))*(.201*exp(-t*t*.113));
   }
-  if(first>.5&&eye.y>0.&&station+lake<.5){
+  if(first>.5&&eye.y>0.&&station+lake+reef+night<.5){
     vec3 dir=getRay(st);
     float z=texture2D(baseMap,st).a;
     float farEnd=z>.5?(z-.504)*90.:eye.y/max(.01,-dir.y);
@@ -970,7 +968,7 @@ void main(){
   vec3 linear=expand(mix(sample0,mean,.57*smoothstep(.034,.21,contrast)));
   if(blur>.01){
     vec3 diff=expand(texture2D(mainMap,tc+px*2.).rgb)+expand(texture2D(mainMap,tc-px*2.).rgb);
-    linear=mix(linear,diff*.5,blur*.52);
+    linear=mix(linear,diff*.5,sat(blur*.52));
   }
   vec3 add=expand(texture2D(glow,tc).rgb);
   vec3 soft=expand(texture2D(halation,tc).rgb);
@@ -978,7 +976,8 @@ void main(){
   float facing=dot(look,sun);
   vec2 solarPos=.5*vec2(dot(rightV,sun),dot(upV,sun))/max(facing,.09)/lens;
   vec2 delta=(st-.5-solarPos)*ratio;
-  float angular=(1.-night-garden-baths-station-lake)*smoothstep(.72,.963,facing)*smoothstep(.0,.122,eye.y);
+  float inView=step(max(abs(solarPos.x),abs(solarPos.y)),.52);
+  float angular=(1.-night-garden-baths-station-lake-reef)*inView*smoothstep(.72,.963,facing)*smoothstep(.0,.122,eye.y);
   float flare=smoothstep(1.,4.7,dot(expand(texture2D(glow,solarPos+.5).rgb),vec3(.412,.447,.141)))*angular;
   linear+=vec3(1.,.437,.147)*flare*(.125*exp(-7.*length(delta))+.056*exp(-145.*abs(delta.y)-6.*abs(delta.x)));
   linear+=vec3(.037,.076,.068)*flare*exp(-29.*length((st-.5+solarPos*.83)*ratio));
@@ -1079,7 +1078,8 @@ void main(){
   float edge=smoothstep(.901,.994,r);
   float mirror=pow(sat(dot(w,sun)),29.);
   float white=pow(sat(dot(n,vec3(-.418,.476,.774))),52.);
-  vec3 light=mix(vec3(3.74,1.95,.64),vec3(.828,1.39,1.68),bubble);
+  vec3 airLight=night>.5?vec3(.52,.82,1.15):station+lake>.5?vec3(.95,1.45,1.65):reef>.5?vec3(2.4,2.2,1.85):vec3(3.74,1.95,.64);
+  vec3 light=mix(airLight,vec3(.828,1.39,1.68),bubble);
   vec3 c;
   if(bubble>.5){
     vec3 env=mix(reversed*.36,reversed+vec3(.14,.38,.439),smoothstep(-.1,.815,w.y));

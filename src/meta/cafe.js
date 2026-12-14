@@ -8,11 +8,13 @@ const RECIPES=[
 ];
 const USUAL={beam:0,bob:1,whitecap:2,dawn:3,veteran:2,curls:0,lifeguard:1,goggles:3,medal:3,ponytail:0,racer:2,freckles:1};
 const BONUS=10,PERFECT=.035;
+const tipOf=level=>20+level*5;
+const maxPay=maxLevel=>tipOf(maxLevel)+BONUS;
 function order(day,face,level,receipt){
   const recipe=RECIPES[USUAL[face]];
   if(!recipe)return null;
   const target=[.64,.72,.78,.84][hash(day,face,'mix')%4],tolerance=face==='beam'?.101:.083;
-  const tip=20+level*5;
+  const tip=tipOf(level);
   return {...recipe,face,day,target,tolerance,tip,bonus:BONUS,receipt:receipt?{...receipt}:null};
 }
 // A tapered glass has less volume near the base. Integrate its circular cross sections
@@ -29,4 +31,4 @@ function judge(ticket,fraction){
   const perfect=error<=PERFECT;
   return {perfect,coins:ticket.tip+(perfect?BONUS:0),extra:false};
 }
-module.exports={order,fill,judge,RECIPES};
+module.exports={order,fill,judge,RECIPES,tipOf,maxPay,BONUS};

@@ -22,7 +22,7 @@ const word=(g,i)=>g.id==='watch_none'?['摘下','未佩戴','',''][i]:bare(g)?['
 function card(g,on,coins){
   const foot=g.equipped?`<span class="gcard-foot worn">${icon('check')}${word(g,1)}</span>`
     :g.trying?`<span class="gcard-foot worn">${word(g,3)}</span>`
-    :bare(g)?'<span class="gcard-foot own">卸掉</span>'
+    :bare(g)?`<span class="gcard-foot own">${word(g,0)}</span>`
     :g.owned?'<span class="gcard-foot own">已拥有</span>'
     :!g.price?'<span class="gcard-foot src">活动获得</span>'
     :`<span class="gcard-foot n${g.price>coins?' short':''}">${icon('coin')}${num(g.price)}${g.was?`<s class="gd-was">${num(g.was)}</s>`:''}</span>`;
@@ -33,7 +33,7 @@ function card(g,on,coins){
 
 function actions(g,none,d){
   const coins=d.wallet.coins;
-  if(g.equipped)return `<div class="gd-btns">${none&&none!==g?btn('卸掉',{kind:'plain',act:'equip',arg:none.id,wide:true}):btn(word(g,1),{kind:'off',ic:'check',disabled:true,wide:true})}</div>`;
+  if(g.equipped)return `<div class="gd-btns">${none&&none!==g?btn(word(none,0),{kind:'plain',act:'equip',arg:none.id,wide:true}):btn(word(g,1),{kind:'off',ic:'check',disabled:true,wide:true})}</div>`;
   if(g.owned)return `<div class="gd-btns">${btn(word(g,0),{act:'equip',arg:g.id,wide:true})}</div>`;
   // 八折：能看广告拿的时候按钮上方多一行可点的字（不占按钮位，三枚并排在窄屏会把「购买」挤出去）；已经生效时价格旁边划掉原价
   const offer=g.discounted<=coins&&g.price>coins?'看视频，今天打八折就够了':'看视频，今天下一件八折';
@@ -41,7 +41,7 @@ function actions(g,none,d){
   const was=g.was?`<s class="gd-was n">${num(g.was)}</s>`:'';
   const tryon=g.trying?btn(word(g,3),{kind:'off',disabled:true}):g.trial?btn(word(g,2),{kind:'plain',ad:'try_on',act:'tryon',arg:g.id}):'';
   if(!g.price)return `${g.source?`<p class="gd-note">${icon('gift')}${esc(g.source)}</p>`:''}<div class="gd-btns">${tryon}${g.go?btn('去看看',{kind:tryon?'plain':'main',act:'open',arg:g.go,wide:true}):''}</div>`;
-  const earn=d.fund?.item===g.id?btn('看广告',{act:'fund',arg:d.fund.token,ad:'wish_fund',wide:true,sub:icon('coin')+'+'+num(d.fund.amount)}):
+  const earn=d.fund?.item===g.id?btn('视频补贴',{act:'fund',arg:d.fund.token,ad:'wish_fund',wide:true,sub:icon('coin')+'+'+num(d.fund.amount)}):
     d.earnCoins?btn('领金币',{act:'topup',arg:'coin',wide:true}):btn('去做任务',{act:'open',arg:'tasks',wide:true});
   if(g.price>coins)return `<div class="gd-short">${icon('coin')}<span class="gd-short-t">${d.fund?.item===g.id?'心愿还差':'还差'} <b class="n">${num(g.price-coins)}</b></span>${bar(coins,g.price,{kind:'acc'})}</div>
 ${off}<div class="gd-btns">${tryon}${earn}</div>`;
@@ -76,7 +76,7 @@ ${g.desc?`<p class="gd-desc">${esc(g.desc)}</p>`:''}
 <div class="gd-foot">${actions(g,none,d)}</div></aside>`:'<aside class="gdetail gd-empty"><p class="gd-note">这里还是空的</p></aside>';
   const boardNode=el(board({
     cls:'wardrobe',title:locker?'更衣室':'商店',
-    tools:wallet(w,d.topup),
+    tools:wallet(w,d.topup,d.vip),
     body:`<nav class="vtabs">${tabs}</nav><div class="ggrid scroll" data-key="${slot?.id||''}">${grid}</div>${detail}`
   }));
   if(g?.wished)queueMicrotask(()=>{
@@ -88,8 +88,9 @@ ${g.desc?`<p class="gd-desc">${esc(g.desc)}</p>`:''}
 // This preview changes only the on-screen pose. Applying an item uses the
 // same purchase, equip or rewarded-trial action as the rest of the shop.
 export function renderFitting({item:g,coins,many,zoom}){
+  if(!g)return el(`<div class="scr fitting">${backKey}</div>`);
   const trial=g.trial?btn('试用一场',{act:'tryon',arg:g.id,kind:'plain',ad:'try_on'}):'';
-  const take=g.equipped||g.trying?btn(g.trying?'试戴中':word(g,1),{disabled:true,kind:'plain',ic:'check'})
+  const take=g.equipped||g.trying?btn(g.trying?word(g,3):word(g,1),{disabled:true,kind:'plain',ic:'check'})
     :g.owned?btn(word(g,0),{act:'equip',arg:g.id})
     :g.price&&g.price<=coins?btn('购买',{act:'buy',arg:g.id,sub:icon('coin')+num(g.price)})
     :g.price?btn(g.wished?'取消心愿':'设心愿',{kind:'plain',act:'wish',arg:g.id,ic:'heart',sub:'差 '+icon('coin')+num(g.price-coins)})

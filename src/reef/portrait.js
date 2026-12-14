@@ -15,13 +15,17 @@ function inFrame(before,after){
   return changed>=22&&centre>=8;
 }
 function photograph(groups,s,draw,mark){
-  let gap=Infinity,group;
+  const span=s.venue?.length||150,half=span*.5;
+  const candidates=[];
   for(const g of groups){
-    const x=Math.abs(g.f.at-s.advance);
-    if(x<=g.f.near+3&&x<gap){group=g;gap=x;}
+    let x=Math.abs(g.f.at-s.advance);
+    if(x>half)x=span-x;
+    if(x<=g.f.near+3)candidates.push({g,x});
   }
-  if(!group)return draw();
-  let c,before;
+  if(!candidates.length)return draw();
+  candidates.sort((a,b)=>a.x-b.x);
+  let c;
+  const before=[];
   const pixels=canvas=>{
     c.drawImage(canvas,0,0,WIDTH,HEIGHT);
     return c.getImageData(0,0,WIDTH,HEIGHT).data;
@@ -31,13 +35,19 @@ function photograph(groups,s,draw,mark){
     small.width=WIDTH;small.height=HEIGHT;
     c=small.getContext('2d',{willReadFrequently:true});
     if(c){
-      for(const m of group.meshes)m.layers.disable(0);
-      before=pixels(draw());
+      for(const {g} of candidates){
+        try{
+          for(const m of g.meshes)m.layers.disable(0);
+          before.push([g.f.id,pixels(draw())]);
+        }finally{for(const m of g.meshes)m.layers.enable(0);}
+      }
     }
   }catch(_){/* Capturing a normal photograph still works without a canvas readback. */}
-  finally{for(const m of group.meshes)m.layers.enable(0);}
   const canvas=draw();
-  if(before)try{if(inFrame(before,pixels(canvas)))mark(group.f.id);}catch(_){}
+  if(before.length)try{
+    const after=pixels(canvas);
+    for(const [id,prev] of before)if(inFrame(prev,after)){mark(id);break;}
+  }catch(_){}
   return canvas;
 }
 module.exports={inFrame,photograph};

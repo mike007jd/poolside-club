@@ -5,7 +5,7 @@
 import {el,esc,num,pct,cx,runCounts,setText} from '../dom.js';
 import {icon} from '../icons.js';
 import {gearArt,gearHero} from '../art.js';
-import {btn,rewardArt,rtag,gain,count} from '../parts.js';
+import {btn,rewardArt,rtag,gain,count,scrim} from '../parts.js';
 
 /**
  * 领奖演出。整屏压暗，正中只有三样：一行标题、奖励本身（实物图 + 跳上去的数）、按钮。
@@ -22,9 +22,9 @@ export function renderReward(d){
     acts=btn('收下',{kind:'plain',act:'ok',size:'lg'})+btn(d.island?'戴上去鲸歌岛':g.slot==='nail'?'马上涂上':'马上戴上',{act:'equip',arg:g.id,size:'lg'});
   }else if(d.kind==='levelup'){
     if(d.venue){
-      const total=d.unlocks.length;
+      const total=(d.unlocks||[]).length;
       const name=total>1?d.venue.name+'等 '+total+' 座':d.venue.name;
-      hero=`<div class="pr-venue pr-landscape" style="background-image:linear-gradient(0deg,#041727df,transparent),url('${esc(d.venue.thumb)}')">
+      hero=`<div class="pr-venue pr-landscape" style="${scrim(d.venue.thumb,'linear-gradient(0deg,#041727df,transparent)')}">
         <small>Lv.${d.level} · 新场馆开放</small><b>${esc(name)}</b></div>`;
       acts=btn('收下',{kind:'plain',act:'ok',size:'lg'})+btn('去'+d.venue.name,{act:'view-venue',size:'lg',ic:'next'});
     }else hero=`<div class="pr-level"><small>泳社等级</small>${count(d.level,{from:d.from,delay:350,dur:450,cls:'pr-lv'})}</div>`;
@@ -64,7 +64,7 @@ export function renderTopup(d){
     const off=offerOff(o),out=o.state==='out'||o.max>0&&o.left<=0;
     return `<li class="${cx('offer',off&&'out')}" data-offer="${esc(offerKey(o))}"><span class="offer-art">${rewardArt(o.reward)}</span><b class="offer-n n">×${num(o.reward.amount)}</b>
 <span class="${cx('offer-left',!o.note&&'n')}">${esc(offerNote(o))}</span>
-${o.id==='race'?btn('去参赛',{kind:'plain',act:'offer',arg:o.id,size:'sm'}):o.cost?btn('兑换',{act:'offer',arg:o.id,size:'sm',sub:icon(o.cost.kind)+num(o.cost.amount),disabled:off}):btn(out?'明天再来':o.ad?'看视频':'领取',{kind:off?'off':'main',ad:o.ad&&!off&&o.id,act:'offer',arg:o.id,size:'sm',disabled:off})}</li>`;
+${o.id==='race'?btn('去参赛',{kind:'plain',act:'offer',arg:o.id,size:'sm'}):btn(out?'明天再来':o.ad?'看视频':'领取',{kind:off?'off':'main',ad:o.ad&&!off&&o.id,act:'offer',arg:o.id,size:'sm',disabled:off})}</li>`;
   }).join('');
   return el(`<div class="modal pop"><section class="dialog dialog-wide">
 <button class="tap ibtn ibtn-close dialog-close" data-act="cancel" aria-label="关闭">${icon('close')}</button>

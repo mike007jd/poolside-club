@@ -25,7 +25,7 @@ export function renderPause(d){
     ${btn(d.zen?'显示读数':'沉浸游',{kind:'plain',act:'zen',ic:'eye'})}</div>`:''}
   <div class="p-swim">${d.guide?btn('观海手记',{kind:'plain',act:'nature',ic:'drop'}):''}
     ${btn('设置',{kind:'plain',act:'open',arg:'settings'})}</div>
-  ${btn(d.race?'退出挑战':d.trial?'结束试游':'离馆结算',{kind:'plain',act:'leave'})}
+  ${btn(d.race?'退出挑战':d.trial?'结束试游':d.distance?'离馆结算':'离开',{kind:'plain',act:'leave'})}
 </div>`
   }));
 }
@@ -42,7 +42,7 @@ export function renderSettings(d){
   const links=(d.links||[]).map(x=>`<button class="tap slink" data-act="link" data-arg="${esc(x.id)}">${esc(x.name)}</button>`).join('');
   return el(board({
     cls:'settings',title:'设置',
-    body:`<div class="slist">${sound('music','配乐','music',d.music)}${sound('ambient','水声','sound',d.ambient)}${d.canVibrate?toggle('vibrate','震动','vibrate',d.vibrate):''}${toggle('calm','舒缓镜头','camera',d.calm)}${toggle('zen','休闲游隐藏读数','eye',d.zen)}${quality}</div>
+    body:`<div class="slist scroll" data-key="settings">${sound('music','配乐','music',d.music)}${sound('ambient','水声','sound',d.ambient)}${d.canVibrate?toggle('vibrate','震动','vibrate',d.vibrate):''}${toggle('calm','舒缓镜头','camera',d.calm)}${toggle('zen','休闲游隐藏读数','eye',d.zen)}${quality}</div>
 ${id||links?`<div class="sfoot">${id?`<span class="sfoot-id n">${id}</span>`:''}${links}</div>`:''}`
   }));
 }

@@ -11,7 +11,7 @@ function createBar({s,club,open,close,top,ad,buzz,record,say,sound,refresh,paint
     const order=club.order(face);
     if(!order)return;
     sound.warm?.(['pour','serve']);
-    open('bar',{order,start:null,miss:''});
+    open('bar',{order,start:null,miss:'',missKey:0});
   }
   function expired(p){
     if(p.order.day===club.today)return false;
@@ -31,6 +31,7 @@ function createBar({s,club,open,close,top,ad,buzz,record,say,sound,refresh,paint
       buzz(result.perfect?'medium':'light');
     }else{
       p.miss=portion>target?'倒多了一点，早些松手':'还差一点，等液面再升高些';
+      p.missKey=(p.missKey||0)+1;
       paint(0,'');
     }
     refresh();
@@ -82,6 +83,6 @@ function createBar({s,club,open,close,top,ad,buzz,record,say,sound,refresh,paint
       });
     }
   };
-  return {actions,frame,cancel,serve,screen:p=>['renderBar',{order:p.order,miss:p.miss}]};
+  return {actions,frame,cancel,serve,screen:p=>['renderBar',{order:p.order,miss:p.miss,missKey:p.missKey||0}]};
 }
 module.exports={createBar};

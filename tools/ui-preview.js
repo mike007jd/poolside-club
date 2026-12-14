@@ -54,7 +54,7 @@ const SCREENS={
   }},
   // 默认态只看常驻的东西；intro 是刚划起来（任务条亮几秒）；feedback 把几种偶发反馈一次全摆出来；
   // glide / boost / sprint / winded 是四个挡位和岔气；fx-* 是正中的一行话（驱动层都用 combo 发，短的是喝彩、长的是说明）；
-  // bare 是数据里没有 pace；live 用 updateHud / patchHud 把一份数据改成另一份，核对就地更新
+  // bare 是数据里没有 pace；live 用 updateHud 把一份数据改成另一份，核对就地更新
   hud:{name:'泳中 HUD',states:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','bare','live'],view(st){
     const d=hudData(),sp=(o,p)=>{d.speed={...d.speed,...o};d.pace={...d.pace,...p};};
     if(st==='hint'){d.hint='左右交替轻点，或向下划水';d.combo=0;sp({value:0,spm:0,zone:'glide'},{gear:0,gearName:'滑行',rhythm:0});}
@@ -73,7 +73,7 @@ const SCREENS={
       base=UI.renderHud(from);
       d.combo=38;d.task={...d.task,value:164};sp({value:3.1,spm:74,zone:'sprint',best:3.1},{gear:3,gearName:'冲刺',rhythm:1,stamina:.62});
       base.querySelectorAll('.fx:not(.fx-task)').forEach(n=>n.remove());
-      UI.patchHud(base,d);UI.updateHud(base,d);
+      UI.updateHud(base,d);
       const t=base.querySelector('.fx-task');if(t)t.style.animation='none';
       return {base};
     }

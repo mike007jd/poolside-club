@@ -11,7 +11,8 @@ function fittingView(pool){
     });
   }
   const s=f.view,t=pool.time-f.at;
-  const arm=s.arms[side>0?1:0],b=arm.bones;
+  const active=side>0?1:0,arm=s.arms[active],b=arm.bones;
+  s.arms[1-active].pose.length=0;
   const feather=Math.sin(1.42*t),lift=.008*Math.sin(1.09*t+.4);
   const pronation=f.angle+.09*feather+.13*Math.sin(.82*t);
   const roll=(nails?1.03:.82)+pronation;

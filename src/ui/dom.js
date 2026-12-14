@@ -14,6 +14,16 @@ export function el(markup){
 /** 千分位整数：12480 → 12,480。 */
 export const num=v=>Math.floor(Number(v)||0).toString().replace(/\B(?=(\d{3})+$)/g,',');
 
+/** 整数千分位、小数原样保留（成就 / 任务进度通用）。 */
+export const fmt=v=>Number.isInteger(v)?num(v):String(v);
+
+/** 北京日序号 → YYYY.MM.DD；非法输入返回空串。 */
+export function dateText(day){
+  if(!Number.isSafeInteger(day))return '';
+  const d=new Date(day*86400000);
+  return Number.isFinite(d.valueOf())?d.toISOString().slice(0,10).replace(/-/g,'.'):'';
+}
+
 /** 紧凑数字，用于窄位：12480 → 1.2万。 */
 export const compact=v=>{
   v=Math.floor(Number(v)||0);

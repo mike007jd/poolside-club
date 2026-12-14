@@ -4,15 +4,19 @@ const {bend,sweep}=require('./arm.js');
 const {fingers}=require('./digits.js');
 const {displacement}=require('./reef-route.js');
 const {toPool,gate,pulse:bump}=require('./turn.js');
-function curve(nodes,t){
+function curve(nodes,t,out){
   let j=1;while(j<nodes.length-1&&t>nodes[j][0])j++;
   const a=nodes[j-1],b=nodes[j],m=nodes[Math.max(j-2,0)],n=nodes[Math.min(j+1,nodes.length-1)];
   const u=Math.min(1,Math.max(0,(t-a[0])/(b[0]-a[0]))),q=u*u;
   const span=b[0]-a[0],lead=(q*u-2*q+u)*span/(b[0]-m[0]),tail=(q*u-q)*span/(n[0]-a[0]);
-  const p=a.slice(1);
-  for(let k=1;k<a.length;k++)p[k-1]+=(3*q-2*u*q)*(b[k]-a[k])+lead*(b[k]-m[k])+tail*(n[k]-a[k]);
+  const c=3*q-2*u*q,p=out||new Array(a.length-1);
+  for(let k=1;k<a.length;k++)p[k-1]=a[k]+c*(b[k]-a[k])+lead*(b[k]-m[k])+tail*(n[k]-a[k]);
   return p;
 }
+const underWork=new Array(9),turnWork=new Array(9);
+const WALL_FEMALE=[.142,-.064,.514,.117,-.743,.053,.218,-.114,.184];
+const WALL_MALE=[.142,-.064,.502,.117,-.743,.053,.218,-.114,.184];
+const WALL_TRAIL=[.317,-.212,.103,.139,.53,.163,.453,-.092,-.109];
 // Shoulder to elbow and elbow to wrist are directions (out, up, ahead).
 // Between them are the palm's inward angle, pitch through the pull, and roll.
 // The fingers slice in before extension. The elbow leads on both sides of the
@@ -117,14 +121,14 @@ const turns=[
   [1.69,.013,-.138,.404,.04,-.06,.035,.107,-.169,.145],
   ...afterKick
 ];
-function crawl(s,a,other,brace,d,relax){
+function crawl(s,a,other,brace,d,relax,out){
   // Leave the lead hand forward until the recovering fingers are visible.
   // A lone tap still begins its catch immediately and the impulse is unchanged.
   const overlap=gate(.35,.59,other)*(1-gate(.864,.988,other));
   const t=a.phase-.046*bump(a.phase/.31)*overlap,bank=s.bank*a.side,deep=s.depth;
-  const p=curve(frames,t);
+  const p=curve(frames,t,out);
   if(deep&&t>hip[0]&&t<glide[0]){
-    const q=curve(under,t);
+    const q=curve(under,t,underWork);
     for(let j=0;j<9;j++)p[j]+=deep*(q[j]-p[j]);
   }
   const load=bump((t-.026)/.443),lift=gate(.421,.596,t)*(1-gate(.756,.94,t))*(1-deep);
@@ -162,25 +166,29 @@ function pose(s,i){
   const d=s.time*1.32+side*.71,relax=Math.max(0,1-7.8*Math.min(t,1-t));
   const other=s.arms[1-i].phase,brace=s.scull?1:bump(other/.63)*relax;
   const bank=s.bank*side;
-  let p;
-  if(s.turn&&s.turn<.4)p=s.entry.approach[i].slice();
-  else if(!s.scull)p=crawl(s,a,other,brace,d,relax);
-  else{
-    p=curve(sculling,t);
-    // Hands glide just below eye level, then lift with the head on the next catch.
-    p[1]+=.003*cos(d)*relax-.086*s.dive;
-    p[7]-=.069*s.dive;
-    p[4]-=.106*s.dive;
-    p[2]+=.004*sin(d*.84)*relax-.074*gate(.215,.414,p[2]);
-    p[0]+=.012*gate(.235,.388,p[2]);
+  const p=Array.isArray(a.pose)&&a.pose.length===12?a.pose:new Array(12);
+  const tt=s.turn,mix=tt?gate(0,.4,tt)*(1-gate(2.86,3.71,tt)):s.touch;
+  if(!(tt&&mix===1)){
+    if(tt&&tt<.4){
+      const src=s.entry.approach[i];
+      for(let k=0;k<12;k++)p[k]=src[k];
+    }else if(!s.scull)crawl(s,a,other,brace,d,relax,p);
+    else{
+      curve(sculling,t,p);
+      // Hands glide just below eye level, then lift with the head on the next catch.
+      p[1]+=.003*cos(d)*relax-.086*s.dive;
+      p[7]-=.069*s.dive;
+      p[4]-=.106*s.dive;
+      p[2]+=.004*sin(d*.84)*relax-.074*gate(.215,.414,p[2]);
+      p[0]+=.012*gate(.235,.388,p[2]);
+    }
   }
   let x=.183*cos(bank),y=-.121+.164*sin(bank)-.024*s.dive,z=-.191-.048*bank;
-  let mix=s.touch,contact=0;
-  if(s.turn){
-    const tt=s.turn,rear=!s.scull&&s.entry.front!==side;
-    mix=gate(0,.4,tt)*(1-gate(2.86,3.71,tt));
+  let contact=0;
+  if(tt){
+    const rear=!s.scull&&s.entry.front!==side;
     const lead=rear?.415*(1-gate(.03,.81,tt)):0;
-    const turn=s.entry.open?curve(rear?freeHand:pivot,tt):curve(turns,tt+lead);
+    const turn=s.entry.open?curve(rear?freeHand:pivot,tt,turnWork):curve(turns,tt+lead,turnWork);
     y+=(s.y-.114-y)*mix;
     // Keep the contact hand at the waterline while the head clears it.
     if(s.entry.open&&!rear)contact=s.entry.contact;
@@ -189,13 +197,12 @@ function pose(s,i){
     // Fingertip contact is shared by the two scans, 181 and 193 mm long.
     if(s.club.ledger.hand==='female')turn[2]+=.012*contact;
     turn[7]+=s.y*(1-.59*contact)+side*.027*s.streamline;
-    guide(p,turn,mix);
+    if(mix===1){for(let k=0;k<9;k++)p[k]=turn[k];}
+    else guide(p,turn,mix);
   }
   if(s.touch){
     // At the end of a timed race the fingertips meet the timing wall. The other arm trails in the water.
-    const wall=side===s.touchSide?
-      [.142,-.064,s.club.ledger.hand==='female'?.514:.502,.117,-.743,.053,.218,-.114,.184]:
-      [.317,-.212,.103,.139,.53,.163,.453,-.092,-.109];
+    const wall=side===s.touchSide?(s.club.ledger.hand==='female'?WALL_FEMALE:WALL_MALE):WALL_TRAIL;
     guide(p,wall,s.touch);
   }
   if(s.depth>0){
@@ -205,13 +212,13 @@ function pose(s,i){
     if(!s.scull)p[10]-=depth+.043*s.depth;
   }
   fingers(s,i,brace,contact);
-  if(!s.scull&&!s.turn&&!s.touch)return p;
-  if(!s.scull){
+  if(!s.scull&&!tt&&!s.touch)return p;
+  if(!s.scull&&mix<1){
     x=p[9]+(x-p[9])*mix;y=p[10]+(y-p[10])*mix;z=p[11]+(z-p[11])*mix;
   }
   return bend(p,x,y,z);
 }
-function probe(s,i,p,t){
+function probe(s,i,p,t,out){
   const arm=s.arms[i],a=arm.side;
   const curl=arm.bones[5]+.51*arm.bones[6],extra=Math.max(0,t-.09);
   const length=t-extra+extra*cos(curl),fold=extra*sin(curl);
@@ -220,6 +227,6 @@ function probe(s,i,p,t){
   const ahead=length*cos(p[3])+across*sin(p[3]);
   const y=p[1]-ahead*sin(p[4])-height*cos(p[4]);
   const z=p[2]+ahead*cos(p[4])-height*sin(p[4]);
-  return toPool(s,x,y,z);
+  return toPool(s,x,y,z,out);
 }
 module.exports={pose,probe,curve};

@@ -3,7 +3,7 @@
 // The second venue (level 2) opens within the first few minutes, the third (level 4) in about half an
 // hour, the fourth (level 6) not before a second sitting, and the last (level 12) after some 21 km.
 const {obj,num,int}=require('./profile.js');
-const {VENUES}=require('../venues.js');
+const {VENUES,BY_ID}=require('../venues.js');
 const MAX=30;
 // Experience needed to go from `level` to `level+1`.
 const need=level=>level>=MAX?Infinity:350*level-150;
@@ -23,7 +23,7 @@ function rewardOf(level){
   if(level===MAX)r.coins+=250;
   return r;
 }
-const unlockOf=id=>(VENUES.find(v=>v.id===id)||{unlockLevel:Infinity}).unlockLevel;
+const unlockOf=id=>Object.prototype.hasOwnProperty.call(BY_ID,id)?BY_ID[id].unlockLevel:Infinity;
 function normalize(raw){
   const o=obj(raw);
   return {xp:num(o.xp),claimed:Math.min(levelOf(num(o.xp)),Math.max(1,int(o.claimed)))};

@@ -1,6 +1,7 @@
 'use strict';
 // TapTap H5. Only public boards are used. No friend, avatar or profile permission is required.
 const {cleanName,cleanAvatar}=require('./tap.js');
+const {request:bridgeRequest}=require('./native.js');
 const {BOARDS,EVENTS,targetFor}=require('../race.js');
 const {dayOf,weekOf}=require('../meta/calendar.js');
 const validScore=n=>Number.isSafeInteger(n)&&n>0;
@@ -114,7 +115,7 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
     // An invitation opens the live board. Names, earnings and ranks are
     // never imported from a share link.
     const sceneParam=business?'board='+event:'race='+event+(target?'&score='+score+(event==='daily'?'&day='+day:''):'');
-    return !!await request((success,fail)=>tap.showShareboard({templateId:shareTemplate,sceneParam,success,fail}));
+    return (await bridgeRequest(tap,'showShareboard',{templateId:shareTemplate,sceneParam},7000)).ok;
   }
   async function copy(text){
     try{

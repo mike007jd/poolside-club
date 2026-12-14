@@ -5,8 +5,10 @@ async function unpack(data){
   const {layout,size,start}=data,packed=data.bytes;
   let bytes;
   if(typeof DecompressionStream==='function'){
-    const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate'));
-    bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+    try{
+      const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate'));
+      bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+    }catch(_){bytes=inflate(packed.subarray(2,-4),new Uint8Array(size));}
   }else bytes=inflate(packed.subarray(2,-4),new Uint8Array(size));
   if(bytes.length!==size)throw Error('模型解压不完整');
   const buffer=new ArrayBuffer(size),attributes=[];

@@ -26,6 +26,15 @@ module.exports=async function verifyCamera(visit){
   assert((await photos.save(canvas,'aurora')).full&&photos.list().length===LIMIT);
   photos.dispose();assert.equal(valid.size,0);
   assert.equal(await photos.save(canvas,'rain'),null);
+  // Concurrent saves near LIMIT must not exceed LIMIT.
+  {
+    const concurrent=createPhotos(win);
+    for(let n=0;n<LIMIT-1;n++)await concurrent.save(canvas,'sunset');
+    const [a,b]=await Promise.all([concurrent.save(canvas,'sunset'),concurrent.save(canvas,'rain')]);
+    assert.equal(concurrent.list().length,LIMIT);
+    assert(a.temporary&&b.full||b.temporary&&a.full);
+    concurrent.dispose();
+  }
   const album=createPhotos(win);
   const reef=await album.save(canvas,'reef','turtle');
   assert.equal(album.list()[0].subject,'turtle');assert(await album.remove(reef.id));

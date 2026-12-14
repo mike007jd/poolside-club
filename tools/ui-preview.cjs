@@ -46,7 +46,8 @@ function images(){
 
 fs.mkdirSync(dest,{recursive:true});
 images();sync();
-const served=path.relative('/Volumes/T5/out/poolside-club',fs.realpathSync(dest));
+const outRoot=fs.existsSync(at('out'))?fs.realpathSync(at('out')):'';
+const served=outRoot?path.relative(outRoot,fs.realpathSync(dest)):'..';
 console.log('界面预览已更新 → '+(served.startsWith('..')?dest:'http://localhost:4173/'+served+'/'));
 if(process.argv.includes('--watch')){
   let timer;

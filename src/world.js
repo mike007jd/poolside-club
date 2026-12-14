@@ -98,15 +98,19 @@ function canopy(T,shoots,venue=BAY){
       const dx=length*Math.cos(a),dy=(rand()*.163-.045)*r,dz=length*Math.sin(a);
       const width=venue.id===BAY.id?.027:.029;
       const wx=-width*r*Math.sin(a),wy=(width+.004)*r*(2*rand()-1),wz=width*r*Math.cos(a);
-      const b=4*i;
-      pos.set([x,y,z,x+.57*dx+wx,y+.57*dy+wy,z+.57*dz+wz,x+dx,y+dy,z+dz,
-               x+.57*dx-wx,y+.57*dy-wy,z+.57*dz-wz],12*i);
+      const b=4*i,p0=12*i,u0=8*i,i0=6*i;
+      pos[p0]=x;pos[p0+1]=y;pos[p0+2]=z;
+      pos[p0+3]=x+.57*dx+wx;pos[p0+4]=y+.57*dy+wy;pos[p0+5]=z+.57*dz+wz;
+      pos[p0+6]=x+dx;pos[p0+7]=y+dy;pos[p0+8]=z+dz;
+      pos[p0+9]=x+.57*dx-wx;pos[p0+10]=y+.57*dy-wy;pos[p0+11]=z+.57*dz-wz;
       const h=rand(),shade=t*.6+.4*h;
+      const nx=dy*wz-dz*wy,ny=dz*wx-dx*wz,nz=dx*wy-dy*wx;
       for(let m=0;m<4;m++){
-        normal.set([dy*wz-dz*wy,dz*wx-dx*wz,dx*wy-dy*wx],12*i+3*m);
-        uv.set([shade,m===1?1:m===3?0:.5],8*i+2*m);
+        const nm=p0+3*m,um=u0+2*m;
+        normal[nm]=nx;normal[nm+1]=ny;normal[nm+2]=nz;
+        uv[um]=shade;uv[um+1]=m===1?1:m===3?0:.5;
       }
-      index.set([b,b+1,b+2,b,b+2,b+3],6*i);
+      index[i0]=b;index[i0+1]=b+1;index[i0+2]=b+2;index[i0+3]=b;index[i0+4]=b+2;index[i0+5]=b+3;
     }
   }
   const tree=new T.BufferGeometry();
@@ -168,6 +172,7 @@ function orderByDepth(T,g,world,tree){
       // Swimming animals carry local coordinates, not world positions.
       if(k===50||k===51||k===54||k===55)key=.5;
       else if(Math.min(p[3*a+1],p[3*b+1],p[3*c+1])<.06)key=0;
+      else if(key===0)key=.25;
     }
     if(!bins.has(key))bins.set(key,[]);
     bins.get(key).push(a,b,c);

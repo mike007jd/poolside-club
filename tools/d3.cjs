@@ -100,7 +100,8 @@ async function main(){
   assert(Number.isInteger(count)&&count>=1&&count<=500);
   fs.mkdirSync(dir,{recursive:true});
   const data=path.join(dir,'d3-paths.jsonl');
-  const previous=merge?fs.readFileSync(data,'utf8').trim().split('\n').map(line=>JSON.parse(line)):[];
+  const raw=merge&&fs.existsSync(data)?fs.readFileSync(data,'utf8').trim():'';
+  const previous=raw?raw.split('\n').map(line=>JSON.parse(line)):[];
   for(const args of jobs){
     const id=args.map(Number).join('-');
     const row=merge?previous.find(r=>label(r)===id):await cell(...args,count);

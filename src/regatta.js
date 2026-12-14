@@ -23,7 +23,7 @@ void main(){
   C=color;st=uv;kind=part;
   if(part<2.||part>=12.){
     float j=mod(part,2.);
-    float a=mix(-.145+.021*now,.54-.014*now,j);
+    float a=mod(mix(-.145+.021*now,.54-.014*now,j)+1.15,2.3)-1.15;
     float t=1.43*now+j*4.4;
     if(part<2.||part>13.5){
       if(p.y>1.)p.z+=.036*sin(t*2.31+1.5*p.y)*uv.x*uv.y;
@@ -63,7 +63,8 @@ varying vec2 st;
 varying float kind;
 void main(){
   if(mirror>.5&&eye.y>0.)discard;
-  vec3 N=normalize(cross(dFdx(P),dFdy(P)));
+  vec3 fn=cross(dFdx(P),dFdy(P));
+  vec3 N=fn/max(length(fn),1e-6);
   vec3 V=normalize(eye-P);
   float d=length(eye-P);
   float edge=pow(sat(dot(-V,sun)),18.);

@@ -82,7 +82,8 @@ void main(){
   vec3 n=normalize(N+vec3(.000001));
   if(dot(n,v)<0.)n=-n;
   float facing=max(0.,dot(n,sun)),f=pow(1.-sat(dot(n,v)),2.4);
-  float gloss=pow(sat(dot(n,normalize(sun+v))),77.);
+  vec3 hv0=sun+v;
+  float gloss=pow(sat(dot(n,hv0*inversesqrt(max(1.e-12,dot(hv0,hv0))))),77.);
   float pattern=noise(Q.xz*13.+Q.y*4.1);
   vec3 base=C;
   if(k==1.){

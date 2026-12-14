@@ -10,21 +10,21 @@ function normalize(raw,day){
     const row=obj(obj(o.records)[event.id]);
     const saved=Number.isSafeInteger(row.bestDay)&&validRecord(event,row)&&(event.id!=='daily'||row.bestDay===day);
     records[event.id]={score:saved?row.score:0,bestDay:saved?row.bestDay:null,splits:saved&&event.meters?row.splits.slice():[],
-      runs:int(row.runs),last:Number.isSafeInteger(row.last)?row.last:null};
+      last:Number.isSafeInteger(row.last)?row.last:null};
   }
-  return {records,stamps:Math.min(7,int(o.stamps)),last:Number.isInteger(o.last)?o.last:null,finishes:int(o.finishes)};
+  return {records,stamps:Math.min(7,int(o.stamps)),last:Number.isSafeInteger(o.last)?o.last:null};
 }
 function createCompetition(state){
   function nextDay(){
-    state.records.daily={score:0,bestDay:null,splits:[],runs:0,last:null};
+    state.records.daily={score:0,bestDay:null,splits:[],last:null};
   }
   function nextWeek(){state.stamps=0;state.last=null;}
   function view(day){
     const events=EVENTS.map(({id})=>{
       const event=course(id,day),row=state.records[id];
-      return {...event,best:row.score,bestDay:row.bestDay,medal:medal(event,row.score),runs:row.runs,today:row.last===day};
+      return {...event,best:row.score,bestDay:row.bestDay,medal:medal(event,row.score),today:row.last===day};
     });
-    return {day,events,finishes:state.finishes,stamps:state.stamps,stamped:state.last===day,
+    return {day,events,stamps:state.stamps,stamped:state.last===day,
       next:course('daily',day+1).venue,milestones:MILESTONES};
   }
   function start(id,day){
@@ -42,7 +42,7 @@ function createCompetition(state){
     const tier=valid?medal(r,r.score):0;
     let milestone=0;
     if(valid){
-      row.runs++;state.finishes++;row.last=day;
+      row.last=day;
       if(record){row.score=r.score;row.bestDay=r.day;row.splits=r.splits.slice();}
       if(stamped){
         state.last=day;state.stamps++;

@@ -8,7 +8,7 @@ const frame=()=>({yaw:0,pitch:0,zoom:1,hands:true});
 function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
   const album=host.photos;
   const fingers=new Map();
-  let shooting=false;
+  let shooting=false,exporting=false,removing=false;
   const redraw=()=>view.invalidate?.();
   const controls={
     camera:()=>['renderCamera',{zoom:s.photo.zoom,hands:s.photo.hands,shooting}],
@@ -22,6 +22,7 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
   function start(){
     if(!album||s.race||s.stage!=='paused')return;
     ready('camera',[[s.venue,false],[s.venue,true]],()=>{
+      if(s.stage!=='paused'||top()?.id!=='pause')return;
       fingers.clear();s.photo=frame();redraw();open('camera');album.open();
     },{text:'准备取景 · '+s.venue.name,hint:'拖动画面调整取景角度'});
   }
@@ -38,11 +39,11 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
       let subject;
       const frame=view.capture(s,id=>{subject=FAUNA.find(f=>f.id===id);});
       const result=await album.save(frame,s.venue.id,subject?.id);
-      if(result?.full){say('相册已满，可在相册里删去旧照片');return;}
-      if(!result){say('照片保存失败');return;}
+      if(result?.full){say('相册已满，可在相册里删去旧照片','warn');return;}
+      if(!result){say('照片保存失败','warn');return;}
       buzz('light');
       if(s.photo)say(result.temporary?'本次可查看，退出后不会保留':subject?'拍到'+subject.name+' · 已存入相册':'已存到游戏相册','good','camera');
-    }catch(_){say('照片保存失败');}
+    }catch(_){say('照片保存失败','warn');}
     finally{shooting=false;refresh();}
   }
   const actions={
@@ -61,16 +62,27 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
       close,
       clean(){top().clean=!top().clean;},
       async export(){
-        if(await album.exportPhoto(top().key)===false)say('宿主不支持导出，点照片隐藏按钮后可截屏');
+        if(exporting||removing)return;
+        const key=top().key;
+        exporting=true;
+        try{
+          const saved=await album.exportPhoto(key);
+          if(saved===true)say('已导出照片','good','camera');
+          else if(saved===false)say('未能导出照片，点照片隐藏按钮后可截屏','warn');
+        }catch(_){say('未能导出照片，点照片隐藏按钮后可截屏','warn');}
+        finally{exporting=false;}
       },
       remove(){
+        if(removing)return;
         const id=top().key;
         pop('renderConfirm',{title:'删除这张照片？',text:'从游戏相册移除，无法恢复。',ok:'删除',cancel:'保留',tone:'danger',act:'remove-now'},
           {cancel(){},'remove-now'(){
+            if(removing)return;
+            removing=true;
             album.remove(id).then(ok=>{
               if(ok&&top()?.key===id)close();
-              if(!ok)say('照片未删除');refresh();
-            });
+              if(!ok)say('照片未删除','warn');
+            }).catch(()=>{say('照片未删除','warn');}).finally(()=>{removing=false;refresh();});
           }});
       }
     }
@@ -87,6 +99,6 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
     }else fingers.delete(id);
     return true;
   }
-  return {controls,actions,pointer,start,photos};
+  return {controls,actions,pointer,start,photos,cancel(){fingers.clear();}};
 }
 module.exports={cameraPanels};

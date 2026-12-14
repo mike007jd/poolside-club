@@ -41,7 +41,7 @@ async function createReef(T,mat,shaders,closed){
     if(performance.now()-start>6){
       if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
       else await new Promise(done=>setTimeout(done,0));
-      if(closed())return;
+      if(closed()){for(const m of layer.children)m.geometry.dispose();return;}
       start=performance.now();
     }
   }

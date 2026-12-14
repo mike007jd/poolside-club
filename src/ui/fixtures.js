@@ -57,89 +57,26 @@ export const hud={
 
 // ——— 3. 离馆结算 ———
 export const result={
-  venue:{id:'sunset',name:'落日湾',thumb:'venues/thumbs/sunset.webp'},
+  venue:{id:'sunset',name:'落日湾',loop:false,thumb:'venues/thumbs/sunset.webp'},
   distance:1312,laps:52,topSpeed:2.4,seconds:1148,
   records:{distance:true,topSpeed:false},   // 哪几项破了个人纪录
-  previousBest:1250,
   coins:262,xp:180,
   level:{level:12,from:12,xp:520,xpNext:4050,start:340},
   sponsor:65,boostCoins:20,letter:'beam',goal:mock.logbook().today
 };
 
 // ——— 5. 成就 ———
-// 每行是一个成就「当前这一档」的快照。tier 当前档（从 1 起），tiers 总档数。
-// state: 'claim' 可领取 | 'doing' 进行中 | 'done' 全部完成；hidden 的在达成前只显示问号。
-const ACH=[
-  ['first','swim','初次入水','完成第一趟','drop',[1],'趟',1],
-  ['total','swim','逐浪','累计游程','dist',[25,100,500,1500,5000,15000],'m',1312],
-  ['seconds','swim','水中时光','累计游泳时长','time',[1,5,15,30,60,180],'分钟',31],
-  ['longest','swim','一气呵成','单次不停歇时长','time',[30,90,180,360,600,1200],'秒',195],
-  ['single','swim','长距离会员','单次入馆游程','dist',[50,150,400,800,1500,3000],'m',1312],
-  ['days','swim','风雨无阻','累计入馆天数','checkin',[1,3,7,14,30,100],'天',9],
-  ['streak','swim','连续打卡','连续入馆天数','flame',[2,3,5,7,14,30],'天',4],
-  ['chain','skill','左右开弓','最佳交替连划','stroke',[8,16,32,64,128,256],'划',32],
-  ['turns','skill','破浪折返','蹬壁转身','laps',[1,5,12,30,60,150],'次',52],
-  ['speed','skill','追风','最高速度','speed',[1,1.5,2,2.4,2.8,3.2],'m/s',2.4],
-  ['fastest_sunset','skill','追日','落日湾最快单趟用时','speed',[26,22,19,17,15,13.5,12],'s',19.4,'min'],
-  ['fastest_rain','skill','疾雨穿庭','听雨庭最快单趟用时','speed',[16,13.5,12,11,10,9.2,8.6],'s',null,'min'],
-  ['fastest_baths','skill','流星过穹','蓝穹浴场最快单趟用时','speed',[36,31,27,24,22,20.5,19],'s',38.2,'min'],
-  ['glide','skill','借力滑行','单次蹬壁滑行距离','drop',[3,5,7,9,11,13],'m',7.5],
-  ['perfect','skill','节拍大师','完美节奏划水','bolt',[10,50,200,500,1500,5000],'次',214],
-  ['breath','skill','从容换气','一趟内标准换气','buoy',[3,5,8,12,16,20],'次',8],
-  ['places','explore','巡游六境','游过的场馆','medal',[1,2,3,4,5,6],'馆',3],
-  ['moments','explore','水光收藏','发现的水景','eye',[1,2,3,4,5,6],'景',2],
-  ['laps','explore','越过星门','极光环湖圈数','laps',[1,2,4,8,16,32],'圈',0],
-  ['sunset','explore','追日的人','落日湾累计游程','dist',[100,500,1500,4000,8000,20000],'m',2140],
-  ['rain','explore','檐下常客','听雨庭累计游程','dist',[100,500,1500,4000,8000,20000],'m',480],
-  ['baths','explore','穹顶之下','蓝穹浴场累计游程','dist',[100,500,1500,4000,8000,20000],'m',0],
-  ['styles','collect','腕间藏家','拥有的腕饰','band',[1,2,3,5,8,12],'件',4],
-  ['watches','collect','守时','拥有的手表','watch',[1,2,3,4,5,6],'块',1],
-  ['coins','collect','小金库','累计获得金币','coin',[100,500,2000,5000,20000,50000],'枚',3460],
-  ['chests','collect','开箱手气','开启的宝箱','chest',[1,5,20,50,150,400],'个',22],
-  ['tasks','club','有求必应','完成的每日任务','tasks',[3,10,30,80,200,500],'个',31],
-  ['level','club','资深会员','泳社等级','crown',[3,6,10,15,20,30],'级',12],
-  ['secret1','secret','雨中静止','在听雨庭的雨帘下漂浮 30 秒','drop',[1],'次',1],
-  ['secret2','secret','？？？','？？？','question',[1],'次',0],
-  ['secret3','secret','？？？','？？？','question',[1],'次',0],
-  ['secret4','secret','？？？','？？？','question',[1],'次',0]
-];
-const ROMAN=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ'];
-// 已达到但还没领的档数；其余成就默认「达到几档就领了几档」
-const PENDING={seconds:1,chain:1,single:1,coins:1,secret1:1,fastest_sunset:1};
-// order 'min' 是用时类（越小越好）：没达成时 value 恒为 0，成绩在 best（还没有成绩是 null），说明是原话，「最好 … / ≤ 目标」由界面写。
-// rewards 是可领取时这一次到手的全部（金币和经验）。
-const achRows=ACH.map(([id,cat,name,desc,icon,goals,unit,value,order='max'])=>{
-  const min=order==='min',hit=g=>value!=null&&(min?value<=g:value>=g);
-  const reached=goals.filter(hit).length,claimed=Math.max(0,reached-(PENDING[id]||0)),all=claimed>=goals.length;
-  const tier=Math.min(goals.length,claimed+1),goal=goals[tier-1];
-  const hidden=cat==='secret'&&!hit(goal)&&name==='？？？';
-  const state=all?'done':hit(goal)?'claim':'doing',coins=cat==='secret'?100:10+tier*10;
-  return {
-    id,cat,name,desc,icon,hidden,
-    tier,tiers:goals.length,tierName:goals.length>1?ROMAN[tier-1]:'',
-    value:state!=='doing'?goal:min?0:value,goal,unit,
-    reward:{kind:'coin',amount:coins},
-    state,order,best:value,
-    rewards:state==='claim'?[{kind:'coin',amount:coins},{kind:'xp',amount:coins*2}]:[]
-  };
-});
-export const achievements={
-  // 页签；badge 是该类里可领取的数量
-  tabs:[
-    {id:'all',name:'全部',icon:'trophy'},
-    {id:'swim',name:'游程',icon:'dist'},
-    {id:'skill',name:'技巧',icon:'stroke'},
-    {id:'explore',name:'探索',icon:'eye'},
-    {id:'collect',name:'收藏',icon:'band'},
-    {id:'club',name:'泳社',icon:'checkin'},
-    {id:'secret',name:'隐藏',icon:'question'}
-  ].map(t=>({...t,badge:achRows.filter(r=>(t.id==='all'||r.cat===t.id)&&r.state==='claim').length})),
-  tab:'all',
-  done:ACH.reduce((a,r)=>a+Math.max(0,r[5].filter(g=>r[7]>=g).length-(PENDING[r[0]]||0)),0),
-  total:ACH.reduce((a,r)=>a+r[5].length,0),
-  claimTotal:{kind:'coin',amount:achRows.filter(r=>r.state==='claim').reduce((a,r)=>a+r.reward.amount,0)},
-  rows:achRows
-};
+const achClub=createClub({now:()=>now,random:()=>.42,showAd:()=>false,load:()=>({
+  v:VERSION,hand:'female',day,tickets:3,coins:3460,level:{xp:2100,claimed:4},
+  stats:{all:{meters:4312,visits:12,seconds:1860,longest:195,sessionMeters:1312,days:9,streak:4,chain:32,turns:52,
+    speed:2.4,'fastest:sunset':19.4,'fastest:baths':38.2,glide:7.5,perfect:214,breaths:8,
+    'sessionMeters:sunset':1250,'sessionMeters:rain':480,'meters:sunset':2140,'meters:rain':480,
+    coins:3460,chests:22,dailyTasks:31,rainFloat:30},day:{meters:512,visits:3}},
+  shop:{owned:{coral_cord:1,jade_ring:1,tide_chain:1,dive_basic:1,nail_tea:1},equipped:{band:'coral_cord',nail:'nail_nude'}},
+  achievements:{meters:{tier:3,claimed:3},seconds:{tier:3,claimed:2},chain:{tier:3,claimed:2},sessionMeters:{tier:4,claimed:3},
+    coins:{tier:3,claimed:2},fastest_sunset:{tier:2,claimed:1},rainFloat:{tier:1,claimed:0}}
+})});
+export const achievements=M.achievements(achClub);
 
 // ——— 6. 每日 / 每周任务 ———
 // Include the longest venue and activity goals using real rewards, swaps and units.
@@ -188,10 +125,10 @@ export const swimmer={
 
 // ——— 9. 暂停 / 设置 / 弹出 ———
 export const pause={
-  venue:{id:'sunset',name:'落日湾'},
+  venue:{id:'sunset',name:'落日湾',loop:false},
   canSwitch:true,camera:true,distance:128,laps:5,coins:26,seconds:214,
   task:{name:'每日 · 游满 200 m',value:128,goal:200},
-  trial:false                    // 试游中不显示离馆结算
+  zen:false,trial:false,race:'',invite:'',breast:false,guide:false,preview:false
 };
 // music / ambient 是音量 0–100，但只有开和关两态（界面画成开关）；canVibrate 设备支不支持震动；
 // qualities 为空没有画质行；version / playerId 为空不写；links 可选（模型现在不给）
@@ -223,8 +160,8 @@ export const refill=M.topup(createClub({now:()=>now,showAd:()=>false,load:()=>({
 export const topup={
   kind:'coin',
   offers:[
-    {id:'free_chest',ad:true,reward:{kind:'coin',amount:20},left:3,max:4,note:'今天还可以领 3 次 · 随机 100–140 枚'},
-    {id:'tickets',ad:true,reward:{kind:'ticket',amount:3},left:1,max:6,note:'今天还可以领 1 次'}
+    {id:'free_chest',ad:true,reward:{kind:'coin',amount:100},left:5,max:7,note:'今天还可以领 5 次 · 随机 100–140 枚'},
+    {id:'tickets',ad:true,reward:{kind:'ticket',amount:3},left:3,max:5,note:'今天还可以领 3 次'}
   ]
 };
 // 加载中（progress 可选，0–1）和载入失败

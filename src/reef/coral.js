@@ -3,7 +3,7 @@
 const {FAUNA}=require('../swim-state.js');
 const {R,ground}=require('./terrain.js');
 const {builder,tone,times,ring,plus,TAU,sequence}=require('./geometry.js');
-const {sin,cos,PI,abs}=Math;
+const {sin,cos,PI}=Math;
 const COUNT=12;
 const palette=[0xe74227,0xff7140,0x9050aa,0xedef9f,0xf0a72a,0xff879e,0x3d98ad];
 function garden(T,slot){

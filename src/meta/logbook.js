@@ -27,7 +27,8 @@ function logbook(state,read){
   }
   function next(previous,today){
     const row=previous!=null&&current(previous);
-    state.past=state.past.filter(r=>r.day>=today-6&&r.day<previous);
+    const cutoff=previous??today;
+    state.past=state.past.filter(r=>r.day>=today-6&&r.day<cutoff);
     if(row&&row.metres&&previous>=today-6)state.past.push(row);
     state.claimed=false;
   }

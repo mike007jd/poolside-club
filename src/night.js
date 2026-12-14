@@ -13,7 +13,7 @@ float nightStars(vec2 coord,float count,float threshold){
 `;
 const sky=stars+`
 vec3 eveningSky(vec3 ray,vec3 original,vec2 ripple,float sea){
-  vec2 polar=vec2(atan(ray.x,-ray.z),asin(ray.y));
+  vec2 polar=vec2(atan(ray.x,-ray.z),asin(clamp(ray.y,-1.,1.)));
   float rise=max(0.,ray.y);
   float mountain=1.-smoothstep(.5,.74,dot(original,vec3(.21,.66,.13)));
   mountain*=1.-smoothstep(.019,.097,rise);
@@ -66,12 +66,14 @@ const lighting=`
 const vertex=`
 precision highp float;
 uniform mat4 viewMatrix,projectionMatrix;
-uniform float now;
+uniform vec3 eye;
+uniform float now,mirror;
 attribute vec3 position;
 attribute vec4 light;
 varying vec2 uv;
 varying vec2 mode;
 void main(){
+  if(mirror>.5&&eye.y>=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
   float j=position.z;
   uv=position.xy;
   vec3 p=light.xyz;

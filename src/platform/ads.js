@@ -16,7 +16,7 @@ const PLAY_MS=180000;     // 广告开始播放后，宿主一直不回调时的
 const TAP_LOAD_MS=20000;  // tap：show（含失败后 load 再 show）到真正弹出的上限
 
 function errorCode(err){
-  const code=Number(err?.errCode??err?.errno);
+  const code=Number(err?.errCode||err?.errno);
   return Number.isSafeInteger(code)?code:0;
 }
 // 审核、停用及无填充不是素材尚未就绪，无需立刻重复请求。
@@ -47,26 +47,43 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
     tapSlot=s;
     return s;
   }
-  function tapShow({finish,arm,settled,shown}){
+  function tapShow({finish,arm,settled,shown,cleanup}){
     const s=slot(),ad=s.ad;
     if(s.req)return finish(false);
     const req={shown:false,expired:false};
     s.req=req;
     // 广告弹出后玩家又点到了游戏画面：广告已不在最上层，按没看完放开游戏（slot 仍等真正的关闭）。
     const touch=e=>{if(req.shown&&own(e&&e.target))finish(false,'interrupted');};
+    cleanup(()=>win.removeEventListener('pointerdown',touch,true));
     function release(ok,reason='error',err){
       if(s.req===req){s.req=null;win.removeEventListener('pointerdown',touch,true);}
       const code=errorCode(err);
       finish(ok,reason==='error'&&code===1004?'no_fill':reason,code);
     }
+    let inShow=false,retrying=false,showErr=null,deferredErr=null;
     req.close=res=>release(req.shown&&res?.isEnded===true,'incomplete');
-    // 宿主可能只触发 onError，不结束 show() 的 Promise。
-    req.error=err=>release(false,'error',err);
+    // 宿主可能只触发 onError，不结束 show() 的 Promise；但也可能在首次 show() 拒约前同步触发非致命 onError。
+    req.error=err=>{
+      if(retrying&&err&&err===showErr)return;
+      if(inShow&&typeof ad.load==='function'&&!terminalTapError(errorCode(err))){deferredErr=err;return;}
+      release(false,'error',err);
+    };
     arm(TAP_LOAD_MS,()=>{req.expired=true;release(false,'timeout');});
     (async()=>{
-      try{await ad.show();}
+      try{
+        inShow=true;
+        const first=ad.show();
+        inShow=false;
+        if(deferredErr){
+          const err=deferredErr;deferredErr=null;
+          Promise.resolve().then(()=>Promise.resolve()).then(()=>{if(!retrying&&!req.shown&&!settled())release(false,'error',err);});
+        }
+        await first;
+      }
       catch(err){
+        inShow=false;
         if(typeof ad.load!=='function'||settled()||blocked()||terminalTapError(errorCode(err)))return release(false,'error',err);
+        retrying=true;showErr=err;
         await ad.load();
         if(settled()||blocked())return release(false,'interrupted');
         await ad.show();
@@ -94,10 +111,11 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
     const mark=(step,code=0)=>{if(via==='tap')try{event('ad',{placement,step,code});}catch(_){} };
     mark('request');
     return new Promise(resolve=>{
-      let done=false,timer=0;
+      let done=false,timer=0,onDone=null;
       function finish(ok,reason='error',code=0){
         if(done)return;
         done=true;win.clearTimeout(timer);busy=false;cancel=null;
+        if(onDone){const fn=onDone;onDone=null;fn();}
         const paid=!!ok&&!closed();
         lastFailure=paid?'':closed()?'interrupted':reason;
         mark(paid?'complete':lastFailure,code);
@@ -114,7 +132,7 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
             host.showRewarded({placement,onRewarded:()=>finish(true),onClose:()=>finish(false,'incomplete'),onError:cancel});
           if(run&&typeof run.catch==='function')run.catch(cancel);
         }else if(via==='tap'){
-          tapShow({finish,arm,settled:()=>done,shown:()=>mark('shown')});
+          tapShow({finish,arm,settled:()=>done,shown:()=>mark('shown'),cleanup:fn=>{onDone=fn;}});
         }else if(interstitial){
           arm(BREAK_START_MS);
           win.adBreak({type:'next',name:placement,

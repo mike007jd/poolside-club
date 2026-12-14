@@ -6,7 +6,7 @@ const {BAY,GARDEN,CANYON,REEF}=require('../src/venues.js');
 // Real pool loader with an isolated browser surface. No GPU or network needed.
 module.exports=async function verify(){
   const {js}=await script("module.exports=require('./platform/pool.js');",{globalName:'pool'});
-  for(const mode of ['world','hands','crossing','late']){
+  for(const mode of ['world','hands','crossing','late','mineral']){
     const calls={},marks=[],disposed=[],frames=[];
     let textures,release;
     const pending=new Promise(resolve=>release=resolve);
@@ -22,13 +22,14 @@ module.exports=async function verify(){
     };
     const win={PoolWorld:mode==='world'?undefined:runtime};
     const {createPool}=vm.runInNewContext(js+';pool',{
-      console,window:win,setTimeout,clearTimeout,URLSearchParams,performance:{mark:name=>marks.push(name)},
+      console:mode==='mineral'?{warn(){}}:console,window:win,setTimeout,clearTimeout,URLSearchParams,performance:{mark:name=>marks.push(name)},
       document:{createElement:()=>({remove(){}}),head:{appendChild:s=>s.onerror()}},
       createImageBitmap:async key=>({key,close(){disposed.push(key);}})
     });
     async function data(key){
       calls[key]=(calls[key]||0)+1;
       if(mode==='hands'&&key==='hands_female'&&calls[key]===1)throw Error('interrupted');
+      if(mode==='mineral'&&(key==='mineral'||key==='bay')&&calls[key]===1)throw Error('offline');
       if(mode==='crossing'&&key==='low_loggia')await pending;
       return key;
     }
@@ -45,6 +46,13 @@ module.exports=async function verify(){
     release();
     await Promise.all([trip,work]);
     if(mode==='late')await view.prepare(BAY,false);
+    if(mode==='mineral'){
+      assert.equal(textures.bay.image.key,'low_bay');
+      await view.prepare(BAY,false);
+      assert.equal(textures.bay.image.key,'bay');
+      view.destroy();
+      continue;
+    }
     for(const key of ['wave','finish','loggia','bay','pores','dermis','mineral']){
       assert.equal(textures[key].image.key,key);
       assert.equal(calls[key],1,key);

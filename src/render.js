@@ -59,8 +59,8 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     mirror:0,solar:solar.texture,baseMap:baseMap.texture,mirrorMap:mirrorMap.texture,mainMap:mainMap.texture,
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,halation:halation.texture,px:new T.Vector2(),
     beacon:vec(),sweep:vec(),reefShade:new T.Vector4(),breakers:Array.from({length:4},()=>new T.Vector4()),
-    droplets:Array.from({length:16},()=>new T.Vector4()),motion:new T.Vector4(),
-    waterMap,fieldInfo:vec(),fish:0,fishBeat:0,night:0,wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,reef:0,reefRadius:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,opened:0,
+    droplets:Array.from({length:16},()=>new T.Vector4()),speed:0,
+    waterMap,fieldInfo:vec(),fish:0,fishBeat:0,night:0,wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,reef:0,reefRadius:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,
     bones:null,bandWidth:1,stepUV:new T.Vector2(),first:1,source:mainMap.texture,
     complexion:new T.Vector4(),lacquer:new T.Vector4(),sheen:new T.Vector4(),albedo:blank,tone:vec(),tint:vec(1,1,1),
     alloy:Array.from({length:8},()=>new T.Vector4())
@@ -80,19 +80,21 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
   sky.depthWrite=false;
   const [water,blur,post]=[S.waterFrag,S.softFrag,S.postFrag].map(f=>mat(S.triVert,f,false));
   const copy=mat(S.triVert,S.copyFrag,false);
-  const fsGeom=new T.BufferGeometry();
+  const fsGeom=new T.BufferGeometry(),emptyGeom=new T.BufferGeometry();
   fsGeom.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
   const tri=new T.Mesh(fsGeom,sky);tri.frustumCulled=false;screen.add(tri);
   const add=geo=>{const obj=new T.Mesh(geo,tiles);scene.add(obj);return obj;};
   const surfaces=[tiles];
-  let venue=null,architecture=[],trimRoom=null,reef;
+  let venue=null,architecture=[],trimRoom=null,reef,reefTask=null,solarNight=-1;
   async function prepareReef(){
-    if(!reef&&!disposed)reef=await createReef(T,mat,S,()=>disposed);
+    if(reef||disposed)return;
+    reefTask??=createReef(T,mat,S,()=>disposed).then(r=>{if(r&&!disposed)reef=r;},e=>{reefTask=null;throw e;});
+    await reefTask;
   }
   function useVenue(s){
     if(venue===s.venue)return;
     for(const mesh of architecture){scene.remove(mesh);mesh.geometry.dispose();}
-    venue=s.venue;trimRoom=null;
+    venue=s.venue;trimRoom=null;solarNight=-1;
     for(const id of ['station','lake','canyon','reef'])unis[id].value=s[id]?1:0;
     unis.rockMap.value=s.canyon?textures.strata:s.lake||s.reef?textures.gneiss:stoneMap;
     if(s.reef){reef.bake(renderer,solar,camera);architecture=[];}
@@ -115,8 +117,11 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     unis.baths.value=s.baths?1:0;
     unis.bounce.value=s.baths?textures.vault:s.rain?textures.court:textures.loggia;
     unis.horizon.value=s.rain?textures.grove:textures.bay;
-    data.sun.set(...(s.station?[.24,.81,-.52]:s.lake?[.48,.67,-.53]:s.canyon?[.098,.255,-.96]:s.baths?[1,.218,-.143]:s.rain?[-.29,.54,-.82]:SUN)).normalize();
-    if(!s.baths&&!s.lake&&!s.station&&!s.reef)bakeShadow();
+    const night=(s.reef?s.club.ledger.tide:venue.id===BAY.id&&s.club.ledger.night)?1:0;
+    unis.night.value=night;
+    if(venue.id===BAY.id)data.sun.copy(night?BAY_NIGHT:BAY_DAY);
+    else data.sun.set(...(s.station?[.24,.81,-.52]:s.lake?[.48,.67,-.53]:s.canyon?[.098,.255,-.96]:s.baths?[1,.218,-.143]:s.rain?[-.29,.54,-.82]:SUN)).normalize();
+    if(!s.baths&&!s.lake&&!s.station&&!s.reef){bakeShadow();solarNight=night;}
   }
   function bakeShadow(){
     scene.overrideMaterial=shadow;
@@ -128,14 +133,14 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
   // in the scene and only the chosen pair is drawn. The skin tone and the lacquer are uniforms,
   // so they switch at run time.
   const swimmers={},armView=frustum();
-  let handId='male';
+  let handId='male',skinMat=null;
   // What the wrists wear (setWear): the procedural band variant, and the band and watch models by id.
   const wear={gear:0,band:'',watch:''};
   function prepareSwimmer(source,id='male'){
     if(swimmers[id])return;
     // Every hand (art/scan.cjs) carries its own colour texture and a nail chart: only its material
     // compiles those inputs. The scene (including legs) keeps the original ones.
-    const skin=mat('#define HAND\n'+S.roomVert(true),S.roomFrag(true));
+    const skin=skinMat??=mat('#define HAND\n'+S.roomVert(true),S.roomFrag(true));
     const paint=colourMap(source.albedo,source.tone),tone=vec(...source.tone),tint=vec(...source.tint);
     const meshes=[],worn=[];
     const rig=require('./swimmer.js').makeSwimmer(T,(g,palette)=>{
@@ -149,7 +154,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
       };
       // A wrist model rides the same forearm bone as the skin under it (art/gear.cjs) and is drawn with the
       // arm's material: same light, water and contact shadow. Band on the left arm, watch on the right.
-      const piece=new T.Mesh(new T.BufferGeometry(),skin);
+      const piece=new T.Mesh(emptyGeom,skin);
       piece.frustumCulled=false;piece.visible=false;
       piece.onBeforeRender=(renderer,scene,camera,geometry,material)=>{
         const g=gears[piece.userData.id];
@@ -186,7 +191,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
       shapes[type]=g;
     }
     const alloy=Array.from({length:8},(_,i)=>new T.Vector4(...source.alloy.slice(4*i,4*i+4)));
-    gears[id]={shapes,alloy,slot:source.slot,paint:colourMap(source.albedo,[.5,.5,.5])};
+    gears[id]={shapes,alloy,paint:colourMap(source.albedo,[.5,.5,.5])};
     dressWrists();
   }
   // gear: procedural band variant (0 deep weave, 1 coral cord); band / watch: model ids, '' for none.
@@ -311,7 +316,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     const gallery=2*Math.atan(18/GALLERY_CAMERA[venue?.id||BAY.id].span/camera.aspect)*180/Math.PI;
     const fov=baseFov+4.32*burst+(gallery-baseFov)*arrival;
     const next=zoom===1?fov:360/Math.PI*Math.atan(Math.tan(fov*Math.PI/360)/zoom);
-    if(camera.fov===next&&data.lens.x===camera.aspect*data.lens.y)return;
+    if(data.lens.y>0&&camera.fov===next&&data.lens.x===camera.aspect*data.lens.y)return;
     camera.fov=next;
     camera.updateProjectionMatrix();
     const th=Math.tan(camera.fov*Math.PI/360);
@@ -365,9 +370,10 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
   function restore(){
     // Render targets have lost their contents, including the static venue shadow.
     renderer.autoClear=false;renderer.setClearColor(0,0);
-    revision=-1;venue=null;invalidate();
+    revision=-1;venue=null;solarNight=-1;invalidate();
   }
   function draw(s){
+    if(!W||!H||(s.reef&&!reef))return;
     if(s.fitting)s=fittingView(s);
     const gallery=s.stage==='gallery';
     // A paused pool does not change: one frame is enough.
@@ -378,8 +384,10 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     unis.mineral.value=textures.mineral.image?textures.mineral:stoneMap;
     useVenue(s);
     unis.night.value=(s.reef?s.club.ledger.tide:venue.id===BAY.id&&s.club.ledger.night)?1:0;
-    if(venue.id===BAY.id)data.sun.copy(unis.night.value?BAY_NIGHT:BAY_DAY);
-    unis.opened.value=1;
+    if(venue.id===BAY.id){
+      data.sun.copy(unis.night.value?BAY_NIGHT:BAY_DAY);
+      if(solarNight!==unis.night.value){bakeShadow();solarNight=unis.night.value;}
+    }
     unis.gear.value=wear.gear;
     unis.bandWidth.value=[1,.68][wear.gear];
     unis.eventAge.value=s.time-s.sceneAt;
@@ -412,7 +420,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     }
     unis.glint.value=s.glint;
     unis.wash.value=Math.min(5,s.time-s.emerged);
-    data.motion.set(s.speed,s.roll,s.breathe,s.dive);
+    unis.speed.value=s.speed;
     const hasSpray=droplets(field.particles);
     glinting=glints.update(s);
     following=swimmersBelow.update(s,unis);
@@ -432,7 +440,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     quad(water,mainMap);
     if(hasSpray||rain.visible){
       // The first blur target is a temporary refraction buffer until bloom.
-      quad(copy,soft);
+      if(hasSpray)quad(copy,soft);
       renderer.setRenderTarget(mainMap);renderer.render(spray,camera);
     }
     unis.source.value=mainMap.texture;unis.first.value=1;
@@ -448,7 +456,7 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
   function destroy(){
     disposed=true;
     for(const row of [...Object.values(swimmers),...Object.values(gears)])row.paint.map.image?.close?.();
-    for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...Object.values(textures),fsGeom,...mats,blank,...Object.values(swimmers).map(s=>s.paint.map),...Object.values(gears).flatMap(g=>[g.paint.map,...Object.values(g.shapes)])])x.dispose();
+    for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...Object.values(textures),fsGeom,emptyGeom,...mats,blank,...Object.values(swimmers).map(s=>s.paint.map),...Object.values(gears).flatMap(g=>[g.paint.map,...Object.values(g.shapes)])])x.dispose();
     for(const layer of [scene,arms,spray])layer.traverse(obj=>{if(obj.geometry)obj.geometry.dispose();});
     for(const tex of Object.values(textures))if(tex.image&&tex.image.close)tex.image.close();
     reef?.dispose();glints.dispose();swimmersBelow.dispose();lanterns.dispose();regatta.dispose();renderer.dispose();

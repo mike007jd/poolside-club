@@ -40,16 +40,18 @@ function breaker(s,gap,j,radius,out={}){
   return out;
 }
 function observe(s,oldLap,emit,track,discover){
-  if(!s.reef||s.race||s.mode!=='swim')return;
-  if(s.lengths!==oldLap){s.seen=[];s.turtleAt=-1;s.sighting=null;}
-  if(s.turtleAt<0&&s.depth>.05)s.turtleAt=s.time;
-  if(s.depth>.65&&s.sceneLength!==s.lengths){
-    s.dove=true;discover();
-    if(s.lengths===0&&s.advance<40)emit('humpback',.55);
+  if(!s.reef||s.mode!=='swim')return;
+  if(!s.race){
+    if(s.lengths!==oldLap){s.seen=[];s.turtleAt=-1;s.sighting=null;}
+    if(s.turtleAt<0&&s.depth>.05)s.turtleAt=s.time;
+    if(s.depth>.65&&s.sceneLength!==s.lengths){
+      s.dove=true;discover();
+      if(s.lengths===0&&s.advance<40)emit('humpback',.55);
+    }
   }
   for(const f of FAUNA){
     const gap=f.at-s.advance;
-    if(f.id==='whale'&&gap<24&&gap>0&&s.whaleLap!==s.lengths){
+    if(!s.race&&f.id==='whale'&&gap<24&&gap>0&&s.whaleLap!==s.lengths){
       s.whaleLap=s.lengths;s.whaleAt=s.time;emit('humpback',s.depth>.4?1:.73,.88);
     }
     if(f.id==='dolphin'&&gap<=14&&gap>0){
@@ -64,7 +66,7 @@ function observe(s,oldLap,emit,track,discover){
       const cycle=Math.floor((s.time-s.dolphinAt+2.84)/4.4);
       if(cycle>0&&cycle!==s.breachAt){s.breachAt=cycle;emit('breach',.57);}
     }
-    if(gap>f.near||gap<.2||s.seen.includes(f.id))continue;
+    if(s.race||gap>f.near||gap<.2||s.seen.includes(f.id))continue;
     if(f.surface?s.depth>.25||jump(s,0).y<-.19&&jump(s,1).y<-.19:s.depth<.67)continue;
     s.seen.push(f.id);
     const added=track('sighting',{seen:s.seen});

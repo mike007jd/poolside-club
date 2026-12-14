@@ -3,11 +3,10 @@
 .house-counter,.page-picture,.place-cover{position:relative;background-position:center;background-size:cover;border-radius:.65rem;display:flex;overflow:hidden;text-shadow:var(--ts)}
 .house-counter{flex:0 0 35%;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding:1.7rem;gap:1rem}
 .house-counter .btn{width:100%;text-shadow:none}
-.house-brand{display:flex;flex-direction:column-reverse;gap:.35rem}
+.house-brand{position:relative;display:flex;flex-direction:column-reverse;align-items:flex-start;gap:.35rem;min-height:4.4rem;text-shadow:var(--ts)}
 .house-cash{width:100%;display:flex;gap:.65rem;align-items:center;font-size:2rem;margin-bottom:auto}
 .house-brand span{font-size:2.8rem;font-weight:850;letter-spacing:.23rem}
 .house-brand small{font-size:1.3rem}
-.house-brand{position:relative;align-items:flex-start;min-height:4.4rem;text-shadow:var(--ts)}
 .house-brand .ic{font-size:.67em}
 
 /* 营业台，左边的两个累计值各自通往对应的榜单。 */
@@ -81,7 +80,7 @@
 .day-reward .btn-sm:after{left:0;right:0}
 .day-foot .tap[data-act="voyages"]{color:var(--acc);font-weight:700}
 .day-foot .tap[data-act="voyages"] .ic{font-size:1.6rem}
-@media(max-aspect-ratio:16/9){
+@media(max-aspect-ratio:17/9){
   .day-wrap{gap:.5rem 1.24rem;grid-template-columns:26% minmax(0,1fr)}
   .day-cover{padding:.65rem 1.12rem .2rem}
   .day-option .guest-av{flex-basis:3.95rem}
@@ -116,7 +115,7 @@
 .guide-2{background-image:url(img/guide-2.webp);background-size:auto 132%}
 .guide-3{background-image:url(img/guide-3.webp)}
 .guide-4{background-image:url(img/guide-4.webp);width:11rem;height:100%}
-@media(max-aspect-ratio:16/9){
+@media(max-aspect-ratio:17/9){
   .trip-cards{gap:.82rem}
   .trip-card{padding:.94rem}
   .trip-name b,.trip-foot b{font-size:1.56rem}
@@ -134,7 +133,7 @@
 .guest-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:.19rem;align-items:stretch;justify-content:center}
 .guest-head{display:flex;align-items:center;gap:.8rem;line-height:1.1}
 .guest-head b{font-size:1.5rem}
-.guest-head span{color:#ffd58d;font-size:1.05rem}
+.guest-head span{color:var(--gold);font-size:1.05rem}
 .guest-head small{font-size:1.2rem;color:var(--tx2)}
 .guest-ask{font-size:1.2rem;color:var(--tx2);line-height:1.4}
 .guest-goal{display:flex;gap:.4rem;align-items:center;font-size:1.17rem;line-height:1.45rem;white-space:nowrap}
@@ -169,8 +168,7 @@
 .page-pick i:first-child{align-self:stretch;background:center/cover;width:31%;flex:none}
 .page-act{display:flex;gap:.65rem;margin-top:.7rem}
 .page-act .btn{flex:1;padding:0 .9rem;min-width:0;font-size:1.4rem}
-.photo-bg{position:absolute;inset:0;background-position:center;background-size:cover}
-.full-card .ibtn{position:absolute;top:1.3rem;left:calc(var(--sl) + 1.5rem);background:var(--plate2)}
+.photo-bg{position:absolute;left:0;top:0;right:0;bottom:0;background-position:center;background-size:cover}
 .full-card section{position:absolute;left:calc(var(--sl) + 3.4rem);bottom:calc(var(--sb) + 2.5rem);max-width:58rem;display:flex;
   flex-direction:column;gap:1rem;color:white;text-shadow:var(--ts)}
 .full-card small{font-size:1.3rem;font-weight:600;letter-spacing:.15rem}
@@ -214,8 +212,8 @@
 .photo-note{color:var(--tx2);font-size:1.25rem}
 .empty-photos{margin:auto;display:flex;flex-direction:column;align-items:center;gap:1.5rem;font-size:1.5rem;color:var(--txs)}
 .empty-photos .ic{font-size:4rem}
-.print{background:#070d12}
-.print-toggle{position:absolute;inset:max(60px,7rem) 0 0;cursor:zoom-in}
+.print{background:var(--ink)}
+.print-toggle{position:absolute;top:max(60px,7rem,calc(var(--capy) + .8rem));left:0;right:0;bottom:0;cursor:zoom-in}
 .print-actions{bottom:calc(var(--sb) + 1.4rem);right:calc(var(--sr) + 1.6rem)}
 
 /* 次日来信 */
@@ -275,7 +273,7 @@
 .log-day i{display:block;background:rgba(209,230,242,.53);border-radius:.28rem .28rem 0 0}
 .log-day.on i{background:white}
 .log-day small{position:relative;font-size:1.11rem;line-height:1.3;color:var(--txs)}
-.log-day small i.dot{position:absolute;right:-.82rem;top:-.13rem;background:var(--acc);border-radius:50%;min-width:0;width:.58rem;height:.58rem;box-shadow:none}
+.log-day small i.dot{position:absolute;right:-.82rem;top:-.13rem;background:var(--red);border-radius:50%;min-width:0;width:.58rem;height:.58rem;box-shadow:none}
 .log-foot{justify-content:space-between;padding:.75rem .38rem 0;border-top:.1rem solid var(--line);gap:1.4rem;min-height:7.3rem}
 .log-plan{flex:1;gap:1rem}
 .log-photo .log-date{white-space:nowrap}

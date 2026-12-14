@@ -17,7 +17,7 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
 
 .pc{
   --ink:#070d12;--bg-rgb:7,13,18;--shade-rgb:0,10,16;--ts-rgb:0,8,14;
-  --acc-rgb:214,245,58;--acc:rgb(var(--acc-rgb));--acc-ink-rgb:18,26,4;--acc-ink:rgb(var(--acc-ink-rgb));--red:#ff4b3a;
+  --acc-rgb:214,245,58;--acc:rgb(var(--acc-rgb));--acc-ink-rgb:18,26,4;--acc-ink:rgb(var(--acc-ink-rgb));--red:#ff4b3a;--warn:#ff8f82;--gold:#ffd58d;
   --r5-rgb:255,185,56;
   --tx:#fff;--tx2:rgba(255,255,255,.68);--tx3:rgba(255,255,255,.42);--txs:rgba(255,255,255,.84);   /* --txs：压在 3D 画面上的次要文字，比面板里的 --tx2 实一些 */
   --veil:rgba(4,9,13,.5);--plate:rgba(var(--bg-rgb),.46);--plate2:rgba(var(--bg-rgb),.66);--face:rgba(255,255,255,.07);--face2:rgba(255,255,255,.13);--line:rgba(255,255,255,.16);
@@ -48,8 +48,6 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
 /* 整块面板打开时收起底层控件，蒙层后面只剩 3D 场景，不叠两层界面 */
 .pc.has-panel>.pc-layer[data-layer=base]{visibility:hidden}
 .scr{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none}
-/* 直接压在 3D 画面上的字 */
-.ol{color:#fff;text-shadow:var(--ts)}
 .n{font-family:var(--num);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:0}
 
 /* —— 图标 —— */
@@ -129,7 +127,7 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
 .btn:active:not(:disabled),.btn.is-press{transform:scale(.97);filter:brightness(.86)}
 .btn .ic{font-size:1.25em}
 .btn-plain{--bg:var(--face2);--fg:#fff;box-shadow:inset 0 0 0 .1rem rgba(255,255,255,.2)}
-.btn-danger{--bg:rgba(255,75,58,.14);--fg:#ff9486;box-shadow:inset 0 0 0 .1rem rgba(255,75,58,.55)}
+.btn-danger{--bg:rgba(255,75,58,.14);--fg:var(--warn);box-shadow:inset 0 0 0 .1rem rgba(255,75,58,.55)}
 .btn-off,.btn:disabled{--bg:var(--face);--fg:var(--tx3);box-shadow:none}
 .btn-sm{height:3.6rem;min-width:7rem;padding:0 1.1rem;font-size:1.4rem}
 .btn-sm::after{content:"";position:absolute;left:-.2rem;right:-.2rem;top:-.4rem;bottom:-.4rem}
@@ -166,7 +164,7 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
 
 /* —— 进度条：一根细线 —— */
 .bar{position:relative;display:block;height:.5rem;border-radius:.25rem;background:rgba(255,255,255,.2);overflow:hidden}
-.bar-fill{position:absolute;left:0;top:0;bottom:0;min-width:.3rem;border-radius:.25rem;background:#fff}
+.bar-fill{position:absolute;left:0;top:0;bottom:0;border-radius:.25rem;background:#fff}
 .bar-acc .bar-fill{background:var(--acc)}
 
 /* —— 稀有度：主色 --rc、底光 --rg。只用在一条细线、一个小菱形和标签文字上 —— */
@@ -188,7 +186,7 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
   padding:0 calc(var(--sr) + 1.6rem) var(--sb) calc(var(--sl) + 1.6rem);background:rgba(var(--bg-rgb),.95)}
 /* 能做背景模糊的机器上把底色调薄，让水景的颜色透一点进来 */
 @supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
-  .board,.dialog{-webkit-backdrop-filter:blur(2.4rem) saturate(1.15);backdrop-filter:blur(2.4rem) saturate(1.15);background:rgba(var(--bg-rgb),.8)}
+  .board,.dialog{-webkit-backdrop-filter:blur(1.6rem) saturate(1.12);backdrop-filter:blur(1.6rem) saturate(1.12);background:rgba(var(--bg-rgb),.82)}
 }
 .board-head{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;flex:none;height:5.6rem}
 @supports (width:max(1px,2px)){.board-head{height:max(5.6rem,calc(var(--capy) + .8rem))}}
@@ -243,8 +241,8 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
 @keyframes pc-shine{0%,35%{background-position:130% 0}100%{background-position:-40% 0}}
 @keyframes pc-toast{0%{transform:translateY(1.2rem);opacity:0}8%{transform:translateY(0);opacity:1}85%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-1rem)}}
 @keyframes pc-rise{0%{transform:translateY(.6rem);opacity:0}15%{transform:translateY(0);opacity:1}80%{opacity:1}100%{transform:translateY(-1.6rem);opacity:0}}
-/* 主操作的呼吸：一圈强调色向外散开，按钮本身不动 */
-@keyframes pc-ping{0%{box-shadow:0 0 0 0 rgba(var(--acc-rgb),.55)}70%,100%{box-shadow:0 0 0 1.1rem rgba(var(--acc-rgb),0)}}
+/* 主操作的呼吸：一圈强调色向外散开，仅做合成层 transform/opacity 动画，不触发主线程重绘 */
+@keyframes pc-ping{0%{transform:scale(1);opacity:.55}70%,100%{transform:scale(1.12,1.34);opacity:0}}
 @media (prefers-reduced-motion:reduce){
   .pc *,.pc *::before,.pc *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.01ms!important}
   /* 飘字和即时反馈的动画以淡出收尾，减弱动效时改为静止显示，由脚本定时移除 */

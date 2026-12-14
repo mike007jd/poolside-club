@@ -58,7 +58,7 @@ function podium(club,r,thumb){
   const daily=e.id==='daily';
   const gap=n=>scoreText(e.id,Math.abs(n))+(daily?' 分':' 秒');
   const delta=e.score-e.previous;
-  const status=!e.valid?e.expired?'已跨日，本场不计榜':'游满 10 米再计分':
+  const status=!e.valid?(e.expired?'已跨日，本场不计榜':r.meters>=10&&r.strokes<2?'至少划两下再计分':'游满 10 米再计分'):
     !e.previous?'首次完赛':delta===0?'追平纪录':(e.record?'刷新纪录  ':'距最佳  ')+gap(delta);
   const tier=e.target?.tier||e.tier+1;
   const next=e.valid&&course(e.id,e.day).targets[tier-1];
@@ -75,7 +75,7 @@ function podium(club,r,thumb){
     value:scoreText(e.id,e.score),unit:daily?'分':'秒',status,venue:venueInfo.name,photo:thumb(r.venue),
     metrics:daily?[[Math.floor(r.meters)+' m','里程'],[e.hits+' 次','追光'],[e.perfect+' 次','正中'],[e.maxCombo+' 连','最佳连击']]:
       [[r.strokes+' 划','总划数'],[r.speed.toFixed(2)+' m/s','峰值'],[r.chain+' 划','最长连划'],
-        e.id==='sprint'?[e.form?.kick===2?'完美':e.kicks?'成功':e.form?.kick===0?'偏早':'自动','蹬壁']:[(e.splits[9]/1000).toFixed(2)+' 秒','前 50 米']],
+        e.id==='sprint'?[e.form?.kick===2?'完美':e.kicks?'成功':e.form?.kick===0?'偏早':'自动','蹬壁']:[e.splits[9]?(e.splits[9]/1000).toFixed(2)+' 秒':'—','前 50 米']],
     coins:r.coins,xp:r.xp,ticket:r.ticket,prize:e.prize,milestone:e.milestone,first:e.first,stamps:e.stamps,stamped:e.stamped,
     ...(e.valid?returnGoal(club):{}),invitation,sponsor:club.offer('race_sponsor')?0:r.sponsor};
 }

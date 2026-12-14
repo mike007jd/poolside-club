@@ -1,7 +1,6 @@
 'use strict';
 // 泳中 HUD 的逐帧驱动：每帧算一次显示数据，和上一帧比，变了才动界面，不每帧重建 DOM。
-//   数字和表针（里程、速度、划频、连划、体力）→ screens.updateHud(node, d)
-//   挡位、趟次、金币、任务进度                 → screens.patchHud(node, d)；界面层不能就地改时限速重建节点
+//   数字、刻度、挡位、趟次、金币、任务进度     → screens.updateHud(node, d) 单次就地更新
 //   场馆、任务条换了一条、操作提示出现或消失     → 重建节点（等正在播放的即时反馈播完）
 // 一次性事件（节奏完美、进入冲刺、岔气、水景、新纪录、金币入袋）靠计数和时间戳的变化检测，入水时取基准。
 // 新纪录要有上一次的成绩可比：一个馆头一趟的用时不算。
@@ -14,18 +13,17 @@ const HINT='左右交替轻点，或向下划水';
 const LIFE={achievement:3.2,record:2.6,coin:1.3,combo:1.35};
 function createHud({club,ui,screens,host={},sound={},model:M}){
   let lastCue=-1,hint='';
-  let node=null,shape='',coarse='',fine='',base=null,busyUntil=0,rebuildAt=0,task=null,taskAt=-1,rushedAt=0;
+  let node=null,shape='',fine='',base=null,busyUntil=0,task=null,taskAt=-1,rushedAt=0;
   const lanes={achievement:[],record:[],combo:[]},free={achievement:0,record:0,combo:0};
   const buzz=type=>{if(host.vibrate&&club.settings.vibrate)host.vibrate(type);};
   function reset(){
-    node=null;lastCue=-1;shape=coarse=fine='';base=null;busyUntil=rebuildAt=0;task=null;taskAt=-1;
+    node=null;lastCue=-1;shape=fine='';base=null;busyUntil=0;task=null;taskAt=-1;rushedAt=0;
     for(const k in lanes){lanes[k].length=0;free[k]=0;}
   }
   function mount(s,d){
     node=screens.renderHud(d);hint=d.hint;
     ui.show('base',node);
     screens.updateHud(node,d);
-    rebuildAt=s.clock+.5;
   }
   function play(s,f){
     if(!node)return;
@@ -97,29 +95,46 @@ function createHud({club,ui,screens,host={},sound={},model:M}){
     }
     pump(s);
   }
+  function initBase(s,session){
+    const p=s.pace;
+    base={perfects:p.perfects,sprints:p.sprints,windedAt:p.windedAt,rushedAt:p.rushedAt,sceneAt:s.sceneAt,
+      sighting:s.sighting?.at,gliding:s.mode==='turn'&&s.turn>2,
+      lengths:session.lengths,coins:session.coins,fastest:club.read('all.fastest:'+s.venue.id)??null,serial:s.arms.map(a=>a.serial)};
+  }
+  function haptics(s){
+    const p=s.pace,b=base;
+    if(p.sprints!==b.sprints){b.sprints=p.sprints;buzz('medium');}
+    if(p.windedAt!==b.windedAt){b.windedAt=p.windedAt;buzz('heavy');}
+    if(s.sighting&&b.sighting!==s.sighting.at){b.sighting=s.sighting.at;if(s.time-b.sighting<1)buzz('light');}
+    const gliding=s.mode==='turn'&&s.turn>2;
+    if(gliding&&!b.gliding)buzz('medium');
+    b.gliding=gliding;
+    for(let i=0;i<2;i++)if(s.arms[i].serial!==b.serial[i]){
+      b.serial[i]=s.arms[i].serial;
+      if(!s.scull||i===0)buzz('light');
+    }
+  }
   // 每帧调用一次（只在泳中）。
   function frame(s){
     const session=club.session();
     if(!session)return;
-    if(club.ledger.zen&&!s.race&&!club.preview){
-      if(!node){node=screens.renderZen();ui.show('base',node);}
-      return;
-    }
     const cue=s.race?.cue||(s.mode==='swim'&&s.scull?s.scull.cue:s.entry?.tap);
     if(cue&&cue.at!==lastCue){
       lastCue=cue.at;
       if(cue.kind!=='miss')buzz(cue.perfect||cue.grade===2?'heavy':'medium');
+    }
+    if(club.ledger.zen&&!s.race&&!club.preview){
+      if(!node){node=screens.renderZen();ui.show('base',node);}
+      if(!base)initBase(s,session);
+      haptics(s);
+      return;
     }
     if(s.race){
       const data=raceHud(s,session);
       if(!node){node=screens.renderRaceHud(data);ui.show('base',node);}
       screens.updateRaceHud?.(node,data);return;
     }
-    if(!base){
-      const p=s.pace;
-      base={perfects:p.perfects,sprints:p.sprints,windedAt:p.windedAt,rushedAt:p.rushedAt,sceneAt:s.sceneAt,gliding:false,
-        lengths:session.lengths,coins:session.coins,fastest:club.read('all.fastest:'+s.venue.id)??null,serial:s.arms.map(a=>a.serial)};
-    }
+    if(!base)initBase(s,session);
     // 任务进度两秒看两次就够，换成下一条任务要等反馈播完再重建。
     if(!club.preview&&(s.clock-taskAt>.5||s.clock<taskAt)){
       taskAt=s.clock;
@@ -136,16 +151,15 @@ function createHud({club,ui,screens,host={},sound={},model:M}){
     const d=M.hud(s,club,{session,task,hint:s.time-s.styleAt<2.3?help:s.reef?reefHint(s):s.mode==='idle'?help:''});
     // A diving instruction must go away as soon as the finger moves, even during a long achievement cue.
     if(node&&hint!==d.hint&&screens.updateHint)screens.updateHint(node,hint=d.hint);
-    const sig=[d.venue.id,d.task?d.task.name:'',s.mode==='idle'||!screens.updateHint?d.hint:''].join('|');
-    const steps=[d.speed.zone,d.pace.gearName,d.pace.winded,d.lap.index,Math.floor(d.lap.value),d.coins,d.task?d.task.value:''].join('|');
+    const sig=d.venue.id+'|'+(d.task?d.task.name:'')+'|'+(s.mode==='idle'||!screens.updateHint?d.hint:'');
+    const state=d.distance+'|'+d.lap.index+'|'+d.lap.value.toFixed(1)+'|'+d.speed.value.toFixed(1)+'|'+d.speed.best.toFixed(1)+'|'+
+      d.speed.spm+'|'+d.speed.zone+'|'+d.pace.gearName+'|'+d.pace.winded+'|'+d.pace.stamina.toFixed(2)+'|'+d.pace.rhythm.toFixed(2)+'|'+
+      d.combo+'|'+d.coins+'|'+(d.task?d.task.value:'');
     if(!node||(sig!==shape&&(s.clock>=busyUntil||!shape))){
-      mount(s,d);shape=sig;coarse=steps;fine='';
-    }else if(steps!==coarse){
-      if(screens.patchHud&&screens.patchHud(node,d))coarse=steps;
-      else if(s.clock>=rebuildAt&&s.clock>=busyUntil){mount(s,d);coarse=steps;fine='';}
+      mount(s,d);shape=sig;fine=state;
+    }else if(state!==fine){
+      fine=state;screens.updateHud(node,d);
     }
-    const value=[d.distance,d.lap.value.toFixed(1),d.speed.value.toFixed(1),d.speed.best.toFixed(1),d.speed.spm,d.combo,d.pace.stamina.toFixed(2)].join('|');
-    if(value!==fine){fine=value;screens.updateHud(node,d);}
     if(!club.preview&&screens.updateGuide){
       const mark=marker(s);
       // On the reef a long press deliberately skips the release beat to dive.
@@ -155,4 +169,4 @@ function createHud({club,ui,screens,host={},sound={},model:M}){
   }
   return {frame,notice,reset,get mounted(){return !!node;}};
 }
-module.exports={createHud,HINT};
+module.exports={createHud};

@@ -1,8 +1,8 @@
 import {el,esc} from '../dom.js';
 import {icon} from '../icons.js';
-import {board,btn,gain,returnLink} from '../parts.js';
+import {board,btn,gain,returnLink,scrim} from '../parts.js';
 
-const photo=url=>`background-image:linear-gradient(0deg,rgba(3,12,19,.93),rgba(3,12,19,.19) 95%),url('${esc(url)}')`;
+const photo=url=>scrim(url,'linear-gradient(0deg,rgba(3,12,19,.93),rgba(3,12,19,.19) 95%)');
 
 export function renderEvents(d){
   const e=d.selected;
@@ -43,7 +43,7 @@ export function renderPodium(d){
   <div class="finish-sheet">
     <div class="finish-scene" style="${photo(d.photo)}">
       <span class="finish-medal medal-${d.tier}">${d.medal?icon('medal')+d.medal:esc(d.venue)}${d.target?`<small>${esc(d.target)}</small>`:''}</span>
-      <b class="finish-time n">${esc(d.value)}<small>${d.unit}</small></b>
+      <b class="finish-time n">${esc(d.value)}${d.value!=='—'?`<small>${esc(d.unit)}</small>`:''}</b>
       <span class="finish-status">${esc(d.status)}</span>
       ${d.tip?`<span class="finish-tip">${esc(d.tip)}</span>`:''}
     </div>
@@ -66,7 +66,7 @@ export function renderReport(d){
     <div class="report-image" style="${photo(d.photo)}">
       <div class="report-top"><b>晴湾泳社</b><span class="n">${d.date}</span></div>
       <div class="report-title">${esc(d.title)}${d.medal?' · '+esc(d.medal):''}</div>
-      <b class="report-value n">${esc(d.score)}<small>${d.unit}</small></b>
+      <b class="report-value n">${esc(d.score)}${d.score!=='—'?`<small>${esc(d.unit)}</small>`:''}</b>
       ${log||nature||d.business?`<span class="report-sub">${esc(d.summary)}</span>`:''}
       <div class="report-bottom">${icon('stroke')}<b>${esc(d.player)}</b><span>${esc(d.venue)}</span></div>
     </div>

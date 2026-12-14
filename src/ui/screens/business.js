@@ -1,12 +1,12 @@
 import {el,esc,num,compact} from '../dom.js';
 import {icon} from '../icons.js';
-import {badge,bar,btn,board,gain} from '../parts.js';
+import {badge,bar,btn,board,gain,scrim} from '../parts.js';
 import {faceArt,gearArt} from '../art.js';
 
 function scoreboard(d){
   const link=(id,name,value)=>`<button class="tap shop-score" data-act="rank" data-arg="${id}">
     <span>${name} ${icon('rank')}</span><b class="n">${num(value)}</b></button>`;
-  return `<aside class="day-cover" style="background-image:linear-gradient(0deg,#04131ff5,#06273533 60%,#0216238c),url('${esc(d.photo)}')">
+  return `<aside class="day-cover" style="${scrim(d.photo,'linear-gradient(0deg,#04131ff5,#06273533 60%,#0216238c)')}">
     <div class="day-balance">${icon('coin')}<b class="n">${compact(d.wallet.coins)}</b>
       <button class="tap day-buddy" data-act="voyages">泳伴 ${d.voyage?badge(true):icon('next')}</button></div>
     ${d.receipt?`<span class="day-receipt" role="status">${esc(d.receipt)}</span>`:''}
@@ -23,16 +23,16 @@ function giftRail(d){
       <div>${gearArt(g)}</div><b>${esc(g.name)}</b></div>`;
   }).join('');
   const reward=d.opening;
-  const title=reward?(reward.refund?'已有同款，折合':reward.item?d.gifts[d.stamps].name:'营业回礼')+' +'+reward.coins+' 金币':
+  const title=reward?(reward.refund?'已有同款，折合':reward.item?d.gifts[d.stamps].name:'营业回礼')+' +'+num(reward.coins)+' 金币':
     d.gift?d.stamps>=d.gifts.length?'今日已领 · 明天再来':'明日开业礼 · '+d.gifts[d.stamps].name:
-    d.available?'接一笔订单即可领取':'再游 '+d.until+' 米，接首单领礼物';
+    d.available?'接一笔订单即可领取':'再游 '+num(d.until)+' 米，接首单领礼物';
   const claim=(kind,r,ad)=>`<div class="day-claim">
     ${btn('领取',{act:'prize',arg:kind,kind:ad?'plain':'main',size:'sm'})}
-    ${ad?btn('广告加赠',{act:'extra',arg:kind,size:'sm',ad:kind===d.openingToken?'opening_gift':'service_goal',sub:gain('coin',r.bonus,'+')}):''}
+    ${ad?btn('视频加赠',{act:'extra',arg:kind,size:'sm',ad:kind===d.openingToken?'opening_gift':'service_goal',sub:gain('coin',r.bonus,'+')}):''}
   </div>`;
   const t=d.target;
   const rewardRow=t?`<div class="day-reward">
-    <div class="day-reward-copy"><b>${t.ready?'订单满 '+t.goal+' 人':'订单人数 '+d.served+' / '+t.goal} ${gain('coin',t.coins,'+')}</b>${bar(d.served,t.goal,{kind:'acc'})}</div>
+    <div class="day-reward-copy"><b>${t.ready?'订单满 '+num(t.goal)+' 人':'订单人数 '+num(d.served)+' / '+num(t.goal)} ${gain('coin',t.coins,'+')}</b>${bar(d.served,t.goal,{kind:'acc'})}</div>
     ${t.ready?claim(d.goalToken,t,d.match):btn(d.available?'去接单':'查看订单',{kind:'plain',size:'sm',act:'tab',arg:'orders'})}
   </div>`:`<div class="day-reward"><b>今日接待奖励已领完</b>${btn('继续经营',{act:'tab',arg:'orders',kind:'plain',size:'sm'})}</div>`;
   return `<div class="day-awards">
@@ -52,7 +52,7 @@ function showcase(d){
   const gap=g.price-d.wallet.coins;
   const next=gap<=0?btn('去商店购买',{act:'shop',arg:g.id,wide:true}):
     !g.wished?btn(d.wish?'更换心愿':'设为心愿',{act:'wish',arg:g.id,ic:'heart',wide:true}):
-    d.fund?btn('广告补贴',{ad:'wish_fund',act:'fund',arg:d.fund.token,wide:true,sub:gain('coin',d.fund.amount,'+')}):
+    d.fund?btn('视频补贴',{ad:'wish_fund',act:'fund',arg:d.fund.token,wide:true,sub:gain('coin',d.fund.amount,'+')}):
     d.available?btn('去接单',{act:'tab',arg:'orders',wide:true}):btn('游 50 米',{act:'swim',arg:'sprint',sub:'免券',wide:true});
   return `<div class="day-orders">
     <div class="day-intro"><b>心愿橱窗</b><small>${g.trying?'已试用，下次入水生效':'每天换款，心愿一直保留'}</small></div>
@@ -61,7 +61,7 @@ function showcase(d){
       <button class="tap" data-act="shop" data-arg="${esc(g.id)}">去商店 ${icon('next')}</button>
     </div>
     <div class="day-orders-cta">
-      ${g.trial?btn('广告试用一场',{ad:'try_on',act:'tryon',arg:g.id,wide:true,kind:'plain'}):''}
+      ${g.trial?btn('视频试用一场',{ad:'try_on',act:'tryon',arg:g.id,wide:true,kind:'plain'}):''}
       ${next}
     </div>
   </div>`;
@@ -76,7 +76,7 @@ function orders(d){
   </button>`;
   const actions=row.need?`<span>再游 ${num(row.need)} 米可接单</span>${btn(row.need>50?'游 100 米':'游 50 米',{act:'swim',arg:row.need>50?'lake':'sprint',sub:'免券'})}`:
     `${btn('直接接待',{act:'serve',arg:token,wide:true,sub:gain('coin',row.coins,'+')})}
-      ${d.sponsor?btn('看广告接待',{act:'sponsor',arg:token,kind:'plain',wide:true,ad:'booking_sponsor',sub:gain('coin',row.coins+row.bonus,'+')}):''}`;
+      ${d.sponsor?btn('看视频接待',{act:'sponsor',arg:token,kind:'plain',wide:true,ad:'booking_sponsor',sub:gain('coin',row.coins+row.bonus,'+')}):''}`;
   const opening=d.gifts[d.stamps];
   return `<div class="day-orders">
     <div class="day-intro"><b>待接待 ${num(d.available)} 位</b><small>每游 ${d.unit} 米，新增 1 位客人</small></div>
@@ -96,7 +96,7 @@ export function renderBusiness(d){
     `<span>每日零点更新客流和营业额</span>`;
   const tools=`<span class="htabs">${tabs.map(([id,label,due])=>`<button class="tap htab${d.tab===id?' on':''}" data-act="tab" data-arg="${id}">${label}${badge(!!due)}</button>`).join('')}</span>`;
   const body=`<div class="day-wrap">${scoreboard(d)}
-    <div class="day-content scroll">${d.tab==='gifts'?giftRail(d):d.tab==='wish'?showcase(d):orders(d)}</div>
+    <div class="day-content scroll" data-key="${esc(d.tab||'orders')}">${d.tab==='gifts'?giftRail(d):d.tab==='wish'?showcase(d):orders(d)}</div>
     <div class="day-foot">
       <button class="tap" data-act="quiet" aria-pressed="${d.quiet}"><i>${d.quiet?icon('check'):''}</i>不再自动弹出</button>
       ${foot}
@@ -110,12 +110,12 @@ export function renderVoyages(d){
     if(r.held)return btn('继续巡游',{act:'sail',arg:r.token,sub:'免券',wide:true});
     if(r.used)return btn('今日已游',{disabled:true,ic:'check',wide:true});
     if(!r.inDays)return r.need?
-      btn('去接单',{act:'desk',sub:'还差 '+r.need+' 人',wide:true}):
+      btn('去接单',{act:'desk',sub:'还差 '+num(r.need)+' 人',wide:true}):
       btn('免券巡游',{act:'sail',arg:r.token,wide:true});
-    if(r.sponsored)return btn('看广告巡游',{act:'sponsor',arg:r.token,ad:'voyage',kind:'plain',wide:true});
+    if(r.sponsored)return btn('看视频巡游',{act:'sponsor',arg:r.token,ad:'voyage',kind:'plain',wide:true});
     return btn(r.inDays===1?'明日轮换':'后天轮换',{disabled:true,wide:true});
   }
-  const cards=d.routes.map(r=>`<div class="trip-card" style="background-image:linear-gradient(180deg,#03192066,#07384e91 52%,#041723f2 83%),url('${esc(r.photo)}')">
+  const cards=d.routes.map(r=>`<div class="trip-card" style="${scrim(r.photo,'linear-gradient(180deg,#03192066,#07384e91 52%,#041723f2 83%)')}">
     <div class="trip-date">${r.held?'已留位':r.used?'已巡游':r.inDays===0?'今天免券':r.inDays===1?'明天免券':'后天免券'}
       ${r.stamped?`<span>${icon('check')} 已留印</span>`:''}</div>
     <i class="guide guide-${r.fish}"></i>

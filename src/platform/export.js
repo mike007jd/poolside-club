@@ -35,13 +35,15 @@ function saveJpeg(win,blob,name,src){
   try{
     if(win.tap&&shareFiles(win)){
       const files=[new win.File([blob],name,{type:'image/jpeg'})];
-      if(win.navigator.canShare({files}))return win.navigator.share({files}).then(()=>true,e=>e.name==='AbortError'?null:false);
+      if(win.navigator.canShare({files}))return win.navigator.share({files}).then(()=>true,e=>e?.name==='AbortError'?null:false);
     }
     if(win.tap)return false;
     const link=win.document.createElement('a');
     link.href=src||win.URL.createObjectURL(blob);link.download=name;
-    if(!src)setTimeout(()=>win.URL.revokeObjectURL(link.href),30000);
-    link.click();return true;
+    if(!src)(win.setTimeout||setTimeout)(()=>win.URL.revokeObjectURL(link.href),30000);
+    if(win.document.body?.appendChild){win.document.body.appendChild(link);link.click();link.remove?.();}
+    else link.click();
+    return true;
   }catch(_){return false;}
 }
 module.exports={saveJpeg,canSave};

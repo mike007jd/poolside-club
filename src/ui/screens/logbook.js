@@ -1,5 +1,5 @@
 import {el,esc,num,compact,clock,pct} from '../dom.js';
-import {board,btn,gain,badge,bar} from '../parts.js';
+import {board,btn,gain,badge,bar,scrim} from '../parts.js';
 import {icon} from '../icons.js';
 
 export function renderLogbook(d){
@@ -18,7 +18,7 @@ export function renderLogbook(d){
   const details=`<div class="log-title"><b>${label}</b> <span class="n">${num(r.metres)} / ${num(r.goal)} 米</span>${live&&!r.claimed&&!r.due?gain('coin',r.coins,'+'):''}</div>`;
   return el(board({cls:'logbook',title:'我的泳历',body:`
 <div class="log-wrap">
-  <section class="log-photo" style="background-image:linear-gradient(0deg,#031828e8,#07182c55 54%,#0003),url('${esc(d.photo)}')">
+  <section class="log-photo" style="${scrim(d.photo,'linear-gradient(0deg,#031828e8,#07182c55 54%,#0003)')}">
     <div class="log-date n">${d.date} ${d.multiple?btn('换照片',{act:'photo',kind:'plain',size:'sm',ic:'camera'}):''}</div>
     <h2>${empty?'今天去哪游':esc(d.place)}</h2>
     <strong class="n">${num(r.metres)} <small>米</small></strong>

@@ -6,7 +6,7 @@ const {gate,pulse,atWall}=require('./turn.js');
 const CYCLE=1.64,READY=1.28,BEAT=.62,GOOD=.2,PERFECT=.1,DRIVE=.84;
 function catchWater(s,id,emit,track){
   const b=s.scull,interval=s.time-b.at;
-  if(interval<READY||atWall(s))return false;
+  if(s.mode!=='swim'||interval<READY||atWall(s))return false;
   s.chain=interval<2.8?s.chain+1:1;
   s.pace.spm=s.chain>1?60/interval:0;
   b.at=s.time;b.grade=0;b.holding=id;b.kicked=false;b.cue=null;
@@ -41,7 +41,11 @@ function step(s,emit,track){
     p.rhythm=b.grade?Math.min(1,p.rhythm+b.grade/6):Math.max(0,p.rhythm-1/6);
     if(b.grade===2)track('glide');
     emit('whip',.7+.12*b.grade,.96+.04*b.grade);
-    for(const side of [-1,1])s.water.impulse(side*.29,s.z+s.heading*1.18,.21,.011,.13,side*.43,s.heading);
+    const depth=s.depth||0;
+    if(depth<.32){
+      const k=1-depth,sx=s.x||0;
+      for(const side of [-1,1])s.water.impulse(sx+side*.29,s.z+s.heading*1.18,.21,.011*k,.13*k,side*.43,s.heading);
+    }
   }
   b.step=t<.37?1:t<.55?2:t<.75?3:0;
   return 3.49*pulse((t-.062)/.354)+(5.36+1.98*b.grade)*pulse((age-DRIVE)/.4);

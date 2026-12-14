@@ -53,6 +53,10 @@ const WEEKLY=[
   task('w_strokes','本周划水 3000 次','strokes',3000,70,120)
 ];
 const POOLS={daily:DAILY,weekly:WEEKLY};
+const BY_ID={
+  daily:Object.fromEntries(DAILY.map(d=>[d.id,d])),
+  weekly:Object.fromEntries(WEEKLY.map(d=>[d.id,d]))
+};
 const CHESTS=[
   {at:20,reward:{coins:5}},
   {at:40,reward:{coins:5,xp:10}},
@@ -65,23 +69,24 @@ const CHEST_ITEMS={3:'lantern_cord',7:'reef_chrono'};
 const SUMMED=new Set(['meters','lengths','turns','breaths','notes','seconds','strokes','visits','buys','equips','dailyTasks','kicks','glides','hits','finishes']);
 function normalize(raw){
   const o=obj(raw);
-  const slot=(s,pool)=>{
-    const t=obj(s),def=pool.find(d=>d.id===t.id);
+  const slot=(s,byId)=>{
+    const t=obj(s),def=Object.prototype.hasOwnProperty.call(byId,t.id)?byId[t.id]:null;
     if(!def||(def.venue&&!VENUE[t.venue]))return null;
-    return {id:t.id,venue:def.venue?t.venue:def.place||null,base:num(t.base),done:!!t.done,claimed:!!t.claimed};
+    const done=!!t.done;
+    return {id:t.id,venue:def.venue?t.venue:def.place||null,base:num(t.base),done,claimed:done&&!!t.claimed};
   };
-  const list=(a,pool)=>Array.isArray(a)?a.map(s=>slot(s,pool)).filter(Boolean):[];
+  const list=(a,byId)=>Array.isArray(a)?a.map(s=>slot(s,byId)).filter(Boolean):[];
   const chests={};
   for(const c of CHESTS)if(obj(o.chests)[c.at])chests[c.at]=1;
-  return {day:Number.isFinite(o.day)?o.day:null,week:Number.isFinite(o.week)?o.week:null,
-    daily:list(o.daily,DAILY),weekly:list(o.weekly,WEEKLY),swaps:int(o.swaps),
+  return {day:Number.isSafeInteger(o.day)&&Math.abs(o.day)<1e8?o.day:null,
+    daily:list(o.daily,BY_ID.daily),weekly:list(o.weekly,BY_ID.weekly),swaps:int(o.swaps),
     activity:int(o.activity),chests,full:int(o.full)};
 }
 // ctx: read(scopedKey), unlocked() -> venue ids, shopOpen() -> bool, level() -> club level.
 function createTasks(state,ctx){
   const scope=kind=>kind==='daily'?'day':'week';
   const key=(kind,def,venue)=>scope(kind)+'.'+def.stat+(venue?':'+venue:'');
-  const defOf=(kind,id)=>POOLS[kind].find(d=>d.id===id);
+  const defOf=(kind,id)=>BY_ID[kind][id];
   function progress(kind,t){
     const def=defOf(kind,t.id),v=ctx.read(key(kind,def,t.venue))||0;
     return SUMMED.has(def.stat)?Math.max(0,v-t.base):v;
@@ -90,7 +95,8 @@ function createTasks(state,ctx){
     const unlocked=ctx.unlocked();
     const venue=def.venue?unlocked[hash(seed,def.id,'venue')%unlocked.length]:def.place||null;
     const t={id:def.id,venue,base:0,done:false,claimed:false};
-    if(SUMMED.has(def.stat))t.base=ctx.read(key(kind,def,venue))||0;
+    // Whole-unit baseline keeps target crossings aligned with stats.js integer change detection.
+    if(SUMMED.has(def.stat))t.base=Math.floor((ctx.read(key(kind,def,venue))||0)+1e-7);
     return t;
   }
   // Candidates in seeded order, skipping ineligible tasks and repeated stats.
@@ -111,21 +117,27 @@ function createTasks(state,ctx){
     state.day=day;state.daily=draw('daily',day,DAILY_COUNT);
     state.swaps=0;state.activity=0;state.chests={};
   }
-  function rollWeek(week){state.week=week;state.weekly=draw('weekly',week,WEEKLY_COUNT);}
-  // Replace one unfinished daily task with a fresh one. Deterministic per day and swap count.
-  function swap(slot){
-    const old=state.daily[slot];
-    if(!old||old.done||state.day==null)return false;
+  function rollWeek(week){state.weekly=draw('weekly',week,WEEKLY_COUNT);}
+  function swapCandidate(slot,day){
+    const old=state.daily[slot],d=day??state.day;
+    if(!old||old.done||d==null)return null;
     const taken=new Set(state.daily.map(t=>defOf('daily',t.id).stat));
     taken.delete(defOf('daily',old.id).stat);
-    const seed='swap'+state.day+'/'+state.swaps;
-    for(const d of order('daily',seed)){
-      if(d.id===old.id||taken.has(d.stat))continue;
-      const t=assign('daily',d,seed);
-      if(progress('daily',t)>=d.goal)continue;
-      state.daily[slot]=t;state.swaps++;return true;
+    const seed='swap'+d+'/'+state.swaps;
+    for(const def of order('daily',seed)){
+      if(def.id===old.id||taken.has(def.stat))continue;
+      const t=assign('daily',def,seed);
+      if(progress('daily',t)+1e-7>=def.goal)continue;
+      return t;
     }
-    return false;
+    return null;
+  }
+  const canSwap=(slot,day)=>!!swapCandidate(slot,day);
+  // Replace one unfinished daily task with a fresh one. Deterministic per day and swap count.
+  function swap(slot,day){
+    const t=swapCandidate(slot,day);
+    if(!t)return false;
+    state.daily[slot]=t;state.swaps++;return true;
   }
   // Mark finished tasks. Returns [{kind,slot,id}] newly done.
   function refresh(){
@@ -161,9 +173,13 @@ function createTasks(state,ctx){
     });
   }
   const openChests=()=>CHESTS.filter(c=>state.activity>=c.at&&!state.chests[c.at]).length;
-  return {rollDay,rollWeek,swap,refresh,claim,claimChest,
+  return {rollDay,rollWeek,canSwap,swap,refresh,claim,claimChest,
     list:()=>({daily:view('daily'),weekly:view('weekly'),activity:state.activity,swaps:state.swaps,
-      chests:CHESTS.map(c=>({at:c.at,open:state.activity>=c.at,claimed:!!state.chests[c.at],reward:{...c.reward}}))}),
+      chests:CHESTS.map(c=>{
+        const claimed=!!state.chests[c.at],reward={...c.reward};
+        if(c.at===100&&!claimed&&CHEST_ITEMS[state.full+1])reward.item=CHEST_ITEMS[state.full+1];
+        return {at:c.at,open:state.activity>=c.at,claimed,reward};
+      })}),
     claimable:()=>['daily','weekly'].reduce((n,k)=>n+state[k].filter(t=>t.done&&!t.claimed).length,0),
     openChests};
 }

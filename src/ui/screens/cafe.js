@@ -34,15 +34,32 @@ export function renderBar({order:o,miss}){
   return el(board({cls:'cafe',title:'海风咖啡吧',body}));
 }
 
+const cache=new WeakMap();
+function elements(node){
+  let e=cache.get(node);
+  if(!e){
+    e={cup:node.querySelector('.bar-counter'),label:node.querySelector('.pour-key span'),
+      read:node.querySelector('.bar-read'),hint:node.querySelector('.bar-hint b')};
+    cache.set(node,e);
+  }
+  return e;
+}
+
 export function updatePour(node,portion,prompt,zone){
-  const cup=node.querySelector('.bar-counter'),label=node.querySelector('.pour-key span');
-  if(!label)return;
-  cup.classList.toggle('flowing',!!prompt);
-  cup.classList.toggle('filled',portion>.001);
-  cup.classList.toggle('bullseye',!!zone);
-  cup.style.setProperty('--surface',level(portion));
-  cup.style.setProperty('--rim',(29.3+6.92*portion).toFixed(2)+'%');
-  setText(node.querySelector('.bar-read'),Math.round(portion*100)+'%');
-  setText(label,prompt||'按住倒入');
-  setText(node.querySelector('.bar-hint b'),prompt==='轻点停下'?'液面到亮线时再点一下':'液面到亮线时松手');
+  if(!node)return;
+  const e=elements(node);
+  if(!e.label||!e.cup)return;
+  const flowing=!!prompt,filled=portion>.001,bull=!!zone;
+  if(e._flowing!==flowing){e._flowing=flowing;e.cup.classList.toggle('flowing',flowing);}
+  if(e._filled!==filled){e._filled=filled;e.cup.classList.toggle('filled',filled);}
+  if(e._bull!==bull){e._bull=bull;e.cup.classList.toggle('bullseye',bull);}
+  const surface=level(portion),rim=(29.3+6.92*portion).toFixed(2)+'%';
+  if(e._surface!==surface){e._surface=surface;e.cup.style.setProperty('--surface',surface);}
+  if(e._rim!==rim){e._rim=rim;e.cup.style.setProperty('--rim',rim);}
+  if(e.read)setText(e.read,Math.round(portion*100)+'%');
+  setText(e.label,prompt||'按住倒入');
+  if(e.hint){
+    if(prompt)setText(e.hint,prompt==='轻点停下'?'液面到亮线时再点一下':'液面到亮线时松手');
+    else if(e.hint.textContent==='液面到亮线时再点一下')setText(e.hint,'液面到亮线时松手');
+  }
 }

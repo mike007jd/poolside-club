@@ -5,6 +5,8 @@ const {obj}=require('./profile.js');
 const {FISH}=require('./clubhouse.js');
 const METRES=25,SEATS=3;
 const ROUTES=['sunset','reef','aurora'].map((id,i)=>({id,fish:i+1,name:FISH[i+1]}));
+const BY_ID=Object.create(null);
+for(const r of ROUTES)BY_ID[r.id]=r;
 const GOLD=4;
 function normalize(raw){
   const o=obj(raw),routes={};
@@ -17,7 +19,7 @@ function normalize(raw){
 }
 function createVoyages(state){
   const count=()=>ROUTES.filter(r=>state[r.id].stamped).length;
-  const route=id=>ROUTES.find(x=>x.id===id);
+  const route=id=>BY_ID[id]||null;
   const held=id=>!!route(id)&&state[id].held;
   function choices(day,served){
     const featured=((day%ROUTES.length)+ROUTES.length)%ROUTES.length;
@@ -63,4 +65,4 @@ function createVoyages(state){
     }
   };
 }
-module.exports={normalize,createVoyages,ROUTES,GOLD};
+module.exports={normalize,createVoyages,GOLD};

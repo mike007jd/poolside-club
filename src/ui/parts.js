@@ -46,7 +46,7 @@ export function returnLink({wish:w,island,sponsor}){
     return `<button class="tap return-link${island==='today'?' ready':''}" data-act="see-island"><span>${icon('checkin')}${title}${icon('next')}</span><small>${note}</small></button>`;
   }
   if(!w)return '';
-  const label=!w.need?'已攒够 · 去看看':sponsor>=w.need?'差 '+num(w.need)+' · 赞助可补齐':'还差 '+num(w.need)+' 枚';
+  const label=!w.need?'已攒够 · 去看看':sponsor>=w.need?'差 '+num(w.need)+' · 赞助可补齐':'还差 '+num(w.need)+' 金币';
   return `<button class="tap return-link${w.need?'':' ready'}" data-act="see-wish"><span>${icon('heart')}${esc(w.name)}${icon('next')}</span><small>${label}</small></button>`;
 }
 
@@ -65,8 +65,11 @@ export const rgem=(r,cls='')=>`<i class="rgem r${r}${cls?' '+cls:''}"></i>`;
 /** 稀有度标签：徽记 + 文字。 */
 export const rtag=r=>`<span class="rtag r${r}">${rgem(r)}${RARITY[r]}</span>`;
 
-/** 面板页眉左侧的钱包（小胶囊）。t 是数据里的 topup：t.coin / t.ticket 为真时才带「+」入口。 */
-export const wallet=(w,t)=>w?pill('coin',w.coins,{act:t&&t.coin?'topup':'',arg:'coin',small:true})+pill('ticket',w.tickets,{act:t&&t.ticket?'topup':'',arg:'ticket',small:true}):'';
+/** 带渐变暗角的照片背景 style 属性值。 */
+export const scrim=(url,grad)=>`background-image:${grad},url('${esc(url)}')`;
+
+/** 面板页眉左侧的钱包（小胶囊）。t 是数据里的 topup：t.coin / t.ticket 为真时才带「+」入口；vip 为真时显示畅游。 */
+export const wallet=(w,t,vip)=>w?pill('coin',w.coins,{act:t&&t.coin?'topup':'',arg:'coin',small:true})+(w.vip||vip?pill('ticket',0,{small:true,text:'畅游'}):pill('ticket',w.tickets,{act:t&&t.ticket?'topup':'',arg:'ticket',small:true})):'';
 
 /** 一组奖励排成一行：金币 +50 · 经验 +40 · 物品只给图；数量为 0 的不写。list: [{kind,amount,gear?}] */
 export const gains=(list,prefix='+')=>(list||[]).filter(r=>r.kind==='gear'&&r.gear||r.amount>0).map(r=>r.kind==='gear'&&r.gear?`<span class="gain gain-gear">${gearArt(r.gear)}</span>`:gain(r.kind,r.amount,prefix)).join('');

@@ -30,7 +30,7 @@ function createAnalytics(tap,enabled){
     try{
       manager=tap.getTapDBDataAnalysisManager();
       if(!manager?.initialize||!manager?.logEvent)return close();
-      manager.initialize({success,fail:close})?.catch?.(close);
+      manager.initialize({success,fail:close})?.then?.(success,close);
     }catch(_){close();}
   }
   function flush(){

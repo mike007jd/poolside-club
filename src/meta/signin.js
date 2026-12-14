@@ -12,16 +12,17 @@ const CYCLE=[
 ];
 function normalize(raw){
   const o=obj(raw);
-  return {last:Number.isFinite(o.last)?o.last:null,step:Math.min(6,Number.isFinite(o.step)?Math.max(-1,o.step|0):-1),
+  return {last:Number.isSafeInteger(o.last)&&Math.abs(o.last)<1e8?o.last:null,
+    step:Math.min(6,Number.isFinite(o.step)?Math.max(-1,Math.floor(o.step)):-1),
     total:int(o.total),streak:int(o.streak),best:int(o.best)};
 }
 function createSignin(state){
   // Index into CYCLE for today's sign-in, or the one already taken today.
   function next(today){
-    if(state.last===today)return state.step;
+    if(state.last!=null&&state.last>=today)return state.step;
     return (state.step+1)%CYCLE.length;
   }
-  const can=today=>state.last!==today;
+  const can=today=>state.last==null||state.last<today;
   // Returns {day, reward} or null when already signed today.
   function sign(today){
     if(!can(today))return null;
@@ -37,6 +38,6 @@ function createSignin(state){
       streak:state.last===today||state.last===today-1?state.streak:0,best:state.best,
       days:CYCLE.map((reward,k)=>({day:k+1,reward:{...reward},claimed:k<i||(signed&&k===i),today:k===i}))};
   }
-  return {sign,status,can,next};
+  return {sign,status,can};
 }
 module.exports={createSignin,normalize,CYCLE};

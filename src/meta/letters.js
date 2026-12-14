@@ -43,7 +43,8 @@ const LETTERS=[
 ].map(([face,place,index,title,stat,goal,task,body,ending],i)=>({
   face,venue:place,card:place+'_'+index,title,stat,goal,task,body,ending,coins:60+10*Math.floor(i/3)
 }));
-const byFace=face=>LETTERS.find(x=>x.face===face);
+const BY_FACE=Object.create(null);
+for(const l of LETTERS)BY_FACE[l.face]=l;
 function normalize(raw){
   const store={};
   for(const {face} of LETTERS){
@@ -55,16 +56,18 @@ function normalize(raw){
   return store;
 }
 function mailbox(state,guests,read){
+  const names=Object.create(null);
+  for(const g of guests)names[g.face]=g.name;
   function send(face,day){
-    if(!byFace(face)||state[face])return false;
+    if(!BY_FACE[face]||state[face])return false;
     state[face]={day:day+1,opened:false,done:null,claimed:false};
     return true;
   }
   function letter(face,day){
-    const def=byFace(face),entry=def&&state[face];
+    const def=BY_FACE[face],entry=def&&state[face];
     if(!entry)return null;
     const ready=entry.day<=day,complete=entry.done!=null;
-    return {...def,...entry,name:guests.find(g=>g.face===face).name,place:venue(def.venue).name,
+    return {...def,...entry,name:names[face],place:venue(def.venue).name,
       ready,complete,unread:ready&&!entry.opened,due:complete&&!entry.claimed,
       progress:Math.min(def.goal,whole(read('session.'+def.stat+':'+def.venue)))};
   }

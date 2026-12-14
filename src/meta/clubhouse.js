@@ -9,9 +9,10 @@ const FISH=['独游','丹顶锦鲤','蓝斑鳐','月光鱼群'];
 const INCOME=[35,60,100,160];
 const FACILITIES=[
   {id:'desk',name:'接待台',icon:'user',costs:[110,480],benefit:n=>'每天接待 '+(n+1)+' 位泳友'},
-  {id:'cafe',name:'海风咖啡吧',icon:'coffee',costs:[90,330,940],benefit:n=>'次日营收 '+INCOME[n]+' 起 · 小费 '+(20+n*5)+' 起'},
+  {id:'cafe',name:'海风咖啡吧',icon:'coffee',costs:[90,330,940],benefit:n=>'次日营收 '+INCOME[n]+' 起 · 小费 '+cafe.tipOf(n)+' 起'},
   {id:'tank',name:'水族廊',icon:'drop',costs:[120,560,1680],benefit:n=>n?'泳伴 · '+FISH[n]:'休闲游时有小鱼陪伴'}
 ];
+const MAX_DRINK_PAY=cafe.maxPay(FACILITIES[1].costs.length);
 const GUESTS=[
   ['beam','小满','刚学会漂，今天想试试游远些。','meters',50,'游满 50 米',35,'从池边回头看，原来我也能游这么远。'],
   ['bob','阿澄','帮我找找，水里藏了什么颜色？','notes',1,'发现 1 次水景',30,'装进信封里，寄给没来过海边的人。'],
@@ -26,17 +27,18 @@ const GUESTS=[
   ['racer','子昂','这条水道有人破过纪录吗？','swift0',12,'保持 1.8 m/s 游 12 米',60,'下次在落日湾碰面，输的人请咖啡。'],
   ['medal','嘉树','最后一场了，再陪我游一程吧。','meters',300,'游满 300 米',100,'以后不为奖牌，也想每天来这里。']
 ].map(([face,name,request,stat,goal,task,pay,reply])=>({face,name,request,stat,goal,task,pay,reply}));
-const THEMES=[
-  ['海面碎金','云层豁开一条缝。今天的最后一点阳光，落在你摊开的手心。','翻过黄昏','脚尖轻轻一蹬，身后的太阳便沉进了水里。','在落日湾完成 1 次完美蹬壁','kicks',1,'远岸的灯','月亮升起时，对岸的灯一盏盏飘进了夜空。',250],
-  ['一场檐雨','没人催你出发。屋檐的最后一滴水，刚好落在耳边。','听见庭院','手指不动了。细听，雨从瓦檐落到石阶，最后才落进池心。','在庭中松手静浮 6 秒','float',6,'雨后青苔','雨停后，连石阶都比来时绿了一点。',180],
-  ['星落拱顶','有人把星图铺上屋顶，有人把它拆成一池波纹。','蓝金回声','每一划，都有一条金线从掌心游过去。','在浴场交替连划 18 次','chain',18,'旧城的潮','这座城的第一场潮水，今天还在石缝里回响。',350],
-  ['深海回电','水下站只收得到短促的回声。隔着舷窗，有谁回答了你。','信号往返','去时灯光一盏一盏亮起，回程它们认出了你。','在悬海站完成 3 次折返','turns',3,'远洋来客','那道影子已经游了几千里，恰好与你共用这一段航路。',450],
-  ['极光入水','第一次抬头看见雪，第二次看见山，第三次，天空自己亮了。','绕岛长歌','绕过背风的雪松，熟悉的山峰又回到眼前。','在环湖水道交替连划 50 次','chain',50,'不落的星','游到月亮另一边，那颗星仍在原处等你。',600],
-  ['赤岩余晖','最后一线霞光滑过石壁，温热的雾气贴着水面散开。','穿过峡谷','太阳钻过石门的那一刻，你正好追上它。','在温泉保持 1.8 m/s 游 20 米','swift0',20,'地心的信','水从岩层深处赶来，把一封温暖的信交给你。',400],
-  ['海下初见','把耳朵浸进海里，远处的鲸正唱着一首很慢的歌。','同路的旅伴','海龟认得这条路。我们曾在同一片海草旁歇脚。','鲸歌岛同一圈邂逅 3 种海洋生物','sightings',3,'跃过石门','游到第三圈，我也记住了它们跃出水面的节拍。',450]
-];
-const CARDS=VENUES.flatMap((v,i)=>{
-  const [title,line,detail,moment,task,stat,n,final,story,meters]=THEMES[i];
+const MAX_VISIT_PAY=Math.max(...GUESTS.map(g=>g.pay))+30+MAX_DRINK_PAY;
+const THEMES={
+  sunset:['海面碎金','云层豁开一条缝。今天的最后一点阳光，落在你摊开的手心。','翻过黄昏','脚尖轻轻一蹬，身后的太阳便沉进了水里。','在落日湾完成 1 次完美蹬壁','kicks',1,'远岸的灯','月亮升起时，对岸的灯一盏盏飘进了夜空。',250],
+  rain:['一场檐雨','没人催你出发。屋檐的最后一滴水，刚好落在耳边。','听见庭院','手指不动了。细听，雨从瓦檐落到石阶，最后才落进池心。','在庭中松手静浮 6 秒','float',6,'雨后青苔','雨停后，连石阶都比来时绿了一点。',180],
+  baths:['星落拱顶','有人把星图铺上屋顶，有人把它拆成一池波纹。','蓝金回声','每一划，都有一条金线从掌心游过去。','在浴场交替连划 18 次','chain',18,'旧城的潮','这座城的第一场潮水，今天还在石缝里回响。',350],
+  station:['深海回电','水下站只收得到短促的回声。隔着舷窗，有谁回答了你。','信号往返','去时灯光一盏一盏亮起，回程它们认出了你。','在悬海站完成 3 次折返','turns',3,'远洋来客','那道影子已经游了几千里，恰好与你共用这一段航路。',450],
+  aurora:['极光入水','第一次抬头看见雪，第二次看见山，第三次，天空自己亮了。','绕岛长歌','绕过背风的雪松，熟悉的山峰又回到眼前。','在环湖水道交替连划 50 次','chain',50,'不落的星','游到月亮另一边，那颗星仍在原处等你。',600],
+  canyon:['赤岩余晖','最后一线霞光滑过石壁，温热的雾气贴着水面散开。','穿过峡谷','太阳钻过石门的那一刻，你正好追上它。','在温泉保持 1.8 m/s 游 20 米','swift0',20,'地心的信','水从岩层深处赶来，把一封温暖的信交给你。',400],
+  reef:['海下初见','把耳朵浸进海里，远处的鲸正唱着一首很慢的歌。','同路的旅伴','海龟认得这条路。我们曾在同一片海草旁歇脚。','鲸歌岛同一圈邂逅 3 种海洋生物','sightings',3,'跃过石门','游到第三圈，我也记住了它们跃出水面的节拍。',450]
+};
+const CARDS=VENUES.flatMap(v=>{
+  const [title,line,detail,moment,task,stat,n,final,story,meters]=THEMES[v.id];
   return [
     [title,line,v.hint,'notes',1,30],
     [detail,moment,task,stat,n,50],
@@ -44,18 +46,19 @@ const CARDS=VENUES.flatMap((v,i)=>{
   ].map(([name,text,hint,key,goal,coins],j)=>({id:v.id+'_'+j,venue:v.id,index:j,name,text,hint,key:'all.'+key+':'+v.id,goal,coins}));
 });
 const NIGHT_STAMPS=3;
+const hasOwn=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
 function normalize(raw){
   const o=obj(raw),levels={},served={},cards={},drinks={};
   for(const f of FACILITIES)levels[f.id]=Math.min(f.costs.length,int(obj(o.levels)[f.id]));
   for(const g of GUESTS)if(obj(o.served)[g.face])served[g.face]=1;
   for(const face in served){
     const receipt=obj(obj(o.drinks)[face]);
-    if(receipt.coins)drinks[face]={coins:Math.min(45,int(receipt.coins)),perfect:!!receipt.perfect,extra:!!receipt.extra};
+    if(receipt.coins)drinks[face]={coins:Math.min(MAX_DRINK_PAY,int(receipt.coins)),perfect:!!receipt.perfect,extra:!!receipt.extra};
   }
-  for(const c of CARDS)if(Number.isInteger(obj(o.cards)[c.id]))cards[c.id]=o.cards[c.id];
+  for(const c of CARDS)if(Number.isSafeInteger(obj(o.cards)[c.id]))cards[c.id]=o.cards[c.id];
   return {levels,served,cards,drinks,cups:int(o.cups),perfect:int(o.perfect),friends:counters(o.friends),cash:int(o.cash),visits:int(o.visits),
-    firstDay:Number.isInteger(o.firstDay)?o.firstDay:null,fish:Math.min(int(o.fish),levels.tank),
-    night:!!o.night&&Object.keys(cards).length>=NIGHT_STAMPS,cover:cards[o.cover]?o.cover:''};
+    firstDay:Number.isSafeInteger(o.firstDay)&&Math.abs(o.firstDay)<1e8?o.firstDay:null,fish:Math.min(int(o.fish),levels.tank),
+    night:!!o.night&&Object.keys(cards).length>=NIGHT_STAMPS,cover:hasOwn(cards,o.cover)?o.cover:''};
 }
 function createHouse(state,read){
   const count=()=>Object.keys(state.cards).length;
@@ -135,7 +138,7 @@ function createHouse(state,read){
     return {coins:card.coins,unlocked};
   }
   function select(kind,value){
-    if(kind==='cover'&&state.cards[value]!=null)state.cover=value;
+    if(kind==='cover'&&hasOwn(state.cards,value))state.cover=value;
     else if(kind==='fish'&&Number.isInteger(value)&&value>=0&&value<=state.levels.tank)state.fish=value;
     else if(kind==='night'&&count()>=NIGHT_STAMPS)state.night=!!value;
     else return false;
@@ -152,4 +155,4 @@ function createHouse(state,read){
     withdraw(){const coins=state.cash;state.cash=0;return coins;},
     ready:day=>state.cash>0||visitors(day).some(g=>g.ready||g.drink&&!g.drink.receipt)||album().some(c=>c.ready)};
 }
-module.exports={normalize,createHouse,CARDS,GUESTS,FACILITIES,FISH};
+module.exports={normalize,createHouse,CARDS,GUESTS,FACILITIES,FISH,MAX_VISIT_PAY};

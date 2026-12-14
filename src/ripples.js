@@ -8,6 +8,7 @@ const clamp=(v,lo=0,hi=1)=>v<lo?lo:v>hi?hi:v;
 function makeWater(){
   const height=new Float32Array(N*N),velocity=new Float32Array(N*N);
   const froth=new Float32Array(N*N),drag=new Float32Array(N*N),pixels=new Uint8Array(N*N*4);
+  const buffers=[height,velocity,froth],tmp={x:0,y:0,z:0};
   const particles=Array.from({length:COUNT},()=>({birth:-32}));
   let seed=6642,ptr=0,center=600,acc=0,revision=0;
   function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
@@ -16,7 +17,7 @@ function makeWater(){
   function shift(z){
     const c=Math.round(z*S),skip=(c-center)*N;
     if(!skip)return;
-    for(const buf of [height,velocity,froth]){
+    for(const buf of buffers){
       if(skip>0){buf.copyWithin(0,skip);buf.fill(0,Math.max(0,buf.length-skip));}
       else{buf.copyWithin(-skip,0);buf.fill(0,0,-skip);}
     }
@@ -47,13 +48,12 @@ function makeWater(){
       a.vz=Math.sin(theta)*speed+vz*(bubbles?.13:.27);
       a.vy=bubbles?-.018-random()*.431*power:power*(.39+1.32*random());
       a.radius=(.00056+random()**2.54*(bubbles?.00364:.0026))*Math.min(power,1.3);
-      a.seed=random();
     }
   }
   function breakSurface(time,x,z,strength){
     for(let i=0;i<103;i++){
       const p=particles[ptr++%COUNT],a=random()*6.283,r=.15+.4*random(),v=.29+1.56*random();
-      p.birth=time+random()*.123;p.seed=random();
+      p.birth=time+random()*.123;
       p.x=x+Math.cos(a)*r;p.y=.008;p.z=z+Math.sin(a)*r;
       p.vx=.93+Math.cos(a)*v;p.vy=(1.2+3.4*random())*strength;p.vz=Math.sin(a)*v;
       p.radius=.005+.019*random()**2;
@@ -67,14 +67,15 @@ function makeWater(){
       const impact=!s.turn&&!s.touch&&phase>.71&&phase<.935;
       const probeLine=a.probes;
       for(let j=0;j<4;j++){
-        const p=probe(s,i,P,j===3?.176:j*.053),prior=probeLine[j];
-        probeLine[j]=p;
-        if(!prior)continue;
+        const p=probe(s,i,P,j===3?.176:j*.053,tmp),prior=probeLine[j];
+        if(!prior){probeLine[j]={x:p.x,y:p.y,z:p.z};continue;}
         const dx=(p.x-prior.x)*60,dz=(p.z-prior.z)*60,dy=(p.y-prior.y)*60;
+        const py=prior.y;
+        prior.x=p.x;prior.y=p.y;prior.z=p.z;
         const speed=Math.sqrt(dx*dx+dz*dz+.62*dy*dy),near=clamp(1-Math.max(0,Math.abs(p.y)-.029)/.166);
         const power=Math.min(1.5,.74+.45*a.power),push=Math.min(2.45,speed)*near;
         const fx=dx/(speed+.01),fz=dz/(speed+.01);
-        const drag=(a.active?.00091:.000297)*push*near*power,entry=impact&&p.y<.01&&prior.y>=.01;
+        const drag=(a.active?.00091:.000297)*push*near*power,entry=impact&&p.y<.01&&py>=.01;
         const force=entry?.012*power:drag;
         if(near>.0){
           impulse(p.x,p.z,.089+push*.017,force,entry?.61:push*near*(impact?.041:a.active?.007:.0007),fx,fz);
@@ -105,12 +106,12 @@ function makeWater(){
       // Turbulence passes the goggles as the swimmer clears the wall.
       for(const k of [-1,1]){
         if(u>.24&&u<1.41){
-          const p=toPool(s,k*(.073+random()*.163),s.y-.225,.29+random()*.24);
+          const p=toPool(s,k*(.073+random()*.163),s.y-.225,.29+random()*.24,tmp);
           spray(t,p,.98,3,true,k*.43,.91*s.heading);
         }
         if(u>kick&&u<kick+1.07){
           const d=u-kick,reach=.33+.36*random();
-          const p=toPool(s,k*(.062+.104*random()+.15*d),s.y-.124+random()*.253,reach);
+          const p=toPool(s,k*(.062+.104*random()+.15*d),s.y-.124+random()*.253,reach,tmp);
           spray(t,p,1.27-.49*d,d<.41?7:2,true,k*1.313,-1.51*s.heading);
         }
       }
@@ -121,7 +122,7 @@ function makeWater(){
     }
     if(s.wet&&(s.time-s.sunk<1.22||s.depth>.6&&Math.sin(t*3.6)>.92)){
       const sway=.055*Math.sin(13.*t);
-      const face=toPool(s,sway,s.y-.068,.25);
+      const face=toPool(s,sway,s.y-.068,.25,tmp);
       spray(t,face,.68,2,true,.36*Math.cos(8*t),-.91*s.heading);
     }
   }
@@ -139,7 +140,7 @@ function makeWater(){
   function tick(s,dt){
     for(let i=0;i<2;i++)s.arms[i].pose=pose(s,i);
     acc+=dt;
-    if(acc>=1/60-1e-7){acc-=1/60;advance(s);}
+    while(acc>=1/60-1e-7){acc-=1/60;advance(s);}
   }
   function texture(){
     for(let k=N;k<N*N-N;k++){

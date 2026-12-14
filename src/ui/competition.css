@@ -72,12 +72,6 @@
 .report-bottom{border-top:.1rem solid rgba(255,255,255,.4);padding:1rem .35rem .2rem}
 .report-bottom b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 @media(max-aspect-ratio:19/10){
-  .pc .lob-bottom{column-gap:1.2rem}
-  .pc .join{gap:.75rem}
-  .pc .join-btn{min-width:0;width:14.6rem;padding:0 1rem}
-  .pc .join-off,.pc .join-btn[data-act="trial"]{gap:.5rem;padding:0 .6rem}
-  .pc .join-cond{font-size:1.15rem}
-  .pc .join-off>.ic{font-size:1.55rem}
   .pc .race-link{min-width:7rem;font-size:1.5rem}
   .pc .evt-goals{gap:.85rem;font-size:1.15rem}
   .pc .evt-week{gap:1.25rem}
@@ -96,7 +90,7 @@
 .race-clock,.race-speed,.race-read{display:flex;flex-direction:column;gap:.6rem;font-size:1.25rem;white-space:nowrap}
 .race-clock,.race-speed{position:absolute;top:1rem}
 .race-clock{left:50%;width:14rem;transform:translateX(-50%);align-items:center}
-.race-speed{right:calc(var(--capx) + 1.8rem);align-items:flex-end}
+.race-speed{right:calc(max(var(--capx),var(--sr)) + 1.8rem);align-items:flex-end}
 .race-metric{display:flex;align-items:baseline;gap:.5rem;height:3.4rem}
 .race-metric>b{font-size:3.4rem;font-style:italic;line-height:1;letter-spacing:.03rem}
 .race-metric .ic{align-self:center;font-size:1.9rem}
@@ -108,9 +102,9 @@
 .race-power i,.race-line{display:block;width:7.2rem;position:relative;height:.35rem;background:rgba(255,255,255,.27);box-shadow:0 0 .35rem #0004}
 .race-line{width:100%;margin-top:.45rem}
 .race-power b,.race-line i{display:block;width:100%;height:100%;transform-origin:left center;background:#fff}
-.race-line em{position:absolute;top:-.32rem;height:1rem;width:.24rem;background:#ffcd5b;box-shadow:0 0 .3rem #673c00}
+.race-line em{position:absolute;top:-.32rem;height:1rem;width:.24rem;background:var(--gold);box-shadow:0 0 .3rem #673c00}
 .racing.finished .race-speed{opacity:0;transition:opacity .18s}
-.racing.low .race-power b{background:#ff845c}
+.racing.low .race-power b{background:var(--warn)}
 .racing.urgent .race-clock,.racing.finished .race-clock{color:var(--acc)}
 .racing.urgent .race-line i,.racing.finished .race-line i{background:var(--acc)}
 .race-tip{position:absolute;top:8rem;left:50%;transform:translateX(-50%);font-size:1.45rem;padding:.68rem 1.3rem;background:var(--plate2);border-radius:.4rem;white-space:nowrap}
@@ -129,14 +123,14 @@
 .aim i{position:absolute;inset:-.15rem;border-radius:50%;border:.14rem solid #fff;box-shadow:0 0 .5rem #082e4270;transform:scale(var(--aim))}
 .aim.ready{background:var(--acc);color:var(--acc-ink);text-shadow:none;border-color:transparent}
 .aim.ready i{border-color:var(--acc)}
-.aim.perfect{box-shadow:0 0 1.55rem #e0ff6abb}
+.aim.perfect{box-shadow:0 0 1.55rem rgba(var(--acc-rgb),.73)}
 .aim-fx{top:39%;font-size:1.9rem;font-weight:850;white-space:nowrap}
 .aim-fx b{display:block;animation:pc-rise 1s ease-out both}
 .aim-fx.perfect{color:var(--acc)}
 .aim.aim-stroke{top:40%;width:3.7rem;height:3.7rem;line-height:3.4rem;font-size:1.2rem}
 .aim-fx.aim-stroke{font-size:1.5rem}
 @media(max-width:700px){
-  .race-speed{right:calc(var(--capx) + .65rem)}
+  .race-speed{right:calc(max(var(--capx),var(--sr)) + .65rem)}
   .race-clock{width:11rem}
   .race-speed .race-metric{font-size:1.1rem}
   .race-speed .race-metric>b{font-size:2.25rem}

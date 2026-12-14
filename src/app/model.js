@@ -4,12 +4,18 @@
 const {unlockHint}=require('../venues.js');
 const {nextDay,dayOf}=require('../meta/calendar.js');
 const {PLACEMENT,salePrice}=require('../meta/ads.js');
-const {FIRST_NAIL}=require('../meta/index.js');
+const {FIRST_NAIL,ROMAN}=require('../meta/index.js');
+const {ITEMS}=require('../meta/shop.js');
 const FACES=require('../avatars.js');
 const Tasks=require('./tasks.js');
-const ROMAN=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ','Ⅷ','Ⅸ','Ⅹ','Ⅺ','Ⅻ','XIII','XIV','XV'];
 const DAY=86400;
-const clock=sec=>Math.floor(sec/60)+':'+String(Math.floor(sec%60)).padStart(2,'0');
+const clock=sec=>{
+  sec=Math.max(0,Math.floor(sec));
+  const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),p=x=>String(x).padStart(2,'0');
+  return h?h+':'+p(m)+':'+p(sec%60):m+':'+p(sec%60);
+};
+const sumRewards=list=>list.reduce((n,x)=>({coins:n.coins+(x.coins||0),xp:n.xp+(x.xp||0),
+  tickets:n.tickets+(x.tickets||0),items:n.items.concat(x.items||[])}),{coins:0,xp:0,tickets:0,items:[]});
 // 界面直接把数字打印出来：里程、次数取整，速度留两位，其余留一位。
 const shown=(v,unit)=>!Number.isFinite(v)?0:unit==='m/s'?Math.round(v*100)/100:Number.isInteger(v)?v:unit==='s'?Math.round(v*10)/10:Math.floor(v+1e-7);
 const untilTomorrow=now=>Math.max(0,Math.ceil((nextDay(now)-now)/1000));
@@ -40,10 +46,7 @@ function rewards(club,r){
   if(o.tickets)out.push({kind:'ticket',amount:o.tickets});
   if(o.xp)out.push({kind:'xp',amount:o.xp});
   const ids=o.items||(o.item?[o.item]:[]);
-  if(ids.length){
-    const items=club.shop().items;
-    for(const id of ids){const i=items.find(x=>x.id===id);if(i)out.push({kind:'gear',amount:0,gear:gear(i)});}
-  }
+  for(const id of ids){const i=ITEMS[id];if(i)out.push({kind:'gear',amount:0,gear:gear(i)});}
   return out;
 }
 // 只放得下一格的位置：有物品先给物品，其次金币。
@@ -161,7 +164,7 @@ function pause(s,club){
 function result(club,{before=null,thumb=()=>''}={}){
   const r=club.settlement,l=club.level();
   if(!r)return null;
-  const v=club.venues().find(x=>x.id===r.venue),top=club.read('session.speed');
+  const v=club.venues().find(x=>x.id===r.venue),top=r.speed;
   // 泳中的经验只来自里程，1 米 1 点。
   const xp=r.xp;
   const cap=x=>x.level>=x.max;
@@ -207,9 +210,9 @@ function wardrobe(club,{mode='shop',slot='',selected=''}={}){
   }
   const slots=shop.slots.map(x=>({id:x.id,name:x.name,icon:SLOT_ICON[x.id]||'band',badge:0}));
   const ids=slots.map(x=>x.id),ads=adsOn(club);
-  return {mode,wallet:{coins:w.coins,tickets:w.tickets},slots,slot:ids.includes(slot)?slot:ids[0],
+  return {mode,vip:w.vip,wallet:{coins:w.coins,tickets:w.tickets},slots,slot:ids.includes(slot)?slot:ids[0],
     items,selected,fund:mode==='shop'?funding(club,'wish_fund',club.wish()?.id):null,
-    earnCoins:!club.offer('free_chest'),topup:{coin:ads,ticket:ads&&!w.vip}};
+    earnCoins:!club.offer('free_chest'),topup:{coin:ads,ticket:ads&&!w.vip&&(w.tickets>0||!club.offer('tickets'))}};
 }
 
 // ——— 5. 成就 ———
@@ -220,7 +223,7 @@ const ACH_TABS=[
 const ACH_CAT={};
 for(const [id,,,groups] of ACH_TABS)for(const g of groups||[])ACH_CAT[g]=id;
 const ACH_ICON={distance:'dist',venue:'dist',lengths:'laps',speed:'speed',endurance:'time',explore:'eye',collect:'band',club:'checkin',secret:'mystery'};
-function achievementRow(a){
+function achievementRow(club,a){
   const state=a.claimable?'claim':a.done?'done':'doing';
   // 展示的那一档（从 0 起）：有待领的就是待领的第一档，否则是下一档。
   const i=a.claimable?a.claimed:Math.min(a.tier,a.tiers-1),goal=a.goals[i],order=a.orders[i],unit=a.units[i],min=order==='min';
@@ -235,11 +238,11 @@ function achievementRow(a){
     reward:{kind:'coin',amount:state==='claim'?a.due.coins:a.reward?a.reward.coins:0},
     state,order,best:min&&a.order==='min'?best:null,
     // 一次领取实际到手的全部（待领各档之和）。
-    rewards:state==='claim'?[{kind:'coin',amount:a.due.coins},{kind:'xp',amount:a.due.xp}]:[]
+    rewards:state==='claim'?rewards(club,a.due):[]
   };
 }
 function achievements(club,{tab='all'}={}){
-  const list=club.achievements(),rows=list.map(achievementRow);
+  const list=club.achievements(),rows=list.map(a=>achievementRow(club,a));
   const claim=rows.filter(r=>r.state==='claim');
   return {
     tabs:ACH_TABS.map(([id,name,icon])=>({id,name,icon,badge:claim.filter(r=>id==='all'||r.cat===id).length})),
@@ -335,14 +338,13 @@ function rewardPop(club,title,reward,{canDouble=false,doubleText=''}={}){
   return {kind:'reward',title,rewards:rewards(club,reward),canDouble,doubleText};
 }
 function gearPop(club,id){
-  const i=club.shop().items.find(x=>x.id===id);
+  const i=ITEMS[id];
   return i?{kind:'gear',title:i.slot==='nail'?'新美甲':'新腕饰',gear:gear(i),rewards:[]}:null;
 }
 // list: club.claimLevel() 的返回值。
 function levelPop(club,list,thumb=()=>''){
   const top=list[list.length-1].level,first=list[0].level;
-  const sum=list.reduce((n,x)=>({coins:n.coins+x.reward.coins,xp:n.xp+x.reward.xp,tickets:n.tickets+x.reward.tickets,
-    items:n.items.concat(x.reward.items)}),{coins:0,xp:0,tickets:0,items:[]});
+  const sum=sumRewards(list.map(x=>x.reward));
   const unlocked=club.venues().filter(v=>!v.signedOpen&&v.unlockLevel>=first&&v.unlockLevel<=top);
   const next=unlocked.at(-1);
   return {kind:'levelup',title:'泳社升级',from:first-1,level:top,rewards:rewards(club,sum),
@@ -370,5 +372,5 @@ function topup(club,kind){
   return {kind:kind==='ticket'?'ticket':'coin',offers};
 }
 
-module.exports={returnGoal,face,avatar,lobby,chest,boost,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,
-  rewardPop,gearPop,levelPop,topup,rewards,adsOn,adReason,clock,BARE,UNWORN,GEARS,ROMAN,funding};
+module.exports={returnGoal,avatar,lobby,chest,boost,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,
+  rewardPop,gearPop,levelPop,topup,rewards,sumRewards,adsOn,adReason,clock,untilTomorrow,untilNextWeek,BARE,UNWORN,funding};

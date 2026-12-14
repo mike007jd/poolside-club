@@ -5,43 +5,50 @@ const {saveJpeg}=require('./export.js');
 const LIMIT=12;
 function createPhotos(win,playtest=false){
   const frames=new Map();
-  let db=null,ready=null,serial=0,closed=false;
+  let db=null,ready=null,serial=0,closed=false,unavailable=false,saving=0;
   function mount(id,record,temporary=false){
     const src=win.URL.createObjectURL(record.blob);
     frames.set(String(id),{...record,id:String(id),src,temporary});
   }
   function open(){
     if(ready)return ready;
+    if(unavailable||closed)return Promise.resolve();
     ready=new Promise(resolve=>{
-      let finished=false;
-      const done=()=>{finished=true;clearTimeout(timer);resolve();};
-      // A backgrounded WebView can suspend a database open indefinitely.
-      const timer=setTimeout(done,3200);
+      let finished=false,timedOut=false;
+      const done=(permanent=false)=>{
+        if(finished)return;
+        finished=true;clearTimeout(timer);
+        if(permanent)unavailable=true;
+        if(timedOut&&!db)ready=null;
+        resolve();
+      };
+      // A backgrounded WebView can suspend a database open indefinitely; allow retry once foregrounded.
+      const timer=setTimeout(()=>{timedOut=true;done();},3200);
       try{
         const request=win.indexedDB.open(playtest?'poolside.test.photos':'poolside.photos',1);
-        request.onblocked=request.onerror=done;
+        request.onblocked=request.onerror=()=>done(true);
         request.onupgradeneeded=()=>request.result.createObjectStore('photos',{keyPath:'key',autoIncrement:true});
         request.onsuccess=()=>{
           const connection=request.result;
-          const failed=()=>{connection.close();done();};
-          if(finished||closed)return failed();
-          connection.onversionchange=()=>{connection.close();if(db===connection)db=null;};
+          const failed=permanent=>{connection.close();done(permanent);};
+          if(finished||closed)return failed(false);
+          connection.onversionchange=()=>{connection.close();if(db===connection)db=null;ready=null;};
           try{
             const all=connection.transaction('photos').objectStore('photos').getAll();
-            all.onerror=failed;
+            all.onerror=()=>failed(true);
             all.onsuccess=()=>{
-              if(finished||closed)return failed();
+              if(finished||closed)return failed(false);
               db=connection;
               for(const record of all.result){
                 if(!Number.isSafeInteger(record?.key)||!(record.blob instanceof win.Blob)||
                   !Number.isSafeInteger(record.at)||record.at<=0||record.at>=8e15)continue;
                 try{mount(record.key,record);}catch(_){/* Unreadable cached image. */}
               }
-              done();
+              done(false);
             };
-          }catch(_){failed();}
+          }catch(_){failed(true);}
         };
-      }catch(_){done();}
+      }catch(_){done(true);}
     });
     return ready;
   }
@@ -61,13 +68,16 @@ function createPhotos(win,playtest=false){
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.91));
     await open();
     if(!blob||closed)return null;
-    if(frames.size>=LIMIT)return {full:true};
-    const record={venue,at:Date.now(),blob,subject};
-    const saved=await change(store=>store.add(record));
-    if(closed)return null;
-    const id=saved?.value||'session'+(++serial);
-    mount(id,record,!saved);
-    return {id:String(id),temporary:!saved};
+    if(frames.size+saving>=LIMIT)return {full:true};
+    saving++;
+    try{
+      const record={venue,at:Date.now(),blob,subject};
+      const saved=await change(store=>store.add(record));
+      if(closed)return null;
+      const id=saved?.value||'session'+(++serial);
+      mount(id,record,!saved);
+      return {id:String(id),temporary:!saved};
+    }finally{saving--;}
   }
   async function remove(id){
     const photo=frames.get(id);

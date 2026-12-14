@@ -397,9 +397,10 @@ function author(ids,dir){
     console.log(name,g.pos.length/3,'vertices',count,'tris',palette.length,'pigments');
     spec[name]={slot,tris:Math.ceil(count/100)*100,texture:64,palette,alloy:finishes,fit:wrapVertices?{...fit,wrapVertices}:fit||{edge:-27,gap:.9}};
     fs.writeFileSync(path.join(raw,name+'.glb'),glb(g));
-    const pam=path.join(dir,name+'.pam');
+    const pam=path.join(dir,name+'.'+process.pid+'.pam');
     fs.writeFileSync(pam,atlas(palette));
-    execFileSync('cwebp',['-quiet','-exact','-lossless',pam,'-o',path.join(raw,name+'.webp')]);
+    try{execFileSync('cwebp',['-quiet','-exact','-lossless',pam,'-o',path.join(raw,name+'.webp')]);}
+    finally{fs.rmSync(pam,{force:true});}
   }
   fs.writeFileSync(filename,JSON.stringify(spec,null,2)+'\n');
 }

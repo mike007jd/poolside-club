@@ -30,6 +30,7 @@ function createStage(sound,club){
       s.pace.top=v.speed;
       if(v.discovered)s.sceneLength=s.glintLength=s.lengths;
       if(s.reef){s.seen=v.seen.slice();s.dove=!!v.discovered;}
+      s.water?.reset(s);
     }
     s.stage=club.preview?'swim':active?'paused':'gallery';
     sound.stop();
@@ -66,7 +67,7 @@ function createStage(sound,club){
     s.styleAt=s.time;
     s.chain=0;motion?.resetStroke();
     for(const a of s.arms){a.phase=1;a.active=a.hit=false;a.track=a.draw=a.drag=a.steer=0;a.probes.length=0;}
-    s.pace.gear=s.pace.spm=s.pace.rhythm=0;s.pace.tempo=1;s.pace.zone='glide';
+    s.pace.gear=s.pace.spm=s.pace.rhythm=0;s.pace.tempo=1;s.pace.zone='glide';s.pace.winded=s.pace.perfect=false;
     s.water?.tick(s,0);
     return true;
   }
@@ -82,8 +83,8 @@ function createStage(sound,club){
       venue,rain:venue===GARDEN,baths:venue===BATHS,station:venue===STATION,lake:venue===LAKE,canyon:venue===CANYON,reef:venue===REEF,
       ...reefState(),
       scull:club.active&&!club.race&&club.ledger.breast?newScull():null,styleAt:-10,fitting:null,
-      chain:0,breaths:0,flash:-12,sceneAt:-12,sceneLength:-1,
-      stillness:0,quietAt:-10,age:0,streakAt:-10,
+      chain:0,breaths:0,sceneAt:-12,sceneLength:-1,
+      stillness:0,quietAt:-10,age:0,
       mode:'idle',race:null,photo:null,seek:'',time:0,x:0,baseY:.186,y:.186,z:venue.loop?0:end,yaw:0,body:0,roll:0,pitch:-.085,
       distance:0,lengths:0,speed:0,advance:0,turn:0,heading:1,
       started:-1,glintAt:-10,glintLength:-1,glint:0,

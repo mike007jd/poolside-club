@@ -32,17 +32,24 @@ function scene(key){
 }
 // 手模：art/hands/<手型>.glb（Tripo 生成的写实手加前臂）经 art/scan.cjs 转成游戏的属性表，底色贴图压成 webp 放在文件头部。
 const ALBEDO=['-sharp_yuv','-q','88','-resize','2048','2048'];
+let cacheDir='out/texture-cache';
+function setCacheDir(dir){cacheDir=dir;}
 function webp(source,options,name){
-  const hash=createHash('sha256').update(source).update(options.join(' ')).digest('hex').slice(0,16);
-  const dir='out/texture-cache',file=dir+'/'+name+'-'+hash+'.webp';
-  fs.mkdirSync(dir,{recursive:true});
+  const isBuf=Buffer.isBuffer(source),raw=isBuf?source:fs.readFileSync(source);
+  const hash=createHash('sha256').update(raw).update(options.join(' ')).digest('hex').slice(0,16);
+  const file=cacheDir+'/'+name+'-'+hash+'.webp';
+  fs.mkdirSync(cacheDir,{recursive:true});
   if(!fs.existsSync(file)){
-    const input=file+'.'+process.pid+'.src',tmp=file+'.'+process.pid;
-    fs.writeFileSync(input,source);
-    try{execFileSync('cwebp',['-quiet','-mt',...options,input,'-o',tmp]);}
-    catch(err){if(err.code==='ENOENT')throw Error('需要安装 libwebp 的 cwebp 工具');throw err;}
-    finally{fs.rmSync(input,{force:true});}
-    fs.renameSync(tmp,file);
+    const input=isBuf?file+'.'+process.pid+'.src':source,tmp=file+'.'+process.pid;
+    if(isBuf)fs.writeFileSync(input,raw);
+    try{
+      execFileSync('cwebp',['-quiet','-mt',...options,input,'-o',tmp]);
+      fs.renameSync(tmp,file);
+    }catch(err){
+      fs.rmSync(tmp,{force:true});
+      if(err.code==='ENOENT')throw Error('需要安装 libwebp 的 cwebp 工具');
+      throw err;
+    }finally{if(isBuf)fs.rmSync(input,{force:true});}
   }
   return file;
 }
@@ -66,7 +73,10 @@ async function hands(type,raw=false){
   if(!raw){
   // 袖筒的均色：截口一圈顶点在贴图上的平均颜色（sRGB，0..1）。
   const small=webp(built.image,['-q','90','-resize','256','256'],'hand-'+type+'-tone');
-  const ppm=execFileSync('dwebp',['-quiet','-ppm',small,'-o','-'],{maxBuffer:1<<24}),header=ppm.toString('latin1',0,20).match(/^P6\s+(\d+)\s+(\d+)\s+255\s/);
+  let ppm;
+  try{ppm=execFileSync('dwebp',['-quiet','-ppm',small,'-o','-'],{maxBuffer:1<<24});}
+  catch(err){if(err.code==='ENOENT')throw Error('需要安装 libwebp 的 dwebp 工具');throw err;}
+  const header=ppm.toString('latin1',0,20).match(/^P6\s+(\d+)\s+(\d+)\s+255\s/);
   const [W,H]=[+header[1],+header[2]],at=header[0].length;
   tone.fill(0);
   const texel=(i,c)=>ppm[at+3*(Math.min(H-1,Math.floor(built.m.uv[2*i+1]*H))*W+Math.min(W-1,Math.floor(built.m.uv[2*i]*W)))+c]/255;
@@ -95,8 +105,8 @@ async function hands(type,raw=false){
 // 底色贴图（RGB 底色、A 材质类别）本来就是 webp，原样放在文件头部，所以 npm test 与正式构建逐字节相同。
 // 数值先落到 2 的幂次网格上（位置 2^-17 米≈8 微米、法线 2^-10、贴图坐标 2^-14），浮点数的低位全是 0，压缩后小一半多。
 const grid=(a,bits)=>Buffer.from(Float32Array.from(a,v=>Math.round(v*2**bits)/2**bits).buffer);
-async function gear(id){
-  const b=await require('../art/gear.cjs').build(id),n=b.g.pos.length/3;
+async function gear(id,built){
+  const b=built||await require('../art/gear.cjs').build(id),n=b.g.pos.length/3;
   const rows=[],parts=[Buffer.concat([b.image,Buffer.alloc(-b.image.length&3)])];
   for(const [type,f] of Object.entries(b.fitted)){
     rows.push(['position_'+type,3,n],['normal_'+type,3,n]);
@@ -119,17 +129,6 @@ function texture(key,small=false){
   if(small)options.push('-resize',...lod[key].map(String));
   else if(key==='bay'||key==='grove')options.push('-resize','3072','768');
   else if(['loggia','court','vault'].includes(key))options.push('-resize','1536','1536');
-  const input='assets/'+key+'.png';
-  const hash=createHash('sha256').update(fs.readFileSync(input)).update(options.join(' ')).digest('hex').slice(0,16);
-  const dir='out/texture-cache';
-  fs.mkdirSync(dir,{recursive:true});
-  const file=dir+'/'+key+'-'+hash+'.webp';
-  if(!fs.existsSync(file)){
-    const tmp=file+'.'+process.pid;
-    try{execFileSync('cwebp',['-quiet','-mt',...options,input,'-o',tmp]);}
-    catch(err){if(err.code==='ENOENT')throw Error('需要安装 libwebp 的 cwebp 工具');throw err;}
-    fs.renameSync(tmp,file);
-  }
-  return fs.readFileSync(file);
+  return fs.readFileSync(webp('assets/'+key+'.png',options,key));
 }
-module.exports={scene,hands,gear,texture,lod,lobbyTile,bayPreview};
+module.exports={scene,hands,gear,texture,lod,lobbyTile,bayPreview,setCacheDir};

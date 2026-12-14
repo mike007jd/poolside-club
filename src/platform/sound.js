@@ -72,7 +72,7 @@ function audioBank(assets,win=window){
   const songs=Object.values(beds).map(group=>group[group.length-1]);
   let submerged=0,ambient=false,music=false,suspended=false,room='sunset',travel=null,fade=0,sunPath=0,quiet=0,songCall=0;
   const wanted=k=>(songs.includes(k)?music:ambient)&&
-    (k==='deep'||beds[room].includes(k)||(travel&&beds[travel].includes(k)));
+    (k==='deep'?submerged>=.012:beds[room].includes(k)||(travel&&beds[travel].includes(k)));
   const levels={};
   let disposed=false;
   function track(key){
@@ -91,7 +91,7 @@ function audioBank(assets,win=window){
     const weight=id=>room===id?1-fade:travel===id?fade:0;
     const garden=weight('rain'),baths=weight('baths'),sea=weight('sunset');
     submerged=mix;
-    const air=1-.937*mix,day=weight('reef'),night=weight('tide'),island=day+night;
+    const air=1-.99*mix,day=weight('reef'),night=weight('tide'),island=day+night;
     function gain(key,level){
       if(levels[key]===level)return;
       levels[key]=level;
@@ -117,13 +117,18 @@ function audioBank(assets,win=window){
     gain('rill',baths*air*.56);
     gain('lazuli',baths*(1-.23*mix));
     gain('dusk',sea);gain('jade',garden*(1-.29*stillness));
+    if(wanted('deep')){
+      const a=track('deep');
+      levelOf('deep');
+      if(!suspended&&!disposed&&a.paused)a.play()?.catch(()=>{});
+    }else bank.deep?.pause();
   }
   function play(key,factor=1,rate=1){
     if(suspended||disposed)return;
     if(room==='baths'&&ambient&&(key==='surface'||key==='dip')){
       play(key==='surface'?'arc':'swell',factor*1.27,rate);
     }
-    return effects.play(key,Math.min(1,gains[key]*factor),rate);
+    return effects.play(key,Math.min(1,(gains[key]??1)*factor),rate);
   }
   function layers(water,song,venue=room){
     if(venue!==room){

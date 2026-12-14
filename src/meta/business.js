@@ -3,6 +3,7 @@
 // to the wallet, never customers, credited sales or votes on either board.
 const {obj,int,whole}=require('./profile.js');
 const {hash}=require('./calendar.js');
+const {MAX_VISIT_PAY}=require('./clubhouse.js');
 const METRES=25,SPECIAL=3;
 const ORDERS=[
   {id:'lane',name:'散客入场',face:'goggles',size:1,price:15,likes:1,bonus:65},
@@ -27,7 +28,7 @@ function openCounter(s,read,visits){
   const maxRate=Math.max(...ORDERS.map(o=>o.price/o.size))+SPECIAL;
   const maxLikes=Math.max(...ORDERS.map(o=>o.likes/o.size));
   if(!Number.isSafeInteger(s.served)||s.served>earned('day'))s.served=0;
-  if(!Number.isSafeInteger(s.sales)||s.sales>s.served*maxRate+visits*175)s.sales=0;
+  if(!Number.isSafeInteger(s.sales)||s.sales>s.served*maxRate+visits*MAX_VISIT_PAY)s.sales=0;
   if(!Number.isSafeInteger(s.likes)||s.likes>earned('week')*maxLikes+7*3*3)s.likes=0;
   const guests=()=>Math.max(0,earned('day')-s.served);
   const featured=day=>hash(day,'party')%ORDERS.length;

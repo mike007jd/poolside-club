@@ -1,12 +1,11 @@
 'use strict';
 // Water companions are modelled around a head-to-tail axis (+Z). The fins have
 // independent edges. Only free swims draw them, before the two views reach water.
-const {PI,sin,cos,pow,abs}=Math;
+const {PI,sin,cos,pow}=Math;
 const TAU=2*PI;
 function geometry(T,ray){
   const xyz=[],uv=[],part=[],index=[];
   function patch(id,n,m,point){
-    const first=part.length;
     for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
       const u=i/n,v=j/m,k=part.length;
       xyz.push(...point(u,v));uv.push(u,v);part.push(id);
@@ -83,8 +82,9 @@ void main(){
   if(fish>1.5&&fish<2.5){
     float wave=.6*phase-p.z*3.4-abs(p.x)*2.1;
     float flap=.245*sin(wave);
-    p.y+=pow(abs(p.x)*1.87,1.62)*flap;
-    n.x-=n.y*sign(p.x)*pow(abs(p.x)*1.87,.62)*flap*3.;
+    float wx=max(1.e-5,abs(p.x)*1.87);
+    p.y+=pow(wx,1.62)*flap;
+    n.x-=n.y*sign(p.x)*pow(wx,.62)*flap*3.;
     p.x+=.102*sin(.69*phase-8.*p.z)*smoothstep(.17,.76,p.z);
     p.y+=.095*sin(.56*phase-6.*p.z)*smoothstep(.18,.74,p.z);
   }else{
@@ -104,7 +104,7 @@ void main(){
 `;
 const fragment=`
 precision highp float;
-uniform vec3 eye,sun;
+uniform vec3 eye;
 uniform float mirror,now,fish,night,lake;
 uniform sampler2D waveMap;
 varying vec3 world,local,N;
@@ -117,7 +117,7 @@ float noise(vec2 p){
 }
 void main(){
   if(mirror>.5&&eye.y<0.)discard;
-  vec3 n=normalize(N),v=normalize(eye-world);
+  vec3 n=N*inversesqrt(max(1.e-12,dot(N,N))),v=normalize(eye-world);
   if(dot(n,v)<0.)n=-n;
   vec3 base;
   float emissive=0.;
@@ -197,7 +197,7 @@ function companions(T,mat){
   }
   function update(s,uniforms){
     const id=s.club.ledger.fish;
-    if(!id||s.mode==='turn'||s.stage==='gallery')return false;
+    if(!id||s.mode==='turn'||s.stage==='gallery'||s.fitting)return false;
     if(selected!==id)spawn(id);
     const speed=s.speed,t=s.time;
     uniforms.fish.value=id;

@@ -10,7 +10,7 @@ const stat=(value,unit,label,isNew)=>`<div class="${cx('res-stat',isNew&&'new')}
 export function renderResult(d){
   const L=d.level,rec=d.records||{};
   const trip=d.voyage;
-  const above=trip?`<button class="tap photo-goto desk-link" data-act="voyages">${trip.unlocked?'流金锦鲤已解锁':trip.done?'巡游印记 '+trip.stamps+' / 3':'继续巡游'} ›<small>${trip.unlocked?'去选泳伴':trip.done?esc(trip.name):'下趟游满 '+trip.meters+' 米，仍免券'}</small></button>`:
+  const above=trip?`<button class="tap photo-goto desk-link" data-act="voyages">${trip.unlocked?'流金锦鲤已解锁':trip.done?'巡游印记 '+trip.stamps+' / 3':'继续巡游'} ›<small>${trip.unlocked?'去选泳伴':trip.done?esc(trip.name):'下趟游满 '+trip.meters+' m，仍免券'}</small></button>`:
     d.letter?`<button class="tap photo-goto" data-act="mail" data-arg="${esc(d.letter)}">${d.delivered?'读回信':'查看邀约'} ›</button>`:
     d.venue.id==='reef'?'<button class="tap photo-goto" data-act="nature">观海手记 ›</button>':
     d.desk?`<button class="tap photo-goto desk-link" data-act="business">${esc(d.desk.title)} ›<small>${esc(d.desk.note)}</small></button>`:

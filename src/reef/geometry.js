@@ -14,8 +14,8 @@ function builder(T){
   function surface(id,color,cols,rows,at){
     const c=typeof color==='number'?tone(color):color;
     for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
-      const k=ids.length,u=i/cols,v=j/rows,p=at(u,v,i,j);
-      xyz.push(p[0],p[1],p[2]);tints.push(...(p[3]||c));uv.push(u,v);ids.push(id);
+      const k=ids.length,u=i/cols,v=j/rows,p=at(u,v,i,j),col=p[3]||c;
+      xyz.push(p[0],p[1],p[2]);tints.push(col[0],col[1],col[2]);uv.push(u,v);ids.push(id);
       if(i&&j)index.push(k-cols-2,k-cols-1,k,k-cols-2,k,k-1);
     }
   }

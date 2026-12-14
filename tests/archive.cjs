@@ -100,7 +100,11 @@ module.exports=async function archive(visit){
   assert(!(await client().upload(moved.entry,data)).ok);
   assert.equal(files.size,0);
   saves.push({...saves[1],uuid:'conflict'});
-  assert(!(await cloud.read()).ok,'two matching slots');
+  const conflictRead=await cloud.read();
+  assert(!conflictRead.ok&&/冲突/.test(conflictRead.message),'two matching slots');
+  const unsupported=createArchive({env:{USER_DATA_PATH:'tapfile://usr'},getFileSystemManager:()=>fs,getCloudSaveManager:()=>({})},{restart:()=>true});
+  const noApi=await unsupported.read();
+  assert(!noApi.ok&&/不支持/.test(noApi.message));
   press('close');press('close');press('join');press('pause');press('open','settings');
   assert(!c.archive()&&!t.layer('panel').d.links.some(x=>x.id==='archive'));
   console.log('Verified TapTap H5 manual backup, restore, conflict detection, local flush protection and temp file cleanup');

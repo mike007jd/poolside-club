@@ -9,8 +9,8 @@ function landscape(T,v,ridges){
   function grid(k,m,n,fn,scaleX=1,scaleY=1){
     const first=kind.length;
     for(let y=0;y<=n;y++)for(let x=0;x<=m;x++){
-      const a=first+y*(m+1)+x,u=x/m,w=y/n;
-      xyz.push(...fn(u,w,x,y));kind.push(k);uv.push(u*scaleX,w*scaleY);
+      const a=first+y*(m+1)+x,u=x/m,w=y/n,pt=fn(u,w,x,y);
+      xyz.push(pt[0],pt[1],pt[2]);kind.push(k);uv.push(u*scaleX,w*scaleY);
       if(x&&y)index.push(a-m-2,a-m-1,a,a-m-2,a,a-1);
     }
   }

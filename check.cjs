@@ -485,7 +485,7 @@ function fakeScreens(extra={}){
     createHud:require('./src/app/hud.js').createHud,
     updateHud(node,d){node.d=d;calls.updates++;},
     hudFeedback(node,f){calls.fx.push(f);},
-    patchHud:undefined,updateLobby:undefined,updateTopup:undefined,updateTaskClock:undefined,updateLoading:undefined,...extra
+    updateLobby:undefined,updateTopup:undefined,updateTaskClock:undefined,updateLoading:undefined,...extra
   };
   const screens=new Proxy({},{get:(o,k)=>k in special?special[k]:d=>{calls.renders[k]=(calls.renders[k]||0)+1;return {screen:k,d};}});
   return {screens,calls};
@@ -1333,14 +1333,14 @@ async function testTrials(){
 async function testBundle(){
   // esbuild resolves modules by path: same-named files stay distinct, CommonJS and src/ui ES modules mix.
   const B=require('./tools/bundle.cjs'),vm=require('vm');
-  const release=await B.bundle({config:{assets:{},ads:{}}});
-  const trial=await B.bundle({config:{assets:{},ads:{}},playtest:true});
+  const release=await B.bundle({config:{}});
+  const trial=await B.bundle({config:{},playtest:true});
   assert.deepStrictEqual(B.forbidden(release.js),[],'release bundle carries playtest or fixture code');
   assert(release.js.includes('createRewardedVideoAd({orientation:"landscape"})'));
   assert(!/tapEnabled|adUnitId|selected_space_id/.test(release.js));
   assert(B.PLAYTEST_MARKS.every(m=>trial.js.includes(m))&&!release.inputs.includes('playtest.cjs'));
   // The frame-stepping handle behind tools/closeup.cjs ships only in `node build.cjs --dev`.
-  const dev=await B.bundle({config:{assets:{},ads:{}},dev:true});
+  const dev=await B.bundle({config:{},dev:true});
   assert(dev.inputs.includes('tools/debug-handle.cjs')&&B.DEV_MARKS.every(m=>dev.js.includes(m))&&B.forbidden(dev.js).length===B.DEV_MARKS.length);
   assert(!release.inputs.some(f=>f.startsWith('tools/'))&&!trial.inputs.includes('tools/debug-handle.cjs'));
   assert(!B.DEV_MARKS.some(m=>release.js.includes(m)||trial.js.includes(m)),'release bundle carries the frame-stepping handle');
@@ -1422,7 +1422,7 @@ async function testBundle(){
   assert.deepStrictEqual(B.forbidden(html),[]);
   const sampleManifest={hands:{size:10719,mesh:{layout:[['ns',3,14]]}},sunset:{url:'assets/海湾.webp',size:37}};
   const sheet=require('./tools/page.cjs').stylesheet(release.css,sampleManifest);
-  const head={appendChild(node){this.text=node.textContent;}};
+  const head={count:0,appendChild(node){this.count++;this.text=node.textContent;}};
   const ctx=vm.createContext({PoolThree:T,atob,TextDecoder,document:{head,createElement:()=>({})}});
   const decoded=vm.runInContext(sheet+';JSON.stringify(PoolPage.assets)',ctx);
   assert.deepStrictEqual(JSON.parse(decoded),sampleManifest);
@@ -1441,6 +1441,9 @@ async function testBundle(){
   assert(release.css.includes('.pc')&&release.css.length>20000);
   for(const name of ['.return-link','.welcome','.photo-goto','.hud-pause','.slist','.kempty'])assert(release.css.includes(name),name);
   vm.runInContext(panels.js,ctx);
+  const stylesBefore=head.count;
+  vm.runInContext(panels.js,ctx);
+  assert.equal(head.count,stylesBefore,'retrying panels.js must not inject duplicate stylesheets');
   for(const name of ['.wardrobe','.ach-total','.krow-av','.house-wrap','.log-plan','ui/img/bar/tide.webp'])
     assert(!release.css.includes(name)&&head.text.includes(name),name);
   assert.equal(typeof ctx.PoolPanels.renderBar,'function');
@@ -1569,12 +1572,30 @@ async function testAdHost(){
     const bare=ads.show('tickets');await settle();ad.close();assert(await bare===false);
     const truthy=ads.show('tickets');await settle();ad.close({isEnded:1});assert(await truthy===false);
   }
-  // Not loaded: load() then show() once more, per the official guidance.
+  // Not loaded: load() then show() once more, per the official guidance — even if the host also emits onError during the initial show().
   {
     const ad=fakeTapAd({show:['fail']}),win=fakeWindow({tap:tapWith(ad)}),{ads}=host(win);
     const run=ads.show('tickets');await settle();
     assert(ad.loads===1&&ad.shows===2);
     ad.close({isEnded:true});assert(await run===true);
+    const syncErr=fakeTapAd();
+    let tries=0;
+    syncErr.show=()=>{
+      syncErr.shows++;
+      if(++tries===1){const e={errCode:1002};syncErr.error(e);return Promise.reject(e);}
+      return Promise.resolve();
+    };
+    const w2=fakeWindow({tap:tapWith(syncErr)}),h2=host(w2);
+    const r2=h2.ads.show('tickets');await settle();
+    assert(syncErr.loads===1&&syncErr.shows===2);
+    syncErr.close({isEnded:true});assert(await r2===true);
+    // Empty errCode falls back to errno for terminal error detection.
+    const emptyCode=fakeTapAd();
+    emptyCode.show=()=>Promise.reject({errCode:'',errno:1004});
+    const h3=host(fakeWindow({tap:tapWith(emptyCode)}));
+    assert.equal(await h3.ads.show('tickets'),false);
+    assert.equal(emptyCode.loads,0);
+    assert.equal(h3.ads.failure(),'no_fill');
   }
   // Load failure: no reward, game released, next request allowed.
   {
@@ -1631,13 +1652,17 @@ async function testAdHost(){
     const ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad)}),{ads,log}=host(win);
     const run=ads.show('tickets');await settle();
     win.advance(PLAY_MS-1);assert(ads.busy);win.advance(1);
-    assert(await run===false&&!ads.busy);
+    assert(await run===false&&!ads.busy&&win.listening('pointerdown')===0);
     assert.deepStrictEqual(log,[true,false]);
     assert(!ads.ready()&&ads.show('tickets')===false);
     ad.close({isEnded:true});
     assert(ads.ready());
     const next=ads.show('tickets');await settle();ad.close({isEnded:false});
     assert(await next===false);
+    // Cancel (e.g. destroy) while showing also cleans up the pointerdown listener.
+    const aborted=ads.show('tickets');await settle();assert(win.listening('pointerdown')===1);
+    ads.cancel();assert(await aborted===false&&win.listening('pointerdown')===0);
+    ad.close({isEnded:false});
   }
   // Player taps the game while the host claims the ad is showing: release without reward.
   {
@@ -1645,7 +1670,7 @@ async function testAdHost(){
     const run=ads.show('tickets');await settle();
     win.fire('pointerdown',{target:'ad-close-button'});assert(ads.busy);
     win.fire('pointerdown',{target:'game'});
-    assert(await run===false&&!ads.busy&&!ads.ready());
+    assert(await run===false&&!ads.busy&&!ads.ready()&&win.listening('pointerdown')===0);
     ad.close({isEnded:false});assert(ads.ready());
   }
   // Destroyed during the ad: no reward even if it completes.
@@ -1727,7 +1752,7 @@ function testTapHost(){
   assert.deepStrictEqual(readCapsule({...view,tap:{getMenuButtonBoundingClientRect:()=>physical}}),rect);
   // Unreadable: estimate 88x34 at the top right, at least 16 from the safe edge.
   const guess={left:844-16-88,top:16,right:844-16,bottom:50,width:88,height:34};
-  for(const get of [undefined,()=>null,()=>({width:0,height:0,left:1,top:1}),()=>{throw Error('x');},()=>({left:10,top:300,width:88,height:34})])
+  for(const get of [undefined,()=>null,()=>({width:0,height:0,left:1,top:1}),()=>{throw Error('x');},()=>({left:10,top:300,width:88,height:34}),()=>({left:740,top:-10,width:88,height:34})])
     assert.deepStrictEqual(readCapsule({...view,tap:get?{getMenuButtonBoundingClientRect:get}:{}}),guess);
   assert.deepStrictEqual(readCapsule({...view,navigator:{userAgent:'Mozilla/5.0 TapTap/2.80'}},{right:44,top:8}),
     {left:844-44-88,top:16,right:844-44,bottom:50,width:88,height:34});
@@ -1813,12 +1838,16 @@ function testTapPlayer(){
   t.press('avatar','host');assert(t.layer('panel').d.selected==='goggles');
   const high=AVATARS.find(a=>a.level>1);
   t.press('locked',high.id);t.press('avatar',high.id);assert(t.layer('panel').d.selected==='goggles'&&t.ui.toasts.some(x=>x.text.includes(high.level+' 级')));
-  t.press('avatar','dawn');assert(t.layer('panel').d.selected==='dawn'&&t.layer('base').d.player.face==='dawn'&&t.view.panel==='avatar');
+  t.press('avatar','dawn');assert(t.layer('panel').d.selected==='dawn'&&t.view.panel==='avatar');
+  t.press('close');assert(t.view.panel===''&&t.layer('base').d.player.face==='dawn');
+  t.press('profile');
   who={name:'阿澈',avatar:'https://a.example/x/132'};t.app.refresh();
   // A picked preset beats the account picture until the account picture is picked back.
-  assert(t.layer('base').d.player.photo===''&&t.layer('panel').d.photo==='https://a.example/x/132'&&t.layer('panel').d.selected==='dawn');
-  t.press('avatar','host');assert(t.layer('panel').d.selected==='host'&&t.layer('base').d.player.photo==='https://a.example/x/132');
-  t.press('close');assert(t.view.panel==='');
+  assert(t.layer('panel').d.photo==='https://a.example/x/132'&&t.layer('panel').d.selected==='dawn');
+  t.press('close');assert(t.layer('base').d.player.photo===''&&t.layer('base').d.player.face==='dawn');
+  t.press('profile');
+  t.press('avatar','host');assert(t.layer('panel').d.selected==='host');
+  t.press('close');assert(t.view.panel===''&&t.layer('base').d.player.photo==='https://a.example/x/132');
   // The pick is saved; a preset the level has not reached and unknown ids are not.
   const box={data:{v:SAVE,avatar:'medal',hand:'female'}};
   let saved=createClub({now:()=>0,load:()=>box.data,save:x=>{box.data=JSON.parse(JSON.stringify(x));}});
@@ -2272,12 +2301,11 @@ function testHudDriver(){
     t.press('join','sunset');t.advance(1500,true);
     return t;
   };
-  // With in-place patches (the page): a rebuild only when the hint goes or the task bar changes.
-  let patches=0;
-  let t=run({patchHud:()=>{patches++;return true;}});
+  // Single-pass in-place updateHud: a rebuild only when the hint goes or the task bar changes.
+  let t=run();
   const d=t.layer('base').d,session=t.s.club.session();
   assert(t.s.distance>20&&d.distance===Math.floor(session.meters)&&d.coins===session.coins&&d.combo===t.s.chain);
-  assert(t.calls.renders.renderHud<=4&&patches>20&&t.calls.updates>300&&t.calls.updates<1500,JSON.stringify([t.calls.renders,patches,t.calls.updates]));
+  assert(t.calls.renders.renderHud<=4&&t.calls.updates>300&&t.calls.updates<1500,JSON.stringify([t.calls.renders,t.calls.updates]));
   const kinds=()=>t.calls.fx.map(f=>f.kind+(f.kind==='achievement'?'':':'+(f.text||f.amount)));
   assert(kinds().includes('coin:1')&&kinds().includes('combo:蹬壁滑行')&&kinds().includes('combo:发现 · 拾光'),kinds().join());
   assert(buzz.includes('light')&&buzz.includes('medium'));
@@ -2304,10 +2332,7 @@ function testHudDriver(){
   assert(buzz.includes('heavy'));
   // Each stroke buzzes once; switched off, none do.
   buzz.length=0;t.s.club.setSetting('vibrate',false);t.advance(200,true);assert(!buzz.length);
-  // Without them (a bare interface layer): rebuilt at most twice a second, never mid-feedback.
-  t=run();
-  assert(t.calls.renders.renderHud>5&&t.calls.renders.renderHud<=50&&t.layer('base').d.distance===Math.floor(t.s.club.session().meters),JSON.stringify(t.calls.renders));
-  // Paused and resumed, the same node carries on.
+  // Paused and resumed, the same node carries on without extra rebuilds.
   const renders=t.calls.renders.renderHud;
   t.press('pause');t.advance(60);t.press('resume');t.advance(3,true);
   assert(t.s.stage==='swim'&&t.calls.renders.renderHud<=renders+1);
@@ -2570,13 +2595,14 @@ async function testStreams(){
     // 贴合不穿皮、不悬空太远；商店有它的物品图和 .g-<id>。
     const models=require('./art/gear.json'),fit=require('./art/gear.cjs'),css=fs.readFileSync('src/ui/ui.css','utf8');
     for(const [id,c] of Object.entries(models)){
-      const g=await unpack(await pack.gear(id)),a=Object.fromEntries(g.attributes.map(([k,v])=>[k,v])),n=a.atlas.length/2;
+      const built=await fit.build(id);
+      const g=await unpack(await pack.gear(id,built)),a=Object.fromEntries(g.attributes.map(([k,v])=>[k,v])),n=a.atlas.length/2;
       assert(g.slot===c.slot&&g.alloy.length===32&&g.alloy.every(Number.isFinite),id);
       assert(Buffer.from(g.albedo.bytes).equals(fs.readFileSync('art/gear/'+id+'.webp')),id+' 贴图没有原样下发');
       assert(a.index.length/3<=c.tris&&a.index.every(i=>i<n),id+' 三角形超标或索引越界');
       for(const type of ['male','female']){
         assert(a['position_'+type].length===n*3&&a['normal_'+type].length===n*3&&a['normal_'+type].every(Number.isFinite),id+' '+type);
-        const {report}=fit.fit(id,fit.readGlb('art/gear/'+id+'.glb'),await fit.handOf(type));
+        const {report}=built.fitted[type];
         assert(report.clear>=.5&&report.float<6,id+' 在 '+type+' 手上贴合不对：'+JSON.stringify(report));
       }
       const img='src/ui/img/'+(c.slot==='band'?'band':'watch')+'-'+id+'.webp';
@@ -2687,13 +2713,34 @@ async function testLoading(){
     v.jobs[0].done();await settle();assert(v.t.s.venue===BAY&&v.t.view.pop==='renderLoadFail');
     v.t.press('cancel');assert(!v.t.view.pop&&v.t.view.selected==='sunset');
   }
-  // A reward waiting to be shown comes first; the loading state is behind it and is there when it is taken.
+  // Opening a panel while a venue is loading abandons that venue load so late completion does not overwrite the lobby.
   ({t,club,jobs,state}=setup());
-  t.press('venue','rain');t.press('open','checkin');t.press('checkin');
-  assert(t.view.pop==='renderReward'&&t.layer('pop').screen==='renderReward'&&t.view.loading==='venue:rain');
-  t.ok();
-  assert(!t.view.pop&&t.layer('pop').screen==='renderLoading'&&t.view.loading==='venue:rain');
-  jobs[0].done();await settle();assert(!t.layer('pop')&&t.s.venue.id==='rain');
+  t.press('venue','rain');t.press('open','checkin');
+  assert(!t.view.loading&&t.view.panel==='checkin'&&!t.layer('pop'));
+  jobs[0].done();await settle();
+  assert(t.s.venue===BAY&&t.view.panel==='checkin');
+  // A reward waiting to be shown comes first; the loading state is behind it and is there when it is taken.
+  {
+    const jobs=[],state={suspended:false,ready:new Set()};
+    const view={prepare(v,swim){
+      const key=v.id+(swim?':swim':'');
+      if(state.ready.has(key))return null;
+      let done,fail;
+      const p=new Promise((a,b)=>{done=()=>{state.ready.add(key);a();};fail=()=>b(Error('offline'));});
+      jobs.push({key,done,fail});
+      return p;
+    }};
+    const club=createClub({now:c.now,load:()=>({v:SAVE,hand:'male',level:{xp:190,claimed:1}})});
+    const t=visit(club,{view,host:{suspended:()=>state.suspended}});
+    t.press('venue','rain');
+    assert(club.signIn());
+    // Re-tapping the same venue keeps the active load and runs settle(), surfacing the level-up reward above loading.
+    t.press('venue','rain');
+    assert(t.view.pop==='renderReward'&&t.layer('pop').screen==='renderReward'&&t.view.loading==='venue:rain');
+    t.ok();
+    assert(!t.view.pop&&t.layer('pop').screen==='renderLoading'&&t.view.loading==='venue:rain');
+    jobs[0].done();await settle();assert(!t.layer('pop')&&t.s.venue.id==='rain');
+  }
   // An interface that can patch the loading state is not rebuilt for each step.
   {
     const patched=[],v=setup({updateLoading(node,d){patched.push(d.progress);return true;}});
@@ -2739,6 +2786,56 @@ async function run(){
   require('./tests/quality.cjs')();
   await require('./tests/pool.cjs')();
   await require('./tests/sound.cjs')();
+  // Midnight regressions (P0): ad crossing Beijing midnight preserves discount & tickets, fractional task swap settles at 100%, and unstarted >TICKET_CAP refunds cleanly.
+  {
+    const CAP=require('./src/meta/index.js').TICKET_CAP;
+    // 1. Rewarded shop_discount and tickets crossing midnight keep their rewards and persist after roll.
+    let resolve;
+    const mc=clock(2026,0,5,23,59),mbox=store(mc,{showAd:()=>new Promise(r=>{resolve=r;})});
+    mbox.data={v:SAVE,hand:'male',coins:1000,tickets:1,stats:SEASONED};
+    let mclub=createClub(mbox.host);
+    let pending=mclub.watch('shop_discount');
+    mc.set(2026,0,6,0,1);resolve(true);
+    assert((await pending).ok);
+    assert(mclub.shop().items.find(i=>i.id==='jade_ring').was===180,'midnight shop_discount must survive day roll');
+    assert.strictEqual(createClub(mbox.host).shop().items.find(i=>i.id==='jade_ring').was,180);
+    // Tickets ad crossing midnight preserves ad-earned tickets above the daily refill.
+    mclub=createClub(mbox.host);
+    mc.set(2026,0,6,23,59);
+    while(mclub.tickets>2){mclub.admit('sunset');mclub.track('stroke');mclub.leave();mclub.dismiss();}
+    pending=mclub.watch('tickets');
+    mc.set(2026,0,7,0,1);resolve(true);
+    assert((await pending).ok&&mclub.tickets===CAP+3,'midnight tickets ad must preserve +3 above daily cap: '+mclub.tickets);
+    // 2. Unstarted visit entered with tickets > TICKET_CAP crossing midnight refunds the deducted ticket.
+    const tc=clock(2026,0,5,23,59),tbox=store(tc);
+    tbox.data={v:SAVE,hand:'male',tickets:CAP+1};
+    const tclub=createClub(tbox.host);
+    assert(tclub.admit('sunset')&&tclub.tickets===CAP);
+    tc.set(2026,0,6,0,1);
+    tclub.leave();
+    assert.strictEqual(tclub.tickets,CAP+1,'midnight unstarted refund must keep tickets above cap');
+    // 3. Fractional stats on swapped/existing summed tasks still complete cleanly without missing integer change boundaries.
+    const fc=clock(2026,0,10,12),fbox=store(fc,{showAd:()=>true});
+    const day0=M.calendar.dayOf(fc.now());
+    fbox.data={v:SAVE,hand:'male',tickets:CAP,day:day0,week:M.calendar.weekOf(day0),stats:{...SEASONED,day:{meters:10.6,'meters:sunset':10.6}},
+      tasks:{day:day0,daily:[{id:'venue_meters',venue:'sunset',base:10.6},{id:'swim_300',base:10.6},{id:'lengths_10',base:0},{id:'strokes_200',base:0}],weekly:[]}};
+    const fclub=createClub(fbox.host);
+    assert(fclub.admit('sunset'));
+    fclub.track('stroke');fclub.track('distance',{meters:149.8});
+    // Now at 160.4m (still < 160.6m); adding 0.3m stays inside integer 160 so stats.js does not emit touched until leave().
+    fclub.track('distance',{meters:0.3});
+    fclub.leave();
+    const t0=fclub.tasks().daily[0];
+    assert(t0.progress>=t0.goal&&t0.done,'fractional task base must settle as done on leave');
+    // Swapping while a summed stat is fractional assigns a whole-unit baseline so mid-swim completion fires immediately.
+    const swState={day:day0,daily:[{id:'strokes_200',venue:null,base:0,done:false,claimed:false}],weekly:[],swaps:0,activity:0,chests:{},full:0};
+    let readVal=10.6;
+    const sw=M.tasks.createTasks(swState,{read:k=>k.includes('meters')?readVal:0,unlocked:()=>['sunset'],shopOpen:()=>false,level:()=>1});
+    for(let tries=0;tries<20&&swState.daily[0].id!=='swim_300'&&swState.daily[0].id!=='swim_800'&&swState.daily[0].id!=='venue_meters';tries++)sw.swap(0,day0);
+    if(['swim_300','swim_800','venue_meters'].includes(swState.daily[0].id)){
+      assert.strictEqual(swState.daily[0].base,10,'swapped summed task must floor fractional baseline');
+    }
+  }
   await testClockBack();await testAdHost();testTapHost();testTapPlayer();await testAssets();
   console.log('Verified meta layer, view models, controller flows, HUD driver, interface screens on real data, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless venue meshes, compact hand attributes and GPU rig');
   finished=true;

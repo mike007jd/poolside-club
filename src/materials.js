@@ -58,7 +58,7 @@ float visibilityAt(vec3 pos,float cosine){
   vec3 q=lightCoord(pos);
   if(max(abs(q.x-.5),abs(q.y-.5))>.495)return 1.;
   // Clean skin has no grain to hide the depth map's texel steps where the key light grazes it.
-  float slack=complexion.y*min(.008,.0015*sqrt(1.-cosine*cosine)/max(cosine,.05));
+  float slack=complexion.y*min(.008,.0015*sqrt(max(0.,1.-cosine*cosine))/max(cosine,.05));
   float a=0.;
   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
     vec2 h=texture2D(handDepth,q.xy+vec2(float(i),float(j))/640.).rg;
@@ -79,7 +79,7 @@ vec3 detailedNormal(vec3 n,vec3 slope,float limit){
   return normalize(n-slope*min(1.,inversesqrt(max(.0001,dot(slope,slope)))*limit));
 }
 float glossPeak(vec3 n,vec3 v,vec3 l,float a){
-  vec3 h=normalize(l+v);
+  vec3 hv0=l+v,h=hv0*inversesqrt(max(1.e-12,dot(hv0,hv0)));
   float nh=sat(dot(n,h)),nv=sat(dot(n,v)),nl=sat(dot(n,l));
   float hv=sat(dot(v,h)),a2=a*a;
   float D=a2/(3.141593*sq(nh*nh*(a2-1.)+1.));
@@ -96,7 +96,7 @@ vec3 skin(vec3 p,vec3 n,vec3 v,float k,vec2 uv,vec2 meta){
   vec3 dx=dFdx(p),dy=dFdy(p);
   vec2 tx=dFdx(uv),ty=dFdy(uv);
   vec2 mm=1000.*uv;
-  float arm=1.-smoothstep(-45.,9.,mm.y);
+  float arm=leg?0.:1.-smoothstep(-45.,9.,mm.y);
   float sideEdge=(1.-smoothstep(.15,.915,abs(onBack*2.-1.)))*(leg?0.:1.);
   float through=sunken*(.111+.767*smoothstep(.032,.174,-p.y));
   float right=smoothstep(0.,1.,side);
@@ -217,7 +217,8 @@ ${scan?`
     // A strip light along the finger, just off the line of sight. Across the
     // arch of the plate it always finds a normal, so the long streak that reads
     // as lacquer shows whichever way the hand is turned.
-    vec3 axis=normalize(gradient(vec2(tx.y,ty.y),n,dx,dy));
+    vec3 ax0=gradient(vec2(tx.y,ty.y),n,dx,dy);
+    vec3 axis=ax0*inversesqrt(max(1.e-12,dot(ax0,ax0)));
     vec3 lamp=v+.19*side*cross(n,axis);
     lamp-=axis*dot(lamp,axis);
     float seen=length(lamp),box=sat(dot(n,lamp/max(seen,.001)));
@@ -305,7 +306,7 @@ vec3 jewel(vec3 p,vec3 n,vec3 v,vec2 meta){
   env=mix(env,skylight*1.2,sat(rough*1.7-.15));
   vec3 F0=mix(vec3(.04),col,metal);
   vec3 F=F0+(1.-F0)*pow(1.-nv,5.)*(1.-.6*rough);
-  vec3 h=normalize(Ld+v);
+  vec3 hv0=Ld+v,h=hv0*inversesqrt(max(1.e-12,dot(hv0,hv0)));
   float nh=sat(dot(n,h)),a=max(rough*rough,.003),a2=a*a;
   float D=a2/(3.141593*sq(nh*nh*(a2-1.)+1.));
   float vis=.5/max(.001,nl*mix(nv,1.,a)+nv*mix(nl,1.,a));

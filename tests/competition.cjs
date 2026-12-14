@@ -313,6 +313,9 @@ async function platform(){
   assert.equal((await live.load('week')).state,'error');
   assert(await live.open('sprint')&&await live.invite('sprint'));
   assert.deepEqual(template,['template','race=sprint']);
+  // Promise-only showShareboard (resolves without calling success callback).
+  const promShare=createCompetitionHost({tap:{showShareboard:()=>Promise.resolve({})}},cfg);
+  assert(await promShare.invite('sprint'));
   let reads=0,active=0;
   const callbacks=[],batches=[];
   const manager2={

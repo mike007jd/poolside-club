@@ -6,6 +6,7 @@ const vertex=`
 precision highp float;
 attribute vec3 position;
 uniform mat4 viewMatrix,projectionMatrix;
+uniform vec3 eye;
 uniform vec4 markPos,splashPos,pace;
 uniform float now,mirror;
 varying vec2 uv;
@@ -27,7 +28,7 @@ void main(){
     if(i<2.)point=markPos.xyz-vec3(0.,.185*i,0.);
     vec4 v=viewMatrix*vec4(point,1.);
     gl_Position=vec4(2.,2.,2.,1.);
-    if(v.z>-.28||mirror>.5&&point.y<0.)return;
+    if(v.z>-.28||mirror>.5&&(eye.y<0.?point.y<0.:point.y>0.))return;
     float size=(i<2.?.196:.047+x*.019)*clamp(-v.z*.48,.62,1.96);
     v.xy+=uv*size;
     gl_Position=projectionMatrix*v;
@@ -60,11 +61,11 @@ void main(){
       strength=m.w;
     }
   }
-  if(strength<.02||mirror>.5&&p.y<0.)return;
-  vec4 eye=viewMatrix*vec4(p,1.);
-  if(eye.z>-.24)return;
-  eye.xy+=uv*size;
-  gl_Position=projectionMatrix*eye;
+  if(strength<.02||mirror>.5&&(eye.y<0.?p.y<0.:p.y>0.))return;
+  vec4 v=viewMatrix*vec4(p,1.);
+  if(v.z>-.24)return;
+  v.xy+=uv*size;
+  gl_Position=projectionMatrix*v;
   glow=mix(vec3(1.,.44,.08),vec3(1.,.88,.5),z)*strength*(1.-.51*mirror);
 }
 `;
@@ -110,7 +111,7 @@ function makeGleam(T,mat){
     const next=r.marks[r.next];
     if(next){
       const gap=next.at-s.distance;
-      if(gap<6&&gap>-.54)place(mark,s,next.side,gap,Math.min(1,(6-gap)*.8));
+      if(gap<6&&gap>-.54&&(s.venue.loop||s.advance+gap<=s.venue.length-.54))place(mark,s,next.side,gap,Math.min(1,(6-gap)*.8));
     }
     const c=r.cue;
     if(c?.kind==='hit'&&s.time-c.at<.81)place(splash,s,c.side,Math.max(.02,c.position-s.distance),s.time-c.at);

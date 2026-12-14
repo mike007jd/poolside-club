@@ -18,11 +18,11 @@ export function renderCamera(d){
 }
 export function renderPhotos(d){
   const body=d.loading?'<div class="empty-photos">打开相册中…</div>':d.items.length?
-    `<div class="photo-roll scroll">${d.items.map(p=>`<button class="tap photo-frame" data-act="print" data-arg="${esc(p.id)}">
+    `<div class="photo-roll scroll" data-key="photos">${d.items.map(p=>`<button class="tap photo-frame" data-act="print" data-arg="${esc(p.id)}">
       <img src="${esc(p.src)}" alt="${esc(p.name)}" draggable="false">
       <span>${esc(p.name)}<small>${p.temporary?'本次可见':p.date}</small></span>
     </button>`).join('')}</div>`:
-    `<div class="empty-photos">${icon('camera')}自由泳时点暂停，选「取景」拍下喜欢的一刻</div>`;
+    `<div class="empty-photos">${icon('camera')}休闲游时点暂停，选「取景」拍下喜欢的一刻</div>`;
   return el(board({title:'我的相册',cls:'photos',body:body+`<span class="photo-note">本机保存 · ${d.items.length} / ${d.limit}</span>`}));
 }
 export function renderPrint({item,clean}){

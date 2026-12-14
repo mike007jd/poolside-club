@@ -135,7 +135,7 @@ void main(){
     facing=.21+.47*facing+.16*leaf;
   }else if(kind==11.){
     float w=abs(Tex.x-.5)*2.;
-    if(w>pow(sin(Tex.y*3.14159),.53))discard;
+    if(w>pow(max(1.e-5,sin(Tex.y*3.14159)),.53))discard;
     float side=abs(Tex.x-.5);
     float veins=sin(57.*Tex.y-18.*side);
     surface*=.54+.64*Tex.y-.32*w+.08*veins+.18*(1.-smoothstep(.0,.054,side));
@@ -225,10 +225,13 @@ void main(){
   vec2 lightPos=.5+(Q.xz-Q.y*vec2(.35,-.77)/.65)/76.;
   float shade=0.;
   if(max(abs(lightPos.x-.5),abs(lightPos.y-.5))<.497&&kind!=3.){
-    for(int y=0;y<2;y++)for(int x=0;x<2;x++){
-      vec2 t=lightPos+(vec2(float(x),float(y))-.5)/1664.;
-      float height=(dot(texture2D(solar,t).rg,vec2(1.,1./255.))-.5)*48.;
-      shade+=.25*smoothstep(.063,.223,height-Q.y);
+    vec2 t=lightPos*2048.,f=fract(t),cell=(floor(t)+.5)/2048.;
+    vec3 wx=vec3(.5*(1.-f.x)*(1.-f.x),.5+f.x-f.x*f.x,.5*f.x*f.x);
+    vec3 wy=vec3(.5*(1.-f.y)*(1.-f.y),.5+f.y-f.y*f.y,.5*f.y*f.y);
+    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+      float w=(x<0?wx.x:x>0?wx.z:wx.y)*(y<0?wy.x:y>0?wy.z:wy.y);
+      float height=(dot(texture2D(solar,cell+vec2(float(x),float(y))/2048.).rg,vec2(1.,1./255.))-.5)*48.;
+      shade+=w*smoothstep(.063,.223,height-Q.y);
     }
   }
   vec3 c=surface*ao*((.56-.18*shade)*amb+vec3(1.08,.99,.84)*facing*(1.-.94*shade));

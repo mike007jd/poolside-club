@@ -1,5 +1,5 @@
 'use strict';
-const PI=Math.PI, sin=Math.sin,cos=Math.cos;
+const sin=Math.sin;
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const ease=t=>t*t*(3-2*t);
 const approach=(v,d,k,t)=>v+(d-v)*(1-Math.exp(-k*t));
@@ -90,9 +90,10 @@ function createMotion(sound,s){
   // strokes count; uneven ones lose it, and a beat faster than an arm can turn is ignored by the arms.
   function beat(side){
     const p=s.pace,gap=s.time-beatAt,paired=beatHand&&beatHand!==side&&gap<PACE.link;
+    let rushed=false;
     beatAt=s.time;beatHand=side;
     if(!paired){beatGap=beatRef=0;want=1;}
-    else if(gap<PACE.rush){p.rhythm=Math.max(0,p.rhythm-PACE.slip);p.rushedAt=s.time;}
+    else if(gap<PACE.rush){p.rhythm=Math.max(0,p.rhythm-PACE.slip);p.rushedAt=s.time;rushed=true;}
     else{
       if(beatRef)p.rhythm=clamp(p.rhythm+(Math.abs(gap-beatRef)<=PACE.tolerance*beatRef?PACE.build:-PACE.fade));
       beatRef=beatRef?beatRef+(gap-beatRef)*PACE.follow:gap;
@@ -100,6 +101,7 @@ function createMotion(sound,s){
       beatGap=gap;
     }
     retime();
+    return rushed;
   }
   // A winded swimmer gets nothing from rhythm until some stamina is back.
   const flow=()=>s.pace.winded?0:s.pace.rhythm;
@@ -114,8 +116,7 @@ function createMotion(sound,s){
     if(s.mode!=='swim'||turn.atWall(s))return;
     if(asked){
       const gap=s.time-beatAt;
-      beat(a.side);
-      if(s.race&&s.pace.rushedAt===s.time)s.race.form.rushed++;
+      if(beat(a.side)&&s.race)s.race.form.rushed++;
       // Judge the player's input, even if the finishing arm queues the next pull.
       // Tapping both hands or spamming is never an extra collection attempt.
       if(s.race&&gap>=PACE.rush-1e-6&&race.collect(s,a.side))emit('relay',.42,1+Math.min(.45,.035*s.race.combo));
@@ -148,7 +149,7 @@ function createMotion(sound,s){
       // A queued stroke starts late and the next one on time, so the rate is no faster than the beats.
       strokeGap=Math.max(interval,beatGap);
       track('stroke',{hand:a.side<0?'left':'right',power,interval:strokeGap,alternating:!!alternating,chain:s.chain,rushed:p.rushedAt>previous,winded:p.winded});
-      if(s.chain%8===0){s.streakAt=s.time;if(s.canyon)discover();}
+      if(s.chain%8===0&&s.canyon)discover();
       strokeCounter++;lastHand=a.side;previous=s.time;
       if(s.race){s.race.lastSide=a.side;s.race.lastPull=s.time;}
       // A sprint is swum on one held breath.
@@ -166,18 +167,19 @@ function createMotion(sound,s){
 
   }
   function discover(){
-    if(s.sceneLength===s.lengths)return;
+    if(s.race||s.sceneLength===s.lengths)return;
     s.sceneLength=s.lengths;s.sceneAt=s.time;
     track('note');
     if(s.station||s.lake)emit('relay',.8);
   }
   function pullBoth(id){
-    if(!breast.catchWater(s,id,emit,track))return;
+    if(!breast.catchWater(s,id,emit,track))return false;
     previous=s.time;
-    if(s.canyon&&s.chain===8)discover();
+    if(s.canyon&&s.chain%8===0)discover();
+    return true;
   }
   function input(type,x,y,id){
-    if(club.busy||s.portrait||s.stage!=='swim'||s.race?.done)return;
+    if(club.busy||s.portrait||s.stage!=='swim'||s.race?.done||!Number.isFinite(x)||!Number.isFinite(y))return;
     if(type==='down'){
       if(pointers.has(id))return;
       if(s.mode==='turn'){
@@ -185,10 +187,10 @@ function createMotion(sound,s){
         return;
       }
       startRound();
-      const i=x>.5?1:0;
+      const i=x>.5?1:0,a=s.arms[i],prevSerial=a.serial;
       if(s.scull)pullBoth(id);
       else launch(i,.69,true);
-      pointers.set(id,{i,x,y,serial:s.arms[i].serial,at:s.time,px:x,path:0,still:true});
+      pointers.set(id,{i,x,y,serial:a.serial,pending:!s.scull&&a.serial===prevSerial&&a.queued>0,at:s.time,px:x,path:0,still:true});
       return;
     }
     const h=pointers.get(id);if(!h)return;
@@ -198,7 +200,7 @@ function createMotion(sound,s){
       }else if(s.reef&&type==='move'){
         // Below the surface each broad sweep starts one more gentle kick.
         if(Math.abs(x-h.x)>.09||Math.abs(y-h.y)>.09)h.still=false;
-        if(h.diving&&Math.abs(x-h.x)>.31){pullBoth(null);h.x=x;}
+        if(h.diving&&Math.abs(x-h.x)>.31&&pullBoth(null))h.x=x;
       }
       return;
     }
@@ -212,16 +214,19 @@ function createMotion(sound,s){
       if((h.i===0?x>.57:x<.43)&&Math.abs(dx)>.195&&s.time-h.at>.165){
         const [lo,hi]=PACE.sweep,vigor=clamp((h.path/(s.time-h.at)-lo)/(hi-lo));
         h.i=1-h.i;h.x=x;h.y=y;h.at=s.time;h.path=0;
-        launch(h.i,.95+.3*vigor,true);h.serial=s.arms[h.i].serial;
+        const arm=s.arms[h.i],prevSerial=arm.serial;
+        launch(h.i,.95+.3*vigor,true);
+        h.serial=arm.serial;h.pending=arm.serial===prevSerial&&arm.queued>0;
         dx=dy=0;
       }
       const a=s.arms[h.i];
+      if(h.pending&&a.active&&a.serial===h.serial+1){h.serial=a.serial;h.pending=false;}
       const strength=.69+.56*clamp((Math.max(0,dy)+.34*Math.abs(dx)+.4*Math.max(0,-dy))/.228);
       if(a.active&&a.serial===h.serial&&a.phase<.48){
         a.power=Math.max(a.power,strength);
         a.steer=clamp(dx*a.side*4.6,-1,1);a.drag=Math.max(a.drag,clamp(dy/.223));
       }
-      else if(a.queued)a.queued=Math.max(a.queued,strength);
+      else if(h.pending&&a.queued)a.queued=Math.max(a.queued,strength);
     }
     if(type==='up')pointers.delete(id);
   }
@@ -237,7 +242,7 @@ function createMotion(sound,s){
       for(const b of s.beads)b.a*=Math.exp(-3*dt);
       s.water.tick(s,dt);return;
     }
-    if(s.race?.id==='daily'&&s.started>=0)dt=Math.min(dt,race.DAY_SECONDS-(s.time-s.started));
+    if(s.race?.id==='daily'&&s.started>=0)dt=Math.min(dt,Math.max(0,race.DAY_SECONDS-(s.time-s.started)));
     const length=s.venue.length,wall=length/2,end=wall-.82;
     const oldDistance=s.distance,oldLengths=s.lengths;
     const lastWall=s.race?.id==='sprint'&&(oldLengths+1)*length===s.race.meters;
@@ -395,7 +400,7 @@ function createMotion(sound,s){
     if(s.wet&&s.y>.042){
       s.wet=false;s.emerged=t;
       // A breath breaks the sun path once on each seaward length.
-      if(s.venue.id===BAY.id&&s.mode==='swim'&&s.heading>0&&s.advance>=8&&s.advance<=18&&s.glintLength!==s.lengths){
+      if(s.venue.id===BAY.id&&!s.race&&s.mode==='swim'&&s.heading>0&&s.advance>=8&&s.advance<=18&&s.glintLength!==s.lengths){
         s.glintLength=s.lengths;s.glintAt=t;discover();
       }
       if(s.lake&&++s.breaths===3)discover();

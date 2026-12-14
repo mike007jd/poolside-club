@@ -28,7 +28,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   root.id='ui';
   // own：广告弹出后玩家又点到了游戏自己的画面（画布或界面），见 platform/ads.js 的兜底。
   const analytics=createAnalytics(window.tap,report);
-  let lost=false,recovery,stall,hostHidden=false,returning=false;
+  let lost=false,lostStalled=false,recovery,stall=0,restoreTimer=0,hostHidden=false,returning=false;
   const hidden=()=>hostHidden||document.hidden;
   const ads=createAds({win:window,event:analytics.event,
     blocked:()=>off||lost||hidden()||game.s.portrait,
@@ -115,11 +115,17 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
       entered=true;milestone('swim');warm();
     }
   }
+  function resizeCanvas(){
+    if(window.innerWidth<2||window.innerHeight<2)return false;
+    render.resize(window.innerWidth,window.innerHeight,budget.ratio(window.devicePixelRatio),budget.limit);
+    return true;
+  }
   function resize(){
     if(window.innerWidth<2||window.innerHeight<2)return;
+    player.dismiss();
     game.s.portrait=window.innerHeight>=window.innerWidth;
     ui.portrait(game.s.portrait);
-    render.resize(window.innerWidth,window.innerHeight,budget.ratio(window.devicePixelRatio),budget.limit);
+    resizeCanvas();
     if(game.s.portrait)paint();
     capsule();
     syncPause();
@@ -137,9 +143,9 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     sound.step(d);
     while(d>0){const h=d<.017?d:1/60;game.tick(h);d-=h;}
     app.frame();
-    if(club.ledger.quality!==budget.mode){budget.reset(club.ledger.quality);resize();}
-    if(!revealed||game.s.stage==='paused'||budget.draw(ms,app.shadesPool))paint();
-    if(revealed&&!app.shadesPool&&game.s.stage!=='paused'&&budget.adapt(delta,screen.width*screen.height))resize();
+    if(club.ledger.quality!==budget.mode){budget.reset(club.ledger.quality);resizeCanvas();}
+    if(!revealed||(game.s.stage==='paused'&&!app.shadesPool)||budget.draw(ms,app.shadesPool))paint();
+    if(revealed&&!app.shadesPool&&game.s.stage!=='paused'&&budget.adapt(delta,screen.width*screen.height))resizeCanvas();
     raf=window.requestAnimationFrame(tick);
   }
   let adWait,adOverlay;
@@ -158,7 +164,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(off)return;
     const stop=lost||hidden()||ads.busy||game.s.portrait;
     if(stop===paused)return;
-    if(stop){paused=true;window.cancelAnimationFrame(raf);sound.pause();app.interrupt();game.cancel();club.flush();analytics.flush();uiPointers.clear();}
+    if(stop){paused=true;window.cancelAnimationFrame(raf);player.dismiss();sound.pause();app.interrupt();game.cancel();club.flush();analytics.flush();uiPointers.clear();}
     else{
       paused=false;last=0;
       // A video may still be settling its claim against yesterday's ledger.
@@ -179,26 +185,32 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
       if(e.button!==0)return;
       if(!interacted){interacted=true;milestone('firstInput');}
       if(e.target!==screen){uiPointers.set(e.pointerId,e.isPrimary?null:button(e.target));sound.unlock();return;}
+      player.dismiss();
     }else if(uiPointers.has(e.pointerId)){
       if(kind==='move')return;
       const pressed=uiPointers.get(e.pointerId);
       uiPointers.delete(e.pointerId);
-      if(kind==='up'&&pressed&&button(document.elementFromPoint(e.clientX,e.clientY))===pressed)pressed.click();
+      if(kind==='up'){
+        sound.unlock();
+        if(pressed&&button(document.elementFromPoint(e.clientX,e.clientY))===pressed)pressed.click();
+      }
       return;
-    }
+    }else if(e.pointerType==='mouse'&&(kind==='move'?!(e.buttons&1):kind==='up'&&e.button!==0))return;
     if(e.cancelable)e.preventDefault();
     if(kind==='down'){
       sound.unlock();
       if(screen.setPointerCapture&&e.isTrusted)screen.setPointerCapture(e.pointerId);
-    }
+    }else if(kind==='up')sound.unlock();
     app.pointer(kind,e.clientX/window.innerWidth,e.clientY/window.innerHeight,e.pointerId);
   }
   for(const kind of ['down','up','move','cancel'])listen(window,'pointer'+kind,dispatch);
   listen(window,'resize',resize);
   listen(window,'blur',()=>{game.cancel();app.interrupt();});
+  function clearStall(){clearTimeout(stall);stall=0;}
+  function armStall(){if(lost&&!lostStalled&&!off&&!hidden()&&!stall)stall=setTimeout(stalled,8000);}
   function destroy(){
     if(off)return;off=true;ads.cancel();player.dismiss();photos?.dispose();
-    clearTimeout(stall);clearTimeout(adWait);
+    clearStall();clearTimeout(restoreTimer);clearTimeout(adWait);
     window.cancelAnimationFrame(raf);for(const f of listeners)f();
     observeOffers?.dispose();analytics.flush();analytics.close();
     game.cancel();club.flush();assets.close();sound.dispose();render.destroy();
@@ -210,7 +222,8 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   // Keep the visit, the running race and the original admission in memory.
   function stalled(){
     if(!lost||off)return;
-    recovery.remove();
+    stall=0;lostStalled=true;
+    recovery?.remove();
     recovery=UI.renderLoadFail({title:'泳池画面中断',act:'restart-graphics',ok:'重新打开',
       text:game.s.race?'可以继续等待。重新打开会结束这次挑战，已游里程保留。':'可以继续等待，或重新打开恢复进度。'});
     recovery.classList.add('pop-busy');
@@ -219,22 +232,26 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   listen(screen,'webglcontextlost',e=>{
     e.preventDefault();
     if(lost||off)return;
-    lost=true;syncPause();
+    lost=true;lostStalled=false;syncPause();
     recovery=UI.renderBusy({text:'正在恢复泳池画面…'});
     root.appendChild(recovery);
-    stall=setTimeout(stalled,8000);
+    armStall();
   });
   // Run after Three's own context-restored listener has rebuilt the GL state.
-  listen(screen,'webglcontextrestored',()=>setTimeout(()=>{
-    if(off||!lost)return;
-    clearTimeout(stall);
-    try{
-      render.renderer?.restore();
-      lost=false;paint();
-    }catch(e){lost=true;console.warn(e);stalled();return;}
-    recovery.remove();recovery=null;
-    syncPause();interactive();
-  }));
+  listen(screen,'webglcontextrestored',()=>{
+    clearTimeout(restoreTimer);
+    restoreTimer=setTimeout(()=>{
+      restoreTimer=0;
+      if(off||!lost)return;
+      clearStall();
+      try{
+        render.renderer?.restore();
+        lost=false;lostStalled=false;paint();
+      }catch(e){lost=true;console.warn(e);stalled();return;}
+      recovery?.remove();recovery=null;
+      syncPause();interactive();
+    });
+  });
   const initial=game.s.venue;
   if(preview)await render.open(initial);
   if(off)return;
@@ -252,14 +269,15 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     visible=true;performance.mark('pool:interactive');
     const costTime=Math.round(performance.now());
     if(report&&typeof window.tap?.reportScene==='function'){
-      try{window.tap.reportScene({sceneId:7,costTime,success(){},fail(){}});}catch(_){}
+      try{window.tap.reportScene({sceneId:7,costTime,success(){},fail(){}})?.catch?.(()=>{});}catch(_){}
     }
     analytics.start(club.dayIndex,{screen:openingScreen,ms:costTime,video:ads.ready()});
     observeOffers?.();
   }
   // A host overlay and the browser can hide and restore in either order.
   function visibility(){
-    if(hidden()){returning=true;checkDayAt=0;}
+    if(hidden()){returning=true;checkDayAt=0;clearStall();}
+    else armStall();
     syncPause();interactive();
   }
   listen(document,'visibilitychange',visibility);
@@ -286,12 +304,12 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     }catch(e){
       if(off)return;
       console.warn(e);
-      if(e.needsWebGL)window.launchError('需要 WebGL 2，轻点重新打开');
+      if(e.needsWebGL){destroy();window.launchError('需要 WebGL 2，轻点重新打开');return;}
       else if(!app.view.loading&&!app.view.pop)ui.toast('场馆载入中断，入水时将重试');
     }
   }
   if(off)return;
-  globalThis.game={startRound:game.startRound,destroy};
+  globalThis.game={destroy};
   // 返回值只有开发构建的逐帧步进句柄（tools/debug-handle.cjs）在用，发行入口不接。
   return {game,render:render.renderer,club,app};
 }

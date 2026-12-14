@@ -5,6 +5,7 @@ const {sin,PI}=Math;
 const bump=t=>t>0&&t<1?sin(PI*t)**2:0;
 const relax=[.153,.204,.304,.388],fan=[.094,.016,-.067,-.167];
 const lead=[.044,.026,.012,0],linger=[0,.019,.047,.069];
+const FLEX=[.391,.637,.337],DRIFT=[.46,.69,.41],TUCK=[.22,.31,.17],REACH=[.012,.023,.018],CLOSED=[-.081,-.019,.045,.112];
 function fingers(s,i,brace,contact){
   const a=s.arms[i],time=s.time,t=a.phase,side=a.side;
   const bones=a.bones;
@@ -32,15 +33,15 @@ function fingers(s,i,brace,contact){
       const sweep=bump((q-.285-lead[f])/.247);
       const soft=bump((q-.815-linger[f]*.35)/.174);
       const curl=(.367+.077*f+grip)*gather+(.58+.088*f)*release+.147*sweep+.207*soft;
-      const flex=(.086+curl)*[.391,.637,.337][j]*(.78+.081*f);
+      const flex=(.086+curl)*FLEX[j]*(.78+.081*f);
       const extend=(j===0?.134:.034)*(level+dorsal);
       const arch=j===0?.035*f*trail:.0;
-      const free=drift*[.46,.69,.41][j]+flex*(1-floating*.88)-extend+arch+feel*(j===0?1:.35);
-      const tuck=[.22,.31,.17][j]*(.8+f*.084);
-      bones[o+j]=(free*(1-rest)+tuck*rest)*(1-reach)+reach*[.012,.023,.018][j];
+      const free=drift*DRIFT[j]+flex*(1-floating*.88)-extend+arch+feel*(j===0?1:.35);
+      const tuck=TUCK[j]*(.8+f*.084);
+      bones[o+j]=(free*(1-rest)+tuck*rest)*(1-reach)+reach*REACH[j];
     }
     const spread=floating*(.354+.194*sin(flutter-.62*f))*loose+.995*dorsal+.826*trail-.42*loading-.332*bump((t-.27)/.204);
-    const closed=[-.081,-.019,.045,.112][f];
+    const closed=CLOSED[f];
     bones[o+3]=side*((fan[f]*spread+.009*sin(1.51*time+f)*floating)*(1-reach)+closed*reach);
     bones[o+4]=side*((f-1.25)*.042*(loading+.77*trail)+f*.012*drift)*(1-reach);
   }

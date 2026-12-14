@@ -7,7 +7,7 @@
 //   player.name 昵称（宿主账号的，可能没有：没有昵称不占位）、player.photo 账号头像地址（没有或加载失败时显示 player.face 预设头像）；banner 活动横幅；chest 免费宝箱；boost 入水前的里程加倍（state 为 'ad' 看广告拿、'ready' 已备好）；entries.rank 不为真时没有排行入口；
 //   topup.coin / topup.ticket 不为真时金币 / 泳券旁没有「+」，也点不动。
 // 宝箱倒计时每秒在变：用 updateLobby(node, d) 就地改，不重建大厅。
-import {el,esc,num,clock,cx} from '../dom.js';
+import {el,esc,num,clock,cx,setText} from '../dom.js';
 import {icon} from '../icons.js';
 import {faceArt,chestArt,photoOk,bindPhoto} from '../art.js';
 import {pill,bar,badge} from '../parts.js';
@@ -63,7 +63,7 @@ export function renderLobby(d){
 <div class="lob-bottom">
   <div class="lob-options"><div class="vsel">
     <div class="vsel-head"><b class="vsel-name">${esc(v.name)}</b>
-      <span class="vsel-meta n">${v.loop?'环道 ':''}${v.length}m</span>${v.best?`<span class="vsel-meta n">最佳 ${num(v.best)}m</span>`:''}
+      <span class="vsel-meta n">${v.loop?'环道 ':''}${v.length} m</span>${v.best?`<span class="vsel-meta n">最佳 ${num(v.best)} m</span>`:''}
       <button class="tap stroke-choice" data-act="style">${icon('swap')}${d.breast?'换自由泳':'换蛙泳'}</button></div>
     <div class="vsel-strip">${d.venues.map(x=>venueCard(x,x===v)).join('')}</div>
   </div>
@@ -87,8 +87,8 @@ export function renderLobby(d){
 
 /** 就地更新：目前只有宝箱倒计时。做不到（宝箱不在冷却、节点里没有倒计时）返回 false，调用方整块重画。 */
 export function updateLobby(node,d){
-  const t=node.querySelector('.chest-time');
+  const t=node&&node.querySelector('.chest-time');
   if(!t||!d.chest||d.chest.state!=='wait')return false;
-  t.textContent=clock(d.chest.seconds);
+  setText(t,clock(d.chest.seconds));
   return true;
 }

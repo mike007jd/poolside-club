@@ -236,12 +236,8 @@ function measure(pos,left,section,info){
   return {scale:r(info.k),width:r(info.width),edge:info.edge,clear:r(clear),float:r(float),stretch:info.stretch.map(r),lift:r(info.lift)};
 }
 
-// 构建时用：每种手型只建一次扫描手。
-const hands=new Map();
-async function handOf(type){
-  if(!hands.has(type))hands.set(type,require('./scan.cjs').build(type));
-  return hands.get(type);
-}
+// 构建时用：直接复用 art/scan.cjs 的进程内缓存。
+function handOf(type){return require('./scan.cjs').build(type);}
 // 打包用的全部内容：几何、两种手型的贴合、底色贴图字节、材质参数。
 async function build(id){
   const c=CONF[id];

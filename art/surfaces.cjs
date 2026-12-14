@@ -9,9 +9,10 @@ function raster(id,channel,size,mode){
   return run('magick',[name,'-resize',size+'x'+size,'-depth','8',mode+':-'],{maxBuffer:8e6});
 }
 function save(name,size,px,quality){
-  const file=folder+'/'+name+'.ppm';
+  const file=folder+'/'+name+'.'+process.pid+'.ppm';
   fs.writeFileSync(file,Buffer.concat([Buffer.from('P6\n'+size+' '+size+'\n255\n'),px]));
-  run('cwebp',['-quiet','-sharp_yuv','-m','6','-q',String(quality),file,'-o','assets/'+name+'.webp']);
+  try{run('cwebp',['-quiet','-sharp_yuv','-m','6','-q',String(quality),file,'-o','assets/'+name+'.webp']);}
+  finally{fs.rmSync(file,{force:true});}
 }
 // R contains diffuse luminance modulated by cavity occlusion, GB hold
 // tangent-space normal XY. WebP preserves sharpness in the luma channel.

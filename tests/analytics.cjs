@@ -17,6 +17,11 @@ async function verify(){
   const p=createAnalytics(tap,true);p.event('enter',{mode:'sprint'});p.start(1,initial);
   p.start(1,initial);assert.equal(reads,1);assert(!logged.length);ack();ack();
   assert.deepEqual(logged,[['pool_open',{...initial,cohort_day:1}],['pool_enter',{mode:'sprint',cohort_day:1}]]);
+  // Promise-only TapDB initialize (resolving without invoking success callback) still flushes queued events.
+  const promLogged=[];
+  const promTap={getTapDBDataAnalysisManager:()=>({initialize:()=>Promise.resolve(),logEvent({eventName,properties}){promLogged.push([eventName,properties]);}})};
+  const prom=createAnalytics(promTap,true);prom.start(0,initial);await next();
+  assert.equal(promLogged.length,1);assert.equal(promLogged[0][0],'pool_open');
   p.tick(.1,false);p.tick(.7,true);p.tick(180,false);p.flush();p.flush();
   assert.deepEqual(logged[2],['pool_play',{active_ms:800,swim_ms:700,cohort_day:1}]);
   p.tick(.6,true);p.calendar(2,'continuous');p.calendar(2,'resume');

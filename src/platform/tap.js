@@ -36,7 +36,7 @@ function hostCapsule(win){
   const w=win.innerWidth,h=win.innerHeight,dpr=win.devicePixelRatio||1;
   if(dpr>1&&left+width>w*1.1){left/=dpr;top/=dpr;width/=dpr;height/=dpr;}
   const bottom=top+height;
-  if(!(left>0&&left<w&&bottom>0&&bottom<h/2))return null;
+  if(!(left>0&&left<w&&top>=0&&bottom>0&&bottom<h/2))return null;
   return {left,top,right:left+width,bottom,width,height};
 }
 function readCapsule(win,safe={}){
@@ -83,12 +83,12 @@ function createPlayer(win,changed=()=>{}){
     return true;
   }
   function fetch(){
-    try{tap.getUserInfo({withCredentials:false,lang:'zh_CN',success:take,fail(){}});}catch(_){/* stays on the hand */}
+    try{tap.getUserInfo({withCredentials:false,lang:'zh_CN',success:take,fail(){}})?.catch?.(()=>{});}catch(_){/* stays on the hand */}
   }
   function start(){
     if(!can('getSetting')||!can('getUserInfo'))return;
     try{
-      tap.getSetting({success(res){if(res&&res.authSetting&&res.authSetting['scope.userInfo']===true)fetch();},fail(){}});
+      tap.getSetting({success(res){if(res&&res.authSetting&&res.authSetting['scope.userInfo']===true)fetch();},fail(){}})?.catch?.(()=>{});
     }catch(_){/* stays on the hand */}
   }
   function dismiss(){
@@ -110,7 +110,7 @@ function createPlayer(win,changed=()=>{}){
       b.onTap(res=>{
         dismiss();
         // 拿到就用；没拿到（拒绝或任何错误）这次会话不再问。
-        if(!take(res))refused=true;
+        take(res);
       });
       if(typeof b.show==='function')b.show();
       if(win.setTimeout)timer=win.setTimeout(dismiss,ASK_TIMEOUT);

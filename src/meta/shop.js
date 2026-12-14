@@ -97,7 +97,7 @@ function createShop(state){
   const ownedItems=()=>CATALOG.filter(i=>owns(i.id)&&SLOT[i.slot].wrist);
   function list(trial){
     return CATALOG.map(i=>({
-      id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,rarityName:RARITY[i.rarity],source:i.source,
+      id:i.id,slot:i.slot,name:i.name,rarity:i.rarity,source:i.source,
       price:i.price,onSale:i.price!=null,owned:owns(i.id),
       equipped:state.equipped[i.slot]===i.id,trial:trial===i.id,wished:i.id===state.wish,look:{...i.look}
     }));
@@ -107,4 +107,4 @@ function createShop(state){
     rare:()=>ownedItems().filter(i=>i.rarity>=3).length,
     complete:slot=>CATALOG.filter(i=>i.slot===slot&&owns(i.id)).length};
 }
-module.exports={createShop,normalize,CATALOG,ITEMS,SLOTS,RARITY,SOURCES,STARTER,STARTERS,refund};
+module.exports={createShop,normalize,CATALOG,ITEMS,SLOTS,RARITY,SOURCES,STARTERS,refund};

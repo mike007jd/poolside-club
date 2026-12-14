@@ -26,7 +26,7 @@ async function sample(chrome,url,mbps,data,cpu){
       downloadThroughput:mbps*125000,uploadThroughput:1000000});
     await page('Page.addScriptToEvaluateOnNewDocument',{source:`
       if(location.origin===${JSON.stringify(new URL(url).origin)}){
-        localStorage.setItem(${JSON.stringify(storageKey(false))},${JSON.stringify(JSON.stringify(data))});
+        ${data?`localStorage.setItem(${JSON.stringify(storageKey(false))},${JSON.stringify(JSON.stringify(data))});`:''}
         window.times=[];
         window.tap={reportScene({sceneId,costTime,success}){times.push({sceneId,costTime});success({});}};
       }`});

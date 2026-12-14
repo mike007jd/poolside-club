@@ -35,10 +35,13 @@ function deviceStore(win,playtest){
 }
 
 const valid=n=>Number.isSafeInteger(n)&&n>=0;
+const byteLength=s=>typeof TextEncoder==='function'?new TextEncoder().encode(s).length:Buffer.byteLength(s);
+function knownError(message,refresh=true){return Object.assign(Error(message),{known:true,refresh});}
 function details(a){
-  if(!a?.uuid||!a.fileId||a.saveSize>SIZE_LIMIT)throw Error('存档信息不完整');
-  const info=JSON.parse(a.extra);
-  if(!valid(info?.level)||!info.level||!valid(info.metres)||!valid(info.coins))throw Error('存档记录不完整');
+  if(!a?.uuid||!a.fileId||a.saveSize>SIZE_LIMIT)throw knownError('存档信息不完整');
+  let info;
+  try{info=JSON.parse(a.extra);}catch(_){throw knownError('存档记录不完整');}
+  if(!valid(info?.level)||!info.level||!valid(info.metres)||!valid(info.coins))throw knownError('存档记录不完整');
   return {uuid:a.uuid,fileId:a.fileId,at:a.modifiedTime*1000||0,level:info.level,metres:info.metres,coins:info.coins};
 }
 const same=(a,b)=>a?.uuid===b?.uuid&&a?.fileId===b?.fileId;
@@ -53,19 +56,19 @@ function createArchive(tap,device){
   async function list(){
     manager??=tap.getCloudSaveManager();
     fs??=tap.getFileSystemManager();
-    if(!manager?.createArchive||!manager.updateArchive||!manager.getArchiveData||
-        !fs?.writeFile||!fs.readFile||!fs.unlink)throw Error('宿主版本不支持');
+    if(!manager?.getArchiveList||!manager.createArchive||!manager.updateArchive||!manager.getArchiveData||
+        !fs?.writeFile||!fs.readFile||!fs.unlink)throw knownError('宿主版本不支持',false);
     const r=await request(manager,'getArchiveList');
-    if(!r.ok||!Array.isArray(r.data?.saves))throw Error('未取到云存档列表');
+    if(!r.ok||!Array.isArray(r.data?.saves))throw knownError('未取到云存档列表');
     const files=r.data.saves.filter(a=>a.name===NAME);
-    if(files.length>1)throw Error('云端有冲突的存档');
+    if(files.length>1)throw knownError('云端有冲突的存档',false);
     return files.length?details(files[0]):null;
   }
   async function operation(work){
     if(busy)return problem('上一次操作还未结束');
     busy=true;
     try{return await work();}
-    catch(_){return problem('暂时无法读取云存档',true);}
+    catch(err){return problem(err?.known?err.message:'暂时无法读取云存档',err?.known?err.refresh:true);}
     finally{busy=false;}
   }
   async function temp(run){
@@ -84,7 +87,7 @@ function createArchive(tap,device){
       return temp(async filePath=>{
         // A checksum detects a damaged payload even if it can still be parsed as JSON.
         const json=JSON.stringify({name:NAME,data,checksum:hash(JSON.stringify(data))});
-        if(json.length>SIZE_LIMIT)return problem('进度数据过大');
+        if(byteLength(json)>SIZE_LIMIT)return problem('进度数据过大');
         if(!(await request(fs,'writeFile',{filePath,data:json,encoding:'utf8'})).ok)return problem('写入临时文件失败');
         const archiveMetaData={name:NAME,summary:'Lv.'+info.level+' · '+info.metres+' m',extra:JSON.stringify(info),
           playtime:Math.floor(data.stats.all.seconds||0)};
@@ -109,7 +112,7 @@ function createArchive(tap,device){
           targetFilePath:filePath},20000);
         if(!r.ok)return problem('存档下载失败，请稍后再试',true);
         const file=await request(fs,'readFile',{filePath,encoding:'utf8'});
-        if(!file.ok||typeof file.data?.data!=='string'||file.data.data.length>SIZE_LIMIT)return problem('云端文件读取失败');
+        if(!file.ok||typeof file.data?.data!=='string'||byteLength(file.data.data)>SIZE_LIMIT)return problem('云端文件读取失败');
         const {name,data,checksum}=JSON.parse(file.data.data);
         const record=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
         if(name!==NAME||data?.v!==VERSION||data.active||!['male','female'].includes(data.hand)||

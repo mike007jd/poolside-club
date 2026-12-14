@@ -15,16 +15,34 @@ function fauna(T,mat,shaders){
   // A flock shares its geometry and one draw. gl_InstanceID addresses
   // the visible poses; no per-frame vertex uploads or texture lookups.
   const batches=[];
+  let flockSolid,flockGlow;
+  function flockMaterial(transparent){
+    if(transparent){
+      if(!flockGlow){
+        flockGlow=mat('#define FLOCK\n'+skin.vertex,shaders.root+skin.fragment);
+        // RGB is additive. Replace the encoded distance in alpha so the
+        // refraction pass can see a bell even against open water or sky.
+        Object.assign(flockGlow,{blending:CUSTOM,blendSrc:ONE,blendDst:ONE,
+          blendSrcAlpha:ONE,blendDstAlpha:ZERO,transparent:true,depthWrite:false});
+        flockGlow.uniforms={...flockGlow.uniforms,transforms:{value:new Float32Array(16)}};
+      }
+      return flockGlow;
+    }
+    if(!flockSolid){
+      flockSolid=mat('#define FLOCK\n'+skin.vertex,shaders.root+skin.fragment);
+      flockSolid.uniforms={...flockSolid.uniforms,transforms:{value:new Float32Array(16)}};
+    }
+    return flockSolid;
+  }
   function batch(poses,transparent=false){
     const geometry=poses[0].geometry;
-    const material=mat('#define FLOCK\n'+skin.vertex,shaders.root+skin.fragment);
-    // RGB is additive. Replace the encoded distance in alpha so the
-    // refraction pass can see a bell even against open water or sky.
-    if(transparent)Object.assign(material,{blending:CUSTOM,blendSrc:ONE,blendDst:ONE,
-      blendSrcAlpha:ONE,blendDstAlpha:ZERO,transparent:true,depthWrite:false});
-    const transforms=Array.from({length:32},()=>new T.Matrix4());
-    material.uniforms={...material.uniforms,transforms:{value:transforms}};
+    const material=flockMaterial(transparent);
+    const transforms=new Float32Array(poses.length*16);
     const mesh=new T.Mesh(geometry,material);
+    mesh.onBeforeRender=(renderer,scene,camera,geo,m)=>{
+      m.uniforms.transforms.value=transforms;
+      m.uniformsNeedUpdate=true;
+    };
     geometry.isInstancedBufferGeometry=true;geometry.instanceCount=0;
     mesh.frustumCulled=false;
     // Instance positions are the local origins. Include the offset of
@@ -67,7 +85,7 @@ function fauna(T,mat,shaders){
       phase:random()*6.28,radius:4.2+random()*5.22,rate:.56+random()*.27};
     return m;
   });
-  gull.computeBoundingSphere();
+  gull.computeBoundingSphere();gull.boundingSphere.radius*=1.4;
   batch(birds);
   const leap={},wake={};
   let sparks;
@@ -166,7 +184,7 @@ function fauna(T,mat,shaders){
         if(!pose.visible)continue;
         if(view.outside(pose.position,radius*pose.scale.x))continue;
         pose.updateMatrix();
-        transforms[count++].copy(pose.matrix);
+        pose.matrix.toArray(transforms,count++*16);
       }
       mesh.visible=count>0;
       geometry.instanceCount=count;

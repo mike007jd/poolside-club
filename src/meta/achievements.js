@@ -136,7 +136,15 @@ function createAchievements(state,ctx){
   const rec=id=>state[id]||(state[id]={reached:0,claimed:0});
   // Re-evaluate the given stat keys (or all). Returns [{id,from,to}] for new tiers.
   function refresh(keys){
-    const out=[],list=keys?keys.flatMap(k=>BY_STAT[k]||[]):defs;
+    let list=defs;
+    if(keys){
+      list=new Set();
+      for(const k of keys){
+        const hit=BY_STAT[k];
+        if(hit)for(const a of hit)list.add(a);
+      }
+    }
+    const out=[];
     for(const a of list){
       const r=state[a.id],from=r?r.reached:0,to=tierOf(a,ctx.read);
       if(to>from){rec(a.id).reached=to;out.push({id:a.id,from,to});}
@@ -151,6 +159,15 @@ function createAchievements(state,ctx){
     return {id,from,to:r.reached,rewards:a.tiers.slice(from,r.reached).map(t=>t.reward)};
   }
   const pending=id=>{const r=state[id];return r?r.reached-r.claimed:0;};
+  function pendingRewards(arg){
+    const out=[];
+    const list=arg?.all?defs:BY_ID_A[arg?.id]?[BY_ID_A[arg.id]]:[];
+    for(const a of list){
+      const r=state[a.id];
+      if(r&&r.claimed<r.reached)for(let i=r.claimed;i<r.reached;i++)out.push(a.tiers[i].reward);
+    }
+    return out;
+  }
   function list(){
     return defs.map(a=>{
       const r=state[a.id]||{reached:0,claimed:0},secret=a.hidden&&!r.reached;
@@ -165,7 +182,7 @@ function createAchievements(state,ctx){
         reward:r.reached<a.tiers.length?{...next.reward}:null};
     });
   }
-  return {refresh,claim,list,ids:()=>defs.filter(a=>pending(a.id)>0).map(a=>a.id)};
+  return {refresh,claim,pendingRewards,list,ids:()=>defs.filter(a=>pending(a.id)>0).map(a=>a.id)};
 }
 const TOTAL_TIERS=defs.reduce((n,a)=>n+a.tiers.length,0);
-module.exports={createAchievements,normalize,tierOf,ACHIEVEMENTS,BY_STAT,BY_ID:BY_ID_A,TOTAL_TIERS};
+module.exports={createAchievements,normalize,ACHIEVEMENTS,BY_ID:BY_ID_A,TOTAL_TIERS};

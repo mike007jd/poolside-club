@@ -28,9 +28,10 @@ function mountain(x,y){
   return h;
 }
 function save(name,width,height,buf,q){
-  const ppm='out/'+name+'.ppm';
+  const ppm='out/'+name+'.'+process.pid+'.ppm';
   fs.writeFileSync(ppm,Buffer.concat([Buffer.from('P6\n'+width+' '+height+'\n255\n'),buf]));
-  execFileSync('cwebp',['-quiet','-q',String(q),'-m','6','-sharp_yuv',ppm,'-o','assets/'+name+'.webp']);
+  try{execFileSync('cwebp',['-quiet','-q',String(q),'-m','6','-sharp_yuv',ppm,'-o','assets/'+name+'.webp']);}
+  finally{fs.rmSync(ppm,{force:true});}
 }
 function range(){
   const W=columns*5,H=385,dr=76/(H-1),dt=TAU/W;

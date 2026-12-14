@@ -34,8 +34,9 @@ async function verify(){
   bank.layers(true,true,'rain');bank.unlock();assert(sounds.every(a=>a.paused));
   bank.resume();bank.step(.55);
   assert(voices('jade.mp3')[0].count===1&&voices('sea.mp3')[0].paused&&voices('blob:dip')[0].count===0);
+  assert.equal(voices('deep.mp3').length,0,'deep.mp3 stays lazy while dry');
   bank.depth(1);
-  assert(voices('deep.mp3')[0].volume>voices('drizzle.mp3')[0].volume);
+  assert(voices('deep.mp3')[0].volume>voices('drizzle.mp3')[0].volume&&voices('drizzle.mp3')[0].muted);
   const cancel=bank.play('pour');cancel();pending.pour(true);await next();
   assert.equal(voices('blob:pour')[0].count,0);
   const stop=bank.play('pour',.85);

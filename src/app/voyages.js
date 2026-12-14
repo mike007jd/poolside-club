@@ -16,11 +16,11 @@ function expeditions({club,scenic,open,close,desk,ad,join,say,record,buzz}){
   }
   function start(token,sponsored){
     const v=club.voyages(),r=v.routes.find(x=>token===key(x.id,v.day));
-    if(!r||r.used&&!r.held)return say('路线已更新，请重新选择');
+    if(!r||r.used&&!r.held)return say('路线已更新，请重新选择','warn');
     const arg={venue:r.id,day:v.day};
     const sail=pass=>{
-      if(!pass)return say('还未获得本次巡游资格');
-      record('voyage',{action:'sail',venue:r.id,sponsored,count:v.stamps});
+      if(!pass)return say('还未获得本次巡游资格','warn');
+      if(club.entry(r.id)==='ok')record('voyage',{action:'sail',venue:r.id,sponsored,count:v.stamps});
       join(r.id);
     };
     if(sponsored)ad('voyage',arg,sail);

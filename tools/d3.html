@@ -142,7 +142,8 @@ const value=(label,num)=>'<div><small>'+label+'</small><b>'+num+'</b></div>';
 const format={booking_sponsor:'接单赞助',service_goal:'订单目标',opening_gift:'开业礼',wish_fund:'心愿补贴',build_fund:'扩建补贴',
   swim_sponsor:'离馆赞助',race_sponsor:'泳赛赞助',tickets:'补券',house_double:'咖啡营收',signin_double:'签到',letter_double:'回信礼',
   distance_double:'个人里程',achievement_double:'成就',task_double:'任务和宝箱',try_on:'装扮试用',swim_boost:'里程加倍',
-  shop_discount:'商店八折',free_chest:'金币宝箱',group_order:'调饮团购'};
+  shop_discount:'商店八折',free_chest:'金币宝箱',group_order:'调饮团购',
+  voyage:'泳伴巡游',task_swap:'更换任务',venue_trial:'场馆试游',leave_break:'离馆插屏'};
 const keys=['minutes','accept','reach'];
 const match=(r,q)=>keys.every(k=>r[k]===q[k]);
 const pairs=records.filter(r=>r.operations&&records.some(o=>!o.operations&&match(r,o)));
@@ -205,7 +206,7 @@ function refresh(){
   el('strip').innerHTML='<i style="width:'+100*share(f.water)+'%"></i><i style="width:'+100*share(f.video)+'%"></i>';
   el('time').innerHTML='<span>游泳 '+pct(share(f.water))+'</span><span style="--k:#e5aa58">视频 '+pct(share(f.video))+'</span><span style="--k:#dfe7e4">界面 '+pct(share(f.elapsed-f.water-f.video))+'</span>';
   const points=Object.entries(f.funnel).sort((a,b)=>b[1][metric]-a[1][metric]);
-  el('lines').innerHTML=points.map(([id,r])=>'<tr><td>'+format[id]+'</td>'+
+  el('lines').innerHTML=points.map(([id,r])=>'<tr><td>'+(format[id]||id)+'</td>'+
     ['offers','requests','shown','completed'].map(k=>'<td>'+fmt(r[k])+'</td>').join('')+
     '<td class="tone"><span class="rail"><i style="width:'+100*r[metric]/Math.max(.001,points[0][1][metric])+'%"></i></span>'+(r[metric]*ecpm/1000).toFixed(3)+'</td></tr>').join('');
 }

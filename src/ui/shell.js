@@ -25,8 +25,14 @@ export function createUI(root,emit=()=>{},changed){
   const layers={};
   root.querySelectorAll('[data-layer]').forEach(n=>layers[n.dataset.layer]=n);
   const toasts=root.querySelector('.toasts');
-  let turn=null;
+  let turn=null,portraitOn=false;
   let pouring=null,armed=null;
+  function syncInert(){
+    const pop=!!layers.pop.firstElementChild;
+    layers.pop.toggleAttribute('inert',portraitOn);
+    layers.panel.toggleAttribute('inert',portraitOn||pop);
+    layers.base.toggleAttribute('inert',portraitOn||pop||!!layers.panel.firstElementChild);
+  }
   root.addEventListener('pointerdown',e=>{
     if(e.isPrimary)armed=e.target.closest('[data-act]');
     const tap=e.target.closest('[data-act="pour"]');
@@ -35,6 +41,7 @@ export function createUI(root,emit=()=>{},changed){
     emit('pour','down',tap);
   });
   function release(e){
+    if(e.type==='pointercancel'&&e.isPrimary)armed=null;
     if(e.pointerId!==pouring?.id)return;
     const {tap}=pouring;pouring=null;
     if(root.contains(tap))emit('pour',e.type==='pointerup'?'up':'cancel',tap);
@@ -72,6 +79,7 @@ export function createUI(root,emit=()=>{},changed){
      */
     show(layer,node,again=false){
       const host=layers[layer],old=host.firstElementChild;
+      if(armed&&host.contains(armed))armed=null;
       const keep=again&&old?[...old.querySelectorAll('.scroll')].map(s=>[s.scrollTop,s.dataset.key]):[];
       if(again&&node&&old&&node.dataset.sig===old.dataset.sig){node.classList.add('still');countFrame(node,1e9);}
       host.textContent='';
@@ -90,17 +98,15 @@ export function createUI(root,emit=()=>{},changed){
         host.querySelectorAll('.scroll').forEach((s,i)=>{const [top,key]=keep[i]||[];if(top&&s.dataset.key===key)s.scrollTop=top;});
       }
       // Only the front layer accepts input or exposes buttons to assistive technology.
-      if(layer!=='base'){
-        const pop=!!layers.pop.firstElementChild;
-        layers.panel.toggleAttribute('inert',pop);
-        layers.base.toggleAttribute('inert',pop||!!layers.panel.firstElementChild);
-      }
+      if(layer!=='base')syncInert();
       changed?.();
     },
     /** 竖屏提示：on 为真时盖住整个界面（包括面板和弹窗），横回来再收起。 */
     portrait(on){
-      if(on&&!turn)root.appendChild(turn=renderPortrait());
-      if(turn)turn.classList.toggle('on',!!on);
+      portraitOn=!!on;
+      if(portraitOn&&!turn)root.appendChild(turn=renderPortrait());
+      if(turn)turn.classList.toggle('on',portraitOn);
+      syncInert();
     },
     /** 飘字。tone: '' | 'good' | 'warn'；hold 为停留毫秒数，0 表示不自动消失。 */
     toast(text,{tone='',ic='',hold=2400}={}){

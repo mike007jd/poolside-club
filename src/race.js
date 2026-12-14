@@ -118,6 +118,7 @@ function push(s){
 // Only the player's personal best has recorded splits. Medal and shared
 // targets get an even pace. Neither source affects physics or scoring.
 function ghostDistance(r){
+  if(!r.meters)return 0;
   const ms=r.elapsed*1000;
   if(r.target)return Math.min(r.meters,r.meters*ms/r.target.score);
   if(!r.ghost.length)return 0;
@@ -155,7 +156,7 @@ function tick(s,previous,dt){
     r.done=s.distance>=r.meters;
     r.elapsed=r.done?r.splits.at(-1)/1000:elapsed;
     r.ghostMeters=ghostDistance(r);
-    r.score=Math.round(r.elapsed*1000);
+    r.score=r.done?r.splits.at(-1):Math.round(r.elapsed*1000);
   }
 }
 module.exports={MAX_SPEED,MIN_RACE_METRES,validRecord,EVENTS,BOARDS,MEDALS,DAY_SECONDS,HIT,CENTER,course,targetFor,medalTarget,ghostDistance,activeTarget,better,medal,scoreText,begin,collect,canKick,push,tick};

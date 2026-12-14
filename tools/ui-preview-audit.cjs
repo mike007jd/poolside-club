@@ -28,6 +28,7 @@ const CASES={
   logbook:['','empty','past','done','photo'],
   checkin:['','claimed','day7','noads'],
   swimmer:['','edit','male','bare','full'],
+  avatar:['','photo','brokenphoto','low'],
   pause:['','trial','notask','reef'],
   settings:['','launch','mute','novibrate'],
   reward:['','single','chest','gear','nail','levelup','unlock','vip','noads'],
@@ -44,7 +45,7 @@ const CASES={
   toasts:['','panel','pop','reward']
 };
 // 有意叠放的（同一单元内）：红点、数字角标、文字小旗压在图标角上；选中勾压在卡片角上
-const WHITE=['.dot','.flag','.tag','.gcard-check','.scard-ok'];
+const WHITE=['.dot','.flag','.tag','.gcard-check','.scard-ok','.avc-ok'];
 const SHOTS=[
   ['business','business',''],['opening','business','gifts'],['window','business','wish'],['voyages','voyages',''],
   ['lobby','lobby',''],['lobby-launch','lobby','launch'],['lobby-noads','lobby','noads'],['lobby-canyon','lobby','asis','&venue=canyon'],['lobby-rain','lobby','','&venue=rain'],
@@ -54,7 +55,7 @@ const SHOTS=[
   ['locker','locker',''],['locker-nail','locker','nail'],
   ['achievements','achievements',''],['tasks','tasks',''],['tasks-noads','tasks','noads'],
   ['checkin','checkin',''],['checkin-day7','checkin','day7'],
-  ['swimmer','swimmer',''],['pause','pause',''],['settings','settings',''],['settings-launch','settings','launch'],
+  ['swimmer','swimmer',''],['avatar','avatar','photo'],['pause','pause',''],['settings','settings',''],['settings-launch','settings','launch'],
   ['reward','reward',''],['reward-gear','reward','gear'],['reward-nail','reward','nail'],['reward-levelup','reward','levelup'],['reward-unlock','reward','unlock'],['reward-vip','reward','vip'],
   ['confirm','confirm',''],['confirm-buy','confirm','buy'],['topup','topup',''],['topup-ticket','topup','ticket'],['busy','busy',''],
   ['rank','rank',''],['toasts','toasts',''],['toasts-panel','toasts','panel'],['toasts-pop','toasts','pop'],['toasts-reward','toasts','reward'],

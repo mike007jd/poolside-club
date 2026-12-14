@@ -86,7 +86,7 @@ function posed(built,emitted,shape){
   return {pos,idx};
 }
 function shaded(m,turn){
-  const n=m.pos.length/3,pos=new Float64Array(m.pos.length),normal=new Float64Array(m.pos.length);
+  const n=m.pos.length/3,pos=new Float64Array(m.pos.length);
   const c=Math.cos(turn),s=Math.sin(turn);
   for(let i=0;i<n;i++){pos[3*i]=m.pos[3*i]*c-m.pos[3*i+1]*s;pos[3*i+1]=m.pos[3*i]*s+m.pos[3*i+1]*c;pos[3*i+2]=m.pos[3*i+2];}
   // 按位置焊接后算法线，接缝不留黑线。

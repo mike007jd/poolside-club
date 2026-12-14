@@ -24,7 +24,7 @@ function guidePage(club,p,image,photos=[]){
   const frame=(p.frame||0)%pictures.length;
   const reef=club.venues().find(v=>v.id==='reef');
   return {...book,animal:f,hint,fact,date:dateText(f.first),personal:frame<pictures.length-1,multiple:pictures.length>1,
-    frame,photo:pictures[frame],active:!!club.active,...gate(club,reef),needTicket:reef.entry==='tickets'};
+    frame,photo:pictures[frame],active:!!club.active,...gate(club,reef)};
 }
 function speciesCard(data,player){
   const {animal:f,count,list,date,photo,fact}=data;
@@ -33,7 +33,7 @@ function speciesCard(data,player){
     message:'《晴湾泳社》我在鲸歌岛遇见了'+f.name+'，已经发现 '+count+' 种海洋生物。'+fact};
 }
 function naturePanel({s,host,view,club,audio,open,close,top,image,goFromClub,record,say,refresh}){
-  const page=()=>guidePage(club,top(),image,host.photos?.list());
+  const page=(p=top())=>guidePage(club,p,image,host.photos?.list());
   function select(id){
     if(!club.nature().list.some(f=>f.id===id))return;
     top().animal=id;top().frame=0;
@@ -63,6 +63,6 @@ function naturePanel({s,host,view,club,audio,open,close,top,image,goFromClub,rec
       if(!club.active&&!page().locked)goFromClub('reef');
     }
   };
-  return {enter,actions,screen:()=>['renderNature',page()]};
+  return {enter,actions,screen:p=>['renderNature',page(p)]};
 }
 module.exports={naturePanel,guidePage,speciesCard};

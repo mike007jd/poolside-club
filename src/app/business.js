@@ -62,7 +62,7 @@ function operations({club,open,close,top,ad,say,buzz,chime,record,ranking,submit
     const focus=rack.find(x=>x.id===p.item)||rack.find(x=>x.wished)||rack[0];
     const fund=focus?.wished?M.funding(club,'wish_fund',focus.id):null;
     const rival=target&&(gap>0?'追第 '+target.rank+' 名 · 本机还差 '+gap+(sales?' 金币':' 赞'):'已超过目标成绩 · 查看榜单');
-    return ['renderBusiness',{...b,orders,choice,gifts,tab:p.tab,wallet:club.wallet(),cash:h.cash,visits:h.canServe,orderToken,goalToken,openingToken,
+    return ['renderBusiness',{...b,orders,choice,gifts,tab:p.tab,wallet:club.wallet(),cash:h.cash,visits:h.canServe,canMix:h.canMix,orderToken,goalToken,openingToken,
       wish,rack,focus,fund,
       rival,board:target?.board,receipt:p.receipt?.day===b.day?p.receipt.text:'',
       photo:scenic(['sunset','reef','baths','aurora'][Math.min(3,b.stamps)]),
@@ -77,10 +77,10 @@ function operations({club,open,close,top,ad,say,buzz,chime,record,ranking,submit
   }
   function serve(paid,token){
     const p=top(),arg=p.quote;
-    if(!arg||arg.day!==club.today||token!==p.orderToken)return say('请重新查看订单');
+    if(!arg||arg.day!==club.today||token!==p.orderToken)return say('请重新查看订单','warn');
     if(debounce(p))return;
     const done=r=>{
-      if(!r)return say('请重新选择订单');
+      if(!r)return say('请重新选择订单','warn');
       submit();log('book',{mode:arg.id,sponsored:paid,coins:r.coins});
       if(!paid)chime();
       buzz('light');
@@ -96,10 +96,10 @@ function operations({club,open,close,top,ad,say,buzz,chime,record,ranking,submit
   function collect(token,paid){
     const p=top(),arg=p.goal;
     const kind=token===p.openingToken?'opening':'goal';
-    if(!arg||arg.day!==club.today||kind==='goal'&&token!==p.goalToken)return say('今日奖励已刷新');
+    if(!arg||arg.day!==club.today||kind==='goal'&&token!==p.goalToken)return say('今日奖励已刷新','warn');
     if(debounce(p))return;
     const done=r=>{
-      if(!r)return say('这档奖励已领取');
+      if(!r)return say('这档奖励已领取','warn');
       if(!paid)chime();
       log(kind,{sponsored:paid,coins:r.coins});
       const b=club.business();

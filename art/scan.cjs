@@ -215,7 +215,7 @@ function landmarks(pos,idx,w,near,marks){
       for(const p of own){const q=sub(p,c);next=add(next,mul(q,dot(q,dir)));}
       dir=unit(next);
     }
-    let far=-1e9,low=1e9;
+    let far=-1e9;
     for(const p of own)far=Math.max(far,dot(sub(p,c),dir));
     const tip=add(c,mul(dir,far));
     const free=Math.max(...sides.map(v=>dot(sub(tip,P(v)),dir)));
@@ -597,7 +597,16 @@ function band(m,curve,wear){
 }
 
 // 整条管线。返回静止坐标下的右臂（位置毫米、法线、各属性）加尾部的腕带，关节，以及底色贴图原始字节。
-async function build(type){
+// 进程内按手型缓存：pack.hands() 与 art/gear.cjs 的 handOf() 共用同一份结果，避免重复减面和 96 射线 AO 烘焙。
+const builtHands=new Map();
+function build(type){
+  if(!builtHands.has(type)){
+    const task=buildHand(type).catch(err=>{builtHands.delete(type);throw err;});
+    builtHands.set(type,task);
+  }
+  return builtHands.get(type);
+}
+async function buildHand(type){
   const dir=path.join(__dirname,'hands'),file=path.join(dir,type+'.json');
   const marks={length:181,...(fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{})};
   const raw=readGlb(path.join(dir,type+'.glb'));

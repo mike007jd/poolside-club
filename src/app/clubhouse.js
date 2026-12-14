@@ -21,7 +21,7 @@ function clubhouse(club,p,thumb,image){
 // A locked venue may still open for one ad-paid visit. Passes and VIP skip the ticket.
 function gate(club,v){
   const trial=v.entry==='locked'&&!club.offer('venue_trial',{venue:v.id});
-  return {trial,locked:v.entry==='locked'&&!trial,free:v.pass||club.vip};
+  return {trial,locked:v.entry==='locked'&&!trial,free:v.pass||club.vip,needTicket:v.entry==='tickets'};
 }
 function postcards(club,p,image){
   const cards=club.album(),selected=cards.find(c=>c.id===p.card)||cards[0];

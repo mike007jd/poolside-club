@@ -3,6 +3,7 @@
 const DAY=86400000,OFFSET=8*3600000;
 const dayOf=ms=>Math.floor((ms+OFFSET)/DAY);
 function dateText(day){
+  if(!Number.isSafeInteger(day))return '';
   const date=new Date(day*DAY);
   return Number.isFinite(date.valueOf())?date.toISOString().slice(0,10).replace(/-/g,'.'):'';
 }

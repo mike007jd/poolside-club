@@ -16,7 +16,10 @@ function stylesheet(css,assets={}){
         for(let i=0;i<data.length;i++)data[i]=raw.charCodeAt(i);
         return JSON.parse(new TextDecoder().decode(inflate(data,new Uint8Array(size))));
       }
+      const installed=new Set();
       function install(packet){
+        if(installed.has(packet[0]))return;
+        installed.add(packet[0]);
         const [css,assets]=decode(packet);
         const style=document.createElement('style');
         style.textContent=css;
@@ -41,9 +44,10 @@ function stylesheet(css,assets={}){
 
 // Start the first screen's photographs while the page itself is arriving. No remote URLs
 // from a save are trusted here. Full-size images stay on the screens that need them.
-function opening(key,version,avatars,defaults,places){
+function opening(key,version,avatars,defaults,places,venues){
   let saved;
-  if(!new URLSearchParams(location.search).has('venue'))try{saved=JSON.parse(localStorage.getItem(key));}catch(_){}
+  const venue=new URLSearchParams(location.search).get('venue');
+  if(!venues.includes(venue))try{saved=JSON.parse(localStorage.getItem(key));}catch(_){}
   const images=['ui/img/bay-start.webp'];
   if(saved?.v===version&&(saved.hand==='male'||saved.hand==='female')){
     if(!saved.active){
@@ -51,10 +55,13 @@ function opening(key,version,avatars,defaults,places){
       images.push('ui/img/avatar/'+avatar+'.webp','ui/img/lobby-coin.webp','ui/img/lobby-ticket.webp',...places);
     }
   }else images.push('ui/img/pick-male.webp','ui/img/pick-female.webp','ui/img/title.webp');
-  // A missing optional portrait should not disable the app or its controls.
+  // A missing or stalled optional portrait should not disable the app, reportScene or analytics.
   window.poolArtReady=Promise.all(images.map(src=>new Promise(done=>{
+    let settled=false;
+    const finish=()=>{if(!settled){settled=true;clearTimeout(timer);done();}};
+    const timer=setTimeout(finish,4000);
     const image=new Image();
-    image.onload=image.onerror=()=>done();
+    image.onload=image.onerror=finish;
     image.src=src;
   })));
   window.launchError=text=>{
@@ -66,7 +73,7 @@ function opening(key,version,avatars,defaults,places){
   };
 }
 function page({title,playtest,assets,css,js}){
-  const setup=[storageKey(playtest),VERSION,AVATARS.map(a=>a.id),BY_HAND,VENUES.map(v=>assets['tile_'+v.id].url)];
+  const setup=[storageKey(playtest),VERSION,AVATARS.map(a=>a.id),BY_HAND,VENUES.map(v=>assets['tile_'+v.id].url),VENUES.map(v=>v.id)];
   // One navigation request carries the functioning menus. Nothing in this page depends on Three.
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">

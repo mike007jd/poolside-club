@@ -43,12 +43,12 @@ function createFitting({s,club,view,top,open,close,ready,record}){
     close(){
       s.fitting=null;finger=null;view.invalidate?.();close();
     },
-    zoom(){s.fitting.zoom=s.fitting.zoom===1?2:1;},
+    zoom(){s.fitting.zoom=s.fitting.zoom===1?2:1;view.invalidate?.();},
     change(dir){
       const {items}=selection(top()),i=items.findIndex(g=>g.id===s.fitting.id);
       if(items.length>1)inspect(items[(i+(dir==='next'?1:-1)+items.length)%items.length].id);
     }
   };
-  return {inspect,screen,controls,pointer};
+  return {inspect,screen,controls,pointer,cancel(){finger=null;}};
 }
 module.exports={createFitting};
