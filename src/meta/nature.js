@@ -1,7 +1,7 @@
 'use strict';
 // The six observations survive laps and visits. A personal photograph is optional,
 // and its blob and local key never enter a cloud save.
-const {FAUNA}=require('../reef-route.js');
+const {FAUNA}=require('../swim-state.js');
 const {obj}=require('./profile.js');
 
 function normalize(raw){

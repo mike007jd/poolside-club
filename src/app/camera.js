@@ -1,5 +1,5 @@
 'use strict';
-const {FAUNA}=require('../reef-route.js');
+const {FAUNA}=require('../swim-state.js');
 const {venue}=require('../venues.js');
 const {dayOf,dateText}=require('../meta/calendar.js');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));

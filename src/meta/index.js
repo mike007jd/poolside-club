@@ -16,7 +16,7 @@ const Mail=require('./letters.js');
 const Nature=require('./nature.js');
 const Log=require('./logbook.js');
 const {course}=require('../race.js');
-const {FAUNA}=require('../reef-route.js');
+const {FAUNA}=require('../swim-state.js');
 const {validQuality}=require('../platform/quality.js');
 const TICKET_CAP=5;
 // Mileage: a coin every COIN_METERS, a point of experience every metre.

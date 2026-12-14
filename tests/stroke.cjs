@@ -138,7 +138,7 @@ module.exports=function stroke(T,swimmer,rigs,type){
   checkView();
   for(const mode of ['open','breast','finish']){
     s.club.setSetting('calm',mode==='open');game.standby();game.startRound();
-    if(mode==='breast')s.scull=require('../src/breaststroke.js').make();
+    if(mode==='breast')s.scull=require('../src/swim-state.js').newScull();
     if(mode==='finish'){
       const race=require('../src/race.js');
       s.race=race.begin(race.course('sprint',1));s.heading=-1;s.body=s.yaw=Math.PI;s.lengths=1;

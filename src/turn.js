@@ -8,7 +8,8 @@ const gate=(a,b,t)=>{
 const pulse=u=>u>0&&u<1?sin(PI*u)**2:0;
 // Too close to a straight pool's wall to begin another stroke.
 const atWall=s=>!s.venue.loop&&s.advance>s.venue.length-1.04;
-const dock=1.52,kick=1.76,finish=3.84;
+const {dock,kick}=require('./swim-state.js');
+const finish=3.84;
 function enter(s){
   // In calm mode the swimmer turns at the wall without rolling upside down.
   // Sample once so a settings change during a pause cannot flip a half-finished turn.

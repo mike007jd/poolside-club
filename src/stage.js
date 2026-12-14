@@ -3,8 +3,7 @@
 // and water simulation into this same state when the local 3D runtime is available.
 const {BAY,GARDEN,BATHS,STATION,LAKE,CANYON,REEF,VENUES}=require('./venues.js');
 const {MAX_SPEED}=require('./race.js');
-const breast=require('./breaststroke.js');
-const reef=require('./reef-route.js');
+const {newScull,reefState}=require('./swim-state.js');
 function createStage(sound,club){
   const settings=club.settings;
   const s={club,music:settings.music,ambient:settings.ambient,clock:0,
@@ -47,7 +46,7 @@ function createStage(sound,club){
     if(s.stage==='gallery'){
       s.age=0;s.race=club.race;
       // Ranked runs all use the same alternating stroke and wall rules.
-      s.scull=!s.race&&club.ledger.breast?breast.make():null;
+      s.scull=!s.race&&club.ledger.breast?newScull():null;
       s.water.tick(s,0);
     }
     cancel();s.stage='swim';
@@ -63,7 +62,7 @@ function createStage(sound,club){
     if(s.stage!=='paused'||s.mode==='turn'||s.race||club.preview)return false;
     cancel();
     club.setSetting('breast',!s.scull);
-    s.scull=club.ledger.breast?breast.make():null;
+    s.scull=club.ledger.breast?newScull():null;
     s.styleAt=s.time;
     s.chain=0;motion?.resetStroke();
     for(const a of s.arms){a.phase=1;a.active=a.hit=false;a.track=a.draw=a.drag=a.steer=0;a.probes.length=0;}
@@ -81,8 +80,8 @@ function createStage(sound,club){
     const end=venue.length/2-.82;
     Object.assign(s,{
       venue,rain:venue===GARDEN,baths:venue===BATHS,station:venue===STATION,lake:venue===LAKE,canyon:venue===CANYON,reef:venue===REEF,
-      ...reef.reefState(),
-      scull:club.active&&!club.race&&club.ledger.breast?breast.make():null,styleAt:-10,fitting:null,
+      ...reefState(),
+      scull:club.active&&!club.race&&club.ledger.breast?newScull():null,styleAt:-10,fitting:null,
       chain:0,breaths:0,flash:-12,sceneAt:-12,sceneLength:-1,
       stillness:0,quietAt:-10,age:0,streakAt:-10,
       mode:'idle',race:null,photo:null,seek:'',time:0,x:0,baseY:.186,y:.186,z:venue.loop?0:end,yaw:0,body:0,roll:0,pitch:-.085,

@@ -3,7 +3,7 @@
 // Positions are measured along the swim, including the return lengths and laps of the lake.
 const {VENUES,venue}=require('./venues.js');
 const {hash}=require('./meta/calendar.js');
-const {dock,kick}=require('./turn.js');
+const {dock,kick}=require('./swim-state.js');
 const MAX_SPEED=3.3,DAY_SECONDS=60,HIT=1.18,CENTER=.43,STEP=5;
 const MIN_RACE_METRES=10,MAX_DAILY_SCORE=10000;
 const EVENTS=[

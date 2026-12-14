@@ -1391,6 +1391,7 @@ async function testBundle(){
   assert.deepStrictEqual(B.forbidden(panels.js),[]);
   const engine=await B.worldScript();
   for(const f of ['src/render.js','src/world.js','src/expeditions.js','src/shaders.js','src/unpack.js','libs/tiny-inflate.js',
+    'src/turn.js','src/breaststroke.js','src/reef-route.js',
     'src/game-core.js','src/ripples.js','src/stroke.js','src/app/hud.js','src/app/race-hud.js','src/ui/screens/hud.js','src/ui/screens/race-hud.js']){
     assert(!release.inputs.includes(f)&&engine.inputs.includes(f),'noncritical dependency '+f);
   }
@@ -1415,7 +1416,8 @@ async function testBundle(){
   assert(stage.pause()&&stage.switchStroke()&&stage.dive()&&state.scull);
   const html=require('./tools/page.cjs').page({title:'晴湾泳社',playtest:false,js:release.js,css:release.css,
     assets:Object.fromEntries(VENUES.map(v=>['tile_'+v.id,{url:v.id+'.webp'}]))});
-  assert(html.includes('ui/img/bay.webp')&&!html.includes('url(img/')&&!html.includes('<script src='));
+  assert(html.includes('ui/img/bay-start.webp')&&!html.includes('ui/img/bay.webp')&&!html.includes('url(img/')&&!html.includes('<script src='));
+  assert(release.css.includes('img/bay.webp')&&release.css.includes('var(--bay-start,'));
   assert.equal(html.match(/<\/script>/g).length,3);
   assert.deepStrictEqual(B.forbidden(html),[]);
   const sampleManifest={hands:{size:10719,mesh:{layout:[['ns',3,14]]}},sunset:{url:'assets/海湾.webp',size:37}};

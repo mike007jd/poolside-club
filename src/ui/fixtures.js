@@ -10,7 +10,7 @@ import * as House from '../app/clubhouse.js';
 import {operations} from '../app/business.js';
 import {expeditions} from '../app/voyages.js';
 import {guidePage,speciesCard} from '../app/nature.js';
-import {FAUNA} from '../reef-route.js';
+import {FAUNA} from '../swim-state.js';
 import {logPage,souvenir} from '../app/logbook.js';
 import {letterPanel} from '../app/letters.js';
 import {LETTERS} from '../meta/letters.js';

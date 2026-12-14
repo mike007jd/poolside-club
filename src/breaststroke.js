@@ -4,7 +4,6 @@
 // for a stronger kick after the hands have cleared the face.
 const {gate,pulse,atWall}=require('./turn.js');
 const CYCLE=1.64,READY=1.28,BEAT=.62,GOOD=.2,PERFECT=.1,DRIVE=.84;
-const make=()=>({at:-10,holding:null,grade:0,kicked:true,step:0,cue:null});
 function catchWater(s,id,emit,track){
   const b=s.scull,interval=s.time-b.at;
   if(interval<READY||atWall(s))return false;
@@ -59,4 +58,4 @@ function aim(s){
   const gap=BEAT-age;
   return {side:0,label:'松手',ready:Math.abs(gap)<=GOOD,perfect:Math.abs(gap)<=PERFECT,scale:1+gap*1.42,stroke:true};
 }
-module.exports={make,catchWater,release,step,breath,aim};
+module.exports={catchWater,release,step,breath,aim};

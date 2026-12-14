@@ -44,7 +44,7 @@ function stylesheet(css,assets={}){
 function opening(key,version,avatars,defaults,places){
   let saved;
   if(!new URLSearchParams(location.search).has('venue'))try{saved=JSON.parse(localStorage.getItem(key));}catch(_){}
-  const images=['ui/img/bay.webp'];
+  const images=['ui/img/bay-start.webp'];
   if(saved?.v===version&&(saved.hand==='male'||saved.hand==='female')){
     if(!saved.active){
       const avatar=avatars.includes(saved.avatar)?saved.avatar:defaults[saved.hand];
@@ -78,7 +78,8 @@ html,body,canvas,#launch{display:block;margin:0;width:100%;height:100%;overflow:
 body{background:#071c23}
 canvas{position:absolute;inset:0;cursor:grab}
 canvas:active{cursor:grabbing}
-#launch{position:absolute;inset:0;background:#123744 url(ui/img/bay.webp) center/cover no-repeat}
+:root{--bay-start:url(ui/img/bay-start.webp)}
+#launch{position:absolute;inset:0;background:#123744 var(--bay-start) center/cover no-repeat}
 #launch-error{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:16px 24px;z-index:200;border:0;border-radius:6px;color:white;background:#05131bf0;font:600 18px sans-serif}
 </style></head>
 <body><div id="launch"></div>

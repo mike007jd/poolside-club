@@ -1,6 +1,6 @@
 'use strict';
 // Twelve independent patches follow the actual sand height. Leave a clear swimming lane.
-const {FAUNA}=require('../reef-route.js');
+const {FAUNA}=require('../swim-state.js');
 const {R,ground}=require('./terrain.js');
 const {builder,tone,times,ring,plus,TAU,sequence}=require('./geometry.js');
 const {sin,cos,PI,abs}=Math;

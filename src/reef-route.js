@@ -1,15 +1,6 @@
 'use strict';
-// Positions along a 150 metre ring. The animals use the same centres and discovery ranges as the swimmer.
-const FAUNA=[
-  {id:'turtle',name:'绿海龟',at:6,near:8},
-  {id:'dolphin',name:'宽吻海豚',at:29,near:12,surface:true},
-  {id:'ray',name:'蝠鲼',at:55,near:11},
-  {id:'jelly',name:'海月水母',at:78,near:9},
-  {id:'whale',name:'座头鲸',at:111,near:18},
-  {id:'school',name:'黄尾鱼群',at:136,near:10}
-];
+const {FAUNA}=require('./swim-state.js');
 const DEPTH=1.42;
-const reefState=()=>({depth:0,holding:false,seen:[],sighting:null,whaleLap:-1,whaleAt:0,turtleAt:-1,dolphinLap:-1,dolphinAt:0,breakers:[],breachAt:-1,dove:false});
 function dive(s,pointers,dt,emit){
   if(!s.reef||s.race)return;
   let hold=false;
@@ -93,4 +84,4 @@ function hint(s){
   if(!next.surface&&!s.holding&&s.depth<.1)return '长按下潜 · '+next.name+'在前面';
   return '';
 }
-module.exports={jump,breaker,FAUNA,DEPTH,reefState,dive,observe,displacement,hint};
+module.exports={jump,breaker,FAUNA,DEPTH,dive,observe,displacement,hint};
