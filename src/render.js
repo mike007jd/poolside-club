@@ -464,18 +464,24 @@ function makeRenderer(T,renderer,textures,loadWorld,bay){
     data.stepUV.set(0,16/H);quad(blur,halation);
     quad(post,null);
   }
-  function destroy(){
-    disposed=true;
-    for(const row of [...Object.values(swimmers),...Object.values(gears)])row.paint.map.image?.close?.();
+  // Remove Three's per-resource listeners while they still refer to the
+  // lost context. Retain the images and vertex data for the restored one.
+  function releaseGPU(){
     for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...Object.values(textures),fsGeom,emptyGeom,...mats,blank,...Object.values(swimmers).map(s=>s.paint.map),...Object.values(gears).flatMap(g=>[g.paint.map,...Object.values(g.shapes)])])x.dispose();
     for(const layer of [scene,arms,spray])layer.traverse(obj=>{if(obj.geometry)obj.geometry.dispose();});
+    reef?.dispose();glints.dispose();swimmersBelow.dispose();lanterns.dispose();regatta.dispose();
+  }
+  function destroy(){
+    disposed=true;
+    releaseGPU();
+    for(const row of [...Object.values(swimmers),...Object.values(gears)])row.paint.map.image?.close?.();
     for(const tex of Object.values(textures))if(tex.image&&tex.image.close)tex.image.close();
-    reef?.dispose();glints.dispose();swimmersBelow.dispose();lanterns.dispose();regatta.dispose();renderer.dispose();
+    renderer.dispose();
   }
   function capture(s,mark){
     const frame=()=>{invalidate();draw(s);return renderer.domElement;};
     return mark&&s.photo&&s.reef&&reef?reef.portrait(s,frame,mark):frame();
   }
-  return {resize,draw,capture,lens:data.lens,prepareReef,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,restore,destroy};
+  return {resize,draw,capture,lens:data.lens,prepareReef,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,releaseGPU,restore,destroy};
 }
 module.exports={makeRenderer};

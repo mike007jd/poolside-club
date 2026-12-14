@@ -266,6 +266,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     e.preventDefault();
     if(lost||off)return;
     lost=true;lostStalled=false;syncPause();
+    render.renderer?.releaseGPU();
     recovery=UI.renderBusy({text:'正在恢复泳池画面…'});
     root.appendChild(recovery);
     armStall();
