@@ -1,14 +1,42 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {createCompetitionHost}=require('../src/platform/competition.js');
+const {createPlacings}=require('../src/app/placings.js');
 const {BOARDS}=require('../src/race.js');
 const Cup=require('../src/app/competition.js');
 const {dayOf}=require('../src/meta/calendar.js');
 const {fresh}=require('../tools/economy.cjs');
 
+async function placings(day){
+  let time=0,score=27234,updates=0;
+  const requests=[],club={today:day,standings:()=>({sprint:score})};
+  const network={available:()=>true,player:()=>new Promise(resolve=>requests.push(resolve))};
+  const places=createPlacings(club,network,()=>time,()=>updates++);
+  const read=()=>places.read('sprint'),flush=()=>new Promise(setImmediate);
+  const result=(rank,value=score)=>({state:'online',me:{rank,value}});
+  assert.equal(read().state,'loading');read();assert.equal(requests.length,1);
+  score=26120;assert.equal(read().state,'loading');
+  requests[0](result(5,27234));await flush();
+  assert.equal(updates,0);assert.equal(read().place,'');
+  requests[1](result(4,27234));await flush();
+  assert.equal(read().state,'pending');assert.equal(read().place,'');
+  places.remember('sprint',day,result(2));
+  assert.deepEqual(read(),{state:'online',place:2,score:'26.120'});
+  time+=60001;assert.equal(read().state,'loading');
+  // A manual leaderboard refresh must supersede a late lobby response.
+  places.remember('sprint',day,result(3));
+  requests[2](result(8));await flush();assert.equal(read().place,3);
+  places.reset('sprint');assert.equal(read().state,'loading');
+  club.today++;requests[3](result(1));await flush();
+  assert.equal(read().state,'loading');assert.equal(read().place,'');
+  requests[4]({state:'error'});await flush();assert.equal(read().state,'error');
+  network.available=()=>false;assert.equal(read().state,'local');
+}
+
 module.exports=async function boards(visit){
   const leaderboards=Object.fromEntries(BOARDS.map(b=>[b.id,'board-'+b.id]));
   const day=dayOf(Date.now()),w=fresh({start:Date.now()}),calls=[],batches=[];
+  await placings(day);
   const standings={daily:621,week:515,sprint:25903,lake:45671,chain:44,turnover:135,praise:3};
   let skip='board-week',failure=false;
   const self={rank:831,rankDisplay:'800+',score:25903,user:{openid:'private',name:'测试'}};
@@ -78,5 +106,24 @@ module.exports=async function boards(visit){
     t.press('full');await flush();
     assert.deepEqual(calls.splice(0),[['top','board-'+id,'public',100],['me','board-'+id,'public'],['full','board-'+id,'public']]);
   }
+  // Hosts without a dedicated personal-score method may still return it in the header.
+  const fallback={loadLeaderboardScores({maxSize,callback}){
+    assert.equal(maxSize,1);callback.onSuccess({leaderboard:{score:self},scores:[]});
+  }};
+  const client=createCompetitionHost({tap:{getLeaderboardManager:()=>fallback}},{leaderboards});
+  assert.equal((await client.player('sprint')).me.display,'800+');
+  // A successful transport can still carry a stale record. Retry just those entries.
+  const rounds=[];
+  fallback.submitScores=({scores,callback})=>{
+    rounds.push(scores.map(s=>s.leaderboardId));
+    callback.onSuccess({results:scores.map(({score,leaderboardId})=>{
+      const rawScore=rounds.length>1?score:score+({'board-daily':-1,'board-sprint':1}[leaderboardId]||0);
+      return {leaderboardId,scoreResult:{rawScore}};
+    })});
+  };
+  const scores={daily:600,sprint:27000,lake:48000};
+  assert(!await client.submit(scores,day));
+  assert(await client.submit(scores,day));
+  assert.deepEqual(rounds,[['board-daily','board-sprint','board-lake'],['board-daily','board-sprint']]);
   console.log('Verified public scope and current-player query on seven boards, off-page ranks, partial retry and native UI');
 };

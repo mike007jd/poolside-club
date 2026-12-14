@@ -29,6 +29,7 @@ export const lobby=M.lobby(mock,{now,thumb,player:{name:'阿澈'}});
 const desk=rewardsDesk({club:mock,scenic:thumb,go:{orders(){},voyage(){},shop(){}}});
 export const rewards=desk.screen({})[1];
 lobby.rewards=desk.summary();
+lobby.feature={...Cup.spotlight(mock),rank:{state:'online',place:'129'}};
 export const {venues,player,wallet:walletData,topup:topupOn}=lobby;
 mock.setWish('tide_tourbillon');
 export const wish=mock.wish();
@@ -200,6 +201,7 @@ function counter(ads,returning=false){
 }
 export const business=counter(true),quietDesk=counter(false),returnee=counter(true,true);
 export const personal=Cup.rank(mock,{tab:'sprint'},thumb);
+export const calendars=[0,1,2,3].map(q=>({...Cup.programme(mock,q),title:lobby.feature.title,photo:thumb('aurora')}));
 export const events=['daily','sprint','lake'].map(id=>Cup.menu(mock,id,thumb));
 export const pacer=Cup.menu(mock,'sprint',thumb,medalTarget(course('sprint',day),3));
 const finish={venue:'sunset',meters:50,strokes:46,speed:3.02,chain:23,coins:43,xp:50,sponsor:85,

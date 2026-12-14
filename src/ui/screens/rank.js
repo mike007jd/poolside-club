@@ -20,13 +20,14 @@ function row(r,d,i){
 export function renderRank(d){
   const tabs=d.tabs.map(t=>`<button class="${cx('tap htab',t.id===d.tab&&'on')}" data-act="tab" data-arg="${t.id}">${esc(t.name)}</button>`).join('');
   const local=d.state==='local',failed=d.state==='error',loading=d.state==='loading';
+  const offline=d.inTap?(d.canOpen?'点左上角打开官方榜单':'当前客户端暂未提供查榜功能'):'在 TapTap 内打开游戏，查看全服排名';
   const empty=failed?'全服榜暂时无法连接':loading?'正在获取全服成绩…':local?'个人纪录 · 本机':'本期暂无上榜成绩';
   const head=`<div class="khead"><span class="htabs">${tabs}</span></div>`;
   const list=d.rows.length?`<ul class="klist scroll" data-key="${d.tab}-${d.near}">${d.rows.map((r,i)=>row(r,d,i)).join('')}</ul>`:
     `<div class="kempty" style="${scrim(d.photo,'linear-gradient(90deg,#09151ff2,#09151f20)')}">
       <span>${empty}</span>
       ${local||failed?`<b class="n">${withUnit(d.local,d.unit,' ')}</b>`:''}
-      <span>${local?'在 TapTap 内打开游戏，查看全服排名':failed?'保留本机成绩，可重新同步':loading?'':esc(d.hint)}</span>
+      <span>${local?offline:failed?'保留本机成绩，可重新同步':loading?'':esc(d.hint)}</span>
     </div>`;
   const place=d.me?.display||d.me?.rank;
   const mine=local||loading?'':`<aside class="kme">

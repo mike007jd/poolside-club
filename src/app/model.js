@@ -82,7 +82,7 @@ function boost(club){
 }
 function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
   const w=club.wallet(),l=club.level(),b=club.badges(),ads=adsOn(club);
-  const mail=club.mailbox().alert,score=club.standings().daily;
+  const mail=club.mailbox().alert;
   const counter=club.business();
   const venues=club.venues().map(v=>venue(club,v,thumb)),on=venues.find(v=>v.id===selected)||venues[0];
   const cap=l.level>=l.max;
@@ -96,10 +96,8 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     badges:{checkin:!!b.signin,tasks:b.tasks+b.chests,achievements:b.achievements,rank:0,shop:club.wish()?.need===0,locker:0,club:club.houseReady(),settings:0},
     chest:chest(club,now),boost:boost(club),
     tickets:club.offer('tickets')?0:PLACEMENT.tickets.reward.tickets,
-    doubleSign:!club.offer('signin_double'),
     business:{waiting:counter.available,ready:counter.ready||!!counter.target?.ready||counter.voyage},
-    banner:mail?{text:mail.name+(mail.due?'的回礼':'来信了'),mail:mail.face}:
-      {text:'今日追光',detail:score?score+' 分':'60 秒'},
+    banner:mail?{text:mail.name+(mail.due?'的回礼':'来信了'),mail:mail.face}:null,
     // 「+」只在真有获取途径时才有意义：金币是免费宝箱，泳券是看广告补券。
     topup:{coin:ads,ticket:ads&&!w.vip&&(w.tickets>0||!club.offer('tickets'))},
     entries:{rank:true,club:true}
@@ -157,7 +155,7 @@ function pause(s,club){
   const visit=club.session()||{meters:0,lengths:0,coins:0,seconds:0},v=s.venue;
   return {venue:{id:v.id,name:v.name,loop:v.loop},distance:Math.floor(visit.meters+1e-7),laps:visit.lengths,coins:visit.coins,
     find:club.waterReward(true),boost:!s.race&&!club.ledger.zen&&!club.settings.quiet?boost(club):null,
-    seconds:visit.seconds,guide:!!s.reef&&!s.race&&!club.preview,task:club.preview||s.race?null:hudTask(club,s.seek,visit.task),zen:club.ledger.zen,
+    seconds:visit.seconds,keyboard:s.keyboard,reef:s.reef,loop:s.venue.loop,guide:!!s.reef&&!s.race&&!club.preview,task:club.preview||s.race?null:hudTask(club,s.seek,visit.task),zen:club.ledger.zen,
     // 试游：这个馆还没解锁，是凭一次试游资格进来的。
     trial:visit.paid==='pass',race:s.race?.name||'',invite:club.invitation()?.name,breast:!!s.scull,canSwitch:!s.race&&!club.preview&&s.mode!=='turn',preview:!!club.preview};
 }

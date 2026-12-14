@@ -53,7 +53,7 @@ async function goals(visit){
   race.press('goal','2');race.press('race','sprint');
   assert.equal(race.s.race.target.score,32500);
   race.advance(2540,true);
-  assert.equal(race.view.panel,'podium');assert.equal(pick.tickets,5);
+  assert.equal(race.view.panel,'podium');assert.equal(pick.tickets,3);
   assert.equal(pick.standings().sprint,Math.round(+race.layer('panel').d.value*1000));
   const app=visit(club);app.app.invited('sprint',target);
   assert.equal(app.layer('panel').d.goal,'26.019 秒');

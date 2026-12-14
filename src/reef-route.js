@@ -3,7 +3,7 @@ const {FAUNA}=require('./swim-state.js');
 const DEPTH=1.42;
 function dive(s,pointers,dt,emit){
   if(!s.reef||s.race)return;
-  let hold=false;
+  let hold=s.diveHeld;
   // Once submerged, a single finger can sweep to swim. Lift it to surface.
   for(const p of pointers.values()){
     if(p.still&&s.time-p.at>=(s.scull?.96:.32))p.diving=true;
@@ -75,15 +75,16 @@ function observe(s,oldLap,emit,track,discover){
   }
 }
 function hint(s){
+  if(s.keyboard&&s.mode==='idle')return s.scull?'空格划臂 · 按住 S 下潜':'A / D 划水 · 按住 S 下潜，松开上浮';
   if(s.mode==='idle')return s.scull?'点一下游蛙泳 · 长按一秒下潜':'左右轻点划水 · 长按下潜，松开上浮';
-  if(s.holding&&s.depth>.94&&s.speed<.46&&s.distance<14)return '按住左右滑动 · 水下也能前进';
+  if(s.holding&&s.depth>.94&&s.speed<.46&&s.distance<14)return s.keyboard?'按住 S，'+(s.scull?'空格划臂':'交替按 A / D'):'按住左右滑动 · 水下也能前进';
   let next;
   for(const f of FAUNA)if(f.at-s.advance>.3&&!s.seen.includes(f.id)){next=f;break;}
   if(!next||s.sighting&&s.time-s.sighting.at<2.25||s.advance<3&&s.dove)return '';
   const close=next.at-s.advance<next.near+5;
   if(!close)return '';
   if(next.surface&&s.holding)return '松开上浮 · 海豚在前面';
-  if(!next.surface&&!s.holding&&s.depth<.1)return '长按下潜 · '+next.name+'在前面';
+  if(!next.surface&&!s.holding&&s.depth<.1)return (s.keyboard?'按住 S 下潜 · ':'长按下潜 · ')+next.name+'在前面';
   return '';
 }
 module.exports={jump,breaker,FAUNA,DEPTH,dive,observe,displacement,hint};

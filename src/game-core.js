@@ -65,6 +65,7 @@ function createMotion(sound,s){
   // Drops held pointers and queued strokes: the page lost focus, an ad opened, the view changed.
   function cancel(){
     pointers.clear();
+    s.diveHeld=false;
     if(s.scull)s.scull.holding=s.scull.next=null;
     for(const arm of s.arms){arm.queued=arm.queuedDrag=0;}
     offbeat();
@@ -197,23 +198,31 @@ function createMotion(sound,s){
   }
   function input(type,x,y,id){
     if(club.busy||s.portrait||s.stage!=='swim'||s.race?.done||!Number.isFinite(x)||!Number.isFinite(y))return;
-    if(type==='down'){
+    // Dedicated controls can operate the legs or dive without starting a pull.
+    if(type==='dive'||type==='surface'){
+      if(!s.reef||s.race)return;
+      s.diveHeld=type==='dive';
+      if(s.diveHeld)startRound();
+      return;
+    }
+    if(type==='down'||type==='pull'||type==='push'){
       if(pointers.has(id))return;
       let kickOnly=false;
-      if(s.mode==='turn'){
+      if(s.mode==='turn'&&type!=='pull'){
         const tap=club.preview?null:race.push(s);
         if(tap)track('kick',{grade:tap.grade});
         // A tap only pushes. Dragging that same finger or pressing again can preload a catch.
         if(s.turn<turn.kick&&!s.entry.tap)return;
         kickOnly=!!tap;
       }
+      if(type==='push')return;
       startRound();
       const i=x>.5?1:0,a=s.arms[i],prevSerial=a.serial;
       if(!kickOnly){
         if(s.scull)pullBoth(id);
         else launch(i,.69,id);
       }
-      pointers.set(id,{i,x,y,kickOnly,serial:a.serial,pending:!s.scull&&a.serial===prevSerial&&a.queued>0,at:s.time,px:x,path:0,still:true});
+      pointers.set(id,{i,x,y,kickOnly,serial:a.serial,pending:!s.scull&&a.serial===prevSerial&&a.queued>0,at:s.time,px:x,path:0,still:type==='down'});
       return;
     }
     const h=pointers.get(id);if(!h)return;

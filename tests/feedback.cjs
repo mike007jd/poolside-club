@@ -19,7 +19,7 @@ module.exports=async function feedback(visit){
   await watch();assert(!c.coins);assert.deepEqual(sounds,[]);
   complete=true;await watch();
   assert.deepEqual(sounds,['coins']);
-  assert.deepEqual(t.layer('pop').d.totals,{coin:60,ticket:5,level:1,remain:180});
+  assert.deepEqual(t.layer('pop').d.totals,{coin:60,ticket:3,level:1,remain:180});
   t.ok();t.press('close');t.press('join','sunset');t.advance(1);
   const pair=()=>{
     for(const kind of ['down','up'])for(const id of [1,2])t.app.pointer(kind,id===1?.25:.75,kind==='down'?.3:.65,id);

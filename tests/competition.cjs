@@ -27,7 +27,7 @@ function mechanics(){
     assert(!collect(s,1)&&collect(s,-1).perfect&&!collect(s,-1));
     assert.equal(r.bonus,100);
     const skill=run(w,'daily','skilled',{collect:true});
-    assert.equal(w.club.tickets,5);
+    assert.equal(w.club.tickets,3);
     assert.equal(skill.event.elapsed,60);
     assert(skill.event.valid&&skill.event.record&&skill.event.tier>=2);
     const mash=run(w,'daily','mashpull',{collect:true});
@@ -232,7 +232,7 @@ function emptyPool(){
 async function accounting(){
   const {club,host,wait}=fresh({ads:true});
   assert(club.admit('sunset'));club.leave();
-  assert.equal(club.tickets,5);assert.equal(club.read('all.visits'),0);
+  assert.equal(club.tickets,3);assert.equal(club.read('all.visits'),0);
   for(const m of [9.5,1.5]){
     assert(club.admit('sunset'));club.track('distance',{meters:m});
     const r=club.leave();
@@ -269,7 +269,7 @@ async function accounting(){
   assert.equal(restored.signIn().day,2);
 }
 async function platform(){
-  const list=BOARDS.map(b=>({title:b.title,leaderboard_open_id:'test-'+b.id,whitelist_only:false,
+  const list=BOARDS.map(b=>({title:b.title,leaderboard_open_id:'test-'+b.id,whitelist_only:false,display_limit:100,
     period_type:['daily','turnover'].includes(b.id)?'daily':['week','praise'].includes(b.id)?'weekly':'always',period_time:'00:00:00',calc_type:'best',
     score_type:b.time?'time':'numeric',score_order:b.time?'asc':'desc',score_unit:b.unit}));
   const config=()=>tapConfig(service=>{

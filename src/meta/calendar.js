@@ -18,4 +18,4 @@ function hash(...parts){
   h^=h>>>15;h=Math.imul(h,2246822507);h^=h>>>13;
   return h>>>0;
 }
-module.exports={dayOf,weekOf,hourOf,nextDay,hash,dateText};
+module.exports={DAY,dayOf,weekOf,hourOf,nextDay,hash,dateText};

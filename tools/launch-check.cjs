@@ -8,8 +8,11 @@ const {serve,browser,findChrome}=require('./closeup.cjs');
 const {storageKey,VERSION}=require('../src/meta/profile.js');
 
 async function sample(chrome,url,mbps,data,cpu){
-  const {targetId}=await chrome.send('Target.createTarget',{url:'about:blank'});
+  // Separate storage per sample. Disabling the network cache alone leaves the
+  // previous player's paused swim in localStorage for the next cold launch.
+  const {browserContextId}=await chrome.send('Target.createBrowserContext',{disposeOnDetach:true});
   try{
+    const {targetId}=await chrome.send('Target.createTarget',{url:'about:blank',browserContextId});
     const {sessionId}=await chrome.send('Target.attachToTarget',{targetId,flatten:true});
     const page=(op,args)=>chrome.send(op,args,sessionId);
     const evaluate=async expr=>{
@@ -67,13 +70,13 @@ async function sample(chrome,url,mbps,data,cpu){
     assert.equal(result.times[0].sceneId,7);
     assert(Math.abs(result.times[0].costTime-interactive)<=5);
     return {fcp:result.fcp,interactive,firstInput:result.firstInput,world:result.world,swim};
-  }finally{await chrome.send('Target.closeTarget',{targetId});}
+  }finally{await chrome.send('Target.disposeBrowserContext',{browserContextId});}
 }
 async function main(){
   const [dir='out/dist/poolside-club',count='3',rates='0,10,4',scale='1',profile]=process.argv.slice(2);
   const cpu=Number(scale);
   assert(cpu>=1&&cpu<=20);
-  const save=profile?JSON.parse(require('fs').readFileSync(profile,'utf8')):{v:VERSION,coins:55,tickets:5,hand:'male'};
+  const save=profile?JSON.parse(require('fs').readFileSync(profile,'utf8')):{v:VERSION,coins:55,tickets:3,hand:'male'};
   assert(save.v===VERSION&&save.hand);
   console.log('CPU 倍数',cpu,'回访存档字节',Buffer.byteLength(JSON.stringify(save)));
   assert(+count>=1&&+count<=100);

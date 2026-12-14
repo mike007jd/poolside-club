@@ -48,7 +48,7 @@ module.exports=async function verify(visit){
   t.press('banner','beam');assert.equal(t.view.panel,'letters');
   assert.equal(next.mailbox().alert,undefined);
   t.press('accept');assert.equal(t.s.venue.id,'reef');
-  assert.equal(next.tickets,5);
+  assert.equal(next.tickets,3);
   t.exit();
   assert(!next.mailbox().completed&&!next.claimLetter('beam'));
   assert(next.admit('reef','','beam'));

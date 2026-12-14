@@ -487,6 +487,7 @@ function fakeScreens(extra={}){
     createHud:require('./src/app/hud.js').createHud,
     updateHud(node,d){node.d=d;calls.updates++;},
     hudFeedback(node,f){calls.fx.push(f);},
+    updatePlacing(node,r){node.d.feature.rank=r;},
     updateLobby:undefined,updateTopup:undefined,updateTaskClock:undefined,updateLoading:undefined,...extra
   };
   const screens=new Proxy({},{get:(o,k)=>k in special?special[k]:d=>{calls.renders[k]=(calls.renders[k]||0)+1;return {screen:k,d};}});
@@ -874,12 +875,12 @@ async function testClubFlow(){
   const c=clock(),box=store(c);
   let show;box.host.showAd=(id,type)=>show(id,type);
   let club=createClub(box.host);
-  assert.strictEqual(club.tickets,5);
+  assert.strictEqual(club.tickets,3);
   const a=visit(club);
   // A new save opens on the swimmer screen and nothing behind it answers until a hand is picked.
   assert(a.view.panel==='swimmer'&&a.layer('panel').d.first&&club.hand==='');
   a.press('venue','rain');a.press('join','sunset');a.press('close');
-  assert(a.view.panel==='swimmer'&&!club.active&&club.tickets===5&&a.s.venue===BAY);
+  assert(a.view.panel==='swimmer'&&!club.active&&club.tickets===3&&a.s.venue===BAY);
   a.press('pick','male');a.press('confirm-swimmer','male');
   assert(club.hand==='male'&&a.view.panel===''&&a.view.base==='lobby');
   for(const i of [1,2,4,5,3,0])a.press('venue',VENUES[i].id);
@@ -891,17 +892,17 @@ async function testClubFlow(){
       assert.equal(a.s.venue.id,strip[(i*step+strip.length)%strip.length]);
     }
   }
-  assert(club.tickets===5&&a.s.venue===BAY&&a.s.stage==='gallery');
+  assert(club.tickets===3&&a.s.venue===BAY&&a.s.stage==='gallery');
   a.press('join','sunset');assert(a.view.base==='hud'&&a.s.stage==='swim');
   a.advance(261,true);a.press('pause');
   const distance=a.s.distance;
   a.advance(90,true);
-  assert(distance>0&&distance===a.s.distance&&club.tickets===4&&club.active==='sunset'&&a.view.panel==='pause');
+  assert(distance>0&&distance===a.s.distance&&club.tickets===2&&club.active==='sunset'&&a.view.panel==='pause');
   // Reopening the page with a visit under way lands on the pause panel; going on takes no ticket.
   club=createClub(box.host);
   const b=visit(club);
   assert(b.view.panel==='pause'&&b.s.stage==='paused'&&b.s.venue===BAY&&b.layer('panel').d.distance===Math.floor(club.session().meters));
-  b.press('resume');assert(club.tickets===4&&b.s.stage==='swim'&&b.view.panel==='');
+  b.press('resume');assert(club.tickets===2&&b.s.stage==='swim'&&b.view.panel==='');
   b.advance(349,true);assert(b.s.chain>=8);
   b.s.portrait=true;const value=b.s.distance;
   b.advance(90,true);b.press('pause');assert(b.s.distance===value&&b.s.stage==='swim');b.s.portrait=false;
@@ -924,9 +925,9 @@ async function testClubFlow(){
   b.press('venue','rain');assert.strictEqual(club.entry('rain'),'locked');
   assert.strictEqual(b.layer('base').d.venues[1].state,'trial');
   show=()=>false;b.press('trial','rain');await new Promise(r=>setImmediate(r));
-  assert(b.view.base==='lobby'&&club.tickets===3&&!club.active&&!club.busy&&b.ui.toasts.pop().tone==='warn');
+  assert(b.view.base==='lobby'&&club.tickets===1&&!club.active&&!club.busy&&b.ui.toasts.pop().tone==='warn');
   b.press('venue','sunset');
-  for(let i=0;i<3;i++){b.press('join','sunset');b.stroke(.2);b.exit();}
+  b.press('join','sunset');b.stroke(.2);b.exit();
   // Out of tickets: the entry offers the ad top-up and does not admit.
   b.press('join','sunset');assert.strictEqual(b.view.pop,'renderTopup');
   assert(!club.tickets&&!club.active&&!club.admit('sunset'));
@@ -955,7 +956,7 @@ async function testClubFlow(){
   c.add(86400000);
   const coins=club.coins;
   assert((await club.watch('free_chest')).ok&&club.coins>coins&&club.wallet().vipAds===15);
-  assert(club.admit('sunset')&&club.tickets>=5);
+  assert(club.admit('sunset')&&club.tickets>=3);
   club.track('time',{dt:200,moving:true});assert(!club.leave().interstitial&&club.offer('leave_break')==='vip');
   assert(!club.track('buy')&&!club.read('all.buys'));
   // A seeded save unlocks every venue; VIP still enters each without tickets.
@@ -1115,7 +1116,8 @@ async function testSettlement(){
   assert(!club.admit('sunset')&&(await club.watch('swim_sponsor')).reason==='busy');
   assert((await request).ok&&club.coins===before+40&&(await club.watch('swim_sponsor')).reason==='none');
   assert.deepStrictEqual(calls,['swim_sponsor:rewarded','swim_sponsor:rewarded']);
-  assert.strictEqual(club.tickets,3);
+  assert.strictEqual(club.tickets,1);
+  c.add(86400000);
   const cap=M.ads.PLACEMENT.swim_sponsor.reward.cap;
   assert(cap>=200&&walk(club,600).sponsor===60);
   club.dismiss();assert((await club.watch('swim_sponsor')).reason==='none');
@@ -1136,6 +1138,7 @@ async function testSettlement(){
   coins=club.coins;
   const plain=walk(club,100);assert(plain.coins===10&&!plain.boostCoins&&club.coins===coins+10);club.dismiss();
   assert((await club.watch('swim_boost')).ok);
+  c.add(86400000);
   let bonus=0;
   for(const m of [2.45,333.73,663.82])bonus+=walk(club,m).boostCoins;
   assert.equal(bonus,100);assert.equal(club.boostLeft,0);
@@ -1156,26 +1159,26 @@ async function testSettlement(){
 async function testCalendarRules(){
   const c=clock(2026,0,5,23,50),box=store(c,{showAd:()=>true});
   let club=createClub(box.host);
-  assert(club.tickets===5&&club.signin().canSign);
+  assert(club.tickets===3&&club.signin().canSign);
   const day1=club.tasks().daily.map(t=>t.id);
-  assert(club.admit('sunset')&&club.tickets===4);club.track('stroke');club.leave();
+  assert(club.admit('sunset')&&club.tickets===2);club.track('stroke');club.leave();
   assert(club.signIn().day===1&&!club.signIn()&&!club.signin().canSign&&!club.badges().signin);
   // Same day after a reload: identical tasks and no second sign-in.
   club=createClub(box.host);
   assert.deepStrictEqual(club.tasks().daily.map(t=>t.id),day1);
-  assert(!club.signin().canSign&&club.tickets===4);
+  assert(!club.signin().canSign&&club.tickets===2);
   assert(!club.offer('signin_double')&&club.admit('sunset'));club.track('stroke');club.leave();club.dismiss();
   // Midnight refills tickets, redraws tasks and reopens sign-in.
   c.set(2026,0,6,0,5);
-  assert(club.tickets===5&&club.signin().canSign&&club.signin().day===2&&club.today===M.calendar.dayOf(c.now()));
+  assert(club.tickets===3&&club.signin().canSign&&club.signin().day===2&&club.today===M.calendar.dayOf(c.now()));
   const day2=club.tasks().daily.map(t=>t.id);
   assert.notDeepStrictEqual(day2,day1);
   const coins=club.coins,double=await club.watch('signin_double');
-  assert(double.ok&&double.reward.day===2&&club.coins===coins+2*M.signin.CYCLE[1].coins&&club.tickets===7);
+  assert(double.ok&&double.reward.day===2&&club.coins===coins+2*M.signin.CYCLE[1].coins&&club.tickets===5);
   assert((await club.watch('signin_double')).reason==='cap');
-  // More than five tickets are kept across midnight.
+  // More than three tickets are kept across midnight.
   c.set(2026,0,7,9);
-  assert(club.tickets===7);
+  assert(club.tickets===5);
   assert.notDeepStrictEqual(club.tasks().daily.map(t=>t.id),day2);
   // A task swap is persisted and offered once a day.
   const before=club.tasks().daily[1].id;
@@ -1389,7 +1392,7 @@ async function testBundle(){
   assert.equal(extra(),'failed');assert.equal(requests,1);
   assert.equal(extra(true),'loading');extra(true);await Promise.resolve();
   assert.equal(extra(),'ready');assert.equal(updates,2);assert.equal(requests,2);assert.equal(kit.renderTasks(),42);
-  for(const file of ['rewards','wardrobe','achievements','tasks','checkin','avatar','rank','clubhouse','business','camera','cafe','logbook']){
+  for(const file of ['calendar','rewards','wardrobe','achievements','tasks','checkin','avatar','rank','clubhouse','business','camera','cafe','logbook']){
     const path='src/ui/screens/'+file+'.js';
     assert(!release.inputs.includes(path)&&panels.inputs.includes(path),path);
   }
@@ -1905,11 +1908,11 @@ function testModel(){
   // Fresh accounts can immediately opt in to lobby rewards.
   {
     const fresh=model.lobby(createClub({now:c.now,showAd:()=>true}),{selected:'sunset',thumb,now:c.now()});
-    assert(fresh.chest&&fresh.boost&&fresh.doubleSign&&fresh.tickets===3&&fresh.topup.coin&&fresh.topup.ticket&&fresh.venues.slice(1).every(v=>v.state==='trial'));
+    assert(fresh.chest&&fresh.boost&&fresh.tickets===3&&fresh.topup.coin&&fresh.topup.ticket&&fresh.venues.slice(1).every(v=>v.state==='trial'));
   }
   let d=model.lobby(ads,{selected:'sunset',thumb,now:c.now()});
-  assert(d.player.name===''&&d.player.level===1&&d.player.xp===0&&d.player.xpNext>0&&d.banner.text.includes('追光')&&d.entries.rank&&d.badges.rank===0);
-  assert.deepStrictEqual([d.wallet,d.vip,d.ticketCost,d.selected,d.topup],[{coins:0,tickets:5},false,1,'sunset',{coin:true,ticket:true}]);
+  assert(d.player.name===''&&d.player.level===1&&d.player.xp===0&&d.player.xpNext>0&&!d.banner&&d.entries.rank&&d.badges.rank===0);
+  assert.deepStrictEqual([d.wallet,d.vip,d.ticketCost,d.selected,d.topup],[{coins:0,tickets:3},false,1,'sunset',{coin:true,ticket:true}]);
   assert.deepStrictEqual(d.venues.map(v=>v.state),VENUES.map(v=>v===BAY?'open':'trial'));
   assert(d.venues.every(v=>v.thumb==='t/'+v.id&&v.best===0)&&d.venues[1].unlock==='泳社 2 级开放'&&d.venues[0].unlock==='');
   assert(d.chest.state==='ad'&&d.chest.seconds===0&&d.chest.left===M.ads.PLACEMENT.free_chest.daily&&d.badges.checkin===true);
@@ -2003,7 +2006,8 @@ function testModel(){
   // (top speed is capped, so that is where good swimmers end up) is not.
   const again=(meters,mps)=>{
     const snap={level:ads.level(),speed:ads.read('all.speed'),meters:ads.read('all.sessionMeters')};
-    ads.admit('sunset');ads.track('distance',{venue:'sunset',meters});ads.track('speed',{venue:'sunset',mps});ads.leave();
+    if(!ads.tickets)c.add(86400000);
+    assert(ads.admit('sunset'));ads.track('distance',{venue:'sunset',meters});ads.track('speed',{venue:'sunset',mps});ads.leave();
     return model.result(ads,{before:snap}).records;
   };
   assert.deepStrictEqual(again(70,PACE.top),{distance:true,topSpeed:true});
@@ -2080,7 +2084,7 @@ async function testApp(){
   t.press('open','checkin');assert(!t.layer('panel').d.canDouble);
   t.press('checkin-double');await settle();assert(club.coins===0&&club.signin().canSign&&t.ui.toasts.pop().text==='广告暂不可用');
   t.press('close');t.press('chest');t.press('topup','coin');t.press('topup','ticket');await settle();
-  assert(club.coins===0&&club.tickets===5&&!t.view.pop&&t.layer('base').d.chest===null);
+  assert(club.coins===0&&club.tickets===3&&!t.view.pop&&t.layer('base').d.chest===null);
 
   // Tasks and achievements are claimed from their panels; what was granted is shown once.
   ({club,t}=fresh({},{v:SAVE,coins:1000,hand:'male'}));
@@ -2252,7 +2256,7 @@ async function testApp(){
   const shown=[];
   ({club,t}=fresh({showAd:(id,type)=>{shown.push(id+':'+type);return true;}},{v:SAVE,hand:'male',stats:SEASONED}));
   t.press('join','sunset');
-  assert(t.view.base==='hud'&&club.tickets===4);
+  assert(t.view.base==='hud'&&club.tickets===2);
   club.track('distance',{venue:'sunset',meters:230});club.track('time',{venue:'sunset',dt:200,moving:true});
   t.press('pause');assert(t.layer('panel').d.distance===230&&t.layer('panel').d.coins===230/COIN);
   t.press('open','settings');assert(t.view.panels.join()==='pause,settings');
@@ -2268,7 +2272,7 @@ async function testApp(){
   assert(t.view.pop==='renderReward'&&t.layer('pop').d.kind==='levelup'&&t.layer('pop').d.level===club.level().level);
   assert.strictEqual(club.coins,230/COIN+40+t.layer('pop').d.rewards.filter(x=>x.kind==='coin').reduce((n,x)=>n+x.amount,0));
   assert(t.layer('pop').d.unlocks.join()==='新场馆开放 · 听雨庭');
-  t.press('view-venue');assert(t.s.venue.id==='rain'&&club.tickets===4&&!club.active);
+  t.press('view-venue');assert(t.s.venue.id==='rain'&&club.tickets===2&&!club.active);
   t.ok();assert(!club.level().claimable);
   // A venue behind a level opens once for an ad; that visit takes no ticket.
   ({club,t}=fresh({},{v:SAVE,hand:'male',stats:SEASONED}));
@@ -2278,7 +2282,7 @@ async function testApp(){
   t.press('close');
   assert(t.layer('base').d.venues[2].state==='trial');
   t.press('trial','baths');await settle();await settle();
-  assert(club.active==='baths'&&club.tickets===5&&t.s.venue.id==='baths'&&t.s.stage==='swim');
+  assert(club.active==='baths'&&club.tickets===3&&t.s.venue.id==='baths'&&t.s.stage==='swim');
   t.press('pause');assert(t.layer('panel').d.trial);
   t.press('resume');t.stroke(.25);t.exit();assert(club.entry('baths')==='locked');
 
@@ -2383,6 +2387,10 @@ async function testScreens(){
     m=check(t,tag+' lobby');
     assert(m.includes('落日湾')&&m.includes('t/sunset.webp')&&m.includes('2,000')&&m.includes('data-act="join"'));
     assert.strictEqual(m.includes('data-act="chest"'),ads);
+    assert(m.includes('>签到</span>')&&!m.includes('双倍签到')&&m.includes('gift-art rocking'));
+    t.press('calendar');m=check(t,tag+' calendar');
+    assert(m.includes('泳赛赛程')&&m.includes('本周主赛')&&m.includes('待开赛'));
+    t.press('quarter','3');check(t,tag+' winter');t.press('close');
     t.press('rewards');m=check(t,tag+' rewards');
     assert(m.includes('奖励中心')&&m.includes('一键领取')&&m.includes('data-act="extra"')===ads);
     t.press('close');
@@ -2642,14 +2650,14 @@ async function testLoading(){
   t.press('join','sunset');t.press('join','sunset');t.stroke(.3);
   // Meanwhile the whole screen is the loading state (no toast, nothing queued): a line and the steps done so far.
   const cover=()=>t.layer('pop')&&t.layer('pop').screen,told=()=>t.layer('pop').d;
-  assert(club.tickets===5&&!club.active&&t.view.loading==='join:sunset'&&jobs.length===1&&!t.ui.toasts.length&&!t.view.pop);
+  assert(club.tickets===3&&!club.active&&t.view.loading==='join:sunset'&&jobs.length===1&&!t.ui.toasts.length&&!t.view.pop);
   const intro={text:'准备入水 · 落日湾',hint:'双圈重合时轻点蹬壁，接双手下划'};
   assert(cover()==='renderLoading');assert.deepStrictEqual(told(),{...intro,progress:0});
   jobs[0].done();await settle();
-  assert(jobs.length===2&&jobs[1].key==='sunset:swim'&&club.tickets===5);
+  assert(jobs.length===2&&jobs[1].key==='sunset:swim'&&club.tickets===3);
   assert.deepStrictEqual(told(),{...intro,progress:.5});
   jobs[1].done();await settle();
-  assert(club.tickets===4&&club.active==='sunset'&&t.s.stage==='swim'&&t.view.base==='hud'&&!t.view.loading&&!t.layer('pop'));
+  assert(club.tickets===2&&club.active==='sunset'&&t.s.stage==='swim'&&t.view.base==='hud'&&!t.view.loading&&!t.layer('pop'));
   // Cancelling at either step or while changing venues must also invalidate late results.
   for(const [action,id,stage] of [['join','sunset',0],['join','sunset',1],['venue','rain',0]]){
     const v=setup();
@@ -2657,7 +2665,7 @@ async function testLoading(){
     if(stage){v.jobs[0].done();await settle();}
     assert(v.t.app.handles('cancel-load'));
     v.t.press('cancel-load');v.jobs[stage].done();await settle();
-    assert(!v.t.view.loading&&!v.t.layer('pop')&&!v.club.active&&v.club.tickets===5&&v.t.s.venue===BAY);
+    assert(!v.t.view.loading&&!v.t.layer('pop')&&!v.club.active&&v.club.tickets===3&&v.t.s.venue===BAY);
   }
   // Slow entry explains the chosen stroke or event without changing admission.
   {
@@ -2670,14 +2678,14 @@ async function testLoading(){
       assert.equal(t.layer('pop').d.hint,event.rule);
       t.press('cancel-load');
     }
-    assert(!club.active&&club.tickets===5);
+    assert(!club.active&&club.tickets===3);
   }
   // Doing something else gives the entry up: nothing is admitted when the load lands later.
   ({t,club,jobs,state}=setup());
   t.press('join','sunset');t.press('open','tasks');
   assert(!t.view.loading&&t.view.panel==='tasks'&&!t.layer('pop'));
   jobs[0].done();await settle();
-  assert(!club.active&&club.tickets===5&&t.s.stage==='gallery'&&jobs.length===1);
+  assert(!club.active&&club.tickets===3&&t.s.stage==='gallery'&&jobs.length===1);
   t.press('close');
   // Browsing to another venue loads it and shows it; a later pick wins over an earlier one.
   t.press('venue','rain');t.press('venue','baths');
@@ -2692,7 +2700,7 @@ async function testLoading(){
   t.press('join','sunset');
   state.suspended=true;t.game.cancel();club.flush();
   jobs[0].done();await settle();jobs[1].done();await settle();
-  assert(club.active==='sunset'&&club.tickets===4&&t.s.stage==='swim');
+  assert(club.active==='sunset'&&club.tickets===2&&t.s.stage==='swim');
   // A load that fails in the background is retried by itself on return.
   ({t,club,jobs,state}=setup());
   t.press('join','sunset');
@@ -2701,7 +2709,7 @@ async function testLoading(){
   state.suspended=false;t.app.resumed();
   assert(t.view.loading==='join:sunset'&&jobs.length===2&&t.layer('pop').screen==='renderLoading');
   jobs[1].done();await settle();jobs[2].done();await settle();
-  assert(club.active==='sunset'&&club.tickets===4);
+  assert(club.active==='sunset'&&club.tickets===2);
   // In the foreground a failure says so and offers the retry; declining leaves the lobby as it was.
   ({t,club,jobs,state}=setup());
   t.press('venue','rain');jobs[0].fail();await settle();
@@ -2709,7 +2717,7 @@ async function testLoading(){
   assert(t.app.handles('retry')&&t.app.handles('cancel')&&!t.app.handles('join'));
   t.press('retry');assert(t.view.loading==='venue:rain'&&jobs.length===2&&!t.view.pop&&t.layer('pop').screen==='renderLoading');
   jobs[1].fail();await settle();assert(t.view.pop==='renderLoadFail');t.press('cancel');
-  assert(!t.view.pop&&!t.layer('pop')&&t.view.selected==='sunset'&&t.s.venue===BAY&&!club.active&&club.tickets===5);
+  assert(!t.view.pop&&!t.layer('pop')&&t.view.selected==='sunset'&&t.s.venue===BAY&&!club.active&&club.tickets===3);
   // A load that neither lands nor fails would leave the player behind a screen with no button: after 25 seconds
   // it counts as failed, and what arrives later is ignored. Time spent in the background does not count.
   {
@@ -2770,7 +2778,7 @@ async function testLoading(){
   assert(again.s.stage==='paused'&&pending.length===1&&again.view.loading==='resume');
   assert(again.layer('pop').screen==='renderLoading'&&again.layer('pop').d.text==='准备入水 · 落日湾'&&again.view.panel==='pause');
   pending[0]();await settle();pending[1]();await settle();
-  assert(again.s.stage==='swim'&&again.view.panel===''&&again.s.club.tickets===4&&again.layer('base')===again.ui.layers.base);
+  assert(again.s.stage==='swim'&&again.view.panel===''&&again.s.club.tickets===2&&again.layer('base')===again.ui.layers.base);
 }
 async function run(){
   testTables();testPaceTiers();testCalendar();testProfile();testStats();testLevel();testShop();testAds();testTaskDraw();testSignin();
@@ -2778,6 +2786,8 @@ async function run(){
   await require('./tests/rewards.cjs')(visit);
   await require('./tests/boards.cjs')(visit);
   require('./tests/lesson.cjs')(visit);
+  require('./tests/keys.cjs')(visit);
+  require('./tests/season.cjs')(visit);
   await require('./tests/feedback.cjs')(visit);
   await testSwimmer();await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testEconomy();await testTrials();
   await testBundle();testModel();await testApp();testHudDriver();await testScreens();await testLoading();await testStreams();

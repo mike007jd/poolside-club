@@ -12,16 +12,17 @@ const tile=(label,value,unit='')=>`<div class="ptile"><b class="n">${value}<smal
 
 export function renderPause(d){
   return el(board({
-    cls:'pause',title:d.race||(d.invite?d.invite+'的邀约':d.breast?'蛙泳':'暂停'),close:'resume',tools:d.camera?btn('取景',{kind:'plain',act:'camera',ic:'camera'}):'',
+    cls:d.keyboard?'pause with-keys':'pause',title:d.race||(d.invite?d.invite+'的邀约':d.breast?'蛙泳':'暂停'),close:'resume',tools:d.camera?btn('取景',{kind:'plain',act:'camera',ic:'camera'}):'',
     body:`<div class="pstats">
   <div class="phero"><b class="n">${num(d.distance)}</b><span>m</span><i class="pvenue">${esc(d.venue.name)}${d.trial?' · 试游':''}</i></div>
   <div class="ptiles">${tile(d.venue.loop?'圈数':'趟数',num(d.laps))}${tile('金币','+'+num(d.coins))}${tile('时长',clock(d.seconds))}</div>
+  ${d.keyboard?`<div class="pause-keys">${d.breast?'空格按住划臂，松开蹬腿':'A / D 交替划 · 同时按住双划'}${d.reef&&!d.race?' · S 下潜':!d.loop?' · W 蹬壁':''}</div>`:''}
   ${d.find?btn(d.find.label+(d.find.includesBase?' · 视频共领':' · 视频领'),{act:'find',arg:d.find.token,kind:'plain',ad:d.find.id,sub:icon('coin')+'+'+num(d.find.coins)}):
     d.boost?.state==='ad'?btn('里程金币 ×2',{act:'boost',kind:'plain',ad:'swim_boost',sub:num(d.boost.meters)+' m'}):''}
   ${d.task?`<div class="ptask"><span class="ptask-n">${esc(d.task.name)}</span><span class="ptask-v n">${Math.floor(d.task.value)}/${d.task.goal}</span>${bar(d.task.value,d.task.goal)}</div>`:''}
 </div>
 <div class="pacts">
-  ${btn('继续游',{act:'resume',size:'lg'})}
+  ${btn('继续游',{act:'resume',size:'lg',sub:d.keyboard?'Esc':''})}
   ${!d.race&&!d.preview?`<div class="p-swim">
     ${d.canSwitch?btn(d.breast?'换自由泳':'换蛙泳',{kind:'plain',act:'style',ic:'swap'}):''}
     ${btn(d.zen?'显示读数':'沉浸游',{kind:'plain',act:'zen',ic:'eye'})}</div>`:''}

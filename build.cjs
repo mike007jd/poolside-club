@@ -35,6 +35,13 @@ async function main(){
     if(outArg<0)throw Error('out 指向 /Volumes/T5/out/poolside-club，外置盘未挂载');
     pack.setCacheDir(path.join(DIST,'.texture-cache'));
   }
+  const tap=release?tapConfig():{};
+  if(release){
+    const boards=require('./src/race.js').BOARDS;
+    const missing=boards.filter(b=>!tap.leaderboards[b.id]);
+    if(missing.length)throw Error('TapTap 公开榜配置不匹配 '+missing.map(b=>b.title).join('、'));
+    if(new Set(Object.values(tap.leaderboards)).size!==boards.length)throw Error('TapTap 公开榜 ID 重复');
+  }
   fs.rmSync(ROOT,{recursive:true,force:true});
   fs.mkdirSync(path.join(ROOT,'assets'),{recursive:true});
   const manifest={},sizes={};
@@ -79,7 +86,6 @@ async function main(){
   // 腕饰模型：每件一个文件 gear_<id>（两种手型的贴合都在里面），戴上或试戴时才取。
   for(const id of Object.keys(require('./art/gear.json')))mesh('gear_'+id,await pack.gear(id),'腕饰');
 
-  const tap=release?tapConfig():{};
   const [engine,library]=await Promise.all([worldScript(),panelScript()]);
   const panels=hashed(library.js,'panels','js');
   write(panels,library.js,'脚本');

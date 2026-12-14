@@ -1,4 +1,4 @@
-// 主界面（大厅）。屏幕中间和两侧整片留给 3D 泳馆，控件只在顶上一行和底部两行：
+// 主界面（大厅）。屏幕中间和两侧整片留给 3D 泳馆，上方显示物资、奖励和当周主赛：
 //   顶行   身份 · 金币 / 泳券 · 活动（到宿主胶囊左边为止，右上角什么都不放）
 //   底部左 当前场馆与泳姿、场馆照片条，下方为八个入口
 //   底部右 里程加倍、免费宝箱（上下两行）；下面是入水
@@ -10,7 +10,7 @@
 import {el,esc,num,clock,cx,setText} from '../dom.js';
 import {icon} from '../icons.js';
 import {faceArt,chestArt,photoOk,bindPhoto} from '../art.js';
-import {pill,bar,badge,rewardsKey} from '../parts.js';
+import {pill,bar,badge,placeText} from '../parts.js';
 
 const NAV=[['shop','商店'],['locker','更衣室'],['tasks','任务'],['checkin','签到'],['achievements','成就'],['rank','排行'],['club','泳社'],['settings','设置']];
 const nav=(id,label,ic,b)=>`<button class="tap nav nav-${id}" data-act="open" data-arg="${id}"><span class="nav-ic">${icon(ic)}${badge(b)}</span><span class="nav-lb">${label}</span></button>`;
@@ -49,10 +49,44 @@ function joinButton(d,v,t){
   return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}">${label}<span class="join-cost n">${d.vip?'畅游':v.free?'试游':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
 }
 
+// Single gift: show what the player will receive. Multiple sources get
+// distinct icons, with every overflow item still accessible in one press.
+function giftSlots(d){
+  if(!d)return '';
+  const slots=d.slots||[];
+  if(!slots.length){
+    const goal=d.goal;
+    return `<button class="tap next-gift" data-act="rewards">${icon('gift')}${goal?'再游 '+goal.left+' 米<b>'+icon('coin')+'+'+goal.coins+'</b>':'今日泳程'}</button>`;
+  }
+  const multiple=slots.length>1;
+  const pieces=slots.slice(0,3).map((g,i)=>{
+    const amount=g.coins?'+'+num(g.coins)+' 金币':g.count+' 份可领';
+    return `<button class="tap gift-slot" data-act="rewards" data-arg="${g.id}" aria-label="${esc(g.label+' '+amount)}">
+      <span class="art gift-art rocking" style="--delay:${i*.28}s">${icon(g.icon)}</span>
+      <b>${esc(g.label)}${multiple?'':'<small>'+amount+'</small>'}</b>${badge(g.count>1?g.count:true)}</button>`;
+  }).join('');
+  const all=multiple?`<button class="tap gift-slot gift-all" data-act="rewards"><b class="n">${d.count}</b>全部</button>`:'';
+  return `<div class="gifts ${multiple?'many':'one'}">${pieces}${all}</div>`;
+}
+function feature(c){
+  if(!c)return '';
+  const r=c.rank;
+  return `<div class="featured">
+    <button class="tap feature-go" data-act="open" data-arg="events">
+      <span>${esc(c.name)} · ${c.won?'本周已完赛':'本周主赛'}</span>
+      <b>${esc(c.title)} ${icon('next')}</b>
+    </button>
+    <button class="tap feature-rank" data-act="standings" data-arg="${c.event}">
+      <b>${icon('rank')}<span>${r?.state==='local'?'排行榜':'全服榜'}</span></b>
+      <span class="n">${esc(placeText(r))}</span>
+    </button>
+  </div>`;
+}
+
 export function renderLobby(d){
   const v=d.venues.find(x=>x.id===d.selected)||d.venues[0],p=d.player,b=d.badges||{},t=d.topup||{},e=d.entries||{};
   const node=el(`<div class="scr lobby">
-<div class="lob-top">
+<div class="lob-top${d.banner?' has-mail':''}">
   <button class="tap pcard" data-act="profile">
     <span class="pcard-av">${faceArt(p.face)}${photoOk(p.photo)?'<img class="pcard-img" alt="" referrerpolicy="no-referrer" draggable="false">':''}</span>
     <span class="pcard-info">${p.name?'<b class="pcard-name"></b>':''}
@@ -60,9 +94,10 @@ export function renderLobby(d){
   </button>
   ${pill('coin',d.wallet.coins,{act:t.coin?'topup':''})}${d.vip?pill('ticket',0,{text:'畅游'}):pill('ticket',d.wallet.tickets,{act:t.ticket?'topup':''})}
   ${d.business?`<button class="tap lob-day" data-act="business">${icon('shop')}<b>营业台</b>${badge(d.business.ready||d.business.waiting)}</button>`:''}
-  ${d.banner?`<button class="tap lob-banner" data-act="banner" data-arg="${esc(d.banner.mail||'')}">${icon(d.banner.mail?'letter':'medal')}<span>${esc(d.banner.text)}${d.banner.detail?`<span class="banner-more"> · ${esc(d.banner.detail)}</span>`:''}</span>${icon('next')}</button>`:''}
+  ${d.banner?`<button class="tap lob-banner" data-act="banner" data-arg="${esc(d.banner.mail)}" aria-label="${esc(d.banner.text)}">${icon('letter')}${badge(true)}</button>`:''}
+  ${d.feature?`<button class="tap lob-calendar" data-act="calendar">${icon('calendar')}赛程${icon('next')}</button>`:''}
 </div>
-${rewardsKey(d.rewards)}
+<div class="lob-highlights">${giftSlots(d.rewards)}${feature(d.feature)}</div>
 <div class="lob-bottom">
   <div class="lob-options"><div class="vsel">
     <div class="vsel-head"><b class="vsel-name">${esc(v.name)}</b>
@@ -73,7 +108,7 @@ ${rewardsKey(d.rewards)}
   <div class="lob-side">${d.topup?.coin?'<span class="lob-wait">视频奖励</span>':''}
     ${d.tickets?`<button class="tap boost" data-act="tickets" data-placement="tickets"><span class="boost-v n">${icon('ticket')}+${d.tickets}</span><span class="chest-go"><i class="adtag"></i>视频领券</span></button>`:''}
     ${boostEntry(d.boost)}${chestEntry(d.chest)}</div></div>
-  <nav class="lob-nav">${NAV.filter(([id])=>id==='club'?e.club:id!=='rank'||e.rank).map(([id,label])=>nav(id,id==='checkin'&&d.doubleSign?'双倍签到':label,id==='club'?'buoy':id,b[id])).join('')}</nav>
+  <nav class="lob-nav">${NAV.filter(([id])=>id==='club'?e.club:id!=='rank'||e.rank).map(([id,label])=>nav(id,label,id==='club'?'buoy':id,b[id])).join('')}</nav>
   <div class="join"><button class="tap race-link" data-act="open" data-arg="events">${icon('dist')}泳赛</button>${joinButton(d,v,t)}</div>
 </div></div>`);
   // 昵称和头像地址来自宿主账号，不可信：昵称走 textContent，地址走属性，都不拼进 HTML。
@@ -90,7 +125,15 @@ ${rewardsKey(d.rewards)}
   return node;
 }
 
-/** 就地更新：目前只有宝箱倒计时。做不到（宝箱不在冷却、节点里没有倒计时）返回 false，调用方整块重画。 */
+// Keep an in-progress tap or a scrolled venue strip when a late rank arrives.
+export function updatePlacing(node,r){
+  const button=node.querySelector('.feature-rank');
+  if(!button)return;
+  setText(button.querySelector('b span'),r.state==='local'?'排行榜':'全服榜');
+  setText(button.querySelector('.n'),placeText(r));
+}
+
+/** 就地更新宝箱倒计时。 */
 export function updateLobby(node,d){
   const t=node&&node.querySelector('.chest-time');
   if(!t||!d.chest||d.chest.state!=='wait')return false;

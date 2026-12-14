@@ -1,6 +1,7 @@
 'use strict';
 const {createPool}=require('./platform/pool.js');
 const {createBudget}=require('./platform/quality.js');
+const {createSwimKeys,keyboardDefault}=require('./platform/swim-keys.js');
 const {createStage}=require('./stage.js');
 const {createApp}=require('./app/controller.js');
 const UI=require('./ui/shell.js');
@@ -22,7 +23,7 @@ const {audioBank}=require('./platform/sound.js');
 async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemplate,world,panels,report=false}={}){
   const welcome=document.getElementById('launch'),screen=document.createElement('canvas');
   screen.id='drift';
-  screen.setAttribute('aria-label','晴湾泳社，横屏左右滑动选馆。入水后左右轻点或双手下划，左上角暂停。');
+  screen.setAttribute('aria-label','晴湾泳社，横屏左右滑动选馆。入水后左右轻点或双手下划，也可按 A、D 划水，W 蹬壁，Esc 暂停。');
   // 界面层（src/ui）是盖在画布上的 DOM：除了可点的元素和面板，其余部分 pointer-events:none，指针直接落到画布。
   const root=document.createElement('div');
   root.id='ui';
@@ -38,6 +39,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const archive=preview||playtest?null:createArchive(window.tap,device);
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
   const game=createStage(sound,club);
+  game.s.keyboard=keyboardDefault(window);
   const screens={...UI};
   const render=createPool({screen,club,preview,assets,world,install:runtime=>{
     game.install(runtime.createMotion);
@@ -64,6 +66,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     observeOffers?.select(element?.dataset.placement,element?.dataset.arg);
     player.dismiss();
     app.act(act,arg);
+    if(game.s.stage!=='swim')keys.clear();
   },observeOffers);
   const assetUrl=prefix=>id=>{try{return assets.url(prefix+id);}catch(_){return '';}};
   const competition=createCompetitionHost(window,{leaderboards,shareTemplate});
@@ -75,6 +78,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     thumb:assetUrl('thumb_'),tile:assetUrl('tile_'),card:assetUrl('card_'),competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
     suspended,player:()=>player.get()
   }});
+  const keys=createSwimKeys(game.s,app);
   if(!preview)player.start();
   const listeners=[];
   function listen(o,e,f){o.addEventListener(e,f,{passive:false});listeners.push(()=>o.removeEventListener(e,f));}
@@ -150,7 +154,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     }
     analytics.tick(delta,game.s.stage==='swim'&&game.s.mode!=='idle');
     sound.step(d);
-    while(d>0){const h=d<.017?d:1/60;game.tick(h);d-=h;}
+    while(d>0){const h=d<.017?d:1/60;keys.step(h);game.tick(h);d-=h;}
     app.frame();
     if(club.ledger.quality!==budget.mode){budget.reset(club.ledger.quality);resizeCanvas();}
     if(!revealed||(game.s.stage==='paused'&&!app.shadesPool)||budget.draw(ms,app.shadesPool))paint();
@@ -173,7 +177,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(off)return;
     const stop=lost||hidden()||ads.busy||game.s.portrait;
     if(stop===paused)return;
-    if(stop){paused=true;window.cancelAnimationFrame(raf);player.dismiss();sound.pause();app.interrupt();game.cancel();club.flush();analytics.flush();uiPointers.clear();}
+    if(stop){paused=true;window.cancelAnimationFrame(raf);player.dismiss();sound.pause();app.interrupt();game.cancel();club.flush();analytics.flush();uiPointers.clear();keys.clear();}
     else{
       paused=false;last=0;
       // A video may still be settling its claim against yesterday's ledger.
@@ -192,6 +196,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     const kind=e.type.slice(7);
     if(kind==='down'){
       if(e.button!==0)return;
+      if(e.pointerType)game.s.keyboard=e.pointerType==='mouse';
       if(!interacted){interacted=true;milestone('firstInput');}
       if(e.target!==screen){
         const target=!e.isPrimary&&button(e.target);
@@ -223,8 +228,17 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     app.pointer(kind,e.clientX/window.innerWidth,e.clientY/window.innerHeight,e.pointerId);
   }
   for(const kind of ['down','up','move','cancel'])listen(window,'pointer'+kind,dispatch);
+  function key(e){
+    if(off||paused||!keys.key(e))return;
+    if(e.cancelable)e.preventDefault();
+    if(e.type==='keydown'&&!e.repeat){
+      if(!interacted){interacted=true;milestone('firstInput');}
+      sound.unlock();player.dismiss();
+    }
+  }
+  listen(window,'keydown',key);listen(window,'keyup',key);
   listen(window,'resize',resize);
-  listen(window,'blur',()=>{uiPointers.clear();game.cancel();app.interrupt();});
+  listen(window,'blur',()=>{uiPointers.clear();keys.clear();game.cancel();app.interrupt();});
   function clearStall(){clearTimeout(stall);stall=0;}
   function armStall(){if(lost&&!lostStalled&&!off&&!hidden()&&!stall)stall=setTimeout(stalled,8000);}
   function destroy(){

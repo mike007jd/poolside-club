@@ -15,10 +15,11 @@ const NOTES={
   school:['绕过鲸歌湾，潜入回程的浅滩。','鱼的侧线能感知附近的水压变化。即使挤进密密的鱼群，也能跟着同伴一起转弯。']
 };
 
-function guidePage(club,p,image,photos=[]){
+function guidePage(club,p,image,photos=[],keyboard=false){
   const book=club.nature();
   const f=book.list.find(x=>x.id===p.animal)||book.list.find(x=>x.unread)||book.list.find(x=>x.first==null)||book.list[0];
-  const [hint,fact]=NOTES[f.id];
+  const [tip,fact]=NOTES[f.id];
+  const hint=keyboard&&f.id==='turtle'?'出发就按住 S 下潜，望向左侧浅滩。':tip;
   const pictures=photos.filter(x=>x.venue==='reef'&&x.subject===f.id).map(x=>x.src);
   pictures.push(image({id:'guide_'+f.id,venue:'reef'}));
   const frame=(p.frame||0)%pictures.length;
@@ -33,7 +34,7 @@ function speciesCard(data,player){
     message:'《晴湾泳社》我在鲸歌岛遇见了'+f.name+'，已经发现 '+count+' 种海洋生物。'+fact};
 }
 function naturePanel({s,host,view,club,audio,open,close,top,image,goFromClub,record,say,refresh}){
-  const page=(p=top())=>guidePage(club,p,image,host.photos?.list());
+  const page=(p=top())=>guidePage(club,p,image,host.photos?.list(),s.keyboard);
   function select(id){
     if(!club.nature().list.some(f=>f.id===id))return;
     top().animal=id;top().frame=0;

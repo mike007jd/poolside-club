@@ -17,7 +17,7 @@ ${o.id===d.selected?`<i class="scard-ok">${icon('check')}</i>`:''}</button>`).jo
   if(d.first)return el(`<section class="scr welcome">
     <div class="welcome-title">
       <h1><img src="ui/img/title.webp" alt="晴湾泳社" width="700" height="234" draggable="false"></h1>
-      <div>${icon('stroke')} ${d.goal?'泳友目标 '+esc(d.goal):'左右轻点，双手下划更有力'}</div>
+      <div>${icon('stroke')} ${d.goal?'泳友目标 '+esc(d.goal):d.keyboard?'A / D 划水，同时按住双划':'左右轻点，双手下划更有力'}</div>
       <div class="sgo">
         ${btn(d.invited?'查看邀请':'选择泳馆',{act:'confirm-swimmer',kind:d.invited?'plain':'main',size:'lg',arg:d.selected})}
         ${btn(d.invited||'50 米体验赛',{act:'first-swim',kind:d.invited?'main':'plain',size:'lg'})}

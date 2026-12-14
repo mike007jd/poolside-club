@@ -65,7 +65,7 @@ function verify(visit){
   c.setHand('female');
   const t=visit(c);
   t.press('style');assert(c.settings.breast);t.press('join','sunset');
-  assert(t.s.scull&&!t.s.race&&c.tickets===4);
+  assert(t.s.scull&&!t.s.race&&c.tickets===2);
   const go=(kind,id)=>t.app.pointer(kind,.34,.64,id);
   go('down',1);t.advance(28);go('down',2);go('up',2);
   assert(marker(t.s).ready);t.advance(9);assert(marker(t.s).perfect);
@@ -79,13 +79,13 @@ function verify(visit){
   c.flush();
   const again=createClub(w.host),r=visit(again);
   assert.equal(r.s.stage,'paused');assert(r.s.scull);r.press('resume');
-  assert.equal(again.tickets,4);assert.equal(again.session().glides,1);
+  assert.equal(again.tickets,2);assert.equal(again.session().glides,1);
   const before=r.s.distance;
   r.press('pause');r.press('style');assert(!r.s.scull&&!again.ledger.breast);
   assert.equal(r.s.stage,'swim');assert.equal(r.s.distance,before);
   r.stroke(.3);r.advance(47);
   r.press('pause');r.press('style');
-  assert(r.s.scull&&again.tickets===4&&r.s.distance>before);
+  assert(r.s.scull&&again.tickets===2&&r.s.distance>before);
   r.exit();
   assert(again.admit('sunset','sprint')&&r.game.dive());
   assert(!r.s.scull&&r.s.race&&again.settings.breast);

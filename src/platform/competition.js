@@ -1,6 +1,6 @@
 'use strict';
 // TapTap H5. Only public boards are used. No friend, avatar or profile permission is required.
-const {cleanName,cleanAvatar}=require('./tap.js');
+const {cleanName,cleanAvatar,isTapHost}=require('./tap.js');
 const {request:bridgeRequest}=require('./native.js');
 const {BOARDS,EVENTS,targetFor}=require('../race.js');
 const {dayOf,weekOf}=require('../meta/calendar.js');
@@ -40,9 +40,14 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
     await uploads;
     return call('loadCurrentPlayerLeaderboardScore',query(id));
   }
-  async function mine(id){
-    const result=await personal(id);
-    return scoreRow(result?.currentUserScore||result?.leaderboard?.score);
+  async function player(id){
+    let result=await personal(id);
+    // Hosts without the dedicated method return the account on the list itself.
+    if(result===undefined&&available(id)){
+      await uploads;
+      result=await call('loadLeaderboardScores',{...query(id),maxSize:1});
+    }
+    return result?{state:'online',me:scoreRow(result.currentUserScore||result.leaderboard?.score)}:{state:'error'};
   }
   async function load(id,near=false){
     if(!available(id))return {state:'local',rows:[]};
@@ -121,8 +126,12 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
       const res=await call('submitScores',{scores});
       if(!Array.isArray(res?.results))continue;
       for(const item of items){
-        if(!res.results.some(r=>r?.leaderboardId===item.leaderboardId&&validScore(r.scoreResult?.rawScore)))continue;
-        sent.set(item.id,item);count++;
+        const raw=res.results.find(r=>r?.leaderboardId===item.leaderboardId)?.scoreResult?.rawScore;
+        const time=BOARDS.find(b=>b.id===item.id).time;
+        // The server returns the best after this submission. A worse value is
+        // not confirmation of our record and must remain eligible for a retry.
+        if(!validScore(raw)||(time?raw>item.score:raw<item.score))continue;
+        sent.set(item.id,{period:item.period,score:raw});count++;
       }
     }
     return count===batch.length;
@@ -166,6 +175,6 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
       openEvent(id,targetFor(id,number('score'),number('day')));
     };
   }
-  return {available,load,mine,submit,open,canOpen,invite,canInvite,copy,invitations};
+  return {available,inTap:()=>isTapHost(win),load,player,submit,open,canOpen,invite,canInvite,copy,invitations};
 }
 module.exports={createCompetitionHost};

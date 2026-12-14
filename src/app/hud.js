@@ -91,7 +91,10 @@ function createHud({club,ui,screens,host={},sound={},model:M}){
       }
     }
     const gliding=s.mode==='turn'&&s.turn>2;
-    if(gliding&&!b.gliding){if(s.entry.pullAt==null&&!s.arms.every(a=>a.queued)&&club.lesson==='done')praise(s.scull?'蹬壁滑行':'蹬壁后可双手下划');buzz('medium');}
+    if(gliding&&!b.gliding){
+      if(s.entry.pullAt==null&&!s.arms.every(a=>a.queued)&&club.lesson==='done')praise(s.scull?'蹬壁滑行':s.keyboard?'蹬壁接 A + D 合划':'蹬壁后可双手下划');
+      buzz('medium');
+    }
     b.gliding=gliding;
     if(session.lengths!==b.lengths){
       b.lengths=session.lengths;
@@ -138,7 +141,7 @@ function createHud({club,ui,screens,host={},sound={},model:M}){
     if(s.race){
       const data=raceHud(s,session);
       if(!node){node=screens.renderRaceHud(data);ui.show('base',node);}
-      screens.updateRaceHud?.(node,data);screens.updateLesson?.(node,lesson(s,club));respond(s,node);return;
+      screens.updateRaceHud?.(node,data);screens.updateLesson?.(node,lesson(s,club),s.keyboard);respond(s,node);return;
     }
     if(!base)initBase(s,session);
     // 任务进度两秒看两次就够，换成下一条任务要等反馈播完再重建。
@@ -153,7 +156,8 @@ function createHud({club,ui,screens,host={},sound={},model:M}){
       if(!task||!next||next.name===task.name||s.clock>=busyUntil)task=next;
       else task={...task,value:task.goal};
     }
-    const help=s.scull?'按住划水 · 双圈重合时松手蹬腿':HINT;
+    const help=s.keyboard?(s.scull?'按住空格划臂 · 双圈重合时松开':'交替按 A / D · 同时按住双划'):
+      s.scull?'按住划水 · 双圈重合时松手蹬腿':HINT;
     const d=M.hud(s,club,{session,task,hint:s.time-s.styleAt<2.3?help:s.reef?reefHint(s):s.mode==='idle'?help:''});
 
     // A video is never started by distance alone. Keep the control away from turns and dives.
@@ -175,7 +179,7 @@ function createHud({club,ui,screens,host={},sound={},model:M}){
       // On the reef a long press deliberately skips the release beat to dive.
       screens.updateGuide(node,mark?.stroke&&s.reef&&d.hint?null:mark,feedback(s));
     }
-    screens.updateLesson?.(node,lesson(s,club));
+    screens.updateLesson?.(node,lesson(s,club),s.keyboard);
     respond(s,node);events(s,session);
   }
   return {frame,notice,reset,get mounted(){return !!node;}};

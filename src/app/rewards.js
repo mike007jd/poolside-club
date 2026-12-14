@@ -3,6 +3,26 @@ const M=require('./model.js');
 const {dateText}=require('../meta/calendar.js');
 const {PLACEMENT}=require('../meta/ads.js');
 
+// Group by the source of each claim. A chest and a task can be available
+// together, even though both are normally found under Tasks.
+const SOURCES={
+  sign:['签到','gift'],season:['赛季礼','medal'],mile:['泳程','coin'],
+  achievements:['成就','trophy'],chest:['宝箱','chest'],daily:['日任务','tasks'],weekly:['周任务','star'],
+  letter:['回礼','letter'],log:['泳历','checkin'],card:['水景','camera'],
+  opening:['开业礼','crown'],order:['订单','shop'],cash:['营收','coffee']
+};
+function slots(rows){
+  const groups=new Map();
+  for(const {data,take} of rows){
+    if(!take)continue;
+    const id=data.source,[label,icon]=SOURCES[id];
+    if(!groups.has(id))groups.set(id,{id,label,icon,count:0,coins:0});
+    const g=groups.get(id);g.count++;
+    g.coins+=data.base.find(r=>r.kind==='coin')?.amount||0;
+  }
+  return [...groups.values()];
+}
+
 // The list is rebuilt from the original ledgers on every action. No second inventory,
 // no saved claim queue. Actions requiring a choice (seats, routes, spending) stay manual.
 function rewardsDesk({club:c,open,close,ad,top,say,record,view,chime,buzz,scenic,go}){
@@ -12,13 +32,15 @@ function rewardsDesk({club:c,open,close,ad,top,say,record,view,chime,buzz,scenic
       const video=placement&&!c.offer(placement,arg)?placement:'';
       if(!take&&!video&&!link)return;
       const token=day+':'+id;
-      const data={token,name,icon,base:M.rewards(c,base),take:!!take,video,
+      const data={token,source:id.split(':')[0],name,icon,base:M.rewards(c,base),take:!!take,video,
         extra:video?M.rewards(c,extra||{coins:base.coins}):[],link:link?.label};
       rows.push({data,take,arg,run:link?.run});
     }
     const sign=c.signin(),gift=sign.days[sign.day-1].reward;
     if(!sign.signed||sign.bonus)add('sign',sign.signed?'补领签到双倍':'签到 · 第 '+sign.day+' 天','checkin',
       sign.signed?{}:gift,sign.signed?null:()=>c.signIn(),'signin_double',{},sign.bonus||{coins:gift.coins,tickets:gift.tickets});
+    const cup=c.season();
+    if(cup.due)add('season','赛季主赛完赛礼','medal',{coins:cup.due},c.claimSeason);
     const miles=c.milestones();
     for(const m of miles.stops)if(m.ready&&!m.sponsored){
       const arg={day,target:m.metres};
@@ -63,10 +85,14 @@ function rewardsDesk({club:c,open,close,ad,top,say,record,view,chime,buzz,scenic
     const rows=list();
     const miles=c.milestones(),next=miles.stops.find(m=>!m.ready);
     const goal=next?{left:next.metres-miles.metres,coins:next.coins}:null;
-    return {goal,learn:c.lesson==='shore',count:rows.filter(r=>r.take).length,actions:rows.filter(r=>r.run).length};
+    return {goal,slots:slots(rows),learn:c.lesson==='shore',count:rows.filter(r=>r.take).length};
   }
   function screen(p){
     const rows=list().map(r=>r.data);
+    if(p.focus){
+      const chosen=r=>r.take&&r.source===p.focus;
+      rows.sort((a,b)=>Number(chosen(b))-Number(chosen(a)));
+    }
     return ['renderRewards',{rows,receipt:p.receipt?.day===c.today?p.receipt.text:'',count:rows.filter(r=>r.take).length,wallet:c.wallet(),showVip:M.adsOn(c),
       miles:c.milestones(),photo:scenic(c.logbook().today.venue)}];
   }
@@ -111,9 +137,10 @@ function rewardsDesk({club:c,open,close,ad,top,say,record,view,chime,buzz,scenic
     }
     if(results.length)receipt(results);
   }
-  function enter(){
+  function enter(focus){
     if(c.lesson==='shore')c.setLesson('done');
-    open('rewards');
+    if(focus==='sign'&&c.signin().canSign)open('checkin');
+    else open('rewards',{focus:Object.prototype.hasOwnProperty.call(SOURCES,focus)?focus:''});
   }
   return {screen,summary,enter,actions:{close,all,take:token=>take(token,false),extra:token=>take(token,true)}};
 }

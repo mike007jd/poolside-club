@@ -149,8 +149,52 @@
 .lesson>i::before{content:"";position:absolute;inset:.75rem;border-radius:50%;background:#fffd}
 .lesson.pulse>i{animation:coach-tap 1.45s ease-in-out infinite}
 .lesson.pulse:not(.right)>i:nth-child(2){animation-delay:-.725s}
+.lesson.key-demo>i{border-radius:.65rem;background:var(--plate2);font:800 2rem/3.5rem var(--font);text-align:center;color:white}
+.lesson.key-demo>i::before{display:none}
+.lesson.key-demo.together>i:nth-child(2){animation-delay:0s}
 .lesson.drag>i{top:42%;animation:coach-drag 1.48s ease-in-out infinite}
 .lesson.drag>i::after{content:"";position:absolute;left:1.2rem;bottom:-2rem;width:1.05rem;height:1.05rem;border:solid white;border-width:0 .27rem .27rem 0;transform:rotate(45deg)}
 @keyframes coach-tap{0%,48%,100%{transform:scale(1.15);opacity:.38}18%{transform:scale(.8);opacity:1}}
 @keyframes coach-drag{0%{opacity:0;transform:translateY(0)}20%{opacity:1;transform:translateY(0)}74%{opacity:1;transform:translateY(8rem)}88%,100%{opacity:0;transform:translateY(8rem)}}
 @media(prefers-reduced-motion:reduce){.lesson.pulse>i,.lesson.drag>i{animation:none}}
+
+/* 赛历左边固定本周项目，右边查看四季赛程。 */
+.calendar .board-body{width:100%;max-width:80rem;margin:auto}
+.season-card,.season-dates{display:flex;flex-direction:column;min-width:0;gap:1.35rem}
+.season-card{flex:0 0 31%;background:center/cover;padding:1.45rem 1.5rem;border-radius:.6rem;font-size:1.4rem;text-shadow:var(--ts)}
+.season-card>b{font:800 2.25rem/1 var(--font);white-space:nowrap}
+.season-card .btn{flex:none;text-shadow:none;padding:0 .7rem}
+.season-seals{margin-top:auto;display:flex;flex-direction:column;gap:.8rem}
+.season-seals strong{font-size:1.65rem}
+.season-seals>div{display:flex;gap:.24rem}
+.season-seals>div>i{height:.42rem;flex:1;background:#ffffff48}
+.season-seals>div>i.won{background:white}
+.season-seals small{font:600 1.25rem/1.4 var(--font)}
+.season-dates{flex:1}
+.season-dates .htab{flex:1;padding:0 .35rem}
+.season-period,.season-prizes,.season-list li{display:flex;align-items:center;justify-content:space-between;font-size:1.32rem}
+.season-period{color:var(--txs)}
+.season-list{flex:1;position:relative;margin:0;padding:0;list-style:none;scroll-snap-type:y proximity}
+.season-list li{display:grid;scroll-snap-align:start;grid-template-columns:16% 31% 32% 21%;height:calc(25% - .54rem);margin-bottom:.72rem;padding:0 1rem;border-radius:.45rem;background:var(--face)}
+.season-list li:last-child{margin-bottom:0}
+.season-list li.past{color:var(--tx2)}
+.season-list li.this-week{background:var(--face2);box-shadow:inset .24rem 0 #fff}
+.season-list li span:last-child{justify-self:end;display:flex;align-items:center;gap:.4rem}
+.season-prizes span{display:flex;align-items:center;gap:.4rem}
+.season-prizes>span{font-size:1.18rem;color:var(--txs)}
+.season-prizes .gain{font-size:1.22rem;color:white}
+@media(max-aspect-ratio:19/10){
+  .season-card{padding:1.2rem;gap:1.25rem;font-size:1.28rem}
+  .season-card>b{font-size:2rem}
+  .season-card .btn{font-size:1.36rem}
+  .season-list li{font-size:1.21rem}
+  .season-prizes>span{font-size:1.1rem}
+}
+.evt-main{position:absolute;top:.65rem;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:1.1rem;padding:.3rem .45rem;border-radius:.28rem;color:#fff;background:var(--plate2)}
+.race-project{font-weight:750;font-size:1.28rem;color:white}
+.race-read>[data-read="detail"]{color:var(--txs);font-size:1.2rem}
+.race-read>[data-read="detail"]:empty{display:none}
+@media(max-aspect-ratio:19/10){
+  .evt-actions .btn{min-width:0;padding:0 1.1rem;font-size:1.47rem}
+  .evt-actions .btn .sub{font-size:1.2rem}
+}

@@ -93,7 +93,7 @@ async function offers(visit){
   const t=visit(again,{host});
   assert.equal(t.layer('base').d.tickets,3);
   t.press('tickets');done(true);await new Promise(setImmediate);t.ok();
-  assert.equal(again.tickets,8);assert.equal(t.layer('base').d.tickets,0);
+  assert.equal(again.tickets,6);assert.equal(t.layer('base').d.tickets,0);
   t.press('join','sunset');t.stroke(.25);
   assert(again.offer('swim_find'));assert.equal(again.offer('free_chest'),'active');
   again.track('distance',{meters:8});t.advance(1);

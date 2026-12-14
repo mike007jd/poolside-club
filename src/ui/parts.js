@@ -29,8 +29,15 @@ export function badge(b){
 
 export function rewardsKey(d){
   if(!d)return '';
-  const label=d.learn&&d.count?'点此领奖':d.count?'领奖':d.actions?'待办':'奖励';
-  return `<button class="tap rewards-key" data-act="rewards">${icon('gift')}<b>${label}</b>${badge(d.count||d.actions)}</button>`;
+  const single=d.slots?.length===1?d.slots[0]:null;
+  const label=single?single.label+'可领':d.count?'领取 '+d.count+' 份':'今日泳程';
+  const image=single?.icon||(d.count?'gift':'dist');
+  return `<button class="tap rewards-key" data-act="rewards"><span class="art gift-art${d.count?' rocking':''}">${icon(image)}</span><b>${esc(label)}</b>${badge(!!d.count)}</button>`;
+}
+
+export function placeText(r){
+  if(r?.place)return /^\d+$/.test(r.place)?'第 '+r.place+' 名':String(r.place);
+  return {online:'未上榜',loading:'查询中',error:'重新同步',pending:'待同步'}[r?.state]||'本机纪录';
 }
 
 /** 货币胶囊。kind: coin / ticket。带 act 时显示「+」并可点。 */

@@ -18,7 +18,7 @@ const shots=flag('--shots'),jsonOut=flag('--json'),only=flag('--only'),list=args
 const VIEWS=[{w:1280,h:576},{w:640,h:320},{w:844,h:390,inset:47,bottom:21},{w:1280,h:720},{w:760,h:360},{w:1280,h:720,inset:44},{w:760,h:360,inset:44,bottom:21}];
 // 全部界面的全部状态。noads = 广告不可用；launch = 真实首发状态（没有昵称、编号和外部链接）
 const CASES={
-  lobby:['','trial','free','locked','noticket','vip','wait','launch','noads','noads-noticket','launch-locked',['launch-locked','reef'],['trial','reef'],['noads','reef']],
+  lobby:['','trial','free','locked','noticket','vip','wait','launch','two','mail','none','noads','noads-noticket','launch-locked',['launch-locked','reef'],['trial','reef'],['noads','reef']],
   hud:['','feedback','find','mile','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','bare','live'],
   rewards:['','cleared'],
   result:['','plain','levelup','noads','wish','wish-ready','first','today'],
@@ -30,7 +30,7 @@ const CASES={
   checkin:['','claimed','day7','noads'],
   swimmer:['','edit','male','bare','full'],
   avatar:['','photo','brokenphoto','low'],
-  pause:['','trial','notask','reef'],
+  pause:['','trial','notask','reef','pc'],
   settings:['','launch','mute','novibrate'],
   reward:['','single','paid','chest','gear','nail','levelup','unlock','vip','noads'],
   confirm:['','buy','nail','danger'],
@@ -38,7 +38,8 @@ const CASES={
   busy:[''],
   rank:['','sprint','local','near','wide','week','turnover','praise'],
   business:['','gifts','wish','return','noads','noads-gifts','noads-wish'],voyages:['','noads','start','gold'],
-  events:['','sprint','lake','pacer'],podium:['','noads','wish','wish-ready','wish-guest','first','tomorrow','today'],report:['','log','nature'],
+  calendar:['','spring','won','gift'],
+  events:['','sprint','lake','pacer','ranked'],podium:['','noads','wish','wish-ready','wish-guest','first','tomorrow','today'],report:['','log','nature'],
   nature:['','trial','part','full','active'],
   club:['','build','album','fund'],letters:['','tomorrow','gift','read'],postcards:[''],drink:['','served'],camera:[''],fitting:['','bought','wish'],
   portrait:[''],

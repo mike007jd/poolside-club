@@ -27,7 +27,7 @@ const hudData=()=>{const d=F.hud,v=venueOf(S.venue);d.venue={id:v.id,name:v.name
 function noAds(){
   F.wardrobe.earnCoins=false;
   [F.lobby,F.wardrobe].forEach(d=>{d.topup={coin:false,ticket:false};});
-  F.lobby.tickets=0;F.lobby.doubleSign=false;F.lobby.chest=null;F.lobby.venues.forEach(v=>{if(v.state==='trial')v.state='locked';});
+  F.lobby.tickets=0;F.lobby.chest=null;F.lobby.venues.forEach(v=>{if(v.state==='trial')v.state='locked';});
   F.result.sponsor=0;F.lobby.boost=null;F.checkin.canDouble=false;F.tasks.swapsLeft=0;F.popReward.canDouble=false;
   F.gear.forEach(g=>g.trial=false);F.wardrobe.items.forEach(g=>{g.trial=false;g.discount=false;});
   F.topup.offers=F.topup.offers.filter(o=>!o.ad);F.tasks.list.forEach(t=>t.swap=false);
@@ -35,18 +35,27 @@ function noAds(){
 // 没有宿主昵称和设置链接时，仍可参加本地泳赛。
 function launch(){
   F.lobby.player.name='';F.lobby.learn=true;
+  F.lobby.rewards={slots:[{label:'签到',icon:'gift',coins:30,count:1,id:'sign'}],count:1};
+  F.lobby.feature.rank={state:'local'};
+  F.lobby.wallet={tickets:3,coins:0};
   Object.assign(F.settings,{playerId:'',links:[],version:'1.0'});
 }
 const lobbyBase=()=>UI.renderLobby(lobbyData());
 
 // 每个界面：name 显示名；states 变体；view() 返回各层节点 {base, panel, pop}
 const SCREENS={
-  lobby:{name:'主界面',states:['','asis','trial','free','locked','noticket','vip','wait','launch','noads','noads-noticket','launch-locked'],view(st){
+  lobby:{name:'主界面',states:['','asis','trial','free','locked','noticket','vip','wait','launch','two','mail','none','noads','noads-noticket','launch-locked'],view(st){
     if(/^launch/.test(st))launch();
     if(/^noads/.test(st)){launch();noAds();}
     const d=lobbyData(),v=d.venues.find(x=>x.id===S.venue)||d.venues[0];   // 改的是大厅自己那份场馆数据
     if(st!=='asis'){v.state=st==='trial'?'trial':/locked/.test(st)?'locked':'open';if(v.state!=='open'&&!v.unlock)v.unlock='泳社 14 级解锁';if(v.state==='open'&&!v.best&&st==='')v.best=860;}
     if(/noticket/.test(st))d.wallet.tickets=0;
+    if(st==='two'){d.rewards.slots=d.rewards.slots.slice(0,2);d.rewards.count=2;}
+    if(st==='none')d.rewards={slots:[],goal:{left:287,coins:200}};
+    if(st==='mail'){
+      d.banner={text:'小满的姐姐的回礼',mail:'lily'};d.wallet.coins=12500;d.player.name='一位游泳运动员';
+      d.feature.rank={state:'online',place:'1000+'};
+    }
     if(st==='vip'){d.vip=true;d.tickets=0;}
     if(st==='wait')d.chest={state:'wait',coins:'20–60',seconds:5025,left:2};
     if(st==='free'){v.free=true;d.ticketCost=0;}
@@ -169,9 +178,10 @@ const SCREENS={
     if(st==='low')d.items.forEach(a=>{a.locked=a.level>1;});
     return {base:lobbyBase(),panel:UI.renderAvatar(d)};
   }},
-  pause:{name:'暂停',states:['','trial','notask','reef'],view(st){
+  pause:{name:'暂停',states:['','trial','notask','reef','pc'],view(st){
     const d=F.pause,v=venueOf(S.venue);d.venue={id:v.id,name:v.name};d.trial=st==='trial';
     if(st==='notask')d.task=null;
+    if(st==='pc')d.keyboard=true;
     if(st==='reef')Object.assign(d,{guide:true,camera:true,invite:'小满的姐姐',venue:{id:'reef',name:'鲸歌岛',loop:true}});
     return {base:UI.renderHud(hudData()),panel:UI.renderPause(d)};
   }},
@@ -207,8 +217,16 @@ const SCREENS={
     const d=F.neighbours[st]||(st==='local'?F.personal:st==='sprint'?F.sprint:F.rank);
     return {base:lobbyBase(),panel:UI.renderRank(d)};
   }},
-  events:{name:'泳赛',states:['','sprint','lake','pacer'],view(st){
-    return {panel:UI.renderEvents(st==='pacer'?F.pacer:F.events[st==='lake'?2:st==='sprint'?1:0])};
+  calendar:{name:'赛程',states:['','spring','won','gift'],view(st){
+    const d=F.calendars[st==='spring'?0:3];
+    if(st==='gift')Object.assign(d.season,{due:120,won:true,count:3});
+    if(st==='won')Object.assign(d.season,{won:true,count:12});
+    return {panel:UI.renderCalendar(d)};
+  }},
+  events:{name:'泳赛',states:['','sprint','lake','pacer','ranked'],view(st){
+    const d=st==='pacer'?F.pacer:F.events[st==='lake'?2:st==='sprint'?1:0];
+    if(st==='ranked')d.rank={state:'online',place:'1000+'};
+    return {panel:UI.renderEvents(d)};
   }},
   podium:{name:'完赛',states:['','noads','wish','wish-ready','wish-guest','first','tomorrow','today'],view(st){
     F.podium.island=['first','today','tomorrow'].includes(st)?st:'';
@@ -309,7 +327,11 @@ function onAct(act,arg){
   if(act==='logbook')return go('logbook');
   if(act==='card'&&S.screen==='logbook')return go('report','log');
   if(act==='style'){F.lobby.breast=!F.lobby.breast;return rerender();}
-  if(act==='banner')return go('events');
+  if(act==='calendar')return go('calendar');
+  if(act==='quarter'){F.calendars[3]=FX.calendars[+arg];return rerender();}
+  if(act==='standings')return go('rank',arg);
+  if(act==='rewards')return go(arg==='sign'?'checkin':'rewards');
+  if(act==='banner'||act==='feature'||act==='event')return go('events',arg);
   if(act==='join'||act==='resume'||act==='trial'||act==='first-swim')return go('hud');
   if(act==='pause')return go('pause');
   if(act==='leave')return go(S.screen==='pause'?'confirm':'result');

@@ -20,8 +20,12 @@
 .lob-day{position:relative;flex:none;display:flex;align-items:center;gap:.55rem;min-height:4.4rem;font-size:1.4rem;text-shadow:var(--ts)}
 .lob-day .ic{font-size:1.9rem}
 .lob-day .dot{position:static}
-.lob-banner{position:relative;display:flex;align-items:center;gap:.45rem;flex:0 1 auto;min-width:6.4rem;margin-left:auto;height:4.4rem;font:700 1.45rem/1.5 var(--font);color:#fff;text-shadow:var(--ts);white-space:nowrap}
-.lob-banner>span{min-width:0;overflow:hidden;text-overflow:ellipsis;padding:.8rem 0;margin:-.8rem 0}
+.lob-banner{position:relative;display:flex;justify-content:center;align-items:center;flex:none;width:4.4rem;height:4.4rem;font-size:2.15rem;text-shadow:var(--ts)}
+.lob-banner .dot{top:.65rem;right:.56rem}
+.has-mail .pcard-name{max-width:5.4rem}
+.has-mail.lob-top{gap:.9rem}
+.has-mail .pill+.pill{margin-left:-.2rem}
+.has-mail .lob-day .ic{display:none}
 
 /* 底部：两列两行。左列上 = 场馆，左列下 = 入口栏；右列上 = 宝箱，右列下 = 入水 */
 .lob-bottom{position:absolute;left:calc(var(--sl) + 1.6rem);right:calc(var(--sr) + 1.6rem);bottom:calc(var(--sb) + 1.2rem);display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:2rem;row-gap:1.5rem;align-items:end}
@@ -61,7 +65,7 @@
 .nav{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;width:clamp(4.4rem,6.5vw,5.4rem);height:4.4rem;color:#fff;text-shadow:var(--ts)}
 .nav-ic{position:relative;display:flex;font-size:2.2rem}
 .nav-ic .ic{filter:drop-shadow(0 .06rem .18rem rgba(var(--ts-rgb),.6))}
-.nav-lb{font:700 1.15rem/1 var(--font)}
+.nav-lb{white-space:nowrap;font:700 1.15rem/1 var(--font)}
 .nav:active .nav-ic,.nav.is-press .nav-ic{transform:scale(.9)}
 .nav .dot{top:-.25rem;right:-.45rem}
 .nav .dot-n{top:-.55rem;right:-.89rem}
@@ -105,8 +109,6 @@
   .lob-top .pill+.pill{margin-left:-.3rem}
   .pcard-row .bar{width:3rem}
   .pcard-name{max-width:6rem}
-  .lob-banner{font-size:1.35rem}
-  .lob-banner .banner-more{display:none}
   .lob-day .ic{display:none}
   .lob-day{font-size:1.3rem;gap:.25rem}
   .pc .lob-bottom{column-gap:1.2rem}
@@ -127,7 +129,6 @@
   .lob-top .pill+.pill{margin-left:-.2rem}
   .pcard-row .bar{width:3rem}
   .pcard-name{max-width:6rem}
-  .lob-banner .banner-more{display:none}
   .lob-day .ic{display:none}
   .lob-day{font-size:1.3rem;gap:.25rem}
 }
@@ -302,6 +303,8 @@
 /* ============ 9. 暂停 / 设置 ============ */
 .pause .board-body{align-items:center;justify-content:center;gap:4rem}
 .pstats{flex:0 1 34rem;min-width:0;display:flex;flex-direction:column;gap:2rem}
+.with-keys .pstats{gap:1.3rem}
+.pause-keys{font-size:1.3rem;line-height:1.4;color:var(--txs)}
 .phero{display:flex;align-items:baseline;gap:.6rem}
 .phero b{font-size:6rem;line-height:.95;font-style:italic;padding-right:.3rem}
 .phero span{font:700 1.8rem/1 var(--font);color:var(--tx2)}
@@ -466,7 +469,7 @@
 .rewards-key{position:relative;display:inline-flex;align-items:center;gap:.75rem;min-height:4.4rem;font-size:1.55rem;white-space:nowrap}
 .rewards-key .ic{font-size:2.65rem}
 .rewards-key .dot{position:static}
-.lobby .rewards-key{position:absolute;left:calc(var(--sl) + 1.6rem);top:6.2rem;padding:0 1rem;background:var(--plate);border-radius:.55rem;text-shadow:var(--ts)}
+
 
 /* 单侧划水回光。中间保持透明，不改变视野和相机。 */
 .stroke-wake{position:absolute;inset:0;overflow:hidden;pointer-events:none}
@@ -483,3 +486,49 @@
 .hud-goal .earned{color:var(--acc)}
 .pr-after{font:600 1.25rem/1.15 var(--font);color:var(--txs);white-space:nowrap;animation:res-in .25s .33s both}
 .k-reward .pr-item{min-width:10rem}
+
+/* 一份显示金额，多份按来源并排，右边留给主赛和直接查榜。 */
+.lob-calendar{flex:none;display:flex;align-items:center;gap:.55rem;height:4.4rem;font-size:1.45rem;text-shadow:var(--ts)}
+.lob-calendar .ic:first-child{font-size:1.8rem}
+.lob-calendar .ic:last-child{font-size:1.2rem}
+.lob-highlights{position:absolute;left:calc(var(--sl) + 1.6rem);right:calc(max(var(--capx),var(--sr)) + 1.6rem);top:6.35rem;
+  display:flex;align-items:flex-start;justify-content:space-between;gap:1.3rem;pointer-events:none}
+.gifts,.gift-slot,.next-gift,.featured,.feature-go,.feature-rank,.feature-go b,.feature-rank b{display:flex;align-items:center}
+.gifts,.next-gift,.featured{background:var(--plate2);border-radius:.6rem;text-shadow:var(--ts)}
+.gifts{gap:.8rem;padding:.35rem .55rem}
+.gift-slot{position:relative;justify-content:center;gap:.36rem;min-width:4.6rem;min-height:4.95rem;font:700 1.22rem/1 var(--font);white-space:nowrap}
+.gift-slot .dot{top:.1rem;right:.08rem}
+.gift-slot .dot-n{top:0;right:-.32rem}
+.gift-slot small{display:block;margin-top:.5rem;font:700 1.22rem/1 var(--font);color:var(--acc)}
+.art.gift-art{position:relative;display:flex;align-items:center;justify-content:center;width:2.75rem;height:2.75rem;transform-origin:50% 86%;font-size:2.65rem}
+.gift-art.rocking{animation:gift-rock 3.5s var(--delay,0s) ease-in-out infinite}
+@keyframes gift-rock{0%,22%,100%{transform:none}4%{transform:translateY(-.16rem) rotate(-11deg)}9%{transform:translateY(-.12rem) rotate(10deg)}14%{transform:rotate(-6deg)}18%{transform:rotate(3deg)}}
+.one .gift-slot{padding:0 1.1rem 0 .25rem;gap:.72rem;font-size:1.6rem;align-items:center}
+.one .gift-slot b{text-align:left}
+.one .gift-art{width:3.65rem;height:3.65rem;font-size:3.6rem}
+.many .gift-slot{flex-direction:column}
+.gift-all{color:var(--txs)}
+.gift-all b{font-size:2.25rem;color:var(--acc);line-height:2.75rem}
+.next-gift{min-height:4.5rem;padding:0 1.1rem;gap:.65rem;font-size:1.35rem;white-space:nowrap}
+.next-gift .ic{font-size:2.25rem}
+.next-gift b{display:flex;align-items:center;gap:.24rem}
+.next-gift b .ic{font-size:1.5rem}
+.featured{margin-left:auto;flex:none;gap:.86rem;white-space:nowrap;background:linear-gradient(110deg,rgba(5,22,34,.86),rgba(6,28,40,.74))}
+.feature-go,.feature-rank{flex-direction:column;justify-content:center;gap:.55rem;height:5.65rem;line-height:1.12}
+.feature-go{padding:0 .4rem 0 1.3rem;align-items:flex-start}
+.feature-go>span{color:var(--txs);font-weight:600;font-size:1.2rem}
+.feature-go b{font-size:1.76rem;gap:.5rem}
+.feature-go b .ic{font-size:1.3rem}
+.feature-rank{position:relative;min-width:8.6rem;padding:0 .9rem 0 1rem}
+.feature-rank::before{content:"";position:absolute;left:-.43rem;top:1rem;bottom:1rem;width:.1rem;background:var(--line)}
+.feature-rank b{font-size:1.45rem;gap:.48rem}
+.feature-rank .ic{font-size:1.75rem}
+.feature-rank>span{font-size:1.26rem;color:var(--txs)}
+@media(max-aspect-ratio:17/10){
+  .gifts{padding:.35rem .25rem;gap:.65rem}
+  .gift-slot{min-width:4.4rem;font-size:1.15rem}
+  .feature-go b{font-size:1.54rem}
+  .feature-go>span{font-size:1.1rem}
+  .feature-rank{min-width:7.5rem;padding:0 .55rem}
+  .lob-calendar{font-size:1.3rem}
+}

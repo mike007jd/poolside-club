@@ -21,7 +21,7 @@ function tapConfig(read=query){
   const leaderboards={},rows=leaderboardRows||[];
   for(const b of BOARDS){
     const period=b.period;
-    const matches=rows.filter(r=>r.title===b.title&&r.whitelist_only===false&&r.leaderboard_open_id&&
+    const matches=rows.filter(r=>r.title===b.title&&r.whitelist_only===false&&r.display_limit===100&&r.leaderboard_open_id&&
       r.period_type===period&&(period==='always'||r.period_time==='00:00:00')&&r.calc_type==='best'&&
       r.score_type===(b.time?'time':'numeric')&&r.score_order===(b.time?'asc':'desc')&&(b.time||r.score_unit===b.unit));
     if(matches.length===1)leaderboards[b.id]=matches[0].leaderboard_open_id;

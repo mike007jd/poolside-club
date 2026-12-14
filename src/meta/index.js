@@ -12,6 +12,7 @@ const G=require('./signin.js'),P=require('./shop.js'),L=require('./level.js'),D=
 const C=require('./competition.js'),H=require('./clubhouse.js');
 const Business=require('./business.js');
 const Milestones=require('./milestones.js');
+const Season=require('./season.js');
 const Trips=require('./voyages.js');
 const Mail=require('./letters.js');
 const Nature=require('./nature.js');
@@ -19,7 +20,7 @@ const Log=require('./logbook.js');
 const {course}=require('../race.js');
 const {FAUNA}=require('../swim-state.js');
 const {validQuality}=require('../platform/quality.js');
-const TICKET_CAP=5;
+const TICKET_CAP=3;
 const LESSONS=['tap','pull','pair','turn','shore','done'];
 // Mileage: a coin every COIN_METERS, a point of experience every metre.
 const COIN_METERS=10;
@@ -58,7 +59,7 @@ function normalize(raw){
     settings:{quiet:!!set.quiet,music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,zen:!!set.zen,breast:!!set.breast,
       vibrate:set.vibrate!==false,quality:validQuality(set.quality)?set.quality:'auto'},
     business:Business.normalize(o.business),voyages:Trips.normalize(o.voyages),stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
-    milestones:Milestones.normalize(o.milestones),nature:Nature.normalize(o.nature),log:Log.normalize(o.log),tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
+    season:Season.normalize(o.season),milestones:Milestones.normalize(o.milestones),nature:Nature.normalize(o.nature),log:Log.normalize(o.log),tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
   };
 }
 // True for stat keys an achievement or task may reference.
@@ -264,6 +265,7 @@ function createClub(host={},preview=false){
     const voyage=s.paid==='voyage'&&s.started?trips.finish(s.venue,s.meters):null;
     settlement={...s,voyage,delivered,mode:s.event,event,coins:s.coins+prize,mileage:s.coins-s.findCoins,sponsor:0,interstitial:false};
     if(event?.valid){
+      event.season=Season.finish(d.season,d.day,event.id);
       stats.apply('race',event,{venue:s.venue});settle([],true);
       if(refillByRace()){d.tickets++;settlement.ticket=true;}
       settlement.sponsor=Math.min(D.PLACEMENT.race_sponsor.reward.cap,40+event.tier*15+(event.record?15:0));
@@ -619,6 +621,13 @@ function createClub(host={},preview=false){
     if(r)save();
     return r;
   }
+  function claimSeason(){
+    if(!atDesk()||!d.season.due)return null;
+    const coins=d.season.due;
+    d.season.due=0;
+    const r=grant({coins});
+    save();return r;
+  }
   function addVisitBonus(coins){
     d.visit.coins+=coins;
     d.visit.findCoins+=coins;
@@ -868,6 +877,9 @@ function createClub(host={},preview=false){
     swapTask:slot=>watch('task_swap',{slot}),
     dismiss(){if(settlement&&!pending)settlement.sponsor=0;},
     competition:()=>{roll();return competition.view(d.day);},
+    season:()=>{roll();return Season.view(d.season,d.day);},
+    programme:quarter=>{roll();return Season.programme(d.season,d.day,quarter);},
+    claimSeason,
     standings:()=>{roll();const r=d.competition.records;return {
       daily:r.daily.score,sprint:r.sprint.score,lake:r.lake.score,week:Math.floor(stats.get('week','meters')+1e-7),chain:stats.get('all','chain'),
       turnover:counter.sales,praise:counter.likes};},

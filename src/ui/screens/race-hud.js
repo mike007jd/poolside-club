@@ -38,6 +38,7 @@ export function renderRaceHud(d){
     ${pauseKey}
     <div class="race-read">
       <div class="race-metric"><b class="n" data-read="value">${num(d.primary)}</b><small>${esc(d.unit)}</small></div>
+      <span class="race-project">${d.featured?'主赛 · ':''}${esc(d.name)}</span>
       <span data-read="detail">${esc(d.detail)}</span>
     </div>
   </div>
@@ -62,6 +63,10 @@ export function updateRaceHud(node,d){
   node.classList.toggle('urgent',d.urgent);
   node.classList.toggle('finished',d.done);
   set(e.hint,d.hint);
+  if(e.keyboard!==d.keyboard){
+    e.keyboard=d.keyboard;
+    set(e.intro.children[0],d.keyboard?'A':'左');set(e.intro.children[1],d.keyboard?'D':'右');
+  }
   if(e.intro.hidden===d.idle)e.intro.hidden=!d.idle;
   updateGuide(node,d.mark,d.feedback);
 }
@@ -84,10 +89,18 @@ const LESSONS={
   again:['再按住划臂，接上下一次蹬腿','hold one'],
   pause:['游完一趟！点左上暂停，离馆领奖','']
 };
-export function updateLesson(node,step){
+const KEYS={
+  alternate:'交替按 A 和 D，开始游泳',left:'再按 A，换左手',right:'再按 D，换右手',
+  pull:'按住 A 或 D 一小会，划得更有力',pair:'同时按住 A + D，合划加速',
+  continue:'交替按 A / D，也可以用左右方向键',kick:'双圈重合时，按 W 或空格蹬壁',
+  link:'现在同时按住 A + D，接双划',hold:'按住 W 或空格，开始蛙泳划臂',
+  release:'双圈重合时松开，蹬腿加速',again:'再按住空格，接下一次划臂',
+  pause:'游完一趟！按 Esc 暂停，离馆领奖'
+};
+export function updateLesson(node,step,keyboard=false){
   const e=elements(node);
-  if(e.step===step)return;
-  e.step=step;
+  if(e.step===step&&e.useKeys===keyboard)return;
+  e.step=step;e.useKeys=keyboard;
   node.classList.toggle('coaching',!!step);
   if(!step){e.lesson?.remove();e.lesson=null;return;}
   if(!e.lesson){
@@ -96,7 +109,10 @@ export function updateLesson(node,step){
   }
   const [text,gesture]=LESSONS[step];
   // The single-finger demo may already be halfway down. Start both sides in sync.
-  if(step==='pair')for(const dot of e.lesson.querySelectorAll('i'))dot.replaceWith(dot.cloneNode(false));
-  e.lesson.className='lesson '+gesture;
-  set(e.lesson.querySelector('b'),text);
+  const pair=step==='pair'||step==='link';
+  if(pair)for(const dot of e.lesson.querySelectorAll('i'))dot.replaceWith(dot.cloneNode(false));
+  const dots=e.lesson.children;
+  set(dots[0],keyboard?'A':'');set(dots[1],keyboard?'D':'');
+  e.lesson.className=keyboard?'lesson key-demo '+(step==='pull'||pair?'pulse'+(pair?' together':''):gesture==='hold one'?'':gesture):'lesson '+gesture;
+  set(e.lesson.querySelector('b'),keyboard&&KEYS[step]||text);
 }

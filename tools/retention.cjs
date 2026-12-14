@@ -108,6 +108,7 @@ async function simulate({minutes=15,days=4,kind='casual',seed=1,accept=.35,fill=
       if(remaining()<10)return;
       await desk();
       if((c.signin().canSign||c.signin().bonus)&&remaining()>=4&&menu()){idle(4);if(!await offer('signin_double'))c.signIn();}
+      if(c.season().due&&remaining()>=3&&menu()){idle(3);c.claimSeason();}
       if(menu())for(const m of c.milestones().stops){
         if(!m.ready||m.sponsored||remaining()<3)continue;
         idle(3);

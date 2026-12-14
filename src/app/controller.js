@@ -17,6 +17,7 @@ const M=require('./model.js');
 const Cup=require('./competition.js');
 const House=require('./clubhouse.js');
 const {operations}=require('./business.js');
+const {createPlacings}=require('./placings.js');
 const {rewardsDesk}=require('./rewards.js');
 const {expeditions}=require('./voyages.js');
 const {createBar}=require('./cafe.js');
@@ -59,7 +60,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   // Resolve an ad, a receipt and a possible level-up as one audible transaction.
   let prizeSound=null;
   const chime=(gain=.78,key='coins')=>{prizeSound={key,gain};};
-  const taps=new Set(['open','close','pick','nail','style','tab','venue','event','goal','toggle','quality','pause','resume','rewards','skip-lesson','confirm-swimmer','rival','scope']);
+  const taps=new Set(['open','calendar','quarter','feature','standings','close','pick','nail','style','tab','venue','event','goal','toggle','quality','pause','resume','rewards','skip-lesson','confirm-swimmer','rival','scope']);
   function click(name){
     if(s.ambient&&taps.has(name))sound.play?.('plip',.52,name==='close'||name==='pause'?.86:1.06);
   }
@@ -94,11 +95,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function drawLobby(){
     const d=M.lobby(club,{selected,thumb:host.tile||thumb,now:now(),player:host.player?host.player():null}),seconds=d.chest?d.chest.seconds:0;
     d.rewards=rewards.summary();d.learn=club.lesson==='tap'&&!club.ledger.zen;
+    d.feature=Cup.spotlight(club);
+    d.feature.rank=places.read(d.feature.event);
     if(focus?.venue===selected)d.breast=focus.breast??d.breast;
     // 宝箱倒计时每秒在变：能就地改就不重建整个大厅，做不到时十秒重建一次。
-    const still=d.chest?{...d,chest:{...d.chest,seconds:0}}:d;
+    const still={...d,feature:{...d.feature,rank:null},chest:d.chest?{...d.chest,seconds:0}:null};
     const key='renderLobby\n'+JSON.stringify(still);
     if(shown.base===key&&lobbyNode){
+      screens.updatePlacing?.(lobbyNode,d.feature.rank);
       if(seconds===lobbySeconds)return;
       lobbySeconds=seconds;
       if(screens.updateLobby&&screens.updateLobby(lobbyNode,d))return;
@@ -127,6 +131,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     orders:()=>desk.enter('rewards'),voyage:trips.enter,serve:face=>PANEL.club.serve(face),
     mix:bar.serve,mail:letters.enter,nature:nature.enter,shop:()=>open('shop')
   }});
+  const places=createPlacings(club,network,now,id=>{
+    const p=top();
+    if(base==='lobby'&&(!p||p.id==='events'&&p.event===id||p.id==='podium'&&p.result.mode===id))refresh();
+  });
+  function claimSeason(){
+    const r=club.claimSeason();
+    if(r)granted('赛季完赛礼',r);
+  }
   const PANELS={
     rewards:rewards.screen,
     business:desk.screen,
@@ -141,11 +153,23 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     club:p=>['renderClubhouse',{...House.clubhouse(club,p,scenic,image),album:!!host.photos}],
     postcards:p=>['renderPostcards',House.postcards(club,p,image)],
     photo:p=>['renderPhoto',p.data],
-    events:p=>['renderEvents',Cup.menu(club,p.event,scenic,p.target)],
-    rank:p=>['renderRank',Cup.rank(club,p,scenic)],
-    podium:p=>['renderPodium',{bonus:p.bonus||0,place:p.result.mode==='daily'&&p.result.event.day!==club.today?null:p.place,...Cup.podium(club,p.result,scenic),desk:desk.link(),rewards:rewards.summary()}],
+    events:p=>{
+      const d=Cup.menu(club,p.event,scenic,p.target,s.keyboard);
+      d.rank=places.read(d.selected.id);
+      return ['renderEvents',d];
+    },
+    calendar:p=>{
+      const d=Cup.programme(club,p.quarter),event=course(d.season.event,club.today);
+      return ['renderCalendar',{...d,title:event.name,photo:scenic(event.venue)}];
+    },
+    rank:p=>['renderRank',Cup.rank(club,p,scenic,s.keyboard)],
+    podium:p=>{
+      const d=Cup.podium(club,p.result,scenic,s.keyboard);
+      const rank=d.valid&&(d.id!=='daily'||d.day===club.today)?places.read(d.id):null;
+      return ['renderPodium',{...d,bonus:p.bonus||0,rank,place:rank?.place,seasonDue:club.season().due,desk:desk.link(),rewards:rewards.summary()}];
+    },
     report:p=>['renderReport',{...p.data,canInvite:p.data.canInvite&&!!network?.canInvite&&(p.data.id!=='daily'||p.data.day===club.today),canSave:host.canSave,saving:p.saving}],
-    swimmer:p=>['renderSwimmer',{...M.swimmer(club,p),archive:!!host.archive&&p.first,invited:p.first&&invitation?.event?course(invitation.event,club.today).name:'',goal:p.first&&invitation?.event?activeTarget(invitation.target,invitation.event,club.today)?.value:''}],
+    swimmer:p=>['renderSwimmer',{...M.swimmer(club,p),keyboard:s.keyboard,archive:!!host.archive&&p.first,invited:p.first&&invitation?.event?course(invitation.event,club.today).name:'',goal:p.first&&invitation?.event?activeTarget(invitation.target,invitation.event,club.today)?.value:''}],
     avatar:()=>['renderAvatar',M.avatar(club,{photo:photo()})],
     settings:()=>['renderSettings',{teach:!preview,...M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''}),links:archive.links(shortcuts?.links())}],
     shop:p=>['renderWardrobe',M.wardrobe(club,{mode:'shop',slot:p.slot,selected:p.selected})],
@@ -275,10 +299,12 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   function loadMessage(what,v){
     const [kind,id]=what.split(':');
-    if(kind==='venue')return {text:'正在前往 · '+v.name,hint:v.hint};
+    if(kind==='venue')return {text:'正在前往 · '+v.name,hint:s.keyboard&&v.id==='reef'?'按住 S 下潜，松开上浮':v.hint};
     const race=kind==='race'?id:s.race?.id;
     const breast=focus?.breast??club.ledger.breast;
-    const hint=race?course(race,club.today).rule:breast?'按住划水，双圈重合时松手蹬腿':
+    const keys=race==='daily'?'光圈变亮时按同侧 A / D':!race&&breast?'按住空格划臂，双圈重合时松开':
+      '交替按 A / D'+(!v.loop?' · 空格蹬壁':v.id==='reef'?' · 按住 S 下潜':' · 同时按住双划');
+    const hint=s.keyboard?keys:race?course(race,club.today).rule:breast?'按住划水，双圈重合时松手蹬腿':
       !v.loop&&!club.read('all.turns')?'双圈重合时轻点蹬壁，接双手下划':v.hint;
     return {text:'准备入水 · '+v.name,hint};
   }
@@ -364,7 +390,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       focus=null;lastFinish=null;snapshot();
       panels=[];base='hud';shown.base='';hud?.reset();
       game.dive();s.seek=seek;buzz('medium');
-      if(s.race)s.race.target=activeTarget(target,s.race.id,s.race.day);
+      if(s.race){
+        s.race.target=activeTarget(target,s.race.id,s.race.day);
+        s.race.featured=club.season().event===s.race.id;
+      }
       waitingStroke=true;
       if(letter)record('letter',{guest:letter,action:'accept'});
       record('enter',{venue:v.id,mode:event||'free',style:s.scull?'breast':'crawl',seek:!!seek,goal:s.race?.target?(s.race.target.tier?'medal':s.race.target.rank?'rank':'invite'):'none',level:club.level().level});
@@ -417,16 +446,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       else if(data.coins)chime(.73);
     }
     if(r?.meters>=1)submit();
-    if(r?.event?.valid&&network?.mine){
-      const panel=top();
-      network.mine(r.mode).then(me=>{
-        if(!me||!panels.includes(panel)||r.mode==='daily'&&club.today!==r.event.day)return;
-        // The public board tracks the personal best. A slower repeat has no separate rank.
-        if(me.value!==r.event.score)return;
-        panel.place=me.display||me.rank;
-        if(top()===panel)refresh();
-      });
-    }
+    if(r?.event?.valid)places.reset(r.mode);
     before=null;
     // 游满三分钟的离馆插屏：先把大厅和结算画出来再播，播完再刷新，结算上的「翻倍」这时才可用。
     if(r&&r.interstitial){settle();club.watch('leave_break').then(settle);}
@@ -440,11 +460,12 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     near??=false;
     p.tab=tab;p.rival=null;
     record('board',{board:tab,online,near:online&&near});
-    if(!online){p.data={state:'local',rows:[],canOpen:!!network?.canOpen?.(tab)};return;}
+    if(!online){p.data={state:'local',rows:[],inTap:!!network?.inTap?.(),canOpen:!!network?.canOpen?.(tab)};return;}
     const request=p.data={state:'loading',rows:[]};
     network.submit?.(standings,day);
     network.load(tab,near).catch(()=>({state:'error',rows:[]})).then(data=>{
       if(request!==p.data)return;
+      if(panels.includes(p)&&course(tab,day))places.remember(tab,day,data);
       p.data={...data,day,canOpen:!!network.canOpen?.(tab)};
       if(top()===p)refresh();
     });
@@ -537,7 +558,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const OPEN=new Set(['club','rank','events','checkin','tasks','settings','achievements','shop','locker','swimmer','avatar']);
   function openPanel(arg,opts){
     if(!OPEN.has(arg))return;
-    if(arg==='rank'){ranking();return;}
+    if(arg==='rank'){ranking(club.season().event);return;}
+    if(arg==='events'){open('events',{event:club.season().event},opts);return;}
     if(arg==='tasks'){
       const t=club.tasks(),due=x=>x.done&&!x.claimed;
       const weekly=t.weekly.some(due)&&!t.daily.some(due)&&!t.chests.some(x=>x.open&&!x.claimed);
@@ -570,13 +592,16 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     lobby:{
       ...common,rewards:rewards.enter,
       business(){desk.enter('lobby');},
+      calendar(){open('calendar');},
+      standings:ranking,
       profile:()=>openPanel('avatar'),
       banner(face){if(face)letters.enter(face);else openPanel('events');},
       venue:choose,
       style(){
         club.setSetting('breast',!(focus?.breast??club.ledger.breast));
         focus=null;
-        say(club.ledger.breast?'蛙泳 · 按住划水，松手蹬腿':'自由泳 · 交替轻点或双手下划');
+        if(s.keyboard)say(club.ledger.breast?'蛙泳 · 按住空格划臂，松开蹬腿':'自由泳 · 交替按 A / D，同时按住双划');
+        else say(club.ledger.breast?'蛙泳 · 按住划水，松手蹬腿':'自由泳 · 交替轻点或双手下划');
       },
       join,
       trial:join,
@@ -701,8 +726,19 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       }
     },
     photo:{close},
+    calendar:{
+      close,
+      quarter(value){
+        const n=Number(value);
+        if(Number.isInteger(n)&&n>=0&&n<4)top().quarter=n;
+      },
+      feature(){startRace(club.season().event,null);},
+      standings(){ranking(club.season().event);},
+      'claim-season':claimSeason
+    },
     events:{
       close,
+      calendar(){open('calendar');},
       event(id){if(course(id,club.today))top().event=id;},
       goal(tier){
         const p=top(),id=p.event||'daily',event=course(id,club.today);
@@ -751,6 +787,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     },
     podium:{
       ...returnLinks,rewards:rewards.enter,
+      'claim-season':claimSeason,
       business(){desk.enter('podium');},
       club(){openPanel('club');},
       close(){club.dismiss();close();},
@@ -924,7 +961,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         if(arg==='daily'){top().tab='daily';return;}
         const task=Tasks.find(club.tasks(),arg);
         if(!task||task.done)return;
-        const plan=Tasks.route(task,selected,club);
+        const plan=Tasks.route(task,selected,club,s.keyboard);
         record('task_goal',{task:task.id});
         if(plan.race){open('events',{event:plan.race},{replace:true});return;}
         panels=[];focus=plan;choose(plan.venue);
@@ -1052,6 +1089,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
           screens.updateTaskClock(nodes.panel,{tab,resetSeconds:tab==='weekly'?M.untilNextWeek(ms):M.untilTomorrow(ms)});
         }else refresh();
       }else if(pops[0]&&typeof pops[0].data==='function')refresh();
+      else if(network?.player&&(p?.id==='events'||p?.id==='podium')){
+        // An account may become available after entering the activity.
+        const id=p.event||p.result?.mode;
+        if(id&&network.available(id))places.read(id);
+      }
       else if(base==='lobby'&&!panels.length&&!pops.length){
         // A single quiet landing per Beijing day, after the first earned guest.
         // Never cover the swimmer selection, an invitation, a result, a loading panel or a live gesture.
@@ -1059,6 +1101,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
           !host.suspended?.()&&(!host.library||screens.renderBusiness)&&club.announceBusiness()){
           arrival=false;desk.enter('arrival');refresh();
         }else if(lobbySeconds>0)drawLobby();
+        else if(lobbyNode&&network?.player)screens.updatePlacing?.(lobbyNode,places.read(club.season().event));
       }
     }
   }
