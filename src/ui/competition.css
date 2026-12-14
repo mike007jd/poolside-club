@@ -136,3 +136,21 @@
   .race-speed .race-metric>b{font-size:2.25rem}
 }
 @media(prefers-reduced-motion:reduce){.learn-sides i,.aim-fx b{animation:none}}
+
+.coaching .race-tip,.coaching .learn-sides,.coaching .hud-hint{display:none}
+.lesson{position:absolute;inset:0;pointer-events:none;z-index:1}
+.lesson>div{position:absolute;left:50%;bottom:calc(var(--sb) + 2.8rem);transform:translateX(-50%);display:flex;align-items:center;gap:1.2rem;white-space:nowrap;padding-left:1.5rem;border-radius:.6rem;background:rgba(4,17,24,.79);font-size:1.55rem}
+.lesson .tap{height:4.4rem;font-size:1.3rem;color:var(--txs);padding:0 1.2rem;display:flex;align-items:center;gap:1.2rem}
+.lesson .tap::before{content:"";width:.1rem;height:1.6rem;background:var(--line)}
+.lesson>i{display:none;position:absolute;top:53%;left:19%;width:3.8rem;height:3.8rem;margin:-1.9rem;border-radius:50%;border:.15rem solid #fff;background:var(--plate);box-shadow:0 0 1rem #07233344}
+.lesson>i:nth-child(2){left:81%}
+.lesson.pulse>i,.lesson.drag>i,.lesson.hold>i{display:block}
+.lesson.one>i:nth-child(2),.lesson.left>i:nth-child(2),.lesson.right>i:first-child{display:none}
+.lesson>i::before{content:"";position:absolute;inset:.75rem;border-radius:50%;background:#fffd}
+.lesson.pulse>i{animation:coach-tap 1.45s ease-in-out infinite}
+.lesson.pulse:not(.right)>i:nth-child(2){animation-delay:-.725s}
+.lesson.drag>i{top:42%;animation:coach-drag 1.48s ease-in-out infinite}
+.lesson.drag>i::after{content:"";position:absolute;left:1.2rem;bottom:-2rem;width:1.05rem;height:1.05rem;border:solid white;border-width:0 .27rem .27rem 0;transform:rotate(45deg)}
+@keyframes coach-tap{0%,48%,100%{transform:scale(1.15);opacity:.38}18%{transform:scale(.8);opacity:1}}
+@keyframes coach-drag{0%{opacity:0;transform:translateY(0)}20%{opacity:1;transform:translateY(0)}74%{opacity:1;transform:translateY(8rem)}88%,100%{opacity:0;transform:translateY(8rem)}}
+@media(prefers-reduced-motion:reduce){.lesson.pulse>i,.lesson.drag>i{animation:none}}

@@ -27,14 +27,14 @@ const hudData=()=>{const d=F.hud,v=venueOf(S.venue);d.venue={id:v.id,name:v.name
 function noAds(){
   F.wardrobe.earnCoins=false;
   [F.lobby,F.wardrobe].forEach(d=>{d.topup={coin:false,ticket:false};});
-  F.lobby.chest=null;F.lobby.venues.forEach(v=>{if(v.state==='trial')v.state='locked';});
+  F.lobby.tickets=0;F.lobby.doubleSign=false;F.lobby.chest=null;F.lobby.venues.forEach(v=>{if(v.state==='trial')v.state='locked';});
   F.result.sponsor=0;F.lobby.boost=null;F.checkin.canDouble=false;F.tasks.swapsLeft=0;F.popReward.canDouble=false;
   F.gear.forEach(g=>g.trial=false);F.wardrobe.items.forEach(g=>{g.trial=false;g.discount=false;});
   F.topup.offers=F.topup.offers.filter(o=>!o.ad);F.tasks.list.forEach(t=>t.swap=false);
 }
 // 没有宿主昵称和设置链接时，仍可参加本地泳赛。
 function launch(){
-  F.lobby.player.name='';
+  F.lobby.player.name='';F.lobby.learn=true;
   Object.assign(F.settings,{playerId:'',links:[],version:'1.0'});
 }
 const lobbyBase=()=>UI.renderLobby(lobbyData());
@@ -47,7 +47,7 @@ const SCREENS={
     const d=lobbyData(),v=d.venues.find(x=>x.id===S.venue)||d.venues[0];   // 改的是大厅自己那份场馆数据
     if(st!=='asis'){v.state=st==='trial'?'trial':/locked/.test(st)?'locked':'open';if(v.state!=='open'&&!v.unlock)v.unlock='泳社 14 级解锁';if(v.state==='open'&&!v.best&&st==='')v.best=860;}
     if(/noticket/.test(st))d.wallet.tickets=0;
-    if(st==='vip')d.vip=true;
+    if(st==='vip'){d.vip=true;d.tickets=0;}
     if(st==='wait')d.chest={state:'wait',coins:'20–60',seconds:5025,left:2};
     if(st==='free'){v.free=true;d.ticketCost=0;}
     return {base:UI.renderLobby(d)};
@@ -55,7 +55,7 @@ const SCREENS={
   // 默认态只看常驻的东西；intro 是刚划起来（任务条亮几秒）；feedback 把几种偶发反馈一次全摆出来；
   // glide / boost / sprint / winded 是四个挡位和岔气；fx-* 是正中的一行话（驱动层都用 combo 发，短的是喝彩、长的是说明）；
   // bare 是数据里没有 pace；live 用 updateHud 把一份数据改成另一份，核对就地更新
-  hud:{name:'泳中 HUD',states:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','bare','live'],view(st){
+  hud:{name:'泳中 HUD',states:['','feedback','find','mile','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','bare','live'],view(st){
     const d=hudData(),sp=(o,p)=>{d.speed={...d.speed,...o};d.pace={...d.pace,...p};};
     if(st==='hint'){d.hint='左右交替轻点，或向下划水';d.combo=0;sp({value:0,spm:0,zone:'glide'},{gear:0,gearName:'滑行',rhythm:0});}
     if(st==='glide'){d.combo=0;sp({value:.9,spm:0,zone:'glide'},{gear:0,gearName:'滑行',rhythm:.17});}
@@ -79,15 +79,27 @@ const SCREENS={
     }
     base=UI.renderHud(d);
     base.querySelectorAll('.fx').forEach(n=>n.remove());
+    if(st==='find'||st==='mile'){
+      const won=st==='mile';
+      d.goal={at:25,left:won?0:7,coins:10};
+      d.find={token:'sample',id:won?'swim_day':'swim_find',label:won?'25 米达成':'水中惊喜',coins:won?70:60,includesBase:won};
+      UI.updateHud(base,d);
+    }
     if(st==='intro')UI.hudFeedback(base,{kind:'task',...d.task},{sticky:true});
     if(st==='feedback')d.feedback.concat({kind:'task',...d.task}).forEach(f=>UI.hudFeedback(base,f,{sticky:true}));
     const SAY={'fx-sprint':'冲刺！','fx-winded':'岔气了，放慢缓一缓','fx-rushed':'太快了，手臂跟不上','fx-long':'每日任务完成 在落日湾触发一次水景'};
     if(SAY[st])UI.hudFeedback(base,{kind:'combo',text:SAY[st]},{sticky:true});
     return {base};
   }},
+  rewards:{name:'奖励中心',states:['','cleared'],view(st){
+    const d=F.rewards;
+    if(st==='cleared'){d.rows=d.rows.filter(r=>!r.take);d.count=0;d.receipt='+120 金币 · +20 经验';}
+    return {panel:UI.renderRewards(d)};
+  }},
   result:{name:'离馆结算',states:['','plain','levelup','noads','wish','wish-ready','first','today'],view(st){
     if(st==='noads')noAds();
     const d=F.result,v=venueOf(S.venue);d.venue={id:v.id,name:v.name,thumb:v.thumb};
+    d.rewards={count:12,goal:{left:257,coins:200}};d.wallDuos=12;
     if(['first','today'].includes(st))d.island=st;
     if(st.startsWith('wish'))d.wish={...F.wish,need:st==='wish'?F.wish.need:0};
     if(st==='plain'){d.records={distance:false,topSpeed:false};d.distance=310;d.laps=12;d.coins=62;d.xp=40;d.level.xp=380;}
@@ -169,10 +181,11 @@ const SCREENS={
     if(st==='novibrate'){F.settings.canVibrate=false;F.settings.vibrate=false;F.settings.version='';}
     return {base:lobbyBase(),panel:UI.renderSettings(F.settings)};
   }},
-  reward:{name:'领奖演出',states:['','single','chest','gear','nail','levelup','unlock','vip','noads'],view(st){
+  reward:{name:'领奖演出',states:['','single','paid','chest','gear','nail','levelup','unlock','vip','noads'],view(st){
     if(st==='noads')noAds();
     const d={gear:F.popGear,nail:F.popNail,levelup:F.popLevel,unlock:F.popUnlock,vip:F.popVip,chest:F.popChest}[st]||F.popReward;
     if(st==='single'){d.rewards=d.rewards.slice(0,1);d.canDouble=false;}
+    if(st==='paid'){d.canDouble=false;d.totals={coin:12500,ticket:8,level:15,remain:1200};}
     return {base:lobbyBase(),pop:UI.renderReward(d)};
   }},
   confirm:{name:'确认框',states:['','buy','nail','danger'],view(st){

@@ -19,7 +19,9 @@ const PLACEMENTS=[
   ['house_double','rewarded',1,0,{double:'coffee'}], // 咖啡吧营收双倍
   ['race_sponsor','rewarded',5,0,{cap:100}], // 泳赛赞助金，随奖牌和个人纪录增加
   ['tickets','rewarded',5,0,{tickets:3}], // 补充 3 张泳券
-  ['swim_sponsor','rewarded',10,0,{min:40,cap:300}], // 游满 50 米，离馆赞助 40–300 金币
+  ['swim_day','rewarded',6,0,{prize:'milestone'}], // 今日泳程的每一档只能加赠一次
+  ['swim_find','rewarded',8,45,{coins:60,first:8,interval:50,span:14}], // 休闲游沿途发现
+  ['swim_sponsor','rewarded',10,0,{min:40,cap:300,metres:10}], // 离馆赞助 40–300 金币
   ['swim_boost','rewarded',6,0,{boost:2,meters:1000}], // 接下来 1,000 米里程金币 ×2，可跨馆
   ['free_chest','rewarded',7,600,{coins:[100,140]}], // 免费宝箱：随机金币
   ['signin_double','rewarded',1,0,{double:'signin'}], // 签到金币与泳券双倍（经验、腕饰不翻倍）

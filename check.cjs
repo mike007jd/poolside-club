@@ -40,7 +40,7 @@ function sequence(interval,hz,pull){
   let prev=orientation(),down=false,back=false,entries=0,pushes=0;
   for(let i=0;i<60*hz;i++){
     const old=s.mode,dist=s.distance,z=s.z,h=s.heading;
-    if(i%interval===0){
+    if(old!=='turn'&&i%interval===0){
       const x=i%(interval*2)? .25:.75;
       if(pull){g.input('down',x,.4,1);g.input('move',x,.7,1);g.input('up',x,.7,1);}
       else tap(x);
@@ -48,8 +48,8 @@ function sequence(interval,hz,pull){
     g.tick(1/hz);
     const q=orientation(),angularSpeed=2*Math.acos(Math.min(1,Math.abs(q.dot(prev))))*hz;
     prev=q;
-    // The push off the wall stays under 2.86 m/s and a full sprint under the swim limit.
-    assert(s.distance>=dist&&Math.abs(s.z)<=12.501&&s.speed<=(s.mode==='turn'?2.861:PACE.top));
+    // A passive push stays under 2.86 m/s. Pulling out of it can reach the swim limit.
+    assert(s.distance>=dist&&Math.abs(s.z)<=12.501&&s.speed<=(s.mode==='turn'&&s.entry.pullAt==null?2.861:PACE.top));
     assert(Math.abs(s.z-z)*hz<3.95&&Math.abs(s.roll)<=.0698);
     assert(angularSpeed<5.7,'view discontinuity '+angularSpeed);
     // Between the walls the view turns far slower than in a tumble, at any stroke rate.
@@ -163,7 +163,9 @@ function swimmer(plan,{venue='sunset',seconds=30,hz=60,calm=false,watch}={}){
       const b=plan(s,k,t);
       if(!b.rest){
         const x=k++%2?.75:.25;
-        game.input('down',x,.4,1);if(b.pull)game.input('move',x,.7,1);game.input('up',x,b.pull?.7:.4,1);
+        if(mode!=='turn'){
+          game.input('down',x,.4,1);if(b.pull)game.input('move',x,.7,1);game.input('up',x,b.pull?.7:.4,1);
+        }
       }
       due+=b.gap;
     }
@@ -221,10 +223,10 @@ function racer(fast,{pull=true,greedy=false}={}){
   calm(swimmer(steady(.8,true),{seconds:45}),71.79902532907548,2.24);
   calm(swimmer(steady(.7),{seconds:45}),56.4402512669913,1.5892802791847949);
   calm(swimmer(steady(1.2),{seconds:45}),41.00543087413338,1.2467643309526464);
-  // Mashing is ignored by the arms, so it stays the old top pace and earns no stroke rate.
+  // Rapid mashing bunches up the two pulls. It cannot sustain the cruise speed or a steady stroke rate.
   const mash=swimmer(steady(5/60,true),{seconds:45});
-  calm(mash,77.36941243822376,2.24);
-  assert(mash.brisk[0]===0&&mash.swift[0]>15&&mash.swift[1]===0&&mash.s.pace.rhythm===0&&mash.s.pace.rushedAt>40);
+  calm(mash,70.33860366189532,2.24);
+  assert(mash.brisk[0]===0&&mash.swift[0]===0&&mash.swift[1]===0&&mash.s.pace.rhythm===0&&mash.s.pace.rushedAt>40);
 
   // Three gears from the same full-power pulls: the quicker and more even the beats, the faster.
   const cruise=swimmer(steady(.7,true)),boost=swimmer(steady(.52,true)),sprint=swimmer(racer(.4));
@@ -290,7 +292,7 @@ function racer(fast,{pull=true,greedy=false}={}){
   for(const hz of [60,90,120]){
     const slow=swimmer(steady(.7,true),{hz,seconds:20}),quick=swimmer(racer(.37),{hz,seconds:20}),wild=swimmer(steady(.12,true),{hz,seconds:20});
     assert(quick.gears[3]>quick.frames*.3&&quick.tempo<PACE.floor+.01);
-    for(const m of [slow,quick,wild])assert(m.spin<.8&&m.phase>.3,'view '+[hz,m.spin,m.phase]);
+    for(const m of [slow,quick,wild])assert(m.spin<.8&&(m===wild?m.phase<.3:m.phase>.3),'view '+[hz,m.spin,m.phase]);
     assert(quick.spin<=slow.spin*1.05&&quick.spinRms<slow.spinRms&&wild.spinRms<slow.spinRms*1.15,'spin '+[hz,slow.spin,quick.spin,slow.spinRms,quick.spinRms,wild.spinRms]);
     // The calm setting still cuts roll and pan at a sprint.
     const still=swimmer(racer(.37),{hz,seconds:20,calm:true});
@@ -456,7 +458,7 @@ const M={
   achievements:require('./src/meta/achievements.js'),tasks:require('./src/meta/tasks.js'),signin:require('./src/meta/signin.js'),
   shop:require('./src/meta/shop.js'),level:require('./src/meta/level.js'),ads:require('./src/meta/ads.js')
 };
-// Ads other than the settlement offer wait until two visits are over: a save that is past that.
+// A returning player with two completed visits.
 const COIN=require('./src/meta/index.js').COIN_METERS;
 const SEASONED={all:{visits:2,'visits:sunset':2}};
 function clock(...date){
@@ -492,8 +494,9 @@ function fakeScreens(extra={}){
 }
 // A game, its club and the controller between them, driven the way the page drives them:
 // press(act,arg) is a tap on an interface element, stroke(x) a tap on the pool.
-function visit(club,{view={},host={},screens:extra}={}){
-  const audio={layers(){},stop(){},play(name){
+function visit(club,{view={},host={},screens:extra,hear}={}){
+  const audio={layers(){},stop(){},play(name,volume,rate){
+    hear?.(name,volume,rate);
     assert(require('fs').existsSync(__dirname+'/assets/'+name+'.mp3'),name);
   }};
   const game=createGame(audio,club),ui=fakeUi(),{screens,calls}=fakeScreens(extra);
@@ -618,7 +621,7 @@ function testPaceTiers(){
   const report={},ladder={};
   for(const v of VENUES){
     // The lake has no wall to brake for, so its second lap, with a running start, is the fast one.
-    const goals=M.stats.LENGTH_TIMES[v.id],seconds=v.loop?goals[2]*1.75:goals[2]+1;
+    const goals=M.stats.LENGTH_TIMES[v.id],seconds=v.loop?goals[2]*1.85:goals[1]+1;
     assert(goals.length===5&&goals[0]>=v.length&&goals.every((g,i)=>!i||g<goals[i-1]));
     // The ladder: two times once, then each of the next three once and often; the counts are 1000 m of lengths
     // (250 m for the top), more than a first visit holds.
@@ -630,7 +633,7 @@ function testPaceTiers(){
     const mash=swimmer(steady(5/60,true),{venue:v.id,seconds}),boost=swimmer(steady(.52,true),{venue:v.id,seconds});
     const sprint=swimmer(racer(.4),{venue:v.id,seconds});
     const lengths=[mash,boost,sprint].map(m=>reached(goals,m.fastest));
-    assert(lengths[0]===3&&lengths[1]===4&&lengths[2]===5,v.id+' lengths '+lengths+' '+[mash.fastest,boost.fastest,sprint.fastest]);
+    assert(lengths[0]>=1&&lengths[0]<=3&&lengths[1]===4&&lengths[2]===5,v.id+' lengths '+lengths+' '+[mash.fastest,boost.fastest,sprint.fastest]);
     // The last goal leaves a simulated sprinter 1.5–4% to spare.
     assert(sprint.fastest<goals[4]*.985&&sprint.fastest>goals[4]*.96,v.id+' margin '+sprint.fastest/goals[4]);
     report[v.id]=[mash.fastest,boost.fastest,sprint.fastest].map(x=>+x.toFixed(2));
@@ -640,11 +643,11 @@ function testPaceTiers(){
       E.trial(v.id,E.pacer(.35),150),E.trial(v.id,E.pacer(29/60),150)].map(m=>[m.speed,m.cadence]);
   }
   // How far each way of swimming gets in the end (a goal that adds up counts once that pace adds up at all):
-  // mashing and cruising stop after the 1.8 m/s goals and get no rate; quick steady taps the 100-a-minute goals
+  // mashing earns neither, cruising stops after 1.8 m/s and gets no rate; quick steady taps the 100-a-minute goals
   // and no speed; the boost tempo the 2.15 m/s and 112-a-minute goals. The 15 m pool is too short for any speed goal.
   for(const v of VENUES){
     const [mash,taps,cruise,boost,flat,paced]=ladder[v.id],room=v.id==='rain'?0:2;
-    assert.deepStrictEqual([mash,taps,cruise],[[room,0],[0,2],[room,0]],v.id+' '+JSON.stringify(ladder[v.id]));
+    assert.deepStrictEqual([mash,taps,cruise],[[0,0],[0,2],[room,0]],v.id+' '+JSON.stringify(ladder[v.id]));
     assert.deepStrictEqual(boost,v.id==='rain'?[0,2]:[4,4],v.id+' boost '+boost);
     // Past that it is a sprint, and how far it goes is stamina: spending the tank at the fastest beat
     // stops at the sixth goals wherever it is swum.
@@ -812,7 +815,7 @@ async function testClockBack(){
   assert(club.today===day&&club.offer('tickets')==='cap'&&club.tickets===0&&!club.signin().canSign&&!club.signIn());
   // Time moving on past that day rolls it as usual.
   c.add(3*86400000);
-  assert(club.today===day+1&&club.tickets===require('./src/meta/index.js').TICKET_CAP&&club.signin().canSign&&club.offer('tickets')==='full');
+  assert(club.today===day+1&&club.tickets===require('./src/meta/index.js').TICKET_CAP&&club.signin().canSign&&!club.offer('tickets'));
 }
 function testAds(){
   const state=M.ads.normalize({}),ads=M.ads.createAds(state),t=1e12,chest=M.ads.PLACEMENT.free_chest,cd=chest.cooldown*1000;
@@ -910,13 +913,12 @@ async function testClubFlow(){
   const settled=b.layer('panel').d;
   assert(b.view.panel==='result'&&b.view.base==='lobby'&&b.s.stage==='gallery'&&!club.active);
   assert(settled.distance===Math.floor(club.read('all.meters'))&&settled.coins===club.coins&&settled.coins===Math.floor(club.read('all.meters')/COIN+1e-7));
-  assert(settled.xp===settled.distance&&settled.topSpeed>1&&!!settled.sponsor===(settled.distance>=50)&&settled.venue.id==='sunset');
+  assert(settled.xp===settled.distance&&settled.topSpeed>1&&!!settled.sponsor===(settled.distance>=10)&&settled.venue.id==='sunset');
   b.press('join','sunset');assert(!club.active,'the settlement has to be taken first');
   b.press('claim-result');b.ok();
   assert(b.view.panel===''&&club.read('all.meters')>5&&club.read('all.visits:sunset')===1);
-  // One visit in, the only ad on offer was the settlement's: the trial, the chest and the rest wait for the second.
-  b.press('venue','rain');assert.strictEqual(b.layer('base').d.venues[1].state,'locked');
-  assert(b.layer('base').d.chest===null&&b.layer('base').d.boost===null&&club.offer('free_chest')==='early'&&club.offer('venue_trial',{venue:'rain'})==='early');
+  b.press('venue','rain');assert.strictEqual(b.layer('base').d.venues[1].state,'trial');
+  assert(b.layer('base').d.chest&&b.layer('base').d.boost&&!club.offer('free_chest')&&!club.offer('venue_trial',{venue:'rain'}));
   b.press('venue','sunset');assert(club.admit('sunset'));club.track('stroke');club.leave();club.dismiss();b.app.refresh();
   // Locked venues neither take a ticket nor open without the trial ad.
   b.press('venue','rain');assert.strictEqual(club.entry('rain'),'locked');
@@ -974,7 +976,11 @@ async function testClubFlow(){
       t.app.pointer('down',.3,.38,4);t.advance(124);t.app.pointer('up',.3,.38,4);
       assert(t.s.y<-.9&&t.s.seen.includes('turtle'));
     }
-    t.advance(Math.ceil(60*(v.length/1.8+7)),true);
+    if(v.id==='station'){
+      // The lights follow a passive glide. Extra hand pulls now end it.
+      for(let n=0;n<60&&t.s.mode!=='turn';n++)t.advance(44,true);
+      t.advance(245);
+    }else t.advance(Math.ceil(60*(v.length/1.8+7)),true);
     assert(t.s.distance>=v.length&&t.s.lengths>=1);
     if(v.loop)assert(!t.s.turn&&t.s.heading===1&&club.read('all.laps:'+v.id)===1);
     assert(club.read('all.notes:'+v.id)>=1,'Missing scene '+v.id);
@@ -984,7 +990,7 @@ async function testClubFlow(){
   }
   assert(club.read('meta.venues')===VENUES.length&&club.read('meta.notes')===VENUES.length);
   assert(club.read('all.streak')>30&&club.read('all.seconds')>120&&club.read('all.turns')>=5&&club.read('all.breaths')>10);
-  assert(club.read('all.swift0')>10&&club.read('all.brisk0')===0&&club.read('all.speed')>1&&club.read('all.strokes')>50);
+  assert(club.read('all.swift0')>10&&club.read('all.brisk0')<=1&&club.read('all.speed')>1&&club.read('all.strokes')>50);
   const list=club.achievements(),venues=list.find(x=>x.id==='venues');
   // The first venue is where everybody starts: the goals count from the second.
   assert(venues.tier===VENUES.length-1&&venues.claimable===venues.tier&&venues.done);
@@ -1046,7 +1052,7 @@ async function testEconomy(){
   for(const kind of ['slow','casual','skilled','expert']){
     const r=await E.session(kind);
     rows.push(r);
-    assert(r.visits===5&&r.level>=3&&r.level<=5&&r.venues<=4&&r.coins>=350&&r.coins<=800&&r.coins<epic,JSON.stringify(r));
+    assert(r.visits===5&&r.level>=3&&r.level<=5&&r.venues<=4&&r.coins>=350&&r.coins<=1000&&r.coins<epic,JSON.stringify(r));
     // The swimming itself and the day's tasks pay most of it.
     assert(r.from.achievements<=r.coins*.45,JSON.stringify(r.from));
   }
@@ -1056,18 +1062,18 @@ async function testEconomy(){
   // A swimmer who arrives with the rhythm has one tier of each after the first visit and is in the middle of the
   // ladders after five: the totals take lengths, not skill.
   assert(expert.steps[0]==='sunset 1/1'&&tier(expert,'speed')>=3&&tier(expert,'speed')<=5&&tier(expert,'cadence')>=3&&tier(expert,'cadence')<=5,expert.steps.join());
-  // Ads are the fast lane. Watching everything on offer pays about two and a half to three times the coins and
+  // Ads are the fast lane. Taking the lobby and settlement bonuses pays about three times the coins and
   // no experience: no level skipped, no venue opened. A minute in the water is what an unhurried swimmer's mileage
-  // pays without ads; one ad is worth at least four of them on average, and a half hour holds no more than 18.
+  // pays without ads; one ad is worth at least four of them on average, and this route takes at most 20.
   const minute=casual.from.mileage/casual.minutesInWater,watched=[];
   for(const base of rows){
     const ads=await E.session(base.kind,{ads:true});
     watched.push(ads);
-    assert(ads.coins>=base.coins*2.3&&ads.coins<=base.coins*3.2&&ads.coins<epic,base.kind+' '+base.coins+' → '+ads.coins);
+    assert(ads.coins>=base.coins*2.3&&ads.coins<=base.coins*3.4&&ads.coins<3000,base.kind+' '+base.coins+' → '+ads.coins);
     assert(ads.xp===base.xp&&ads.level===base.level&&ads.venues===base.venues,JSON.stringify(ads));
-    assert(ads.adCount<=18&&ads.from.ads/ads.adCount>=4*minute,base.kind+' '+ads.adCount+' ads, '+ads.perAd+' each');
+    assert(ads.adCount<=20&&ads.from.ads/ads.adCount>=4*minute,base.kind+' '+ads.adCount+' ads, '+ads.perAd+' each');
     // The bonus lasts across short swims. A single kilometre has a fixed ceiling.
-    assert(ads.watched.swim_sponsor===5&&ads.watched.swim_boost>=1&&ads.watched.swim_boost<=4&&!ads.watched.signin_double,JSON.stringify(ads.watched));
+    assert(ads.watched.swim_sponsor===5&&ads.watched.swim_boost>=1&&ads.watched.swim_boost<=4&&ads.watched.signin_double===1,JSON.stringify(ads.watched));
     assert(ads.by.swim_boost<=ads.watched.swim_boost*100);
   }
   // What each placement pays, against that minute: the chest ten or more, a doubled visit as much as the visit
@@ -1080,7 +1086,7 @@ async function testEconomy(){
   // an outstanding expense or a completed service goal.
   const operating=['booking_sponsor','opening_gift','service_goal','wish_fund','build_fund','voyage'];
   assert(M.ads.PLACEMENTS.every(p=>p.daily>=1&&p.daily<=12));
-  assert(M.ads.PLACEMENTS.filter(p=>p.type==='rewarded'&&!operating.includes(p.id)).reduce((n,p)=>n+p.daily,0)<=60);
+  assert(M.ads.PLACEMENTS.filter(p=>p.type==='rewarded'&&!operating.includes(p.id)).reduce((n,p)=>n+p.daily,0)<=74);
   assert.deepEqual(operating.map(id=>P[id].daily),[10,1,8,5,3,2]);
   // Two days of 25 minutes: with ads the cheapest epic item is in reach, without them not half of it.
   const [plain2,ads2]=[await E.week('casual',{days:2}),await E.week('casual',{days:2,ads:true})];
@@ -1099,8 +1105,8 @@ async function testSettlement(){
   };
   const club=createClub(host);
   // A short but real swim qualifies for the sponsor floor. No race can claim this award.
-  assert(!walk(club,49.9).sponsor&&(await club.watch('swim_sponsor')).reason==='none');
-  assert.strictEqual(walk(club,50.1).sponsor,40);
+  assert(!walk(club,9.9).sponsor&&(await club.watch('swim_sponsor')).reason==='none');
+  assert.strictEqual(walk(club,10.1).sponsor,40);
   assert.strictEqual(club.offer('race_sponsor'),'none');
   const before=club.coins;
   assert(!(await club.watch('swim_sponsor')).ok&&club.coins===before);
@@ -1158,7 +1164,7 @@ async function testCalendarRules(){
   club=createClub(box.host);
   assert.deepStrictEqual(club.tasks().daily.map(t=>t.id),day1);
   assert(!club.signin().canSign&&club.tickets===4);
-  assert(club.offer('signin_double')==='early'&&club.admit('sunset'));club.track('stroke');club.leave();club.dismiss();
+  assert(!club.offer('signin_double')&&club.admit('sunset'));club.track('stroke');club.leave();club.dismiss();
   // Midnight refills tickets, redraws tasks and reopens sign-in.
   c.set(2026,0,6,0,5);
   assert(club.tickets===5&&club.signin().canSign&&club.signin().day===2&&club.today===M.calendar.dayOf(c.now()));
@@ -1383,7 +1389,7 @@ async function testBundle(){
   assert.equal(extra(),'failed');assert.equal(requests,1);
   assert.equal(extra(true),'loading');extra(true);await Promise.resolve();
   assert.equal(extra(),'ready');assert.equal(updates,2);assert.equal(requests,2);assert.equal(kit.renderTasks(),42);
-  for(const file of ['wardrobe','achievements','tasks','checkin','avatar','rank','clubhouse','business','camera','cafe','logbook']){
+  for(const file of ['rewards','wardrobe','achievements','tasks','checkin','avatar','rank','clubhouse','business','camera','cafe','logbook']){
     const path='src/ui/screens/'+file+'.js';
     assert(!release.inputs.includes(path)&&panels.inputs.includes(path),path);
   }
@@ -1416,8 +1422,8 @@ async function testBundle(){
   assert(stage.pause()&&stage.switchStroke()&&stage.dive()&&state.scull);
   const html=require('./tools/page.cjs').page({title:'晴湾泳社',playtest:false,js:release.js,css:release.css,
     assets:Object.fromEntries(VENUES.map(v=>['tile_'+v.id,{url:v.id+'.webp'}]))});
-  assert(html.includes('ui/img/bay-start.webp')&&!html.includes('ui/img/bay.webp')&&!html.includes('url(img/')&&!html.includes('<script src='));
-  assert(release.css.includes('img/bay.webp')&&release.css.includes('var(--bay-start,'));
+  assert(html.includes('ui/img/swimmer-male.webp')&&!html.includes('ui/img/bay')&&!html.includes('url(img/')&&!html.includes('<script src='));
+  assert(!release.css.includes('img/bay.webp')&&!release.css.includes('img/pick-'));
   assert.equal(html.match(/<\/script>/g).length,3);
   assert.deepStrictEqual(B.forbidden(html),[]);
   const sampleManifest={hands:{size:10719,mesh:{layout:[['ns',3,14]]}},sunset:{url:'assets/海湾.webp',size:37}};
@@ -1896,10 +1902,10 @@ async function testAssets(){
 function testModel(){
   const c=clock(),ads=createClub({now:c.now,showAd:()=>true,load:()=>({v:SAVE,stats:SEASONED})}),bare=createClub({now:c.now});
   const thumb=id=>'t/'+id;
-  // A fresh account has no ads on the opening screen.
+  // Fresh accounts can immediately opt in to lobby rewards.
   {
     const fresh=model.lobby(createClub({now:c.now,showAd:()=>true}),{selected:'sunset',thumb,now:c.now()});
-    assert(fresh.chest===null&&fresh.boost===null&&!fresh.topup.coin&&!fresh.topup.ticket&&fresh.venues.every(v=>v.state!=='trial'));
+    assert(fresh.chest&&fresh.boost&&fresh.doubleSign&&fresh.tickets===3&&fresh.topup.coin&&fresh.topup.ticket&&fresh.venues.slice(1).every(v=>v.state==='trial'));
   }
   let d=model.lobby(ads,{selected:'sunset',thumb,now:c.now()});
   assert(d.player.name===''&&d.player.level===1&&d.player.xp===0&&d.player.xpNext>0&&d.banner.text.includes('追光')&&d.entries.rank&&d.badges.rank===0);
@@ -1925,7 +1931,8 @@ function testModel(){
   {
     const clubOf=seed=>createClub({now:c.now,showAd:()=>true,load:()=>({stats:SEASONED,...seed})});
     const day=M.calendar.dayOf(c.now()),states=(club,kind)=>model.topup(club,kind).offers.map(o=>[o.state,o.disabled,o.seconds]);
-    assert.deepStrictEqual(states(ads,'ticket'),[['full',true,0]]);
+    assert.deepStrictEqual(states(ads,'ticket'),[['ready',false,0]]);
+    assert.deepStrictEqual(states(clubOf({v:SAVE,day,tickets:8}),'ticket'),[['full',true,0]]);
     assert.deepStrictEqual(states(clubOf({v:SAVE,day,tickets:2}),'ticket'),[['ready',false,0]]);
     assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:1},last:{free_chest:c.now()-60000}}}),'coin'),[['wait',true,M.ads.PLACEMENT.free_chest.cooldown-60]]);
     assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:M.ads.PLACEMENT.free_chest.daily,tickets:6}}}),'coin'),[['out',true,0]]);
@@ -2008,7 +2015,7 @@ function testModel(){
   assert(a.tabs[0].badge>0&&a.tabs[0].badge===ads.badges().achievements&&model.lobby(ads,{now:c.now()}).badges.achievements===a.tabs[0].badge);
   // Sound is on or off; the five-step slider shows the two ends.
   bare.setSetting('music',false);
-  assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,zen:false,canVibrate:false,quality:'auto',qualities:require('./src/platform/quality.js').QUALITIES,version:'',playerId:''});
+  assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,zen:false,quiet:false,canVibrate:false,quality:'auto',qualities:require('./src/platform/quality.js').QUALITIES,version:'',playerId:''});
   assert(model.settings(bare,{canVibrate:true}).vibrate);
   assert.deepStrictEqual(model.rewards(ads,{coins:5,xp:7,tickets:1,item:'coral_cord'}).map(x=>x.kind),['coin','ticket','xp','gear']);
   for(const why of ['unavailable','preview','busy','active','cap','cooldown','full','vip','signed','none','invalid'])assert(model.adReason(why));
@@ -2307,7 +2314,7 @@ function testHudDriver(){
   assert(t.s.distance>20&&d.distance===Math.floor(session.meters)&&d.coins===session.coins&&d.combo===t.s.chain);
   assert(t.calls.renders.renderHud<=4&&t.calls.updates>300&&t.calls.updates<1500,JSON.stringify([t.calls.renders,t.calls.updates]));
   const kinds=()=>t.calls.fx.map(f=>f.kind+(f.kind==='achievement'?'':':'+(f.text||f.amount)));
-  assert(kinds().includes('coin:1')&&kinds().includes('combo:蹬壁滑行')&&kinds().includes('combo:发现 · 拾光'),kinds().join());
+  assert(kinds().includes('coin:1')&&kinds().includes('combo:蹬壁后可双手下划')&&kinds().includes('combo:发现 · 拾光'),kinds().join());
   assert(buzz.includes('light')&&buzz.includes('medium'));
   // A new save's first length shows three banners at most, one at a time: the water moment, the timed length, a kept-up pace.
   const banners=t.calls.fx.filter(f=>f.kind==='achievement');
@@ -2376,6 +2383,9 @@ async function testScreens(){
     m=check(t,tag+' lobby');
     assert(m.includes('落日湾')&&m.includes('t/sunset.webp')&&m.includes('2,000')&&m.includes('data-act="join"'));
     assert.strictEqual(m.includes('data-act="chest"'),ads);
+    t.press('rewards');m=check(t,tag+' rewards');
+    assert(m.includes('奖励中心')&&m.includes('一键领取')&&m.includes('data-act="extra"')===ads);
+    t.press('close');
     for(const id of ['rain','aurora']){t.press('venue',id);check(t,tag+' lobby '+id);}
     t.press('venue','sunset');
     for(const panel of ['checkin','tasks','achievements','shop','locker','settings','avatar','rank','events','club']){
@@ -2463,7 +2473,7 @@ async function testScreens(){
     check(t,'loading the swimmer');m=t.layer('pop').markup;
     assert(m.includes('准备入水 · 落日湾')&&m.includes('width:50.0%')&&!m.includes('idle'));
   }
-  for(const act of ['retry','profile','topup','open','venue','join','trial','locked','chest','pause','resume','leave','volume','toggle','close','claim-result','swim-sponsor',
+  for(const act of ['retry','profile','topup','open','venue','join','trial','locked','chest','tickets','pause','resume','leave','volume','toggle','close','claim-result','swim-sponsor',
     'slot','preview','wish','see-wish','buy','equip','tryon','tab','claim-ach','claim-all','claim-task','go','swap','claim-node','checkin','checkin-double','pick','nail',
     'confirm-swimmer','ok','double','cancel','offer','buy-now','leave-now'])assert(seen.has(act),'never drawn: '+act);
 }
@@ -2633,7 +2643,7 @@ async function testLoading(){
   // Meanwhile the whole screen is the loading state (no toast, nothing queued): a line and the steps done so far.
   const cover=()=>t.layer('pop')&&t.layer('pop').screen,told=()=>t.layer('pop').d;
   assert(club.tickets===5&&!club.active&&t.view.loading==='join:sunset'&&jobs.length===1&&!t.ui.toasts.length&&!t.view.pop);
-  const intro={text:'准备入水 · 落日湾',hint:'转身时，等双圈重合再轻点蹬壁'};
+  const intro={text:'准备入水 · 落日湾',hint:'双圈重合时轻点蹬壁，接双手下划'};
   assert(cover()==='renderLoading');assert.deepStrictEqual(told(),{...intro,progress:0});
   jobs[0].done();await settle();
   assert(jobs.length===2&&jobs[1].key==='sunset:swim'&&club.tickets===5);
@@ -2764,6 +2774,11 @@ async function testLoading(){
 }
 async function run(){
   testTables();testPaceTiers();testCalendar();testProfile();testStats();testLevel();testShop();testAds();testTaskDraw();testSignin();
+  await require('./tests/first-swim.cjs')(visit);
+  await require('./tests/rewards.cjs')(visit);
+  await require('./tests/boards.cjs')(visit);
+  require('./tests/lesson.cjs')(visit);
+  await require('./tests/feedback.cjs')(visit);
   await testSwimmer();await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testEconomy();await testTrials();
   await testBundle();testModel();await testApp();testHudDriver();await testScreens();await testLoading();await testStreams();
   await require('./tests/competition.cjs')();

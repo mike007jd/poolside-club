@@ -14,8 +14,14 @@ import {btn,rewardArt,rtag,gain,count,scrim} from '../parts.js';
  * 界面打开期间不要整块重画，入场动画会重播。
  */
 export function renderReward(d){
-  const items=(d.rewards||[]).map((r,i)=>`<span class="pr-item" style="animation-delay:${180+i*110}ms"><span class="pr-art">${rewardArt(r)}</span>${r.amount?count(r.amount,{prefix:'×',delay:260+i*110,dur:600}):''}</span>`).join('');
-  let hero='',acts=btn('收下',{act:'ok',size:'lg'});
+  const total=d.totals;
+  const items=(d.rewards||[]).map((r,i)=>{
+    const detail=!total?'':r.kind==='coin'?'余额 '+num(total.coin):r.kind==='ticket'?'现有 '+num(total.ticket)+' 张':
+      r.kind==='xp'?(total.remain?'还差 '+num(total.remain)+' 升 Lv.'+(total.level+1):'已满级'):'';
+    const value=r.amount?count(r.amount,{prefix:total?'+':'×',delay:180+i*90,dur:460}):'';
+    return `<span class="pr-item" style="animation-delay:${110+i*90}ms"><span class="pr-art">${rewardArt(r)}</span>${value}${detail?`<small class="pr-after">${detail}</small>`:''}</span>`;
+  }).join('');
+  let hero='',acts=btn(total?'知道了':'收下',{act:'ok',size:'lg'});
   if(d.kind==='gear'&&d.gear){
     const g=d.gear;
     hero=`<div class="pr-col"><div class="pr-gear r${g.rarity}"><span class="pr-gear-art">${gearHero(g)}</span></div><div class="pr-name"><b>${esc(g.name)}</b>${rtag(g.rarity)}</div></div>`;
@@ -33,9 +39,13 @@ export function renderReward(d){
   }else if(d.kind==='vip'){
     hero=`<div class="pr-col"><div class="pr-big">${icon('ticket')}</div>${d.text?`<div class="pr-name"><b>${esc(d.text)}</b></div>`:''}</div>`;
   }
-  if(d.canDouble)acts=btn('收下',{kind:'plain',act:'ok',size:'lg'})+btn(d.doubleText||'双倍领取',{ad:d.placement||true,act:'double',size:'lg'});
+  if(d.canDouble){
+    const coins=d.rewards?.find(r=>r.kind==='coin')?.amount;
+    acts=btn('直接领取',{kind:'plain',act:'ok',size:'lg'})+btn(d.doubleText||'双倍领取',
+      {ad:d.placement||true,act:'double',size:'lg',sub:coins?gain('coin',coins*2,'+'):''});
+  }
   // 同一张奖励重画（比如双倍的广告没看完）不重播；内容换了才算新的一次演出
-  const sig=[d.kind,d.title,d.gear?d.gear.id:'',d.level||'',(d.rewards||[]).map(r=>r.kind+(r.amount||'')+(r.gear?r.gear.id:'')).join('+')].join('|');
+  const sig=[d.kind,d.title,d.canDouble,d.gear?d.gear.id:'',d.level||'',(d.rewards||[]).map(r=>r.kind+(r.amount||'')+(r.gear?r.gear.id:'')).join('+')].join('|');
   return runCounts(el(`<div class="${cx('modal pop pop-reward','k-'+d.kind,d.kind==='gear'&&d.gear&&'r'+d.gear.rarity)}" data-sig="${esc(sig)}"><div class="pr-body"><h2 class="pr-title">${esc(d.title)}</h2><div class="pr-main">${hero}${items?`<div class="pr-items">${items}</div>`:''}</div><div class="pr-acts">${acts}</div></div></div>`));
 }
 

@@ -2,11 +2,18 @@
 // One pressure cycle, independent of which side the finger lands on.
 // A short tap completes the whole stroke. Release at the end of the catch
 // for a stronger kick after the hands have cleared the face.
-const {gate,pulse,atWall}=require('./turn.js');
+const {gate,pulse,atWall,canPull}=require('./turn.js');
 const CYCLE=1.64,READY=1.28,BEAT=.62,GOOD=.2,PERFECT=.1,DRIVE=.84;
-function catchWater(s,id,emit,track){
+function catchWater(s,id,emit,track,drag){
   const b=s.scull,interval=s.time-b.at;
-  if(s.mode!=='swim'||interval<READY||atWall(s))return false;
+  if(atWall(s))return false;
+  // Preload one deliberate swipe while the legs are driving, or while pushing off the wall.
+  if(!canPull(s)||interval<READY){
+    if(s.mode==='turn'||drag&&interval>=DRIVE)b.next??={id};
+    return false;
+  }
+  b.next=null;
+  if(s.mode==='turn')s.entry.pullAt??=s.turn;
   s.chain=interval<2.8?s.chain+1:1;
   s.pace.spm=s.chain>1?60/interval:0;
   b.at=s.time;b.grade=0;b.holding=id;b.kicked=false;b.cue=null;
@@ -20,6 +27,7 @@ function catchWater(s,id,emit,track){
 }
 function release(s,id,up){
   const b=s.scull;
+  if(b.next?.id===id)b.next=up?{id:null}:null;
   if(b.holding!==id)return;
   b.holding=null;
   if(!up||b.kicked)return;
@@ -29,11 +37,11 @@ function release(s,id,up){
 }
 function step(s,emit,track){
   const b=s.scull,age=s.time-b.at,p=s.pace;
-  if(s.mode==='turn'){
+  if(!canPull(s)){
     b.holding=null;b.kicked=true;b.cue=null;s.chain=0;p.spm=0;
   }
   if(age>=2.8){s.chain=0;p.spm=0;p.rhythm=0;}
-  const t=s.mode==='turn'?1:Math.min(age/CYCLE,1);
+  const t=canPull(s)?Math.min(age/CYCLE,1):1;
   for(const a of s.arms){a.phase=t;a.active=t<1;a.power=.88+.14*b.grade;}
   // Out-sweep, in-sweep and arm extension precede the much stronger leg impulse.
   if(!b.kicked&&age>=DRIVE){
@@ -58,7 +66,7 @@ function breath(s,out={}){
 }
 function aim(s){
   const b=s.scull,age=s.time-b.at;
-  if(b.holding==null||age<.09||s.mode!=='swim')return null;
+  if(b.holding==null||age<.09||!canPull(s))return null;
   const gap=BEAT-age;
   return {side:0,label:'松手',ready:Math.abs(gap)<=GOOD,perfect:Math.abs(gap)<=PERFECT,scale:1+gap*1.42,stroke:true};
 }

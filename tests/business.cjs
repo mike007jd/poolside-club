@@ -127,7 +127,7 @@ async function videos(){
   assert(!c.business().served&&!c.business().available&&!c.standings().turnover&&!c.standings().praise);
   assert.deepEqual(createClub(w.host).business(),c.business());
   const y=fresh({ads:true}).club;
-  assert(!y.fund('build_fund','desk'));earn(y,50);
+  assert.equal(y.fund('build_fund','desk').amount,110);earn(y,50);
   const build=y.fund('build_fund','desk');
   assert(build&&build.amount===110-y.coins);
   assert.equal(y.offer('build_fund',{...build,amount:999}),'invalid');
@@ -155,7 +155,7 @@ async function boards(){
   const uploads=[];
   const manager={submitScores({scores,callback}){
     uploads.push(scores);
-    callback.onSuccess({results:scores.map(s=>({...s,scoreResult:{}}))});
+    callback.onSuccess({results:scores.map(s=>({...s,scoreResult:{rawScore:s.score}}))});
   }};
   const network=createCompetitionHost({tap:{getLeaderboardManager:()=>manager}},{leaderboards:{praise:'P',turnover:'T'}});
   const today=dayOf(Date.now()),scores={turnover:75,praise:5};

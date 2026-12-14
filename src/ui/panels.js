@@ -10,3 +10,4 @@ export * from './screens/clubhouse.js';
 export * from './screens/business.js';
 export * from './screens/camera.js';
 export * from './screens/cafe.js';
+export * from './screens/rewards.js';

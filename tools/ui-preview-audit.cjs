@@ -19,7 +19,8 @@ const VIEWS=[{w:1280,h:576},{w:640,h:320},{w:844,h:390,inset:47,bottom:21},{w:12
 // 全部界面的全部状态。noads = 广告不可用；launch = 真实首发状态（没有昵称、编号和外部链接）
 const CASES={
   lobby:['','trial','free','locked','noticket','vip','wait','launch','noads','noads-noticket','launch-locked',['launch-locked','reef'],['trial','reef'],['noads','reef']],
-  hud:['','feedback','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','bare','live'],
+  hud:['','feedback','find','mile','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','bare','live'],
+  rewards:['','cleared'],
   result:['','plain','levelup','noads','wish','wish-ready','first','today'],
   shop:['','legend','afford','source','owned','stamp','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor','wish'],
   locker:['','nail','nail-bare'],
@@ -31,7 +32,7 @@ const CASES={
   avatar:['','photo','brokenphoto','low'],
   pause:['','trial','notask','reef'],
   settings:['','launch','mute','novibrate'],
-  reward:['','single','chest','gear','nail','levelup','unlock','vip','noads'],
+  reward:['','single','paid','chest','gear','nail','levelup','unlock','vip','noads'],
   confirm:['','buy','nail','danger'],
   topup:['','ticket','empty','refill'],
   busy:[''],

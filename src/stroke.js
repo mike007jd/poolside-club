@@ -167,7 +167,9 @@ function pose(s,i){
   const other=s.arms[1-i].phase,brace=s.scull?1:bump(other/.63)*relax;
   const bank=s.bank*side;
   const p=Array.isArray(a.pose)&&a.pose.length===12?a.pose:new Array(12);
-  const tt=s.turn,mix=tt?gate(0,.4,tt)*(1-gate(2.86,3.71,tt)):s.touch;
+  const tt=s.turn,start=tt?s.entry.pullAt:null;
+  const release=start==null?0:gate(start,start+.24,tt);
+  const mix=tt?gate(0,.4,tt)*(1-gate(2.86,3.71,tt))*(1-release):s.touch;
   if(!(tt&&mix===1)){
     if(tt&&tt<.4){
       const src=s.entry.approach[i];

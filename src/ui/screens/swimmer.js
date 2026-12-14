@@ -8,7 +8,7 @@ import {nailArt} from '../art.js';
 import {btn,board} from '../parts.js';
 
 export function renderSwimmer(d){
-  const cards=d.options.map(o=>`<button class="${cx('tap scard',o.id===d.selected&&'on')}" data-act="pick" data-arg="${o.id}">
+  const cards=d.options.map(o=>`<button class="${cx('tap scard',o.id===d.selected&&'on')}" aria-pressed="${o.id===d.selected}" data-act="pick" data-arg="${o.id}">
 <i class="scard-art sw-${o.id==='male'?'male':'female'}"></i>
 <span class="scard-txt"><b class="scard-name">${esc(o.name)}</b>${o.desc?`<span class="scard-desc">${esc(o.desc)}</span>`:''}</span>
 ${o.id===d.selected?`<i class="scard-ok">${icon('check')}</i>`:''}</button>`).join('');
@@ -17,14 +17,16 @@ ${o.id===d.selected?`<i class="scard-ok">${icon('check')}</i>`:''}</button>`).jo
   if(d.first)return el(`<section class="scr welcome">
     <div class="welcome-title">
       <h1><img src="ui/img/title.webp" alt="晴湾泳社" width="700" height="234" draggable="false"></h1>
-      <div>${icon('stroke')} ${d.goal?'泳友目标 '+esc(d.goal):'左右交替轻点，向下划得更远'}</div>
+      <div>${icon('stroke')} ${d.goal?'泳友目标 '+esc(d.goal):'左右轻点，双手下划更有力'}</div>
+      <div class="sgo">
+        ${btn(d.invited?'查看邀请':'选择泳馆',{act:'confirm-swimmer',kind:d.invited?'plain':'main',size:'lg',arg:d.selected})}
+        ${btn(d.invited||'50 米体验赛',{act:'first-swim',kind:d.invited?'main':'plain',size:'lg'})}
+      </div>
       ${d.archive?`<button class="tap restore-start" data-act="archive">${icon('refresh')}找回云存档</button>`:''}
     </div>
     <div class="welcome-floor">
       <div class="scards">${cards}</div>
       ${opts?`<div class="sopts">${opts}</div>`:''}
-      <div class="sgo">${btn(d.invited?'查看邀请':'先选泳馆',{act:'confirm-swimmer',kind:'plain',arg:d.selected})}
-        ${btn(d.invited||'初游 50 米',{act:'first-swim',size:'lg',ic:'stroke'})}</div>
     </div></section>`);
   return el(board({
     cls:'swimmer',title:'更换选手',

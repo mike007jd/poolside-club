@@ -10,7 +10,7 @@
 import {el,esc,num,clock,cx,setText} from '../dom.js';
 import {icon} from '../icons.js';
 import {faceArt,chestArt,photoOk,bindPhoto} from '../art.js';
-import {pill,bar,badge} from '../parts.js';
+import {pill,bar,badge,rewardsKey} from '../parts.js';
 
 const NAV=[['shop','商店'],['locker','更衣室'],['tasks','任务'],['checkin','签到'],['achievements','成就'],['rank','排行'],['club','泳社'],['settings','设置']];
 const nav=(id,label,ic,b)=>`<button class="tap nav nav-${id}" data-act="open" data-arg="${id}"><span class="nav-ic">${icon(ic)}${badge(b)}</span><span class="nav-lb">${label}</span></button>`;
@@ -19,7 +19,7 @@ const nav=(id,label,ic,b)=>`<button class="tap nav nav-${id}" data-act="open" da
 function chestEntry(c){
   if(!c)return '';
   const go=c.state==='wait'?`<span class="chest-time n">${clock(c.seconds)}</span>`
-    :`<span class="chest-go">${c.state==='ad'?'<i class="adtag"></i>领金币':'免费领'}</span>`;
+    :`<span class="chest-go">${c.state==='ad'?'<i class="adtag"></i>视频领':'免费领'}</span>`;
   return `<button class="tap chest ${c.state}" aria-label="${c.state==='ad'?'看视频领取金币':'宝箱'}" data-act="chest" ${c.state==='ad'?'data-placement="free_chest"':''}><span class="chest-art">${chestArt(2)}</span>
 <span class="chest-v n">${icon('coin')}+${c.coins}</span>${go}</button>`;
 }
@@ -41,10 +41,12 @@ function venueCard(v,on){
 // 入水。四种状态都只有一行主字；只有试游多一行小字交代这个馆什么时候才算解锁
 function joinButton(d,v,t){
   if(v.state==='locked')return `<button class="tap join-btn join-off" data-act="locked" data-arg="${v.id}">${icon('lock')}<b class="join-cond">${esc(v.unlock)}</b></button>`;
-  if(v.state==='trial')return `<button class="tap join-btn join-go" data-act="trial" data-placement="venue_trial" data-arg="${v.id}"><i class="adtag"></i><span class="join-col"><b class="join-main">试游</b><small>${esc(v.unlock)}</small></span></button>`;
+  if(v.state==='trial')return `<button class="tap join-btn join-go" data-act="trial" data-placement="venue_trial" data-arg="${v.id}"><i class="adtag"></i><span class="join-col"><b class="join-main">视频试游</b><small>${esc(v.unlock)}</small></span></button>`;
   if(v.voyage)return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main">泳伴巡游</b><span class="join-cost">免券</span></button>`;
   if(!d.vip&&d.wallet.tickets<d.ticketCost)return `<button class="tap join-btn join-go" data-act="topup" data-arg="ticket">${icon('ticket')}<span class="join-col"><b class="join-main">领泳券</b><small>${t.ticket?'完赛 +1 · 视频 +3':'免券参赛，完赛 +1'}</small></span></button>`;
-  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main join-word">${d.breast?'蛙泳':'自由泳'}</b><span class="join-cost n">${d.vip?'畅游':v.free?'试游':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
+  const style=d.breast?'蛙泳':'自由泳';
+  const label=d.learn?`<span class="join-col"><b class="join-main">${style}</b><small>入水跟练</small></span>`:`<b class="join-main join-word">${style}</b>`;
+  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}">${label}<span class="join-cost n">${d.vip?'畅游':v.free?'试游':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
 }
 
 export function renderLobby(d){
@@ -60,6 +62,7 @@ export function renderLobby(d){
   ${d.business?`<button class="tap lob-day" data-act="business">${icon('shop')}<b>营业台</b>${badge(d.business.ready||d.business.waiting)}</button>`:''}
   ${d.banner?`<button class="tap lob-banner" data-act="banner" data-arg="${esc(d.banner.mail||'')}">${icon(d.banner.mail?'letter':'medal')}<span>${esc(d.banner.text)}${d.banner.detail?`<span class="banner-more"> · ${esc(d.banner.detail)}</span>`:''}</span>${icon('next')}</button>`:''}
 </div>
+${rewardsKey(d.rewards)}
 <div class="lob-bottom">
   <div class="lob-options"><div class="vsel">
     <div class="vsel-head"><b class="vsel-name">${esc(v.name)}</b>
@@ -67,8 +70,10 @@ export function renderLobby(d){
       <button class="tap stroke-choice" data-act="style">${icon('swap')}${d.breast?'换自由泳':'换蛙泳'}</button></div>
     <div class="vsel-strip">${d.venues.map(x=>venueCard(x,x===v)).join('')}</div>
   </div>
-  <div class="lob-side">${boostEntry(d.boost)}${chestEntry(d.chest)}</div></div>
-  <nav class="lob-nav">${NAV.filter(([id])=>id==='club'?e.club:id!=='rank'||e.rank).map(([id,label])=>nav(id,label,id==='club'?'buoy':id,b[id])).join('')}</nav>
+  <div class="lob-side">${d.topup?.coin?'<span class="lob-wait">视频奖励</span>':''}
+    ${d.tickets?`<button class="tap boost" data-act="tickets" data-placement="tickets"><span class="boost-v n">${icon('ticket')}+${d.tickets}</span><span class="chest-go"><i class="adtag"></i>视频领券</span></button>`:''}
+    ${boostEntry(d.boost)}${chestEntry(d.chest)}</div></div>
+  <nav class="lob-nav">${NAV.filter(([id])=>id==='club'?e.club:id!=='rank'||e.rank).map(([id,label])=>nav(id,id==='checkin'&&d.doubleSign?'双倍签到':label,id==='club'?'buoy':id,b[id])).join('')}</nav>
   <div class="join"><button class="tap race-link" data-act="open" data-arg="events">${icon('dist')}泳赛</button>${joinButton(d,v,t)}</div>
 </div></div>`);
   // 昵称和头像地址来自宿主账号，不可信：昵称走 textContent，地址走属性，都不拼进 HTML。

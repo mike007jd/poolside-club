@@ -306,7 +306,7 @@ async function platform(){
   const live=createCompetitionHost(win,cfg);
   const marks={daily:700,week:303,sprint:32333,chain:25,lake:42012,turnover:39,praise:6};
   await Promise.all([live.submit(marks,dayOf(Date.now())),live.submit(marks,dayOf(Date.now()))]);
-  assert.equal(sent.length,1);assert.equal(sent[0].length,7);
+  assert.deepEqual(sent.map(x=>x.length),[5,2]);assert.equal(new Set(sent.flat().map(s=>s.leaderboardId)).size,7);
   const board=await live.load('sprint');
   assert.equal(board.rows.length,1);
   assert.deepEqual(board.me,{rank:2,value:32333,name:'泳友',photo:''});
@@ -336,11 +336,12 @@ async function platform(){
   uploads.push(queued.submit({...marks,chain:26,sprint:31800,turnover:80},day),
     queued.submit({...marks,chain:27,turnover:131},day),queued.submit(marks,day));
   const loading=queued.load('sprint');
-  for(let i=0;i<2;i++){
+  for(let i=0;i<3;i++){
     await turn();
     assert.equal(reads,0);assert.equal(callbacks.length,1);callbacks.shift()();
   }
-  assert.deepEqual(batches[1],[
+  assert.deepEqual(batches.map(b=>b.length),[5,2,3]);
+  assert.deepEqual(batches[2],[
     {leaderboardId:'test-sprint',score:31800},{leaderboardId:'test-chain',score:27},{leaderboardId:'test-turnover',score:131}
   ]);
   assert((await Promise.all(uploads)).every(Boolean));
@@ -350,8 +351,8 @@ async function platform(){
     submitScores({callback}){failures++;setImmediate(()=>callback.onFailure(1,'offline'));}
   })}},cfg);
   const results=await Promise.all(Array.from({length:6},()=>offline.submit(marks,day)));
-  assert.equal(failures,1);assert(results.every(value=>!value));
-  assert(!await offline.submit(marks,day));assert.equal(failures,2);
+  assert.equal(failures,2);assert(results.every(value=>!value));
+  assert(!await offline.submit(marks,day));assert.equal(failures,4);
   const cold=[];
   win.tap.getLaunchOptionsSync=()=>({query:{sceneParam:'race=lake'}});
   const unlisten=listenApp(win.tap,live.invitations(id=>cold.push(id)),()=>{});

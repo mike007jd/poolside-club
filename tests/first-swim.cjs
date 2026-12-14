@@ -1,0 +1,136 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {fresh}=require('../tools/economy.cjs');
+const {createClub}=require('../src/meta/index.js');
+const {dock,kick}=require('../src/turn.js');
+
+function wall(hz,hands,{breast=false,calm=false,cancel=false,same=false,early=false}={}){
+  const {game:g,club:c}=fresh(),s=g.s;
+  c.setSetting('breast',breast);c.setSetting('calm',calm);
+  assert(c.admit('sunset',breast?'':'sprint')&&g.dive());
+  const input=(type,id,y=.33)=>g.input(type,id===1?.24:.76,y,id);
+  const step=()=>g.tick(1/hz);
+  for(let f=0;f<60*hz&&s.mode!=='turn';f++){
+    if(f%Math.round(.7*hz)===0){
+      const id=s.arms[0].serial===s.arms[1].serial?1:2;
+      input('down',id);input('up',id,.64);
+    }
+    step();
+  }
+  assert.equal(s.mode,'turn');
+  while(s.turn<(early?dock-.58:dock))step();
+  const serial=s.arms.map(a=>a.serial);
+  input('down',1);assert.equal(s.entry.tap.grade,early?0:2);
+  if(!same)input('up',1);
+  for(let n=0;n<Math.round(.08*hz);n++)step();
+  if(hands&&!same)input('down',1);
+  if(hands===2)input('down',2);
+  for(let i=1;i<=hands;i++)input('up',i,.67);
+  if(cancel)g.cancel();
+  while(s.turn<kick+.38)step();
+  const count=cancel?0:breast&&hands?2:hands;
+  assert.deepEqual(s.arms.map((a,i)=>a.serial-serial[i]),[Number(count>0),Number(count>1)]);
+  if(!breast){
+    assert.equal(s.race.kicks,early?0:1);
+    for(const a of s.arms.slice(0,count))assert.equal(a.power,1.25);
+  }
+  while(s.mode==='turn'){
+    const old=s.distance,z=s.z;step();
+    assert(s.distance>=old&&Math.abs(s.z-z)*hz<4&&s.speed<=s.pace.max);
+  }
+  return s.advance;
+}
+
+function combo(hz,lead){
+  const {game:g,club:c}=fresh(),s=g.s;
+  assert(c.admit('sunset','sprint')&&g.dive());
+  const touch=(kind,id)=>g.input(kind,id===1?.22:.78,kind==='down'?.3:.62,id);
+  function run(seconds){for(let n=0;n<Math.round(seconds*hz);n++)g.tick(1/hz);}
+  for(let n=0;n<lead;n++){
+    const id=n%2+1;
+    touch('down',id);touch('up',id);run(n===lead-1?1.22:.65);
+  }
+  const stamina=s.pace.stamina;
+  for(const type of ['down','up'])for(const id of [1,2])touch(type,id);
+  run(.36);
+  assert.equal(s.pace.duo,lead?'连划爆发':'双臂合划');
+  assert(s.pace.stamina<stamina);
+  const at=s.pace.duoAt;
+  g.cancel();run(.05);
+  assert.equal(s.pace.duoAt,at);
+  return s.speed;
+}
+
+function fingers(){
+  const {game:g,club:c}=fresh(),s=g.s;
+  assert(c.admit('sunset','sprint')&&g.dive());
+  g.input('down',.22,.3,7);
+  for(let i=0;i<4;i++)g.tick(1/60);
+  g.input('down',.75,.3,8);
+  assert(s.arms.every(a=>a.active&&!a.queued&&a.serial===1));
+  assert.equal(s.race.form.rushed,0);assert.equal(c.session().strokes,1);
+  g.input('move',.74,.6,8);g.input('up',.22,.3,7);g.input('up',.74,.6,8);
+  assert.deepEqual(s.arms.map(a=>a.power),[.69,1.25]);
+}
+
+async function offers(visit){
+  let saved,now=1700000000000,done;
+  const calls=[];
+  const host={now:()=>now,load:()=>saved,save:x=>{saved=x;},firstVideoDelay:60000,
+    showAd:id=>{calls.push(id);return new Promise(r=>{done=r;});}};
+  const c=createClub(host);
+  assert.equal(c.videoWait(),60);
+  assert.equal((await c.watch('tickets')).reason,'opening');
+  assert(c.signIn());assert.equal(c.coins,30);
+  now+=59000;
+  const again=createClub(host);assert.equal(again.videoWait(),1);
+  assert.equal((await again.watch('signin_double')).reason,'opening');assert(!calls.length);
+  now+=1000;
+  let request=again.watch('signin_double');done(true);assert((await request).ok);
+  assert.equal(again.coins,60);assert.equal(again.signin().total,1);assert.equal(again.level().xp,20);
+  assert.equal((await again.watch('signin_double')).reason,'cap');
+  again.setHand('female');
+  const t=visit(again,{host});
+  assert.equal(t.layer('base').d.tickets,3);
+  t.press('tickets');done(true);await new Promise(setImmediate);t.ok();
+  assert.equal(again.tickets,8);assert.equal(t.layer('base').d.tickets,0);
+  t.press('join','sunset');t.stroke(.25);
+  assert(again.offer('swim_find'));assert.equal(again.offer('free_chest'),'active');
+  again.track('distance',{meters:8});t.advance(1);
+  assert.equal(t.layer('base').d.find.coins,60);assert.equal(calls.length,2);
+  t.press('pause');t.press('zen');t.advance(1);
+  assert.equal(t.layer('base').screen,'renderZen');assert(again.offer('swim_find'));
+  t.press('find','find:1');assert.equal(calls.length,2);
+  t.press('pause');t.press('zen');t.advance(1);
+  const before=again.coins,elapsed=t.s.time;
+  t.press('find','find:1');t.press('find','find:1');t.advance(10);
+  assert.equal(calls.length,3);assert.equal(t.s.time,elapsed);
+  again.track('distance',{meters:100});again.setSetting('quiet',true);
+  assert(!again.settings.quiet);assert.equal(again.session().meters,8);
+  done(false);await new Promise(setImmediate);assert.equal(again.coins,before);
+  t.press('find','find:1');done(true);await new Promise(setImmediate);t.advance(2);
+  assert.equal(again.coins,before+60);assert(t.s.time>elapsed);assert.equal(t.layer('base').d.find,null);
+  now+=46000;
+  const resumed=createClub(host);
+  assert(resumed.offer('swim_find'));resumed.track('distance',{meters:50});
+  assert(!resumed.offer('swim_find'));resumed.track('distance',{meters:15});
+  assert(resumed.offer('swim_find'));
+  const r=resumed.leave();
+  assert.equal(r.mileage,7);assert.equal(r.coins,67);assert.equal(r.sponsor,40);
+  assert(resumed.admit('sunset','sprint'));resumed.track('distance',{meters:9});assert(resumed.offer('swim_find'));
+}
+module.exports=async visit=>{
+  fingers();
+  for(const hz of [60,90,120]){
+    assert(combo(hz,4)>combo(hz,0));
+    assert(wall(hz,2,{early:true})>wall(hz,0,{early:true}));
+    const glide=wall(hz,0),single=wall(hz,1),both=wall(hz,2);
+    assert(glide<single&&single<both);
+    assert.equal(wall(hz,2,{cancel:true}),glide);
+    assert.equal(wall(hz,2,{same:true}),both);
+    assert(wall(hz,2,{calm:true})>glide);
+    assert(wall(hz,2,{breast:true})>wall(hz,0,{breast:true}));
+    console.log('After perfect push, glide / one / both',hz,glide,single,both);
+  }
+  await offers(visit);
+};

@@ -141,6 +141,9 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill-rule='evenodd' d='M11 8h26a8 8 0 0 1 8 8v16a8 8 0 0 1-8 8H11a8 8 0 0 1-8-8V16a8 8 0 0 1 8-8zm9 9.500v13l11-6.500z'/%3E%3C/svg%3E") center/contain no-repeat;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill-rule='evenodd' d='M11 8h26a8 8 0 0 1 8 8v16a8 8 0 0 1-8 8H11a8 8 0 0 1-8-8V16a8 8 0 0 1 8-8zm9 9.500v13l11-6.500z'/%3E%3C/svg%3E") center/contain no-repeat}
 
+/* 首次启动只预告奖励，不自动请求。倒计时与当前按钮一起更新，不重建界面。 */
+.video-wait :is(.checkin,.rewards) [data-placement] .adtag{width:auto;height:auto;background:none;-webkit-mask:none;mask:none;font:700 .9em/1 var(--num)}
+.video-wait :is(.checkin,.rewards) [data-placement] .adtag::before{content:var(--video-wait)}
 /* 圆形图标按钮（关闭、返回） */
 .ibtn{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:4rem;height:4rem;border-radius:50%;background:var(--face2);color:#fff;font-size:1.8rem;transition:transform .08s,filter .08s}
 .ibtn:active,.ibtn.is-press{transform:scale(.94)}
@@ -154,6 +157,8 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
 
 /* —— 货币：一枚薄的深色小胶囊，实物图标 + 数字 + 加号 —— */
 .pill{position:relative;display:inline-flex;align-items:center;height:4.4rem;padding:0;flex:none}
+.credit-fly{position:fixed;display:flex;z-index:6;pointer-events:none;font-size:2rem;margin:-1rem 0 0 -1rem;filter:drop-shadow(0 .2rem .3rem #0813229c)}
+.credit-fly .ic{width:1em;height:1em}
 .pill-in{display:flex;align-items:center;gap:.5rem;height:3rem;padding:0 .5rem 0 .6rem;border-radius:1.5rem;background:var(--plate)}
 .pill .ic-main{font-size:2.1rem}
 .pill-v{font-size:1.6rem;line-height:1;color:#fff;white-space:nowrap;padding-right:.3rem}

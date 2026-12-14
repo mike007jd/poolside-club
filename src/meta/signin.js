@@ -12,7 +12,9 @@ const CYCLE=[
 ];
 function normalize(raw){
   const o=obj(raw);
-  return {last:Number.isSafeInteger(o.last)&&Math.abs(o.last)<1e8?o.last:null,
+  const bonus=obj(o.bonus);
+  return {bonus:int(bonus.coins)?{coins:int(bonus.coins),tickets:int(bonus.tickets)}:null,
+    last:Number.isSafeInteger(o.last)&&Math.abs(o.last)<1e8?o.last:null,
     step:Math.min(6,Number.isFinite(o.step)?Math.max(-1,Math.floor(o.step)):-1),
     total:int(o.total),streak:int(o.streak),best:int(o.best)};
 }

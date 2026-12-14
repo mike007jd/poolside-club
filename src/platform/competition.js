@@ -4,11 +4,14 @@ const {cleanName,cleanAvatar}=require('./tap.js');
 const {request:bridgeRequest}=require('./native.js');
 const {BOARDS,EVENTS,targetFor}=require('../race.js');
 const {dayOf,weekOf}=require('../meta/calendar.js');
+// TapTap submitScores accepts 1..5 items. All seven public boards display the top 100.
+const SUBMIT_LIMIT=5,DISPLAY_LIMIT=100;
 const validScore=n=>Number.isSafeInteger(n)&&n>0;
 function scoreRow(s){
   if(!s||!validScore(s.score))return null;
   const user=s.user||{};
-  return {rank:validScore(s.rank)?s.rank:0,value:s.score,name:cleanName(user.name)||'泳友',
+  const display=typeof s.rankDisplay==='string'?s.rankDisplay.trim().slice(0,16):'';
+  return {rank:validScore(s.rank)?s.rank:0,...(display?{display}:{}),value:s.score,name:cleanName(user.name)||'泳友',
     photo:cleanAvatar(user.avatar?.smallUrl||user.avatar?.url)};
 }
 function request(start){
@@ -22,37 +25,54 @@ function request(start){
   });
 }
 function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
-  const tap=win.tap;
   let manager=null;
   function get(){
-    if(!manager)try{manager=tap?.getLeaderboardManager?.();}catch(_){/* unsupported host */}
+    if(!manager)try{manager=win.tap?.getLeaderboardManager?.();}catch(_){/* unsupported host */}
     return manager;
   }
   const available=id=>!!leaderboards[id]&&typeof get()?.loadLeaderboardScores==='function';
   const call=(method,params)=>request((onSuccess,onFailure)=>get()[method]({...params,callback:{onSuccess,onFailure}}));
-  // A swimmer with a score first sees opponents within reach. Older hosts,
-  // empty neighbourhoods and failed reads fall back to the public leaders.
+  const query=id=>({leaderboardId:leaderboards[id],collection:'public'});
+  const canOpen=id=>!!leaderboards[id]&&typeof get()?.openLeaderboard==='function';
+  // The public list may not include this player, even if they have a valid score.
+  async function personal(id){
+    if(!leaderboards[id]||typeof get()?.loadCurrentPlayerLeaderboardScore!=='function')return;
+    await uploads;
+    return call('loadCurrentPlayerLeaderboardScore',query(id));
+  }
+  async function mine(id){
+    const result=await personal(id);
+    return scoreRow(result?.currentUserScore||result?.leaderboard?.score);
+  }
   async function load(id,near=false){
     if(!available(id))return {state:'local',rows:[]};
     await uploads;
-    const query={leaderboardId:leaderboards[id],collection:'public'};
     const centered=typeof get().loadPlayerCenteredScores==='function';
-    if(near&&centered){
-      const res=await call('loadPlayerCenteredScores',{...query,maxCount:4});
-      const self=res?.leaderboard?.score,me=scoreRow(self);
-      if(me?.rank&&Array.isArray(res.scores)){
-        // Some hosts include the current player in scores. Keep their fixed row only.
-        const mine=self.user?.openid;
-        const rows=res.scores.filter(s=>s!==self&&(!mine||s?.user?.openid!==mine))
-          .map(scoreRow).filter(r=>r?.rank).sort((a,b)=>a.rank-b.rank);
-        if(rows.length)return {state:'online',rows,me,near:true,canSwitch:true};
+    const leaders=()=>call('loadLeaderboardScores',{...query(id),maxSize:DISPLAY_LIMIT});
+    const nearby=near&&centered;
+    const [personalResult,page]=await Promise.all([personal(id),nearby?
+      call('loadPlayerCenteredScores',{...query(id),maxCount:4}):leaders()]);
+    function read(res,around){
+      const self=personalResult?.currentUserScore||personalResult?.leaderboard?.score||res?.leaderboard?.score;
+      const me=scoreRow(self);
+      if(!Array.isArray(res?.scores))return {state:'error',rows:[],me};
+      const rows=[];
+      for(const score of res.scores){
+        const row=scoreRow(score);
+        if(!row)continue;
+        // Neither user IDs nor session tokens leave the adapter.
+        const same=score===self||!!self?.user?.openid&&score.user?.openid===self.user.openid;
+        if(around&&(same||!row.rank))continue;
+        if(same)row.mine=true;
+        rows.push(row);
       }
+      if(around)rows.sort((a,b)=>a.rank-b.rank);
+      return {state:'online',rows,me,near:around,canSwitch:!!me&&(!!me.rank||!!me.display)&&centered,
+        personalFailed:personalResult===null&&!me};
     }
-    const res=await call('loadLeaderboardScores',{...query,maxSize:50});
-    if(!Array.isArray(res?.scores))return {state:'error',rows:[]};
-    const me=scoreRow(res.leaderboard?.score);
-    return {state:'online',rows:res.scores.map(scoreRow).filter(Boolean),me,near:false,
-      canSwitch:!!me?.rank&&centered&&!near};
+    const result=read(page,nearby);
+    if(!nearby||result.me&&result.rows.length)return result;
+    return {...read(await leaders(),false),canSwitch:false,nearUnavailable:true};
   }
   // Send the best total, never an increment. All boards use best-value aggregation,
   // so timeout retries cannot double a distance. Forget acknowledged scores when periods change.
@@ -88,24 +108,31 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
       if(!leaderboardId||!validScore(score))continue;
       const best=sent.get(id);
       if(best?.period===period&&(time?score>=best.score:score<=best.score))continue;
-      batch.push({id,period,leaderboardId,score});
+      batch.push({id,period,scope,leaderboardId,score});
     }
     if(!batch.length)return true;
-    const res=await call('submitScores',{scores:batch.map(({leaderboardId,score})=>({leaderboardId,score}))});
-    if(!Array.isArray(res?.results))return false;
     let count=0;
-    for(const entry of batch){
-      if(!res.results.some(r=>r.leaderboardId===entry.leaderboardId&&r.scoreResult))continue;
-      sent.set(entry.id,entry);count++;
+    for(let i=0;i<batch.length;i+=SUBMIT_LIMIT){
+      // Recheck the clock between requests, including a timeout over midnight.
+      const current=dayOf(Date.now());
+      const items=batch.slice(i,i+SUBMIT_LIMIT).filter(x=>!x.period||x.period===(x.scope==='weekly'?weekOf(current):current));
+      if(!items.length)continue;
+      const scores=items.map(({leaderboardId,score})=>({leaderboardId,score}));
+      const res=await call('submitScores',{scores});
+      if(!Array.isArray(res?.results))continue;
+      for(const item of items){
+        if(!res.results.some(r=>r?.leaderboardId===item.leaderboardId&&validScore(r.scoreResult?.rawScore)))continue;
+        sent.set(item.id,item);count++;
+      }
     }
     return count===batch.length;
   }
   async function open(id){
-    if(!leaderboards[id]||typeof get()?.openLeaderboard!=='function')return false;
+    if(!canOpen(id))return false;
     await uploads;
-    return !!await call('openLeaderboard',{leaderboardId:leaderboards[id]});
+    return !!await call('openLeaderboard',query(id));
   }
-  const canInvite=!!shareTemplate&&typeof tap?.showShareboard==='function';
+  const canInvite=!!shareTemplate&&typeof win.tap?.showShareboard==='function';
   async function invite(event,score,day){
     const business=BOARDS.some(b=>b.id===event&&b.business);
     if(!canInvite||!business&&!EVENTS.some(e=>e.id===event))return false;
@@ -115,7 +142,7 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
     // An invitation opens the live board. Names, earnings and ranks are
     // never imported from a share link.
     const sceneParam=business?'board='+event:'race='+event+(target?'&score='+score+(event==='daily'?'&day='+day:''):'');
-    return (await bridgeRequest(tap,'showShareboard',{templateId:shareTemplate,sceneParam},7000)).ok;
+    return (await bridgeRequest(win.tap,'showShareboard',{templateId:shareTemplate,sceneParam},7000)).ok;
   }
   async function copy(text){
     try{
@@ -139,6 +166,6 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
       openEvent(id,targetFor(id,number('score'),number('day')));
     };
   }
-  return {available,load,submit,open,invite,canInvite,copy,invitations};
+  return {available,load,mine,submit,open,canOpen,invite,canInvite,copy,invitations};
 }
 module.exports={createCompetitionHost};

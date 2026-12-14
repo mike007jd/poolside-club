@@ -27,10 +27,16 @@ export function badge(b){
   return `<i class="flag">${esc(b)}</i>`;
 }
 
+export function rewardsKey(d){
+  if(!d)return '';
+  const label=d.learn&&d.count?'点此领奖':d.count?'领奖':d.actions?'待办':'奖励';
+  return `<button class="tap rewards-key" data-act="rewards">${icon('gift')}<b>${label}</b>${badge(d.count||d.actions)}</button>`;
+}
+
 /** 货币胶囊。kind: coin / ticket。带 act 时显示「+」并可点。 */
 export function pill(kind,value,{act='',arg=kind,small=false,text=''}={}){
   const tag=act?'button':'span';
-  return `<${tag} class="${cx(act&&'tap','pill',small&&'pill-sm','pill-'+kind)}"${attrs(act,arg)}><span class="pill-in">${icon(kind,'ic-main')}<span class="pill-v n">${text?esc(text):compact(value)}</span>${act?`<i class="pill-add">${icon('plus')}</i>`:''}</span></${tag}>`;
+  return `<${tag} class="${cx(act&&'tap','pill',small&&'pill-sm','pill-'+kind)}"${attrs(act,arg)}><span class="pill-in">${icon(kind,'ic-main')}<span class="pill-v n" data-balance="${text?'':+value||0}">${text?esc(text):compact(value)}</span>${act?`<i class="pill-add">${icon('plus')}</i>`:''}</span></${tag}>`;
 }
 
 /** 进度条：一根细线。kind: '' 白 / acc 强调色（已达成、可领取）。 */

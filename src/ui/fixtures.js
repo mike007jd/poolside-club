@@ -7,6 +7,7 @@ import * as M from '../app/model.js';
 import * as Cup from '../app/competition.js';
 import {course,medalTarget} from '../race.js';
 import * as House from '../app/clubhouse.js';
+import {rewardsDesk} from '../app/rewards.js';
 import {operations} from '../app/business.js';
 import {expeditions} from '../app/voyages.js';
 import {guidePage,speciesCard} from '../app/nature.js';
@@ -25,6 +26,9 @@ const mock=createClub({now:()=>now,random:()=>.42,showAd:()=>false,load:()=>({
   competition:{stamps:2,records:{sprint:{score:28670,bestDay:day,runs:2,splits:Array.from({length:10},(_,i)=>2867*(i+1))},daily:{score:2360,bestDay:day,runs:3}}}
 })});
 export const lobby=M.lobby(mock,{now,thumb,player:{name:'阿澈'}});
+const desk=rewardsDesk({club:mock,scenic:thumb,go:{orders(){},voyage(){},shop(){}}});
+export const rewards=desk.screen({})[1];
+lobby.rewards=desk.summary();
 export const {venues,player,wallet:walletData,topup:topupOn}=lobby;
 mock.setWish('tide_tourbillon');
 export const wish=mock.wish();
@@ -56,7 +60,7 @@ export const hud={
 };
 
 // ——— 3. 离馆结算 ———
-export const result={
+export const result={rewards:lobby.rewards,
   venue:{id:'sunset',name:'落日湾',loop:false,thumb:'venues/thumbs/sunset.webp'},
   distance:1312,laps:52,topSpeed:2.4,seconds:1148,
   records:{distance:true,topSpeed:false},   // 哪几项破了个人纪录
@@ -126,14 +130,14 @@ export const swimmer={
 // ——— 9. 暂停 / 设置 / 弹出 ———
 export const pause={
   venue:{id:'sunset',name:'落日湾',loop:false},
-  canSwitch:true,camera:true,distance:128,laps:5,coins:26,seconds:214,
+  find:{id:'swim_day',token:'0:75',label:'75 米达成',coins:90},canSwitch:true,camera:true,distance:128,laps:5,coins:26,seconds:214,
   task:{name:'每日 · 游满 200 m',value:128,goal:200},
   zen:false,trial:false,race:'',invite:'',breast:false,guide:false,preview:false
 };
 // music / ambient 是音量 0–100，但只有开和关两态（界面画成开关）；canVibrate 设备支不支持震动；
 // qualities 为空没有画质行；version / playerId 为空不写；links 可选（模型现在不给）
 export const settings={
-  music:100,ambient:100,calm:false,zen:false,
+  music:100,ambient:100,calm:false,zen:false,quiet:false,teach:true,
   vibrate:true,canVibrate:true,
   quality:'auto',qualities:M.settings(mock).qualities,
   version:'0.6.0',playerId:'SW-204815',
@@ -173,14 +177,14 @@ export const toasts=[{text:'金币不够，还差 520',tone:'warn',icon:'coin'},
 
 // The rows below exercise the online layout only in this isolated preview.
 const board=(tab,v,step)=>Cup.rank(mock,{tab,data:{
-  state:'online',canSwitch:true,me:{rank:128,value:v+12*step},
+  state:'online',canOpen:true,canSwitch:true,me:{rank:128,value:v+12*step},
   rows:['泳池里的鲸','晨雾','K.Lane','小满','蹬壁一米八','不换气','听雨的人','Mika','老周','泡泡','浮标','七月']
     .map((name,i)=>({name,rank:i+1,value:v+i*step}))
 }},thumb);
 export const rank=board('daily',4380,-140);
 export const sprint=board('sprint',22500,450);
 function centered(tab,rank,value,step){
-  return Cup.rank(mock,{tab,data:{state:'online',near:true,canSwitch:true,me:{rank,value},
+  return Cup.rank(mock,{tab,data:{state:'online',canOpen:true,near:true,canSwitch:true,me:{rank,value},
     rows:[-4,-3,-2,-1,1,2,3,4].map(i=>({rank:rank+i,value:value+i*step,name:i===-1?'小满':'海边散步的白鹭'}))}},thumb);
 }
 export const neighbours={near:centered('daily',138,3412,-60),wide:centered('lake',102418,58270,37),week:centered('week',1222,4320,-20),
@@ -201,7 +205,7 @@ export const pacer=Cup.menu(mock,'sprint',thumb,medalTarget(course('sprint',day)
 const finish={venue:'sunset',meters:50,strokes:46,speed:3.02,chain:23,coins:43,xp:50,sponsor:85,
   event:{id:'sprint',name:events[1].selected.name,day,score:28670,previous:29813,valid:true,tier:2,record:true,
     first:true,prize:38,stamps:2,kicks:1,form:{kick:2,strong:37,winded:0,rushed:3}}};
-export const podium={...Cup.podium(mock,finish,thumb),sponsor:85};
+export const podium={rewards:lobby.rewards,place:'1000+',...Cup.podium(mock,finish,thumb),sponsor:85};
 export const report={...Cup.report(mock,'sprint',thumb,player,finish),canSave:true};
 const mailbox=createClub({now:()=>now,load:()=>({v:VERSION,day,hand:'male',tickets:5,coins:12540,
   letters:Object.fromEntries(LETTERS.map(({face},i)=>[face,{day:i===1?day+1:day-1,done:i>=3?day:null,claimed:i>=4}]))})});

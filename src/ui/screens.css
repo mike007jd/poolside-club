@@ -27,6 +27,9 @@
 .lob-bottom{position:absolute;left:calc(var(--sl) + 1.6rem);right:calc(var(--sr) + 1.6rem);bottom:calc(var(--sb) + 1.2rem);display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:2rem;row-gap:1.5rem;align-items:end}
 .lob-options{grid-column:1/-1;grid-row:1;display:flex;justify-content:space-between;align-items:flex-end;gap:1.6rem}
 .vsel{flex:1;max-width:clamp(41.5rem,100% - 26rem,56.6rem);min-width:0;display:flex;flex-direction:column;gap:1.4rem}
+.lob-wait{display:none}
+.video-wait .lob-wait{display:block;font-size:1.3rem;color:var(--txs);text-shadow:var(--ts)}
+.lob-wait::after{content:" · " var(--video-wait) " 后开放"}
 .lob-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:.4rem}
 .lob-nav{grid-column:1;grid-row:2;min-width:0;display:flex;margin-left:-1.5rem}
 .lob-nav .nav{min-width:0}
@@ -191,9 +194,13 @@
 /* 偶发反馈的三个落点：左列、正中、右列，各自是一摞，互不相撞 */
 .hud-fx{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none}
 .fx-l,.fx-c,.fx-r{position:absolute;display:flex;flex-direction:column;gap:.8rem}
-.fx-l{left:calc(var(--sl) + 1.6rem);top:8rem;align-items:flex-start}
+.fx-l{left:calc(var(--sl) + 1.6rem);top:8rem;align-items:flex-start;gap:1.3rem}
 .fx-c{left:0;right:0;top:8rem;align-items:center}
 .fx-r{right:calc(var(--sr) + 1.6rem);top:calc(var(--capy) + 4.6rem);align-items:flex-end}
+.hud-find:empty{display:none}
+.find-go{display:flex;align-items:center;gap:.6rem;min-height:4.4rem;background:var(--plate2);border-radius:.55rem;padding:0 1rem;font-size:1.3rem;animation:pc-fade .25s both}
+.find-go>span{display:flex;align-items:center;gap:.3rem;color:var(--acc)}
+.find-go .ic{font-size:1.65rem}
 .fx{position:relative}
 /* 提示条：一条薄的深色横条，左边一道强调色 */
 .fx-note{display:flex;align-items:center;gap:.8rem;height:3rem;padding:0 1.2rem 0 1.3rem;border-radius:.4rem;background:var(--plate2);box-shadow:inset .25rem 0 0 var(--acc);font:700 1.3rem/1 var(--font);white-space:nowrap;animation:fx-left 2.4s ease both}
@@ -240,7 +247,10 @@
 .res-unit{font:700 1.8rem/1 var(--font);color:var(--tx2)}
 .res-new{flex:none;align-self:center;padding:.28rem .55rem .3rem;border-radius:.3rem;background:#fff;font:800 1.1rem/1 var(--font);font-style:normal;color:var(--ink);white-space:nowrap;animation:res-stamp .3s .95s cubic-bezier(.2,.9,.3,1.3) both}
 .res-hero .res-new{margin-left:1rem}
-.res-stats{display:flex;gap:3.2rem;flex:none;animation:res-in .35s .12s ease-out both}
+.res-next{margin-left:auto;align-self:center;display:flex;flex-direction:column;align-items:flex-end;gap:.5rem;white-space:nowrap;font:600 1.28rem/1 var(--font);color:var(--txs);animation:res-in .25s .45s ease-out both}
+.res-next b{display:flex;align-items:center;gap:.35rem;font-size:1.75rem;color:#fff}
+.res-next .ic{font-size:1.9rem}
+.res-stats{display:flex;justify-content:space-between;gap:1.25rem;flex:none;animation:res-in .35s .12s ease-out both}
 .res-stat{display:flex;flex-direction:column;gap:.7rem;min-width:0}
 .res-stat b{font-size:2.2rem;line-height:1;white-space:nowrap}
 .res-stat small{margin-left:.25rem;font:600 1.2rem/1 var(--font);color:var(--tx2)}
@@ -282,7 +292,7 @@
 .scard-ok{position:absolute;right:1rem;top:1rem;display:flex;align-items:center;justify-content:center;width:2.4rem;height:2.4rem;border-radius:50%;background:#fff;font-size:1.3rem;font-style:normal;color:var(--ink)}
 /* 选中的甲色下面有一道白线。 */
 .sopts{flex:none;display:flex;justify-content:center;gap:3.2rem;height:4.4rem}
-.sopt{display:flex;align-items:center;gap:.4rem}
+.sopt{display:flex;align-items:center;gap:.7rem}
 .sopt-h{margin-right:.8rem;font:600 1.25rem/1 var(--font);color:var(--tx2);white-space:nowrap}
 .sopt-b{position:relative;display:flex;align-items:center;justify-content:center;width:4.4rem;height:4.4rem;border-radius:.5rem;color:#fff}
 .sopt-b .art{width:2.2rem;height:3rem}
@@ -410,40 +420,34 @@
 .busy{display:flex;align-items:center;gap:1rem;padding:1.3rem 1.8rem;border-radius:.5rem;background:rgba(var(--bg-rgb),.92);font:600 1.4rem/1 var(--font);white-space:nowrap}
 .busy-spin{flex:none;width:2rem;height:2rem;border-radius:50%;border:.25rem solid rgba(255,255,255,.25);border-top-color:#fff;animation:pc-spin .8s linear infinite}
 
-/* 新玩家可立即选泳者、甲色和第一趟。画面取自落日湾水线。 */
-.welcome{display:flex;flex-direction:column;justify-content:space-between;padding:3.5rem calc(var(--sr) + 3.2rem) calc(var(--sb) + 2.6rem) calc(var(--sl) + 3.2rem);
-  background:linear-gradient(0deg,rgba(3,18,26,.87),rgba(3,18,26,.38) 26%,transparent 50%),
-    radial-gradient(ellipse at top left,rgba(1,20,31,.8),rgba(3,18,26,.26) 39%,transparent 62%),
-    url(img/bay.webp) center/cover no-repeat,#133949 var(--bay-start,none) center/cover no-repeat;pointer-events:auto}
-.welcome-title{display:flex;align-items:flex-start;flex-direction:column;gap:1.1rem;text-shadow:0 .2rem 1.4rem rgba(0,22,29,.4)}
-.welcome-title h1{font:900 4.8rem/1.12 var(--font);letter-spacing:.34rem;margin:-.75rem 0 -.65rem -.55rem}
-.welcome-title h1 img{display:block;object-fit:contain;width:23rem;height:7.67rem;filter:drop-shadow(0 .15rem .85rem rgba(0,22,29,.32))}
-.welcome-title>div{display:flex;align-items:center;gap:.8rem;font-size:1.44rem;letter-spacing:.06rem;color:rgba(255,255,255,.94)}
-.welcome-title .ic{font-size:2.1rem}
-.welcome-floor{display:flex;gap:2rem;align-items:center}
-.welcome .scards{flex:none;gap:1rem;width:19rem;height:9.1rem}
-.welcome .scard-art{background-size:auto 127%}
-.welcome .sw-male{background-image:url(img/pick-male.webp)}
-.welcome .sw-female{background-image:url(img/pick-female.webp)}
-.welcome .scard-txt{padding:1.5rem 0 .65rem;background:linear-gradient(0deg,rgba(6,15,19,.95),transparent)}
-.welcome .scard-name{font-size:1.26rem;letter-spacing:.12rem}
+/* 首次选手页复用更衣室照片，背景不依赖场景加载。 */
+.welcome{display:flex;align-items:center;justify-content:center;gap:clamp(2rem,6vw,9rem);
+  padding:1rem calc(var(--sr) + 2rem) calc(var(--sb) + 1rem) calc(var(--sl) + 2rem);
+  background:radial-gradient(ellipse at 76% -22%,#318e99,transparent 62%),linear-gradient(116deg,#071c29,#104955);pointer-events:auto}
+.welcome::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(116deg,transparent 0 10rem,rgba(160,245,247,.06) 10rem 10.1rem,transparent 10.1rem 10.6rem,rgba(160,245,247,.06) 10.6rem 10.7rem)}
+.welcome-title,.welcome-floor{position:relative;display:flex;flex-direction:column;align-items:center}
+.welcome-title{flex:none;gap:1.3rem}
+.welcome-title h1{margin:0}
+.welcome-title img{display:block;width:24rem;height:auto}
+.welcome-title>div{display:flex;align-items:center;gap:.8rem;font-size:1.42rem;letter-spacing:.04rem;color:var(--txs)}
+.welcome-title .ic{font-size:1.9rem}
+.welcome .sgo{margin-top:2rem;flex-direction:column}
+.welcome .sgo .btn{width:22rem;padding:0 1rem}
+.welcome .btn-plain{background:rgba(255,255,255,.11)}
+.welcome-floor{gap:1.4rem;width:39rem;min-width:0;height:27.8rem;max-height:calc(100% - var(--capy) - .6rem);margin-top:max(2rem,var(--capy) - .6rem)}
+.welcome .scards{gap:1.4rem}
+.welcome .scard{border-radius:.8rem}
+.welcome .scard-art{opacity:.74;filter:saturate(.68)}
+.welcome .scard-txt{padding:3.8rem 0 1.5rem;background:linear-gradient(0deg,rgba(3,16,24,.93),transparent)}
 .welcome .scard-desc{display:none}
-.welcome .scard-ok{right:.55rem;top:.55rem;width:1.75rem;height:1.75rem;font-size:1rem}
-.welcome .sopts{height:auto;align-self:center}
-.welcome .sopt{display:grid;grid-template-columns:1fr 1fr;justify-items:center;gap:.65rem}
-.welcome .sopt-h{grid-column:span 2;margin:0 0 .25rem 0;letter-spacing:.12rem;color:#fff;text-shadow:var(--ts)}
-.welcome .sopt-b{background:var(--plate)}
-.welcome .sopt-b.on{background:var(--plate2)}
-.pc .welcome .sgo{margin-left:auto;align-self:flex-end;justify-content:flex-end;flex:1;min-width:0}
-.pc .welcome .sgo .btn-lg{flex:0 1 20rem;min-width:14.4rem;padding:0 1rem}
-.pc .welcome .sgo .btn-plain{min-width:9rem;padding:0 1rem}
-.welcome .btn-plain{background:var(--plate2)}
+.welcome .sopt-h{color:var(--txs)}
+.welcome .sopt-b{background:rgba(0,16,24,.25)}
+.welcome .sopt-b.on{background:var(--face2)}
 @media(max-aspect-ratio:19/10){
-  .welcome{padding-left:calc(var(--sl) + 2rem);padding-right:calc(var(--sr) + 2rem)}
-  .welcome-floor{gap:1.25rem}
-  .welcome .scards{width:16rem;height:8.2rem}
+  .welcome{gap:2rem}
+  .welcome-title img{width:21rem}
+  .welcome .scards{gap:1rem}
 }
-
 /* 仅在宿主提供云存档接口时显示 */
 .restore-start{display:inline-flex;gap:.6rem;align-items:center;height:4.4rem;font-size:1.35rem;text-shadow:var(--ts)}
 .save-wrap{width:100%;max-width:64rem;margin:auto;display:flex;flex-direction:column;align-items:center;gap:1.6rem}
@@ -458,3 +462,24 @@
 .save-figs .ic{font-size:1.85rem}
 .save-actions{min-height:4.4rem}
 .save-actions .btn{min-width:15rem}
+
+.rewards-key{position:relative;display:inline-flex;align-items:center;gap:.75rem;min-height:4.4rem;font-size:1.55rem;white-space:nowrap}
+.rewards-key .ic{font-size:2.65rem}
+.rewards-key .dot{position:static}
+.lobby .rewards-key{position:absolute;left:calc(var(--sl) + 1.6rem);top:6.2rem;padding:0 1rem;background:var(--plate);border-radius:.55rem;text-shadow:var(--ts)}
+
+/* 单侧划水回光。中间保持透明，不改变视野和相机。 */
+.stroke-wake{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.stroke-wake i{position:absolute;top:33%;width:12%;height:55%;opacity:0;
+ background:radial-gradient(ellipse at 100% 56%,#d5fcff8f,transparent 70%)}
+.stroke-wake i:first-child{left:0}
+.stroke-wake i:last-child{right:0}
+.stroke-wake i::before,.stroke-wake i::after{content:"";position:absolute;inset:9% 9% 10% 0;border-right:.18rem solid #e2ffffac;border-radius:50%;transform:skew(16deg)}
+.stroke-wake i::after{inset:29% 27% 17% 10%;opacity:.66}
+.hud-goal:empty{display:none}
+.hud-goal>span{display:flex;align-items:center;gap:.45rem;color:white;font:700 1.3rem/1 var(--font);
+ padding:.75rem 1rem;border-radius:.45rem;background:var(--plate2);animation:pc-fade .22s ease-out}
+.hud-goal .ic{font-size:1.45rem}
+.hud-goal .earned{color:var(--acc)}
+.pr-after{font:600 1.25rem/1.15 var(--font);color:var(--txs);white-space:nowrap;animation:res-in .25s .33s both}
+.k-reward .pr-item{min-width:10rem}

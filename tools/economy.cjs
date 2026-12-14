@@ -105,14 +105,19 @@ function fresh({ads=false,start=Date.UTC(2026,0,5,4)}={}){
   return {club,game,host,wait(sec){t+=sec*1000;},get now(){return t;}};
 }
 // 入馆游 seconds 秒（或游满 lengths 趟）再离馆。返回这段时间里达成的成就通知。
-function swim(w,venue,plan,{seconds=Infinity,lengths=Infinity,hz=60}={}){
+function swim(w,venue,plan,limits){
+  return swimSteps(w,venue,plan,limits).next().value;
+}
+// Timed simulations may pause at a find. The video uses wall time, never swim time.
+function* swimSteps(w,venue,plan,{seconds=Infinity,lengths=Infinity,hz=60,until=Infinity}={}){
   const {club,game}=w,s=game.s,v=VENUES.find(x=>x.id===venue);
   game.show(v);
   if(!club.admit(venue))return null;
   game.dive();
   const mark=club.notices.length;
   let due=0,k=0,t=0;
-  while(t<seconds&&s.lengths<lengths){
+  const seen=new Set();
+  while(t<seconds&&s.lengths<lengths&&w.now<until){
     if(t>=due-1e-9){
       const b=plan(s,k,t);
       if(!b.rest){
@@ -122,6 +127,10 @@ function swim(w,venue,plan,{seconds=Infinity,lengths=Infinity,hz=60}={}){
       due+=Math.max(1/hz,b.gap);
     }
     game.tick(1/hz);w.wait(1/hz);t+=1/hz;
+    if(until!==Infinity&&s.mode==='swim'&&s.depth<.1){
+      const offer=club.waterReward();
+      if(offer&&!seen.has(offer.token)){seen.add(offer.token);yield offer;}
+    }
   }
   const got=club.notices.slice(mark).filter(n=>n.type==='achievement');
   game.pause();
@@ -233,7 +242,7 @@ async function week(kind,{days=7,minutes=25,stint=300,lobby=45,ads=false,seed=1}
   }
   return {kind,ads,rows,afford,watched,by,count,total:club.coins-from};
 }
-module.exports={PLAYERS,NOVICES,rng,pacer,trial,fresh,swim,firstLength,session,week,sitting,due,DEAREST};
+module.exports={PLAYERS,NOVICES,rng,pacer,trial,fresh,swim,swimSteps,firstLength,session,week,sitting,due,DEAREST};
 
 if(require.main===module)(async()=>{
   if(process.argv.includes('--first')){

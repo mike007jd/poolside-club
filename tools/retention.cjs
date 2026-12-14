@@ -4,7 +4,7 @@
 // 自选率、填充率、完播率、回访天数都是情景输入，不能当作线上留存或收入。
 'use strict';
 const assert=require('node:assert/strict');
-const {fresh,swim,PLAYERS,rng,due}=require('./economy.cjs');
+const {fresh,swimSteps,PLAYERS,rng,due}=require('./economy.cjs');
 const {run,visitFriend}=require('./race-check.cjs');
 const {PLACEMENT}=require('../src/meta/ads.js');
 const {showcase}=require('../src/app/business.js');
@@ -20,6 +20,7 @@ async function simulate({minutes=15,days=4,kind='casual',seed=1,accept=.35,fill=
   const choice=rng(seed*137),cafe=rng(seed*317),supply=rng(seed*41),plan=PLAYERS[kind](rng(seed));
   const navigation=rng(seed*10213),orders=rng(seed*7919),merchandise=rng(seed*5479),menu=()=>navigation()<reach;
   const rows=[];
+  w.host.firstVideoDelay=60000;
   c.setHand('female');
   for(let day=0;day<days;day++){
     w.wait((origin+day*86400000-w.now)/1000);
@@ -40,10 +41,16 @@ async function simulate({minutes=15,days=4,kind='casual',seed=1,accept=.35,fill=
       return end;
     };
     async function offer(id,arg={}){
-      if(remaining()<seconds+2||c.offer(id,arg))return false;
+      if(remaining()<seconds+2||c.videoWait()||c.offer(id,arg))return false;
       log.offers++;(log.funnel[id]??={offers:0,requests:0,shown:0,completed:0}).offers++;
       if(choice()>=accept)return false;
       return (await c.watch(id,arg)).ok;
+    }
+    async function casual(venue,seconds){
+      const steps=swimSteps(w,venue,plan,{seconds,hz:30,until:w.now+1000*(remaining()-5)});
+      let step=steps.next();
+      while(!step.done){await offer(step.value.id,step.value.arg);step=steps.next();}
+      return step.value;
     }
     async function desk(){
       if(!operations||remaining()<8||!menu())return;
@@ -100,7 +107,13 @@ async function simulate({minutes=15,days=4,kind='casual',seed=1,accept=.35,fill=
       c.dismiss();
       if(remaining()<10)return;
       await desk();
-      if(c.signin().canSign&&remaining()>=4&&menu()){idle(4);if(!await offer('signin_double'))c.signIn();}
+      if((c.signin().canSign||c.signin().bonus)&&remaining()>=4&&menu()){idle(4);if(!await offer('signin_double'))c.signIn();}
+      if(menu())for(const m of c.milestones().stops){
+        if(!m.ready||m.sponsored||remaining()<3)continue;
+        idle(3);
+        const arg={day:c.today,target:m.metres};
+        if(!await offer('swim_day',arg)&&!m.claimed)c.claimMilestone(arg);
+      }
       if(r.delivered&&remaining()>=6){
         idle(6);
         if(!await offer('letter_double',{face:r.letter}))assert(c.claimLetter(r.letter));
@@ -163,7 +176,7 @@ async function simulate({minutes=15,days=4,kind='casual',seed=1,accept=.35,fill=
       await afterVisit(r);
     }
     if(freeFirst&&!day){
-      const t=swim(w,'sunset',plan,{seconds:65,hz:30});
+      const t=await casual('sunset',65);
       log.swum+=t.seconds;await afterVisit(t.settlement);
     }
     for(const id of ['sprint','daily','lake']){
@@ -179,7 +192,7 @@ async function simulate({minutes=15,days=4,kind='casual',seed=1,accept=.35,fill=
       let venue=c.venues().filter(v=>v.entry==='ok').at(-1);
       if(!venue&&await offer('tickets'))venue=c.venues().find(v=>v.entry==='ok');
       if(!venue||remaining()<12)break;
-      const t=swim(w,venue.id,plan,{seconds:Math.min(142,Math.max(0,remaining()-5)),hz:30});
+      const t=await casual(venue.id,142);
       if(!t)break;
       log.swum+=t.seconds;
       await afterVisit(t.settlement);

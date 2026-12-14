@@ -58,9 +58,6 @@ function webp(source,options,name){
 function lobbyTile(source){
   return fs.readFileSync(webp(source,['-resize','144','90','-m','6','-q','74','-sharp_yuv'],'lobby'));
 }
-function bayPreview(source){
-  return fs.readFileSync(webp(source,['-resize','512','288','-m','6','-q','60','-sharp_yuv'],'bay-start'));
-}
 // 顶点坐标最大单轴误差约 0.48 微米，2048 贴图的采样偏移不超过 1/64 像素。
 // 关节、蒙皮权重、材质编号和索引保持原值。
 const handGrid={position:20,normal:12,anatomy:16,bakeUV:14,atlas:16};
@@ -131,4 +128,4 @@ function texture(key,small=false){
   else if(['loggia','court','vault'].includes(key))options.push('-resize','1536','1536');
   return fs.readFileSync(webp('assets/'+key+'.png',options,key));
 }
-module.exports={scene,hands,gear,texture,lod,lobbyTile,bayPreview,setCacheDir};
+module.exports={scene,hands,gear,texture,lod,lobbyTile,setCacheDir};

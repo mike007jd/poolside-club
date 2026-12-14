@@ -65,3 +65,38 @@ export function updateRaceHud(node,d){
   if(e.intro.hidden===d.idle)e.intro.hidden=!d.idle;
   updateGuide(node,d.mark,d.feedback);
 }
+
+// Thumb markers are decorative. Only the explicit skip control takes input.
+const LESSONS={
+  alternate:['左右各点一下，开始游泳','pulse'],
+  left:['再点左边，换左手','pulse left'],right:['再点右边，换右手','pulse right'],
+  pull:['从水面往下划，手臂更有力','drag one'],
+  pair:['双手同时下划，试试合划加速','drag'],
+  success:['合划成功！松手滑行恢复体力',''],
+  continue:['交替轻点，也可以单指左右滑','pulse'],
+  glide:['游向对岸，靠近池壁会自动转身',''],
+  wall:['准备转身，留意中间的双圈',''],
+  kick:['双圈重合时，轻点屏幕蹬壁',''],
+  link:['现在双手下划，接上蹬壁的速度','drag'],
+  linked:['蹬壁接双划成功！',''],
+  hold:['按住水面，开始蛙泳划臂','hold one'],
+  release:['双圈重合时松手，蹬腿加速',''],
+  again:['再按住划臂，接上下一次蹬腿','hold one'],
+  pause:['游完一趟！点左上暂停，离馆领奖','']
+};
+export function updateLesson(node,step){
+  const e=elements(node);
+  if(e.step===step)return;
+  e.step=step;
+  node.classList.toggle('coaching',!!step);
+  if(!step){e.lesson?.remove();e.lesson=null;return;}
+  if(!e.lesson){
+    e.lesson=el(`<div class="lesson"><i></i><i></i><div><b aria-live="polite"></b><button class="tap" data-act="skip-lesson">跳过教学</button></div></div>`);
+    node.appendChild(e.lesson);
+  }
+  const [text,gesture]=LESSONS[step];
+  // The single-finger demo may already be halfway down. Start both sides in sync.
+  if(step==='pair')for(const dot of e.lesson.querySelectorAll('i'))dot.replaceWith(dot.cloneNode(false));
+  e.lesson.className='lesson '+gesture;
+  set(e.lesson.querySelector('b'),text);
+}

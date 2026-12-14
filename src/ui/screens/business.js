@@ -89,7 +89,7 @@ function orders(d){
   </div>`;
 }
 export function renderBusiness(d){
-  const tabs=[['orders','接单',false],['gifts','营业礼',d.ready||d.target?.ready],['wish','心愿',d.wish?.need===0]];
+  const tabs=[['orders','接单',d.available>0],['gifts','营业礼',d.ready||d.target?.ready],['wish','心愿',d.wish?.need===0]];
   const ads=d.sponsor||d.extra||d.match||d.fund||d.focus?.trial;
   const foot=d.voyage?`<button class="tap" data-act="voyages">${icon('drop')} 今日免券巡游 ${icon('next')}</button>`:
     ads&&!d.wallet.vip?`<span>看完 ${d.wallet.vipAds} / ${d.wallet.vipNeed} 次视频永久免券 · 加赠不计榜</span>`:

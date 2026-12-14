@@ -20,7 +20,7 @@ function journalPanel({club,open,close,top,scenic,host,claimOrDouble,refresh,rec
   const page=(p=top())=>logPage(club,p,scenic,host.photos?.list());
   function enter(){
     if(club.active)return;
-    open('logbook');
+    open('logbook',{day:club.logbook().days.find(x=>x.due)?.day});
     record('logbook',{action:'open'});
     const p=top();
     host.photos?.open().then(()=>{if(top()===p)refresh();});

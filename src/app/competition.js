@@ -30,13 +30,17 @@ function rank(club,p,thumb){
     // computes what this device still needs to earn from actual orders.
     const goal=b.business&&r.rank&&r.value>best?{board:b.id,score:r.value,rank:r.rank,day:today,need:r.value-best+1}:
       event&&r.rank&&better(b.id,r.value,best)&&targetFor(b.id,r.value,today,r.rank);
-    if(!goal)return row(r);
+    if(!goal||r.mine)return row(r);
     if(!closest||(b.time?r.value>closest.score:r.value<closest.score))closest=goal;
     if(i===p.rival)pick=goal;
     return {...row(r),candidate:true};
   });
   const target=pick||closest;
-  return {tab:b.id,tabs:BOARDS.map(x=>({id:x.id,name:x.title})),unit:b.unit,title:b.title,local:scoreText(b.id,own),
+  const cycle=b.period==='daily'?'每日零点更新':b.period==='weekly'?'每周一零点更新':'历史最佳';
+  const rule={daily:'60 秒追光得分',week:'本周累计泳程',chain:'自由泳交替连划',turnover:'今日营业收入',praise:'本周累计好评'}[b.id]||'完赛用时越短越好';
+  return {tab:b.id,tabs:BOARDS.map(x=>({id:x.id,name:x.id==='daily'?'今日追光':x.title})),unit:b.unit,title:b.title,local:scoreText(b.id,own),
+    rule,cycle,personalFailed:data.personalFailed,canOpen:data.canOpen,nearUnavailable:data.nearUnavailable,
+    pending:data.state==='online'&&!!own&&best!==me,
     state:data.state,rows,me:data.me?row(data.me):null,near:!!data.near,canSwitch:!!data.canSwitch,
     venue:event?venue(event.venue).name:'',photo:thumb(event?.venue||(b.id==='chain'?'aurora':'sunset')),
     business:b.business,storeTarget:b.business?target:null,hint:b.business||(event?event.rule:b.id==='chain'?'一左一右交替划水，去环湖试试':'北京时区每周一零点重新累计'),

@@ -89,7 +89,7 @@ function makeWater(){
           if(random()<.36+speed*.23)spray(t,p,power,2,true,dx,dz);
         }
       }
-      if(!a.active||s.turn||s.depth>.32)continue;
+      if(!a.active||s.turn&&s.entry.pullAt==null||s.depth>.32)continue;
       const hand=probeLine[1],sg=a.side*s.heading;
       if(phase<.454){
         const pull=Math.sin(phase/.454*Math.PI)**2;
@@ -97,6 +97,11 @@ function makeWater(){
         impulse(hand.x+.045*sg,hand.z,.136,.00365*pull*a.power,.037*pull,sg*.68,s.heading*.59);
         impulse(hand.x-.035*sg,hand.z-.062*s.heading,.103,.00227*pull*a.power,.042*pull,-sg*.53,-s.heading*.53);
         if(pull>.35&&hand.y>-.155)spray(t,probeLine[0],.52,2,false,.28*sg,.42*s.heading);
+        // The paired catch leaves a wider white wake at each palm, including under water.
+        if(a.paired&&s.time-s.pace.duoAt<.32&&pull>.25){
+          impulse(hand.x+.055*sg,hand.z,.157,.0018*pull,.084*pull,.6*sg,.83*s.heading);
+          spray(t,hand,.86,3,hand.y<-.025,.53*sg,1.36*s.heading);
+        }
       }
       if(phase>.84&&phase<.975&&drive>.2)spray(t,hand,.815,4,true,.17*sg,-.76*s.heading);
     }

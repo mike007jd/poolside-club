@@ -45,7 +45,7 @@ function operations({club,open,close,top,ad,say,buzz,chime,record,ranking,submit
     const target=current(b);
     const showGifts=b.ready||b.target?.ready||source==='arrival'&&!b.available;
     club.noticeBusiness();
-    open('business',{tab:!target&&showGifts&&source!=='voyage'?'gifts':'orders'});
+    open('business',{tab:!target&&showGifts&&!['voyage','rewards'].includes(source)?'gifts':'orders'});
     log('open',{source});
   }
   function screen(p){

@@ -32,7 +32,7 @@ function samples(assets,win){
       const a=voice=clip.players.find(x=>x.paused)||(clip.players.length<2?make(clip):clip.players[0]);
       if(a.readyState)a.currentTime=0;
       a.volume=volume;
-      if((key.startsWith('eddy')||key.startsWith('muffle'))&&'preservesPitch' in a)a.preservesPitch=false;
+      if((key.startsWith('eddy')||key.startsWith('muffle')||key==='beat'||key==='plip'||key==='coins'||key==='jet')&&'preservesPitch' in a)a.preservesPitch=false;
       if(a.playbackRate!==rate)a.playbackRate=rate;
       a.play()?.catch(()=>{});
     }
@@ -62,7 +62,7 @@ function samples(assets,win){
 // Race and freestyle start on either side. Fetch those two splashes and the
 // breaststroke pair alongside the arms, then queue the rest before long loops.
 const FIRST=['left1','right1','sweep','whip'];
-const SWIM=[...FIRST,'exhale','muffleL','muffleR','dip','subdip','surface','air','left0','right0','left2','right2','air2','award'];
+const SWIM=[...FIRST,'exhale','muffleL','muffleR','dip','subdip','surface','air','left0','right0','left2','right2','air2','award','beat','jet','personal','coins','plip'];
 function audioBank(assets,win=window){
   // Relative mix is already in the assets so it survives fixed-volume mobile playback.
   const gains={sweep:.86,whip:.88,pour:.98,serve:.85,touch:.94,trade_wind:.93,shoal:.88,moonlit:.91,moonpath:.91,humpback:.94,submerge:.76,shellbell:.67,breach:.68,atrium:.73,rill:.48,lazuli:.88,hull:.72,ice:.7,spring:.79,abyss:.93,boreal:.88,ochre:.86,award:.86,relay:.77,arc:1,swell:.88,drizzle:.94,eaves:.81,jade:.82,sea:.9,dusk:.9,left0:.905,left1:.87,left2:.945,right0:.905,right1:.87,right2:.945,air:.9,air2:.82,tumble:.83,plant:.89,surge:.91,dip:.9,subdip:.72,muffleL:.93,muffleR:.93,eddyL:.92,eddyR:.92,exhale:.78,surface:.69,deep:.75};

@@ -24,7 +24,7 @@ const untilNextWeek=now=>untilTomorrow(now)+(6-(dayOf(now)+3)%7)*DAY;
 // 具体点位的目标、上限和冷却交给 club.offer。
 function adsOn(club){
   const why=club.offer('free_chest');
-  return why!=='unavailable'&&why!=='preview'&&why!=='early';
+  return why!=='unavailable'&&why!=='preview';
 }
 const AD_REASON={unavailable:'广告暂不可用',preview:'预览模式没有广告',busy:'广告正在播放',active:'离馆后才能领取',
   cap:'今天的次数用完了，明天再来',cooldown:'再等一会儿就能领',full:'泳券是满的，先去游一趟',vip:'会员不需要泳券',
@@ -70,7 +70,7 @@ function venue(club,v,thumb){
 // 免费宝箱只有看广告一条路：没有广告就没有入口。
 function chest(club,now){
   const p=club.adStatus('free_chest'),[lo,hi]=PLACEMENT.free_chest.reward.coins;
-  if(p.reason==='unavailable'||p.reason==='preview'||p.reason==='active'||p.reason==='early')return null;
+  if(p.reason==='unavailable'||p.reason==='preview'||p.reason==='active')return null;
   const wait=p.reason==='cap'?untilTomorrow(now):p.reason==='cooldown'?p.wait:0;
   return {state:wait?'wait':'ad',coins:lo+'–'+hi,seconds:wait,left:p.left};
 }
@@ -93,8 +93,10 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     vip:w.vip,ticketCost:on.free?0:1,breast:club.ledger.breast,
     venues,selected:on.id,
     // 成就红点数的是可领的条目（一次领取会把同一条里攒下的各档一起领走），和成就面板页签上的数字一致。
-    badges:{checkin:!!b.signin||!!club.logbook().due,tasks:b.tasks+b.chests,achievements:b.achievements,rank:0,shop:club.wish()?.need===0,locker:0,club:club.houseReady(),settings:0},
+    badges:{checkin:!!b.signin,tasks:b.tasks+b.chests,achievements:b.achievements,rank:0,shop:club.wish()?.need===0,locker:0,club:club.houseReady(),settings:0},
     chest:chest(club,now),boost:boost(club),
+    tickets:club.offer('tickets')?0:PLACEMENT.tickets.reward.tickets,
+    doubleSign:!club.offer('signin_double'),
     business:{waiting:counter.available,ready:counter.ready||!!counter.target?.ready||counter.voyage},
     banner:mail?{text:mail.name+(mail.due?'的回礼':'来信了'),mail:mail.face}:
       {text:'今日追光',detail:score?score+' 分':'60 秒'},
@@ -154,6 +156,7 @@ function achievementFx(club,n){
 function pause(s,club){
   const visit=club.session()||{meters:0,lengths:0,coins:0,seconds:0},v=s.venue;
   return {venue:{id:v.id,name:v.name,loop:v.loop},distance:Math.floor(visit.meters+1e-7),laps:visit.lengths,coins:visit.coins,
+    find:club.waterReward(true),boost:!s.race&&!club.ledger.zen&&!club.settings.quiet?boost(club):null,
     seconds:visit.seconds,guide:!!s.reef&&!s.race&&!club.preview,task:club.preview||s.race?null:hudTask(club,s.seek,visit.task),zen:club.ledger.zen,
     // 试游：这个馆还没解锁，是凭一次试游资格进来的。
     trial:visit.paid==='pass',race:s.race?.name||'',invite:club.invitation()?.name,breast:!!s.scull,canSwitch:!s.race&&!club.preview&&s.mode!=='turn',preview:!!club.preview};
@@ -174,6 +177,7 @@ function result(club,{before=null,thumb=()=>''}={}){
     distance:Math.floor(r.meters+1e-7),laps:r.lengths,topSpeed:top,seconds:r.seconds,glides:r.breast||r.glides?r.glides:null,
     letter:r.letter,delivered:r.delivered,voyage:r.voyage,
     records:{distance:!!before&&before.meters>0&&r.meters>before.meters+.5,topSpeed:!!before&&before.speed>0&&top>before.speed+.005},
+    chain:r.chain,duos:r.duos,linked:r.linked,wallDuos:r.wallDuos,
     coins:r.coins,xp,
     level:{level:l.level,from:from.level,xp:cap(l)?1:l.into,xpNext:cap(l)?1:l.need,
       start:from.level===l.level?from.into:0},
@@ -290,7 +294,7 @@ function returnGoal(club){
   return {wish,island};
 }
 function checkin(club){
-  const g=club.signin(),today=g.days[g.day-1]?.reward||{};
+  const g=club.signin(),today=g.bonus||g.days[g.day-1]?.reward||{};
   const island=g.previewIsland;
   const next=g.total===0?'第 2 天 · 海玻璃串'+(island?'和鲸歌岛':''):
     g.total===1?(g.signed?'明天':'今天')+'领海玻璃串'+(island?' · 解锁鲸歌岛':''):'';
@@ -331,11 +335,13 @@ const {QUALITIES}=require('../platform/quality.js');
 function settings(club,{canVibrate=false,version=''}={}){
   const set=club.settings;
   // 音量开关：开 = 100，关 = 0。
-  return {music:set.music?100:0,ambient:set.ambient?100:0,vibrate:canVibrate&&set.vibrate,calm:set.calm,zen:set.zen,
+  return {music:set.music?100:0,ambient:set.ambient?100:0,vibrate:canVibrate&&set.vibrate,calm:set.calm,zen:set.zen,quiet:set.quiet,
     canVibrate,quality:set.quality,qualities:QUALITIES,version,playerId:''};
 }
 function rewardPop(club,title,reward,{canDouble=false,doubleText=''}={}){
-  return {kind:'reward',title,rewards:rewards(club,reward),canDouble,doubleText};
+  const l=club.level();
+  const totals=canDouble?null:{coin:club.coins,ticket:club.tickets,level:l.level,remain:l.need-l.into};
+  return {kind:'reward',title,rewards:rewards(club,reward),canDouble,doubleText,totals};
 }
 function gearPop(club,id){
   const i=ITEMS[id];
@@ -358,7 +364,7 @@ function topup(club,kind){
   const offers=[];
   function add(id,reward,extra=''){
     const p=club.adStatus(id);
-    if(['unavailable','preview','vip','early'].includes(p.reason))return;
+    if(['unavailable','preview','vip'].includes(p.reason))return;
     const state=!p.left?'out':p.reason==='cooldown'?'wait':p.reason==='full'?'full':p.reason?'off':'ready';
     offers.push({id,ad:true,reward,left:p.left,max:p.daily,state,disabled:state!=='ready',seconds:state==='wait'?p.wait:0,
       note:state==='wait'?clock(p.wait)+' 后可以再领':state==='full'?'泳券满了，用掉再来':state==='out'?'今天领完了，明天再来'

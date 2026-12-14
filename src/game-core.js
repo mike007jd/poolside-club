@@ -21,6 +21,7 @@ const PACE={
   tolerance:.15,follow:.5,     // a beat is even within this share of the running gap, which follows each gap by `follow`
   build:1/6,fade:.2,slip:.5,   // rhythm gained per even beat, lost per uneven beat and per rushed one
   rush:.34,                    // a gap shorter than this outruns the fastest arm cycle (1.22 × floor / 2)
+  duoGap:.115,duoCost:.14,      // two deliberate downstrokes share a beat and can break into a burst
   lock:.5,                     // rhythm from which a tempo below `sprint` is a sprint
   shorten:.5,waste:1.3,        // a stroke at tempo x keeps (x/boost)^shorten of its push at full rhythm, ^waste at none
   cost:.062,ease:.4,           // stamina per sprint stroke at the fastest tempo; share of it at the sprint threshold
@@ -43,7 +44,7 @@ function createMotion(sound,s){
   const club=s.club,pointers=new Map(),breastCycle={};
   s.water=makeWater();
   let lastHand,previous,breath,strokeCounter,breathSide,swivel,cadence,dropIndex,seed,linked,level,breathCount,lengthAt,floating;
-  let beatAt,beatHand,beatGap,beatRef,want,aim,sprinting,praised,strokeGap;
+  let beatAt,beatHand,beatPointer,beatGap,beatRef,want,aim,sprinting,praised,strokeGap;
   // Report play events to the club for the venue on screen.
   const track=(type,data={})=>club.track(type,{venue:s.venue.id,...data});
   function random(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
@@ -64,11 +65,11 @@ function createMotion(sound,s){
   // Drops held pointers and queued strokes: the page lost focus, an ad opened, the view changed.
   function cancel(){
     pointers.clear();
-    if(s.scull)s.scull.holding=null;
-    for(const arm of s.arms)arm.queued=0;
+    if(s.scull)s.scull.holding=s.scull.next=null;
+    for(const arm of s.arms){arm.queued=arm.queuedDrag=0;}
     offbeat();
   }
-  function offbeat(){beatHand=0;beatGap=beatRef=0;want=aim=1;sprinting=false;}
+  function offbeat(){beatHand=0;beatPointer=null;beatGap=beatRef=0;want=aim=1;sprinting=false;}
   function resetStroke(){
     strokeCounter=lastHand=0;linked=false;previous=-5;breath=4;
   }
@@ -85,9 +86,9 @@ function createMotion(sound,s){
     s.mode='swim';s.started=s.time;lengthAt=s.advance>0?null:s.time;
     sound.layers(s.ambient,s.music,s.soundscape);
   }
-  // Every stroke input is one beat, whether or not an arm is free to take it. Two short
+  // Two fingers can share one beat. Two short
   // alternating gaps in a row quicken both arms. Even gaps build the rhythm that makes quick
-  // strokes count; uneven ones lose it, and a beat faster than an arm can turn is ignored by the arms.
+  // strokes count. Each arm recovers on its own.
   function beat(side){
     const p=s.pace,gap=s.time-beatAt,paired=beatHand&&beatHand!==side&&gap<PACE.link;
     let rushed=false;
@@ -110,25 +111,37 @@ function createMotion(sound,s){
     aim=clamp(want,PACE.floor,1);
     sprinting=aim<PACE.sprint&&flow()>=PACE.lock-(sprinting?PACE.fade:0);
   }
-  // `asked` marks a fresh input; queued strokes start later without it.
-  function launch(i,power,asked){
+  function queue(a,power,id){
+    if(!a.queued||power>a.queued){
+      a.queued=power;a.queuedBy=id;a.queuedAt=s.time;a.queuedDrag=0;
+    }
+  }
+  // Two fingers on opposite sides start two pulls but only one rhythm / race judgement.
+  function launch(i,power,id){
     const a=s.arms[i],p=s.pace;
-    if(s.mode!=='swim'||turn.atWall(s))return;
-    if(asked){
-      const gap=s.time-beatAt;
+    if(s.mode==='turn'&&!turn.canPull(s)){
+      // A second press replaces this arm's preload. Do not turn two distant
+      // taps by one swimmer into an unintended simultaneous catch at release.
+      const other=s.arms[1-i];
+      if(other.queued&&(other.queuedBy===id||!pointers.has(other.queuedBy)&&s.time-other.queuedAt>PACE.rush))
+        other.queued=other.queuedDrag=0;
+      a.queued=0;queue(a,power,id);return;
+    }
+    if(!turn.canPull(s)||turn.atWall(s))return;
+    const gap=s.time-beatAt;
+    const together=beatHand===-a.side&&gap<=PACE.duoGap&&id!==beatPointer;
+    if(id!=null&&!together){
+      beatPointer=id;
       if(beat(a.side)&&s.race)s.race.form.rushed++;
       // Judge the player's input, even if the finishing arm queues the next pull.
       // Tapping both hands or spamming is never an extra collection attempt.
       if(s.race&&gap>=PACE.rush-1e-6&&race.collect(s,a.side))emit('relay',.42,1+Math.min(.45,.035*s.race.combo));
     }
-    const other=s.arms[1-i];
-    if(!a.active&&other.active&&other.phase<.34){
-      a.queued=Math.max(power,a.queued);return;
-    }
     if(a.active){
-      if(a.phase>=.51)a.queued=Math.max(power,a.queued);
+      if(a.phase>=.51)queue(a,power,id);
       return;
     }
+    if(s.mode==='turn')s.entry.pullAt??=s.turn;
     const interval=s.time-previous;
     const alternating=lastHand&&lastHand!==a.side&&interval>.18&&interval<2.15;
     // A sprint stroke spends stamina for a harder pull. Running out winds the swimmer.
@@ -141,7 +154,11 @@ function createMotion(sound,s){
     // Without rhythm the extra tempo is wasted and the push stays that of a cruise; with it most carries over.
     const fast=Math.min(1,aim/PACE.boost),loose=fast**PACE.waste;
     a.boost=(alternating?1.17:1.)*(loose+(fast**PACE.shorten*surge-loose)*flow());
-    a.phase=0;a.active=true;a.entered=false;a.counted=false;a.hit=false;a.draw=a.drag=a.track=a.steer=0;a.power=power;a.queued=0;a.serial++;
+    a.leadIn=interval>0&&interval<1.6?s.chain:0;
+    a.by=id??a.queuedBy;a.askedAt=id==null?a.queuedAt:s.time;
+    a.drag=id==null?a.queuedDrag||0:0;
+    a.phase=0;a.active=true;a.entered=false;a.counted=a.paired=a.hit=false;
+    a.draw=a.track=a.steer=0;a.power=power;a.queued=a.queuedDrag=0;a.serial++;
     if(interval>.195){
       if(interval>1.59){strokeCounter=0;linked=false;}
       else linked=true;
@@ -172,8 +189,8 @@ function createMotion(sound,s){
     track('note');
     if(s.station||s.lake)emit('relay',.8);
   }
-  function pullBoth(id){
-    if(!breast.catchWater(s,id,emit,track))return false;
+  function pullBoth(id,drag=false){
+    if(!breast.catchWater(s,id,emit,track,drag))return false;
     previous=s.time;
     if(s.canyon&&s.chain%8===0)discover();
     return true;
@@ -182,19 +199,40 @@ function createMotion(sound,s){
     if(club.busy||s.portrait||s.stage!=='swim'||s.race?.done||!Number.isFinite(x)||!Number.isFinite(y))return;
     if(type==='down'){
       if(pointers.has(id))return;
+      let kickOnly=false;
       if(s.mode==='turn'){
-        if(!club.preview){const tap=race.push(s);if(tap)track('kick',{grade:tap.grade});}
-        return;
+        const tap=club.preview?null:race.push(s);
+        if(tap)track('kick',{grade:tap.grade});
+        // A tap only pushes. Dragging that same finger or pressing again can preload a catch.
+        if(s.turn<turn.kick&&!s.entry.tap)return;
+        kickOnly=!!tap;
       }
       startRound();
       const i=x>.5?1:0,a=s.arms[i],prevSerial=a.serial;
-      if(s.scull)pullBoth(id);
-      else launch(i,.69,true);
-      pointers.set(id,{i,x,y,serial:a.serial,pending:!s.scull&&a.serial===prevSerial&&a.queued>0,at:s.time,px:x,path:0,still:true});
+      if(!kickOnly){
+        if(s.scull)pullBoth(id);
+        else launch(i,.69,id);
+      }
+      pointers.set(id,{i,x,y,kickOnly,serial:a.serial,pending:!s.scull&&a.serial===prevSerial&&a.queued>0,at:s.time,px:x,path:0,still:true});
       return;
     }
     const h=pointers.get(id);if(!h)return;
+    if(h.kickOnly){
+      if(type==='cancel'||Math.hypot(x-h.x,y-h.y)<.055){
+        if(type!=='move')pointers.delete(id);
+        return;
+      }
+      h.kickOnly=false;
+      if(s.scull)pullBoth(id);
+      else{
+        launch(h.i,.69,id);
+        const a=s.arms[h.i];h.serial=a.serial;h.pending=!!a.queued;
+      }
+    }
     if(s.scull){
+      if(!s.reef&&type!=='cancel'&&y-h.y>.07&&s.scull.at<h.at&&!h.pulled){
+        h.pulled=true;pullBoth(id,true);
+      }
       if(type==='up'||type==='cancel'){
         breast.release(s,id,type==='up');pointers.delete(id);
       }else if(s.reef&&type==='move'){
@@ -204,31 +242,52 @@ function createMotion(sound,s){
       }
       return;
     }
-    if(type==='cancel'){pointers.delete(id);return;}
+    if(type==='cancel'){
+      const a=s.arms[h.i];
+      if(a.queuedBy===id)a.queued=a.queuedDrag=0;
+      pointers.delete(id);return;
+    }
     if(type==='move'||type==='up'){
       let dx=x-h.x,dy=y-h.y;
       h.path+=Math.abs(x-h.px);h.px=x;
       if(h.path>.075||Math.abs(dy)>.084)h.still=false;
       // A continuous left-right sweep works from one pointer, as do two alternating thumbs.
       // The faster the finger has travelled since the last crossing, the harder the pull.
-      if((h.i===0?x>.57:x<.43)&&Math.abs(dx)>.195&&s.time-h.at>.165){
+      if(pointers.size===1&&(h.i===0?x>.57:x<.43)&&Math.abs(dx)>.195&&s.time-h.at>.165){
         const [lo,hi]=PACE.sweep,vigor=clamp((h.path/(s.time-h.at)-lo)/(hi-lo));
         h.i=1-h.i;h.x=x;h.y=y;h.at=s.time;h.path=0;
         const arm=s.arms[h.i],prevSerial=arm.serial;
-        launch(h.i,.95+.3*vigor,true);
+        launch(h.i,.95+.3*vigor,id);
         h.serial=arm.serial;h.pending=arm.serial===prevSerial&&arm.queued>0;
         dx=dy=0;
       }
       const a=s.arms[h.i];
       if(h.pending&&a.active&&a.serial===h.serial+1){h.serial=a.serial;h.pending=false;}
       const strength=.69+.56*clamp((Math.max(0,dy)+.34*Math.abs(dx)+.4*Math.max(0,-dy))/.228);
-      if(a.active&&a.serial===h.serial&&a.phase<.48){
+      if(!h.pending&&a.active&&a.serial===h.serial&&a.phase<.48){
         a.power=Math.max(a.power,strength);
         a.steer=clamp(dx*a.side*4.6,-1,1);a.drag=Math.max(a.drag,clamp(dy/.223));
       }
-      else if(h.pending&&a.queued)a.queued=Math.max(a.queued,strength);
+      else if(h.pending&&a.queued){
+        if(strength>a.queued){a.queuedBy=id;a.queuedAt=h.at;}
+        a.queued=Math.max(a.queued,strength);
+        a.queuedDrag=Math.max(a.queuedDrag,clamp(dy/.223));
+      }
     }
     if(type==='up')pointers.delete(id);
+  }
+  // Each arm must still be in its own catch. No extra race hit, chain credit or breath.
+  function pair(p){
+    const [a,b]=s.arms;
+    if(!a.active||!b.active||a.paired||b.paired||a.by===b.by||
+      Math.abs(a.askedAt-b.askedAt)>PACE.duoGap||Math.max(a.phase,b.phase)>.46||
+      Math.min(a.drag,b.drag)<.58||p.winded||p.stamina<PACE.duoCost)return;
+    a.paired=b.paired=true;
+    const linked=s.mode==='swim'&&Math.max(a.leadIn,b.leadIn)>=3;
+    p.stamina-=PACE.duoCost;
+    p.duoAt=s.time;p.duoLimit=linked?3.2:2.94;
+    p.duo=s.mode==='turn'?'蹬壁接双划':linked?'连划爆发':'双臂合划';
+    track('duo',{wall:s.mode==='turn',linked});
   }
   function tick(dt){
     if(s.race?.done){
@@ -258,10 +317,13 @@ function createMotion(sound,s){
     reef.dive(s,pointers,dt,emit);
     const inhale=pulse((breath-.12)/1.28)*breathSide*(1-s.depth);
     s.breathe=inhale;
-    if(s.scull)drive=breast.step(s,emit,track);
+    if(s.scull){
+      if(s.scull.next&&turn.canPull(s))pullBoth(s.scull.next.id);
+      drive=breast.step(s,emit,track);
+    }
     else for(let i=0;i<2;i++){
       const a=s.arms[i];
-      if(!a.active&&a.queued&&(!s.arms[1-i].active||s.arms[1-i].phase>=.43))launch(i,a.queued,false);
+      if(!a.active&&a.queued&&turn.canPull(s))launch(i,a.queued);
       if(!a.active)continue;
       const duration=(1.306-.125*a.power)*p.tempo;
       a.track=approach(a.track,a.steer,12,dt);a.draw=approach(a.draw,a.drag,13,dt);
@@ -279,8 +341,13 @@ function createMotion(sound,s){
       lean+=a.side*cycle*(.83+.204*a.power);
       if(k===1){
         a.active=false;
-        if(a.queued&&s.mode==='swim')launch(i,a.queued,false);
+        if(a.queued&&turn.canPull(s))launch(i,a.queued);
       }
+    }
+    if(!s.scull&&turn.canPull(s)){
+      pair(p);
+      // The impulse is short. A glide or precise alternating pulls recover the cost.
+      drive+=pulse((t-p.duoAt)/.43)*3.6;
     }
     for(const b of s.beads){
       b.life+=dt;
@@ -293,7 +360,8 @@ function createMotion(sound,s){
     if(s.mode==='swim'){
       const resist=(.365*s.speed+.34*s.speed*s.speed+.052)*(1-.54*s.depth);
       // The body goes no faster than the hands take it: the limit rises as the arms quicken in rhythm.
-      const limit=s.scull?2.77:Math.min(PACE.top,PACE.cruise*Math.max(1,PACE.boost/(1-(1-p.tempo)*flow())));
+      const tempoLimit=PACE.cruise*Math.max(1,PACE.boost/(1-(1-p.tempo)*flow()));
+      const limit=s.scull?2.77:Math.min(PACE.top,Math.max(t-p.duoAt<.62?p.duoLimit:0,tempoLimit));
       s.speed=Math.max(0,Math.min(s.speed+dt*(drive-resist),Math.max(limit,s.speed-dt*resist)));
       // Ease off before the wall so every turn starts within the cruise speed.
       if(!s.venue.loop)s.speed=Math.min(s.speed,Math.sqrt(PACE.cruise**2+2*PACE.brake*Math.max(0,length-.75-s.advance-s.speed*dt)));
@@ -329,7 +397,7 @@ function createMotion(sound,s){
       }
       p.top=Math.max(p.top,s.speed);
     }
-    if(s.mode==='turn')turn.stepTurn(s,dt,emit);
+    if(s.mode==='turn')turn.stepTurn(s,dt,emit,drive);
     race.tick(s,oldDistance,dt);
     if(!s.scull&&t-previous>1.6)s.chain=0;
     const moving=s.speed>.23||s.mode==='turn';

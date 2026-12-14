@@ -1,6 +1,6 @@
 'use strict';
 const {canKick,DAY_SECONDS,CENTER,HIT}=require('../race.js');
-const {dock}=require('../turn.js');
+const {dock,canPull}=require('../turn.js');
 const {aim}=require('../breaststroke.js');
 function marker(s){
   if(s.race?.done)return null;
@@ -10,7 +10,7 @@ function marker(s){
   }
   if(s.scull)return aim(s);
   const r=s.race,mark=r?.marks[r.next];
-  if(!mark||s.mode!=='swim')return null;
+  if(!mark||!canPull(s))return null;
   const gap=mark.at-s.distance;
   if(gap>4.35)return null;
   return {side:mark.side,label:mark.side<0?'左':'右',ready:Math.abs(gap)<=HIT,perfect:Math.abs(gap)<=CENTER,
@@ -28,8 +28,9 @@ function feedback(s){
 function coach(s,visit){
   const {race:r,pace:p,time}=s,daily=r.id==='daily';
   if(r.done)return s.touch?'触壁完赛':'抵达终点';
-  if(s.mode==='idle')return daily?'光圈变亮时，划同侧的手':'左右交替轻点，下划更有力';
-  if(s.mode==='turn')return !s.entry.tap&&canKick(s)?'双圈重合时点一下，蹬壁加速':'';
+  if(s.mode==='idle')return daily?'光圈变亮时，划同侧的手':'左右交替轻点，或双手同时下划';
+  if(time-p.duoAt<1)return p.duo;
+  if(s.mode==='turn')return !s.entry.tap&&canKick(s)?'双圈重合时点一下，蹬壁加速':s.entry.pullAt==null?'可接双手下划':'';
   if(s.touch)return '';
   if(p.winded)return '放慢节奏，让体力恢复';
   if(time-p.rushedAt<1)return '慢半拍，让手臂跟上';

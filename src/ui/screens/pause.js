@@ -16,6 +16,8 @@ export function renderPause(d){
     body:`<div class="pstats">
   <div class="phero"><b class="n">${num(d.distance)}</b><span>m</span><i class="pvenue">${esc(d.venue.name)}${d.trial?' · 试游':''}</i></div>
   <div class="ptiles">${tile(d.venue.loop?'圈数':'趟数',num(d.laps))}${tile('金币','+'+num(d.coins))}${tile('时长',clock(d.seconds))}</div>
+  ${d.find?btn(d.find.label+(d.find.includesBase?' · 视频共领':' · 视频领'),{act:'find',arg:d.find.token,kind:'plain',ad:d.find.id,sub:icon('coin')+'+'+num(d.find.coins)}):
+    d.boost?.state==='ad'?btn('里程金币 ×2',{act:'boost',kind:'plain',ad:'swim_boost',sub:num(d.boost.meters)+' m'}):''}
   ${d.task?`<div class="ptask"><span class="ptask-n">${esc(d.task.name)}</span><span class="ptask-v n">${Math.floor(d.task.value)}/${d.task.goal}</span>${bar(d.task.value,d.task.goal)}</div>`:''}
 </div>
 <div class="pacts">
@@ -41,8 +43,8 @@ export function renderSettings(d){
   const id=[d.version&&'版本 '+d.version,d.playerId&&'编号 '+d.playerId].filter(Boolean).map(t=>`<span>${esc(t)}</span>`).join('');
   const links=(d.links||[]).map(x=>`<button class="tap slink" data-act="link" data-arg="${esc(x.id)}">${esc(x.name)}</button>`).join('');
   return el(board({
-    cls:'settings',title:'设置',
-    body:`<div class="slist scroll" data-key="settings">${sound('music','配乐','music',d.music)}${sound('ambient','水声','sound',d.ambient)}${d.canVibrate?toggle('vibrate','震动','vibrate',d.vibrate):''}${toggle('calm','舒缓镜头','camera',d.calm)}${toggle('zen','休闲游隐藏读数','eye',d.zen)}${quality}</div>
+    cls:'settings',title:'设置',tools:d.teach?btn('重看教学',{act:'teach',kind:'plain',size:'sm',ic:'stroke'}):'',
+    body:`<div class="slist scroll" data-key="settings">${sound('music','配乐','music',d.music)}${sound('ambient','水声与音效','sound',d.ambient)}${d.canVibrate?toggle('vibrate','震动','vibrate',d.vibrate):''}${toggle('calm','舒缓镜头','camera',d.calm)}${toggle('zen','休闲游隐藏读数','eye',d.zen)}${toggle('quiet','免打扰 · 关闭活动提醒','gift',d.quiet)}${quality}</div>
 ${id||links?`<div class="sfoot">${id?`<span class="sfoot-id n">${id}</span>`:''}${links}</div>`:''}`
   }));
 }

@@ -23,7 +23,8 @@ export function renderCheckin(d){
     tools:`<button class="tap htab log-top" data-act="logbook">${icon('checkin')} 我的泳历${badge(d.progress)}</button>`,
     body:`<div class="${cx('cweek',d.previewIsland&&'cweek-island')}">${d.days.map(x=>cell(x,x===big,x.day===2&&d.previewIsland&&d.island)).join('')}</div>
 <div class="cfoot"><span class="cfoot-t">${d.next?esc(d.next):`连续 <b class="n">${d.streak}</b> 天 · 累签不重置`}</span>${today
-  ?(d.canDouble?btn('领取',{kind:'plain',act:'checkin',size:'lg'})+btn('再加一份',{ad:'signin_double',act:'checkin-double',size:'lg',sub:more}):btn('领取',{act:'checkin',size:'lg'}))
+  ?(d.canDouble?btn('领取',{kind:'plain',act:'checkin',size:'lg'})+btn('视频双倍',{ad:'signin_double',act:'checkin-double',size:'lg',sub:more}):btn('领取',{act:'checkin',size:'lg'}))
+  :d.canDouble?btn('视频补领',{ad:'signin_double',act:'checkin-double',size:'lg',sub:more})
   :d.desktop?btn(d.desktop,{kind:'plain',act:'desktop',size:'lg'}):btn('明天再来',{kind:'off',size:'lg',disabled:true})}</div>`
   }));
 }

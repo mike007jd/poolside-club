@@ -22,7 +22,7 @@ const {audioBank}=require('./platform/sound.js');
 async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemplate,world,panels,report=false}={}){
   const welcome=document.getElementById('launch'),screen=document.createElement('canvas');
   screen.id='drift';
-  screen.setAttribute('aria-label','晴湾泳社，横屏左右滑动选馆。入水后左右交替轻点或下划，左上角暂停。');
+  screen.setAttribute('aria-label','晴湾泳社，横屏左右滑动选馆。入水后左右轻点或双手下划，左上角暂停。');
   // 界面层（src/ui）是盖在画布上的 DOM：除了可点的元素和面板，其余部分 pointer-events:none，指针直接落到画布。
   const root=document.createElement('div');
   root.id='ui';
@@ -34,7 +34,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     blocked:()=>off||lost||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets),device=deviceStore(window,playtest);
-  const club=createClub({load:device.load,save:device.save,showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
+  const club=createClub({load:device.load,save:device.save,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
   const archive=preview||playtest?null:createArchive(window.tap,device);
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
   const game=createStage(sound,club);
@@ -46,7 +46,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const budget=createBudget(club.ledger.quality);
   let raf=0,last=0,off=false,paused=false;
   const suspended=()=>paused||hidden();
-  const observeOffers=analytics.offers(root,suspended);
+  const observeOffers=analytics.offers(root,()=>suspended()||club.videoWait()>0);
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
   const player=createPlayer(window,()=>{if(app)app.refresh();});
   const library=panelLoader(panels,screens,()=>{if(!off)app.refresh();});
@@ -85,7 +85,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     const cs=window.getComputedStyle(probe);
     ui.setCapsule(readCapsule(window,{top:parseFloat(cs.paddingTop)||0,right:parseFloat(cs.paddingRight)||0}));
   }
-  let revealed=false,entered=false,warming=false,checkDayAt=0;
+  let revealed=false,entered=false,warming=false,checkDayAt=0,video=ads.ready();
   function milestone(stage){
     performance.mark('pool:'+stage);
     analytics.event('load',{stage,ms:Math.round(performance.now())});
@@ -138,7 +138,16 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(off||paused)return;
     const delta=last>0?(ms-last)*.001:0;
     let d=Math.min(.12,delta);last=ms;
-    if(report&&ms>=checkDayAt){checkDayAt=ms+1000;checkDay();}
+    if(ms>=checkDayAt){
+      checkDayAt=ms+1000;
+      if(report)checkDay();
+      const wait=club.videoWait();
+      if(!wait&&root.classList.contains('video-wait'))observeOffers?.();
+      root.classList.toggle('video-wait',wait>0);
+      if(wait)root.style.setProperty('--video-wait','"'+wait+'s"');
+      // Some WebViews inject the video bridge after the first menu has mounted.
+      if(video!==ads.ready()){video=ads.ready();app.refresh();}
+    }
     analytics.tick(delta,game.s.stage==='swim'&&game.s.mode!=='idle');
     sound.step(d);
     while(d>0){const h=d<.017?d:1/60;game.tick(h);d-=h;}
@@ -184,11 +193,21 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(kind==='down'){
       if(e.button!==0)return;
       if(!interacted){interacted=true;milestone('firstInput');}
-      if(e.target!==screen){uiPointers.set(e.pointerId,e.isPrimary?null:button(e.target));sound.unlock();return;}
+      if(e.target!==screen){
+        const target=!e.isPrimary&&button(e.target);
+        uiPointers.set(e.pointerId,target?{target,x:e.clientX,y:e.clientY}:null);
+        sound.unlock();return;
+      }
       player.dismiss();
     }else if(uiPointers.has(e.pointerId)){
-      if(kind==='move')return;
-      const pressed=uiPointers.get(e.pointerId);
+      const contact=uiPointers.get(e.pointerId);
+      // A stroke passing through a video offer must not turn into a secondary tap.
+      const moved=contact&&Math.hypot(e.clientX-contact.x,e.clientY-contact.y)>10;
+      if(kind==='move'){
+        if(moved)uiPointers.set(e.pointerId,null);
+        return;
+      }
+      const pressed=!moved&&contact?.target;
       uiPointers.delete(e.pointerId);
       if(kind==='up'){
         sound.unlock();
@@ -205,7 +224,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   }
   for(const kind of ['down','up','move','cancel'])listen(window,'pointer'+kind,dispatch);
   listen(window,'resize',resize);
-  listen(window,'blur',()=>{game.cancel();app.interrupt();});
+  listen(window,'blur',()=>{uiPointers.clear();game.cancel();app.interrupt();});
   function clearStall(){clearTimeout(stall);stall=0;}
   function armStall(){if(lost&&!lostStalled&&!off&&!hidden()&&!stall)stall=setTimeout(stalled,8000);}
   function destroy(){
@@ -257,6 +276,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   if(off)return;
   screen.style.opacity='0';
   welcome.after(screen,root);
+  if(game.s.ambient&&!preview)sound.warm(['plip','coins','award']);
   resize();
   if(preview)paint();
   if(!paused)raf=window.requestAnimationFrame(tick);

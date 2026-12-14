@@ -10,6 +10,8 @@ const pulse=u=>u>0&&u<1?sin(PI*u)**2:0;
 const atWall=s=>!s.venue.loop&&s.advance>s.venue.length-1.04;
 const {dock,kick}=require('./swim-state.js');
 const finish=3.84;
+// Arms can catch water as soon as the legs extend. The camera finishes rolling independently.
+const canPull=s=>s.mode==='swim'||s.mode==='turn'&&s.turn>=kick+.30;
 function enter(s){
   // In calm mode the swimmer turns at the wall without rolling upside down.
   // Sample once so a settings change during a pause cannot flip a half-finished turn.
@@ -25,7 +27,7 @@ function enter(s){
 }
 // Body and head share the somersault, with the chin leading into the tuck.
 // The swimmer lands supine, then rolls into prone during the underwater glide.
-function stepTurn(s,dt,emit){
+function stepTurn(s,dt,emit,drive=0){
   const wall=s.venue.length/2;
   const old=s.turn,t=s.turn+=dt,h=s.heading,e=s.entry;
   s.burst=gate(kick,kick+.262,t)*(1-gate(kick+.262,kick+1.19,t));
@@ -38,7 +40,8 @@ function stepTurn(s,dt,emit){
     s.somersault=gate(.21,1.69,t);
     s.twist=h*PI*gate(1.34,2.89,t);
   }
-  s.streamline=gate(1.06,1.68,t)*(1-gate(2.85,3.72,t));
+  const release=e.pullAt==null?0:gate(e.pullAt,e.pullAt+.24,t);
+  s.streamline=gate(1.06,1.68,t)*(1-gate(2.85,3.72,t))*(1-release);
   s.tuck=gate(.08,.71,t)*(1-gate(1.02,1.71,t));
   if(old<.54&&t>=.54)emit(e.open?'dip':'tumble',.83);
   if(old<dock&&t>=dock){
@@ -72,6 +75,13 @@ function stepTurn(s,dt,emit){
       s.advance=peak*lock*2/3+Math.log(1+drag*peak*u)/drag;
     }
 
+    // Keep the exact passive glide. Integrate just the extra speed and drag from arm pulls.
+    if(e.pullAt!=null){
+      const v=e.extraSpeed||0;
+      e.extraSpeed=Math.max(0,Math.min(s.pace.max-s.speed,v+dt*(drive-v*(.365+.34*(2*s.speed+v)))));
+      e.extraDistance=(e.extraDistance||0)+dt*e.extraSpeed;
+      s.speed+=e.extraSpeed;s.advance+=e.extraDistance;
+    }
     // Restore the head-to-wall offset in the distance counter as the body extends.
     const extend=.344*gate(.052,.92,elapsed);
     s.advance+=extend;
@@ -123,4 +133,4 @@ function toPool(s,x,y,z,out){
   if(out){out.x=px;out.y=y;out.z=pz;return out;}
   return {x:px,y,z:pz};
 }
-module.exports={gate,pulse,atWall,dock,kick,enter,stepTurn,head,cameraPitch,cameraYaw,wash,toPool};
+module.exports={gate,pulse,atWall,canPull,dock,kick,enter,stepTurn,head,cameraPitch,cameraYaw,wash,toPool};

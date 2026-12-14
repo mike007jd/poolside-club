@@ -23,8 +23,11 @@ module.exports=async function verify(){
   const [closed]=await simulate({minutes:5,days:1,accept:1,fill:1,complete:0});
   assert(closed.shown>0&&!closed.completed&&closed.video===closed.shown*6);
   const [open]=await simulate({minutes:5,days:1,accept:1,fill:1,complete:1});
-  assert(open.completed&&open.video===open.shown*25&&open.by.race_sponsor);
+  assert(open.completed&&open.video===open.shown*25&&open.by.swim_day);
   assert(open.swum<first.swum);
+  const [long]=await simulate({minutes:15,days:1,accept:1,fill:1,complete:1});
+  assert(long.by.race_sponsor&&long.by.swim_day);
+  assert(open.video<=open.elapsed-60);
   const full=grid(true);
   assert.equal(new Set(full.map(args=>args.join())).size,full.length);
   assert(full.every(([m,r,p,b])=>full.some(([x,y,z,v])=>m===x&&r===y&&p===z&&b!==v)));

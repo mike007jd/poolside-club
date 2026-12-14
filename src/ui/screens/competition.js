@@ -1,6 +1,6 @@
 import {el,esc} from '../dom.js';
 import {icon} from '../icons.js';
-import {board,btn,gain,returnLink,scrim} from '../parts.js';
+import {board,btn,gain,returnLink,scrim,rewardsKey} from '../parts.js';
 
 const photo=url=>scrim(url,'linear-gradient(0deg,rgba(3,12,19,.93),rgba(3,12,19,.19) 95%)');
 
@@ -30,16 +30,17 @@ export function renderEvents(d){
 }
 
 export function renderPodium(d){
-  const actions=[btn('排行榜',{act:'standings',kind:'plain',arg:d.id,ic:'rank'})];
+  const rank=/^\d+$/.test(d.place)?'全服第 '+d.place+' 名':'全服 '+d.place;
+  const actions=[btn(d.place?rank:'排行榜',{act:'standings',kind:'plain',arg:d.id,ic:'rank'})];
   if(d.valid)actions.push(btn('战报',{act:'report',kind:'plain',ic:'camera'}));
-  if(d.sponsor)actions.push(btn('赞助金',{act:'sponsor',ad:'race_sponsor',kind:'plain',sub:gain('coin',d.sponsor,'+')}));
+  if(d.sponsor)actions.push(btn('视频再领',{act:'sponsor',ad:'race_sponsor',kind:'plain',sub:gain('coin',d.sponsor,'+')}));
   actions.push(btn('再游一次',{act:'race',arg:d.id,ic:'refresh',wide:true}));
-  const earnings=`${gain('coin',d.coins,'+')} ${gain('xp',d.xp,'+')} ${d.ticket?gain('ticket',1,'+'):''}`;
-  const extras=[d.first?'含首场 +30':'',d.milestone?'周奖 +'+d.milestone:''].filter(Boolean).join('<br>');
+  const earnings=`${gain('coin',d.coins+(d.bonus||0),'+')} ${gain('xp',d.xp,'+')} ${d.ticket?gain('ticket',1,'+'):''}`;
+  const extras=[d.bonus?'含赞助 +'+d.bonus:d.first?'含首场 +30':'',d.milestone?'周奖 +'+d.milestone:''].filter(Boolean).join('<br>');
   const next=returnLink(d);
   const clubLink=next?`<span>${icon('buoy')}${esc(d.welcome)}${icon('next')}</span>${d.invitation?`<small>${esc(d.invitation)}</small>`:''}`:
     `<span>${icon('buoy')}${esc([d.welcome,d.invitation].filter(Boolean).join(' · '))}${icon('next')}</span>`;
-  return el(board({cls:'podium',title:d.title,body:`
+  return el(board({cls:'podium',tools:rewardsKey(d.rewards),title:d.title,body:`
   <div class="finish-sheet">
     <div class="finish-scene" style="${photo(d.photo)}">
       <span class="finish-medal medal-${d.tier}">${d.medal?icon('medal')+d.medal:esc(d.venue)}${d.target?`<small>${esc(d.target)}</small>`:''}</span>

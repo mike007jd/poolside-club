@@ -92,7 +92,6 @@ async function main(){
   const problems=release?forbidden(out.js):[];
   if(problems.length)throw Error('发行脚本含不该有的内容：\n'+problems.join('\n'));
   // 界面图片：CSS 的 url(img/…) 相对 ui/ui.*.css，JS 里 import 的图片也落在同一位置。
-  write('ui/img/bay-start.webp',pack.bayPreview(fs.readFileSync('src/ui/img/bay.webp')),'界面图片');
   for(const img of uiImages())write(img.path,fs.readFileSync(img.file),'界面图片');
   for(const f of out.files)if(!fs.existsSync(path.join(ROOT,f.path)))write(f.path,Buffer.from(f.contents),'界面图片');
   sizes['界面图片']=sizes['界面图片']||0;

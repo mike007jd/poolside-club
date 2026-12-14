@@ -48,13 +48,13 @@ function opening(key,version,avatars,defaults,places,venues){
   let saved;
   const venue=new URLSearchParams(location.search).get('venue');
   if(!venues.includes(venue))try{saved=JSON.parse(localStorage.getItem(key));}catch(_){}
-  const images=['ui/img/bay-start.webp'];
+  const images=[];
   if(saved?.v===version&&(saved.hand==='male'||saved.hand==='female')){
     if(!saved.active){
       const avatar=avatars.includes(saved.avatar)?saved.avatar:defaults[saved.hand];
       images.push('ui/img/avatar/'+avatar+'.webp','ui/img/lobby-coin.webp','ui/img/lobby-ticket.webp',...places);
     }
-  }else images.push('ui/img/pick-male.webp','ui/img/pick-female.webp','ui/img/title.webp');
+  }else images.push('ui/img/swimmer-male.webp','ui/img/swimmer-female.webp','ui/img/title.webp');
   // A missing or stalled optional portrait should not disable the app, reportScene or analytics.
   window.poolArtReady=Promise.all(images.map(src=>new Promise(done=>{
     let settled=false;
@@ -85,8 +85,7 @@ html,body,canvas,#launch{display:block;margin:0;width:100%;height:100%;overflow:
 body{background:#071c23}
 canvas{position:absolute;inset:0;cursor:grab}
 canvas:active{cursor:grabbing}
-:root{--bay-start:url(ui/img/bay-start.webp)}
-#launch{position:absolute;inset:0;background:#123744 var(--bay-start) center/cover no-repeat}
+#launch{position:absolute;inset:0;background:linear-gradient(116deg,#071c29,#104955)}
 #launch-error{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:16px 24px;z-index:200;border:0;border-radius:6px;color:white;background:#05131bf0;font:600 18px sans-serif}
 </style></head>
 <body><div id="launch"></div>
