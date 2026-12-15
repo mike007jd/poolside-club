@@ -31,7 +31,7 @@ function scene(key){
   return mesh(data,len+28,layout);
 }
 // 手模：art/hands/<手型>.glb（Tripo 生成的写实手加前臂）经 art/scan.cjs 转成游戏的属性表，底色贴图压成 webp 放在文件头部。
-const ALBEDO=['-sharp_yuv','-q','88','-resize','2048','2048'];
+const ALBEDO=['-sharp_yuv','-q','88','-resize','1536','1536'];
 let cacheDir='out/texture-cache';
 function setCacheDir(dir){cacheDir=dir;}
 function webp(source,options,name){
@@ -58,7 +58,7 @@ function webp(source,options,name){
 function lobbyTile(source){
   return fs.readFileSync(webp(source,['-resize','144','90','-m','6','-q','74','-sharp_yuv'],'lobby'));
 }
-// 顶点坐标最大单轴误差约 0.48 微米，2048 贴图的采样偏移不超过 1/64 像素。
+// 顶点坐标最大单轴误差约 0.48 微米，手部贴图的采样偏移不超过 1/64 像素。
 // 关节、蒙皮权重、材质编号和索引保持原值。
 const handGrid={position:20,normal:12,anatomy:16,bakeUV:14,atlas:16};
 // raw：不转码（npm test 用，保持纯 Node）——原图原样带上，均色与配平留默认值；网格与正式构建逐字节相同。
@@ -124,10 +124,10 @@ function texture(key,small=false){
     ['-sharp_yuv','-q',String(quality)];
   if(draft)options.push('-m','6');
   if(small)options.push('-resize',...lod[key].map(String));
-  // Only the distant legs sample this chart. Close-ups use the scanned hands' own 2K maps.
+  // The legs use this chart. Close-ups use the scanned hands' own maps.
   else if(key==='dermis')options.push('-resize','512','1024');
-  else if(key==='bay'||key==='grove')options.push('-resize','3072','768');
-  else if(['loggia','court','vault'].includes(key))options.push('-resize','1536','1536');
+  else if(key==='bay'||key==='grove')options.push('-resize','2048','512');
+  else if(['loggia','court','vault'].includes(key))options.push('-resize','1280','1280');
   return fs.readFileSync(webp('assets/'+key+'.png',options,key));
 }
 module.exports={scene,hands,gear,texture,lod,lobbyTile,setCacheDir};
