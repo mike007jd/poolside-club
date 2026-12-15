@@ -43,13 +43,16 @@ module.exports=async function verify(){
   const {js}=await script("module.exports=require('./platform/pool.js');",{globalName:'pool'});
   for(const mode of ['world','hands','crossing','late','mineral']){
     const calls={},marks=[],disposed=[],frames=[],planned=[];
-    let textures,release;
+    let textures,release,world;
+    const gear=new Set();
     const pending=new Promise(resolve=>release=resolve);
     const runtime={
       T:{Texture:class {dispose(){}}},
-      makeRenderer(_t,_r,maps){
-        textures=maps;
+      makeRenderer(_t,_r,maps,loadWorld){
+        textures=maps;world=loadWorld;
         return {prepareSwimmer(){},prepareVenue(v){planned.push(v.id);},prepareReef(){return data('island');},
+          releaseReef(){disposed.push('island');},
+          prepareGear(id){gear.add(id);},releaseGear(id){assert(gear.delete(id));},
           setHand(){},setNail(){},setWear(){},invalidate(){},destroy(){},
           resize(...size){frames.push(size);},draw(){frames.push('paint');}};
       },
@@ -118,6 +121,7 @@ module.exports=async function verify(){
     assert(!disposed.includes('loggia'));
     assert(view.draw({venue:REEF}));
     assert(disposed.includes('loggia')&&!disposed.includes('yachts'));
+    assert.equal(world(BAY),undefined);
     assert.equal(calls.island,1);
     assert.equal(planned.filter(id=>id==='reef').length,1);
     for(const key of reefMaps){
@@ -126,6 +130,8 @@ module.exports=async function verify(){
     }
     await view.prepare(BAY,false);
     assert(view.draw({venue:BAY}));
+    assert.equal(world(BAY),'sunset');
+    assert.equal(disposed.filter(k=>k==='island').length,1);
     assert.equal(calls.loggia,2);
     assert.equal(calls.yachts,1);
     for(const key of reefMaps){
@@ -158,6 +164,25 @@ module.exports=async function verify(){
         if(v===REEF)assert.equal(calls.pinna,2,'canyon and reef share one set of fronds');
       }
       assert.equal(calls.palazzo,stone+1);
+      assert.equal(calls.island,2,'prepare the reef again after eviction');
+      assert.equal(world(LAKE),undefined);
+      // Keep the equipped model while fitting another. Drawing between
+      // load completion and the switch must not discard the incoming one.
+      ledger.band='jade_ring';
+      await view.prepare(BAY,true);
+      const one={slot:'band',id:'tide_chain'},two={slot:'band',id:'aurora_trail'};
+      await view.prepare(BAY,one);
+      assert(view.draw({venue:BAY,fitting:one}));
+      await view.prepare(BAY,two);
+      assert(view.draw({venue:BAY,fitting:one}));
+      assert.deepEqual(gear,new Set(['jade_ring','tide_chain','aurora_trail']));
+      assert(view.draw({venue:BAY,fitting:two}));
+      assert.deepEqual(gear,new Set(['jade_ring','aurora_trail']));
+      assert(view.draw({venue:BAY}));
+      assert.deepEqual(gear,new Set(['jade_ring']));
+      await view.prepare(BAY,one);
+      assert.equal(calls.gear_tide_chain,2);
+      assert.equal(calls.gear_jade_ring,1);
     }
     view.destroy();
   }

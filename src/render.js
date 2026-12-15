@@ -111,12 +111,12 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     const sky=background(v),surface=mat(S.roomVert(false,v),S.roomFrag(false,v));
     return {id:v.id,water,sky,surface,list:[water,sky,surface]};
   }
-  function releaseEffects(group){
-    if(group)for(const m of group.list){m.dispose();mats.delete(m);}
+  function releaseMaterials(list){
+    if(list)for(const m of list){m.dispose();mats.delete(m);}
   }
   function prepareVenue(v){
     if(upcoming?.id===v.id)return;
-    releaseEffects(upcoming);upcoming=null;
+    releaseMaterials(upcoming?.list);upcoming=null;
     if(active?.id===v.id)return;
     upcoming=effects(v);
     for(const m of upcoming.list)renderer.compile(m);
@@ -124,11 +124,25 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
   const [radiance,blur,post]=[S.softFrag(true),S.softFrag(false),S.postFrag].map(f=>mat(S.triVert,f,false));
   const emptyGeom=new T.BufferGeometry();
   const add=(geo,material)=>{const obj=new T.Mesh(geo,material);scene.add(obj);return obj;};
-  let venue=null,architecture=[],trimRoom=null,reef,reefTask=null,solarNight=-1;
+  let venue=null,architecture=[],trimRoom=null,reef,solarNight=-1;
+  const reefMaterials=[];
   async function prepareReef(){
     if(reef||disposed)return;
-    reefTask??=createReef(T,mat,S,()=>disposed).then(r=>{if(r&&!disposed)reef=r;},e=>{reefTask=null;throw e;});
-    await reefTask;
+    // The pool coalesces concurrent loads. Keep the island's materials
+    // together, including the animal shaders created on first sighting.
+    function reefMaterial(...args){
+      const m=mat(...args);
+      reefMaterials.push(m);
+      return m;
+    }
+    try{reef=await createReef(T,reefMaterial,S,()=>disposed);}
+    catch(e){releaseReef();throw e;}
+  }
+  function releaseReef(){
+    reef?.dispose();
+    reef=null;
+    releaseMaterials(reefMaterials);
+    reefMaterials.length=0;
   }
   function useVenue(s){
     if(venue===s.venue)return;
@@ -136,7 +150,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     venue=s.venue;trimRoom=null;solarNight=-1;
     for(const key of layers)unis[key].value=textures[views[venue.id]?.[key]]||blank;
     if(active?.id!==venue.id){
-      releaseEffects(active);
+      releaseMaterials(active?.list);
       if(upcoming?.id===venue.id){active=upcoming;upcoming=null;}
       else active=effects(venue);
     }
@@ -242,6 +256,13 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     gears[id]={shapes,alloy,paint:colourMap(source.albedo,[.5,.5,.5])};
     dressWrists();
   }
+  function releaseGear(id){
+    const {shapes,paint}=gears[id];
+    for(const g of Object.values(shapes))g.dispose();
+    paint.map.dispose();evict(paint.map);
+    paint.map=null;
+    delete gears[id];
+  }
   // gear: procedural band variant (0 deep weave, 1 coral cord); band / watch: model ids, '' for none.
   // A model that has not arrived yet is simply not drawn; the platform fetches it before the swimmer enters.
   function setWear(next){
@@ -254,7 +275,8 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
       ['band','watch'].forEach((slot,i)=>{
         const g=gears[wear[slot]],piece=worn[i];
         piece.visible=!!g;
-        if(g){piece.geometry=g.shapes[type];piece.userData.id=wear[slot];}
+        piece.geometry=g?g.shapes[type]:emptyGeom;
+        piece.userData.id=wear[slot];
       });
       // The procedural band is the tail of the left arm's index buffer: leave it out under a band model.
       meshes[0].userData.end=wear.band?plain:null;
@@ -269,7 +291,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     const map=new T.Texture();
     map.flipY=false;map.anisotropy=4;
     decode(blob,map).then(picture=>{
-      if(disposed){picture.close?.();return;}
+      if(disposed||!paint.map){picture.close?.();return;}
       install(map,blob,picture);
       paint.map=map;flat.dispose();invalidate();
     },e=>console.warn(e));
@@ -531,6 +553,6 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     const frame=()=>{invalidate();draw(s);return renderer.domElement;};
     return mark&&s.photo&&s.reef&&reef?reef.portrait(s,frame,mark):frame();
   }
-  return {resize,draw,capture,lens:data.lens,prepareVenue,prepareReef,prepareSwimmer,prepareGear,setHand,setNail,setWear,invalidate,releaseGPU,restore,destroy};
+  return {resize,draw,capture,lens:data.lens,prepareVenue,prepareReef,releaseReef,prepareSwimmer,prepareGear,releaseGear,setHand,setNail,setWear,invalidate,releaseGPU,restore,destroy};
 }
 module.exports={makeRenderer};

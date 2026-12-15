@@ -9,12 +9,11 @@ const TILES=['finish','teak_veneer'];
 const REQUIRED={sunset:['sunset','bay','loggia','yachts'],rain:['rain','court','grove'],baths:['baths','vault'],
   aurora:['ridges','spruce','summits','gneiss','cabins'],canyon:['strata'],
   reef:['reef','seafan','islets','headstone','yachts','plaster','whale','tradecloud']};
-const LOCAL_MAPS=[...TILES,...new Set([...Object.values(REQUIRED).flat().filter(k=>k!=='ridges'&&!VENUES.some(v=>v.id===k)),
-  ...Object.values(views).flatMap(m=>Object.values(m))])];
-const MAPS=new Set([...COMMON,...LOCAL_MAPS,'mineral','dermis','pores','koi']);
+const ROOMS=Object.fromEntries(VENUES.map(v=>[v.id,COMMON.concat(v.id==='reef'?[]:TILES,REQUIRED[v.id]||[],Object.values(views[v.id]||{}))]));
+const SCENERY=new Set(Object.values(ROOMS).flat());
+const MAPS=new Set([...SCENERY].filter(k=>k!=='ridges'&&!VENUES.some(v=>v.id===k)).concat('mineral','dermis','pores','koi'));
 const LOW=['bay','loggia','wave','finish','dermis','pores'];
 const HANDS=Object.fromEntries(Object.entries(presets.HANDS).map(([type,h])=>[h.asset,type]));
-const ROOMS=Object.fromEntries(VENUES.map(v=>[v.id,COMMON.concat(v.id==='reef'?[]:TILES,REQUIRED[v.id]||[],Object.values(views[v.id]||{}))]));
 const scenery=v=>ROOMS[v.id];
 const warn=e=>console.warn(e);
 
@@ -41,7 +40,7 @@ function createPool({screen,club,preview,assets,world,install}){
   const textures={},worlds={},tasks=new Map(),loaded=new Set(),drafts=new Set(),pending=new Map();
   let fullSize=!!preview;
   let render,engine,pendingSize,closed=false,picked,nail,band,watch,painted=false,room;
-  let target,checkScenery=false,companion=0;
+  let target,checkScenery=false,companion=0,nextFit,checkGear=false;
 
   function start(){
     if(engine)return engine;
@@ -72,7 +71,7 @@ function createPool({screen,club,preview,assets,world,install}){
   async function load(key){
     if(key==='reef'){
       await start();
-      if(!closed){await render.prepareReef();loaded.add(key);}
+      if(!closed){await render.prepareReef();loaded.add(key);checkScenery=true;}
       return;
     }
     const id=!fullSize&&LOW.includes(key)?'low_'+key:key;
@@ -83,19 +82,21 @@ function createPool({screen,club,preview,assets,world,install}){
       const texture=textures[key],image=await decode(data,texture);
       if(closed){image.close?.();return;}
       installImage(texture,data,image);
-      checkScenery=true;
       if(id===key)drafts.delete(key);else drafts.add(key);
     }else if(key==='ridges')worlds.aurora=data;
     else{
       const unpacked=await unpack(data);
       if(closed)return;
-      if(key.startsWith('gear_'))render.prepareGear(key.slice(5),unpacked);
-      else if(HANDS[key]){
+      if(key.startsWith('gear_')){
+        render.prepareGear(key.slice(5),unpacked);
+        checkGear=true;
+      }else if(HANDS[key]){
         render.prepareSwimmer(unpacked,HANDS[key]);
         if(HANDS[key]===hand())render.setHand(hand());
       }else worlds[key]=makeWorld(unpacked,VENUES.find(v=>v.id===key));
     }
     loaded.add(key);
+    if(SCENERY.has(key))checkScenery=true;
     render.invalidate();
   }
   function request(key){
@@ -112,7 +113,9 @@ function createPool({screen,club,preview,assets,world,install}){
     const h=hand(),w=wear(fitting),n=w.nail;
     if(n!==nail)render.setNail(nail=n);
     render.setWear(w);
-    if(painted&&(w.watch!==watch||w.band!==band||h!==picked)){
+    const changed=w.watch!==watch||w.band!==band;
+    if(changed)checkGear=true;
+    if(painted&&(changed||h!==picked)){
       const work=prepareKeys([presets.HANDS[h].asset,...gearKeys(w)]);
       work?.catch(warn);
     }
@@ -125,7 +128,9 @@ function createPool({screen,club,preview,assets,world,install}){
     if(painted)dress();
   }
   function prepare(v,swim){
-    if(swim?.slot)return prepareKeys(skin(swim));
+    if(nextFit)checkGear=true;
+    nextFit=swim?.slot?swim:null;
+    if(nextFit)return prepareKeys(skin(nextFit));
     if(!swim&&target!==v){
       target=v;
       render?.prepareVenue(v);
@@ -137,12 +142,27 @@ function createPool({screen,club,preview,assets,world,install}){
   // entry. A late, cancelled request may finish during the next transition.
   function releaseScenery(){
     checkScenery=false;
-    for(const key of LOCAL_MAPS){
+    for(const key of SCENERY){
       if(!loaded.has(key)||scenery(room).includes(key)||
         (target&&scenery(target).includes(key))||tasks.has(key))continue;
-      const tex=textures[key];
-      tex.dispose();evict(tex);
+      if(key==='reef')render.releaseReef();
+      else if(textures[key]){
+        const tex=textures[key];
+        tex.dispose();evict(tex);
+      }else delete worlds[key==='ridges'?'aurora':key];
       loaded.delete(key);drafts.delete(key);
+    }
+  }
+  // A preview can finish loading while the previous wrist is still
+  // on screen. Keep both until the switch, plus the owner's actual gear.
+  function releaseGear(){
+    checkGear=false;
+    const keep=gearKeys(wear()).concat(gearKeys({band,watch}));
+    if(nextFit)keep.push(...gearKeys(wear(nextFit)));
+    for(const key of loaded){
+      if(!key.startsWith('gear_')||keep.includes(key)||tasks.has(key))continue;
+      render.releaseGear(key.slice(5));
+      loaded.delete(key);
     }
   }
   async function refine(key){
@@ -166,6 +186,7 @@ function createPool({screen,club,preview,assets,world,install}){
       room=s.venue;checkScenery=true;
     }
     dress(s.fitting);
+    if(nextFit&&s.fitting?.id===nextFit.id)nextFit=null;
     // Voyage companions are selected on admission. Fetch the flank once
     // they are known, without putting an optional skin on the entry path.
     const fish=s.stage==='gallery'?0:club.ledger.fish;
@@ -177,6 +198,7 @@ function createPool({screen,club,preview,assets,world,install}){
     if(pendingSize){render.resize(...pendingSize);pendingSize=null;}
     render.draw(s);painted=true;
     if(checkScenery)releaseScenery();
+    if(checkGear)releaseGear();
     return true;
   }
   function resize(...dims){pendingSize=dims;}
