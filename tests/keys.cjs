@@ -1,7 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {fresh}=require('../tools/economy.cjs');
-const {createSwimKeys,keyboardDefault}=require('../src/platform/swim-keys.js');
+const {createSwimKeys}=require('../src/platform/swim-keys.js');
+const {keyboardDefault}=require('../src/platform/environment.js');
 const {dock,kick}=require('../src/swim-state.js');
 const {createClub}=require('../src/meta/index.js');
 const {VERSION}=require('../src/meta/profile.js');

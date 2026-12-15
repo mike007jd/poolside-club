@@ -12,7 +12,7 @@ const REQUIRED={sunset:['sunset','bay','loggia','yachts'],rain:['rain','court','
 const ROOMS=Object.fromEntries(VENUES.map(v=>[v.id,COMMON.concat(v.id==='reef'?[]:TILES,REQUIRED[v.id]||[],Object.values(views[v.id]||{}))]));
 const SCENERY=new Set(Object.values(ROOMS).flat());
 const MAPS=new Set([...SCENERY].filter(k=>k!=='ridges'&&!VENUES.some(v=>v.id===k)).concat('mineral','dermis','pores','koi'));
-const LOW=['bay','loggia','wave','finish','dermis','pores'];
+const LOW=['bay','loggia','wave','finish','dermis','pores','palazzo','light_sunset'];
 const HANDS=Object.fromEntries(Object.entries(presets.HANDS).map(([type,h])=>[h.asset,type]));
 const scenery=v=>ROOMS[v.id];
 const warn=e=>console.warn(e);
@@ -127,7 +127,7 @@ function createPool({screen,club,preview,assets,world,install}){
     candidate=id;
     if(painted)dress();
   }
-  function prepare(v,swim){
+  function prepare(v,swim,entering=false){
     if(nextFit)checkGear=true;
     nextFit=swim?.slot?swim:null;
     if(nextFit)return prepareKeys(skin(nextFit));
@@ -136,7 +136,16 @@ function createPool({screen,club,preview,assets,world,install}){
       render?.prepareVenue(v);
     }
     if(swim)dress();
-    return prepareKeys(swim?skin():scenery(v));
+    const work=prepareKeys(swim?skin():scenery(v));
+    // Give the room model a head start. Overlap the chosen swimmer with the
+    // engine and shader work. The second step still owns retry and admission.
+    if(work&&entering){
+      const keys=skin();
+      Promise.resolve(pending.get(v.id)).then(()=>{
+        if(!closed&&target===v) return prepareKeys(keys);
+      }).catch(warn);
+    }
+    return work;
   }
   // Keep the displayed venue alive through loading, retries and cross-venue
   // entry. A late, cancelled request may finish during the next transition.

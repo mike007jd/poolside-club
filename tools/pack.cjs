@@ -9,11 +9,13 @@ function mesh(data,start,layout,extra={}){
   let offset=start;
   const buf=Buffer.allocUnsafe(data.length);
   data.copy(buf,0,0,start);
-  for(const [key,n,count] of layout){
+  for(const [key,n,count,bits] of layout){
     for(let j=0;j<n;j++){
       let prev=0,p=offset+4*j*count;
       for(let i=0;i<count;i++,p++){
-        const word=data.readUInt32LE(offset+4*(i*n+j)),d=word-prev;
+        const word=data.readUInt32LE(offset+4*(i*n+j)),delta=word-prev;
+        // Grid attributes are signed integers. Zigzag keeps both signs of small steps cheap.
+        const d=bits?(delta<<1)^(delta>>31):delta;
         buf[p]=d;buf[p+count]=d>>>8;buf[p+count*2]=d>>>16;buf[p+count*3]=d>>>24;
         prev=word;
       }
@@ -87,7 +89,7 @@ async function hands(type,raw=false){
   const rows=[],parts=[Buffer.concat([image,Buffer.alloc(-image.length&3)])];
   for(const [name,array] of Object.entries(hand.attributes)){
     const count=hand.attributes.position.length/3;
-    rows.push([name,array.length/count,count]);
+    rows.push([name,array.length/count,count,handGrid[name]||0]);
     parts.push(handGrid[name]?grid(array,handGrid[name]):Buffer.from(array.buffer));
   }
   rows.push(['index',1,hand.index.length]);parts.push(Buffer.from(hand.index.buffer));
@@ -100,22 +102,22 @@ async function hands(type,raw=false){
 }
 // 腕饰：art/gear/<id>.glb 经 art/gear.cjs 按两种手型各贴合一遍，两套位置和法线、共用的贴图坐标和索引；
 // 底色贴图（RGB 底色、A 材质类别）本来就是 webp，原样放在文件头部，所以 npm test 与正式构建逐字节相同。
-// 数值先落到 2 的幂次网格上（位置 2^-17 米≈8 微米、法线 2^-10、贴图坐标 2^-14），浮点数的低位全是 0，压缩后小一半多。
-const grid=(a,bits)=>Buffer.from(Float32Array.from(a,v=>Math.round(v*2**bits)/2**bits).buffer);
+// 数值先落到 2 的幂次网格上（位置 2^-17 米≈8 微米、法线 2^-10、贴图坐标 2^-14），按整数差值存储，解包时恢复原精度。
+const grid=(a,bits)=>Buffer.from(Int32Array.from(a,v=>Math.round(v*2**bits)).buffer);
 async function gear(id,built){
   const b=built||await require('../art/gear.cjs').build(id),n=b.g.pos.length/3;
   const rows=[],parts=[Buffer.concat([b.image,Buffer.alloc(-b.image.length&3)])];
   for(const [type,f] of Object.entries(b.fitted)){
-    rows.push(['position_'+type,3,n],['normal_'+type,3,n]);
+    rows.push(['position_'+type,3,n,17],['normal_'+type,3,n,10]);
     parts.push(grid(f.pos,17),grid(f.normal,10));
   }
-  rows.push(['atlas',2,n],['index',1,b.g.idx.length]);
+  rows.push(['atlas',2,n,14],['index',1,b.g.idx.length]);
   parts.push(grid(b.g.uv,14),Buffer.from(b.g.idx.buffer));
   return mesh(Buffer.concat(parts),parts[0].length,rows,{slot:b.slot,alloy:b.alloy,albedo:{type:'image/webp',size:b.image.length}});
 }
-const lod={wave:[224,224],bay:[1600,400],finish:[128,128],loggia:[512,512],dermis:[192,384],pores:[128,128]};
+const lod={wave:[224,224],bay:[1600,400],finish:[128,128],loggia:[512,512],dermis:[192,384],pores:[128,128],palazzo:[448,448],light_sunset:[1024,1024]};
 // These temporary maps share the first swim download with the stroke sounds.
-const lodQuality={loggia:90,dermis:86};
+const lodQuality={loggia:90,dermis:86,palazzo:82,light_sunset:65};
 function texture(key,small=false){
   // Do not subsample RGB channels which encode different physical quantities.
   const draft=small&&lodQuality[key];
@@ -128,6 +130,8 @@ function texture(key,small=false){
   else if(key==='dermis')options.push('-resize','512','1024');
   else if(key==='bay'||key==='grove')options.push('-resize','2048','512');
   else if(['loggia','court','vault'].includes(key))options.push('-resize','1280','1280');
-  return fs.readFileSync(webp('assets/'+key+'.png',options,key));
+  // Keep the one-texel gutters around the lightmap charts even for the first frame.
+  const src='assets/'+key;
+  return fs.readFileSync(webp(fs.existsSync(src+'.png')?src+'.png':src+'.webp',options,key));
 }
 module.exports={scene,hands,gear,texture,lod,lobbyTile,setCacheDir};

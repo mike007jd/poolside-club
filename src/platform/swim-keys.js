@@ -7,10 +7,6 @@ const controls={
   KeyW:'push',ArrowUp:'push',Space:'push',KeyS:'dive',ArrowDown:'dive',
   Escape:'pause',KeyP:'pause'
 };
-function keyboardDefault(win){
-  if(win.matchMedia?.('(pointer: coarse)').matches)return false;
-  return !!win.matchMedia?.('(pointer: fine)').matches||!win.navigator?.maxTouchPoints;
-}
 function createSwimKeys(s,app){
   const held=new Map();
   function clear(){held.clear();}
@@ -64,4 +60,4 @@ function createSwimKeys(s,app){
   }
   return {key,step,clear};
 }
-module.exports={createSwimKeys,keyboardDefault};
+module.exports={createSwimKeys};

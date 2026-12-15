@@ -14,13 +14,17 @@ async function unpack(data){
   const buffer=new ArrayBuffer(size),attributes=[];
   new Uint8Array(buffer,0,start).set(bytes.subarray(0,start));
   let offset=start;
-  for(const [key,n,count] of layout){
-    const words=new Uint32Array(buffer,offset,n*count);
+  for(const [key,n,count,bits] of layout){
+    const words=bits?new Float32Array(buffer,offset,n*count):new Uint32Array(buffer,offset,n*count);
+    const scale=bits?2**-bits:1;
     for(let j=0;j<n;j++){
       let prev=0,p=offset+4*j*count;
       for(let i=0;i<count;i++,p++){
         const delta=bytes[p]|bytes[p+count]<<8|bytes[p+count*2]<<16|bytes[p+count*3]<<24;
-        words[i*n+j]=prev=(prev+delta)|0;
+        // Only quantized attributes use signed zigzag deltas. Preserve raw GLB words.
+        const step=bits?(delta>>>1)^-(delta&1):delta;
+        prev=(prev+step)|0;
+        words[i*n+j]=bits?prev*scale:prev;
       }
     }
     if(key)attributes.push([key,key==='index'?words:new Float32Array(buffer,offset,n*count),n]);

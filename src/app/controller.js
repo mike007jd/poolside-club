@@ -7,7 +7,7 @@
 //   ui       src/ui 的 createUI()：show(layer, node, again)、toast(text, opts)；again 为真表示同一个界面换了数据重画
 //   screens  src/ui 的界面函数：renderLobby、renderHud、updateHud、hudFeedback、renderPause…
 //            可选 updateLobby(node,d)、updateTopup(node,d)、updateLoading(node,d)、updateTaskClock(node,d)：就地更新，返回 false 表示做不到
-//   view     {prepare(venue, swim)}：按需加载，返回 Promise，已就绪时返回空
+//   view     {prepare(venue, swim, entering)}：按需加载，返回 Promise，已就绪时返回空
 //   sound    {play(key, gain)}
 //   host     {now(), thumb(venueId), vibrate(type), canVibrate, version, suspended(), player() → {name, avatar} 或 null}
 //
@@ -186,7 +186,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(s.fitting?.locker&&!panels.some(p=>p.id==='locker'))fitting.clear();
     // 广告播放中各个点位都答「正忙」，这时重画会把试游、双倍这些入口闪成不可用：等它结束（结束时必有一次刷新）。
     if(club.busy)return;
-    if(base==='lobby'&&!top())drawLobby();
+    if(base==='lobby'&&!top()&&!loading)drawLobby();
     const p=top(),q=pops[0];
     if(p)put('panel',...PANELS[p.id](p));else put('panel');
     if(q)put('pop',q.screen,dataOf(q));
@@ -249,7 +249,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   // 还没选过手型：进了大厅、面前没有别的面板和弹窗时才请玩家选。结算和升级奖励排在它前面，一样一样来。
   function firstRun(){
-    if(!preview&&base==='lobby'&&!club.hand&&!panels.length&&!pops.length&&!loading)open('swimmer',{first:true,selected:'female',nail:''});
+    if(preview||base!=='lobby'||club.hand||panels.length||pops.length||loading)return;
+    const {selected='female',nail=''}=host.choice||{};
+    if(host.choice)view.preselect?.(selected);
+    open('swimmer',{first:true,selected,nail});
   }
   function settle(){
     levelUp();firstRun();
@@ -327,7 +330,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     }
     (function next(){
       while(list.length){
-        const [v,swim]=list[0],work=view.prepare&&view.prepare(v,swim);
+        const [v,swim]=list[0],entering=list[1]?.[1]===true;
+        const work=view.prepare?.(v,swim,entering);
         if(work){
           const fresh=!loading,at=now();
           if(fresh){

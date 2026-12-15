@@ -1488,11 +1488,13 @@ async function testBundle(){
   assert(state.distance>0);
   stage.install(()=>{throw Error('duplicate install');});
   assert(stage.pause()&&stage.switchStroke()&&stage.dive()&&state.scull);
-  const html=require('./tools/page.cjs').page({title:'晴湾泳社',playtest:false,js:release.js,css:release.css,
+  const html=require('./tools/page.cjs').page({title:'晴湾泳社',playtest:false,js:release.js,opening:release.opening,css:release.css,
     assets:Object.fromEntries(VENUES.map(v=>['tile_'+v.id,{url:v.id+'.webp'}]))});
   assert(html.includes('ui/img/swimmer-male.webp')&&!html.includes('ui/img/bay')&&!html.includes('url(img/')&&!html.includes('<script src='));
   assert(!release.css.includes('img/bay.webp')&&!release.css.includes('img/pick-'));
   assert.equal(html.match(/<\/script>/g).length,3);
+  assert(release.opening.includes('PoolShell.opening(')&&!release.opening.includes('reportScene'));
+  assert(html.indexOf('PoolShell.opening(')<html.lastIndexOf('<script>'));
   assert.deepStrictEqual(B.forbidden(html),[]);
   const sampleManifest={hands:{size:10719,mesh:{layout:[['ns',3,14]]}},sunset:{url:'assets/海湾.webp',size:37}};
   const sheet=require('./tools/page.cjs').stylesheet(release.css,sampleManifest);
@@ -1810,7 +1812,8 @@ async function testAdHost(){
   }
 }
 function testTapHost(){
-  const {vibrate,readCapsule,isTapHost}=require('./src/platform/tap.js');
+  const {vibrate}=require('./src/platform/tap.js');
+  const {readCapsule,isTapHost}=require('./src/platform/environment.js');
   const calls=[];
   assert(!vibrate({})&&vibrate({tap:{vibrateShort:o=>{calls.push(o.type);return Promise.reject(Error('style is not support'));}}},'medium'));
   assert(!vibrate({tap:{vibrateShort(){throw Error('x');}}})&&calls[0]==='medium');
@@ -2729,6 +2732,25 @@ async function testLoading(){
     const club=createClub({now:c.now,load:()=>({v:SAVE,hand:'male'})});
     const t=visit(club,{view,screens,host:{suspended:()=>state.suspended}});
     return {t,club,jobs,state};
+  }
+  // Adopt a choice made while the controller was downloading. The hidden lobby
+  // should only be constructed if the player actually cancels the quick race.
+  {
+    const choice={selected:'male',nail:'nail_nude'},club=createClub(),calls=[];
+    let picked,done;
+    const t=visit(club,{host:{choice},view:{
+      preselect(id){picked=id;},
+      prepare(v,swim,entering){calls.push([v.id,swim,entering]);return new Promise(r=>done=r);}
+    }});
+    assert.equal(picked,'male');
+    assert.equal(t.layer('panel').d.nail,choice.nail);
+    t.press('first-swim');
+    assert.deepStrictEqual(calls,[['sunset',false,true]]);
+    assert.equal(club.hand,'male');
+    assert(!t.layer('base')&&!club.active);
+    t.press('cancel-load');done();await settle();
+    assert.equal(t.layer('base').screen,'renderLobby');
+    assert(!club.active);
   }
   // Tapping "enter" twice while loading admits once, and the ticket goes only when the pool is ready.
   let {t,club,jobs,state}=setup();

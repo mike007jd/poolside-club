@@ -67,7 +67,7 @@ module.exports=async function verify(){
   cancelCompile();
   await restoring();
   const {js}=await script("module.exports=require('./platform/pool.js');",{globalName:'pool'});
-  for(const mode of ['world','hands','crossing','late','mineral']){
+  for(const mode of ['world','hands','crossing','late','mineral','entry']){
     const calls={},marks=[],disposed=[],frames=[],planned=[];
     let textures,release,world;
     const gear=new Set();
@@ -94,11 +94,24 @@ module.exports=async function verify(){
       calls[key]=(calls[key]||0)+1;
       if(mode==='hands'&&key==='hands_female'&&calls[key]===1)throw Error('interrupted');
       if(mode==='mineral'&&(key==='mineral'||key==='bay')&&calls[key]===1)throw Error('offline');
-      if(mode==='crossing'&&key==='low_loggia')await pending;
+      if((mode==='crossing'||mode==='entry')&&key==='low_loggia')await pending;
       return key;
     }
     const ledger={};
     const view=createPool({club:{hand:'female',ledger},assets:{blob:data,mesh:data,bytes:data},install(){}});
+    if(mode==='entry'){
+      const room=view.open(BAY),entry=view.prepare(BAY,false,true);
+      await new Promise(r=>setImmediate(r));
+      assert.equal(calls.hands_female,1);
+      assert.equal(calls.hands,undefined);
+      assert.equal(calls.low_palazzo,1);
+      assert.equal(calls.low_light_sunset,1);
+      assert(!calls.palazzo&&!calls.light_sunset);
+      release();
+      await Promise.all([room,entry]);
+      await view.prepare(BAY,true);
+      assert.equal(calls.hands_female,1);
+    }
     if(mode==='world'){
       await assert.rejects(view.open(BAY),/PoolWorld/);
       win.PoolWorld=runtime;
@@ -118,10 +131,10 @@ module.exports=async function verify(){
       view.destroy();
       continue;
     }
-    for(const key of ['wave','finish','loggia','bay','pores','dermis','mineral']){
+    for(const key of ['wave','finish','loggia','bay','pores','dermis','mineral','palazzo','light_sunset']){
       assert.equal(textures[key].image.key,key);
       assert.equal(calls[key],1,key);
-      const low=key!=='mineral'&&(!['loggia','bay'].includes(key)||mode!=='late');
+      const low=key!=='mineral'&&(!['loggia','bay','light_sunset'].includes(key)||mode!=='late');
       assert.equal(calls['low_'+key]||0,+low,key);
       assert.equal(disposed.includes('low_'+key),low,key);
     }

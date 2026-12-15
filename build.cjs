@@ -102,7 +102,7 @@ async function main(){
   sizes['界面图片']=sizes['界面图片']||0;
 
   const title=playtest?'晴湾泳社 · 试玩':dev?'晴湾泳社 · 开发':'晴湾泳社';
-  const html=page({title,playtest,assets:manifest,css:out.css,js:out.js});
+  const html=page({title,playtest,assets:manifest,css:out.css,opening:out.opening,js:out.js});
   write('index.html',html,'index.html');
 
   // 再查一遍写出的全部文本文件。

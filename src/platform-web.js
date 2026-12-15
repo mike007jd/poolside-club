@@ -1,10 +1,10 @@
 'use strict';
 const {createPool}=require('./platform/pool.js');
 const {createBudget}=require('./platform/quality.js');
-const {createSwimKeys,keyboardDefault}=require('./platform/swim-keys.js');
+const {createSwimKeys}=require('./platform/swim-keys.js');
+const {keyboardDefault,readCapsule}=require('./platform/environment.js');
 const {createStage}=require('./stage.js');
 const {createApp}=require('./app/controller.js');
-const UI=require('./ui/shell.js');
 const {panelLoader}=require('./platform/scripts.js');
 const {VENUES}=require('./venues.js');
 const {createClub}=require('./meta/index.js');
@@ -16,16 +16,16 @@ const {createCompetitionHost}=require('./platform/competition.js');
 const {shortcuts,listenApp}=require('./platform/native.js');
 const {saveJpeg,canSave}=require('./platform/export.js');
 const {createPhotos}=require('./platform/photos.js');
-const {vibrate,canVibrate,readCapsule,createPlayer}=require('./platform/tap.js');
+const {vibrate,canVibrate,createPlayer}=require('./platform/tap.js');
 
 const {audioBank}=require('./platform/sound.js');
 
-async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemplate,world,panels,report=false}={}){
+async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemplate,world,panels,UI,early,report=false}={}){
   const welcome=document.getElementById('launch'),screen=document.createElement('canvas');
   screen.id='drift';
   screen.setAttribute('aria-label','晴湾泳社，横屏左右滑动选馆。入水后左右轻点或双手下划，也可按 A、D 划水，W 蹬壁，Esc 暂停。');
   // 界面层（src/ui）是盖在画布上的 DOM：除了可点的元素和面板，其余部分 pointer-events:none，指针直接落到画布。
-  const root=document.createElement('div');
+  const root=early?.ui.root||document.createElement('div');
   root.id='ui';
   // own：广告弹出后玩家又点到了游戏自己的画面（画布或界面），见 platform/ads.js 的兜底。
   const analytics=createAnalytics(window.tap,report);
@@ -52,7 +52,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
   const player=createPlayer(window,()=>{if(app)app.refresh();});
   const library=panelLoader(panels,screens,()=>{if(!off)app.refresh();});
-  const ui=UI.createUI(root,(act,arg,element)=>{
+  function action(act,arg,element){
     if(off||hidden())return;
     if(lost){
       if(act==='restart-graphics'&&!club.busy)window.location.reload();
@@ -67,12 +67,14 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     player.dismiss();
     app.act(act,arg);
     if(game.s.stage!=='swim')keys.clear();
-  },observeOffers);
+  }
+  const ui=early?.ui||UI.createUI(root,action,observeOffers);
+  const opening=early?.connect(action,observeOffers);
   const assetUrl=prefix=>id=>{try{return assets.url(prefix+id);}catch(_){return '';}};
   const competition=createCompetitionHost(window,{leaderboards,shareTemplate});
   const photos=preview?null:createPhotos(window,playtest);
   const app=createApp({club,game,ui,screens,view:render,sound,host:{
-    library,event:analytics.event,photos,archive,shortcuts:preview?null:shortcuts(window),
+    choice:early?.choice,library,event:analytics.event,photos,archive,shortcuts:preview?null:shortcuts(window),
     canSave:canSave(window),
     saveReport:async report=>saveJpeg(window,await render.poster(report),'晴湾泳社-'+report.title+'-'+report.date+'.jpg'),
     thumb:assetUrl('thumb_'),tile:assetUrl('tile_'),card:assetUrl('card_'),competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
@@ -201,7 +203,11 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   // 不拦默认行为、不捕获，按钮的 click 和列表的滚动照常；落在画布上的才是划水和大厅里的滑动换馆。
   // 浏览器只给第一根手指合成 click：一只手按在水里时用另一只手点暂停，click 不会来，这里替它补上。
   const uiPointers=new Map();
-  let interacted=false;
+  let interacted=!!opening?.firstInput;
+  if(interacted){
+    performance.mark('pool:firstInput',{startTime:opening.firstInput});
+    analytics.event('load',{stage:'firstInput',ms:Math.round(opening.firstInput)});
+  }
   const button=el=>el&&el.closest?el.closest('[data-act]'):null;
   function dispatch(e){
     if(off||paused)return;
@@ -309,8 +315,9 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   if(preview)await render.open(initial);
   if(off)return;
   screen.style.opacity='0';
-  welcome.after(screen,root);
-  if(game.s.ambient&&!preview)sound.warm(['plip','coins','award']);
+  welcome.after(screen);
+  if(!root.isConnected)screen.after(root);
+  if(game.s.ambient&&!preview)sound.warm(openingScreen==='new'?['plip']:['plip','coins','award']);
   resize();
   if(preview)paint();
   if(!paused)raf=window.requestAnimationFrame(tick);
@@ -339,6 +346,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   if(!preview)listeners.push(listenApp(window.tap,competition.invitations(app.invited),away=>{
     hostHidden=away;visibility();
   }));
+  if(openingScreen==='new'&&opening?.pending&&!hidden())app.act(...opening.pending);
   Promise.resolve(window.poolArtReady).then(async()=>{
     await nextFrame();await nextFrame();
     // A WebView can run two animation callbacks before the first compositor presentation.
@@ -350,7 +358,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   await nextFrame();await nextFrame();
   if(off)return;
   if(!preview){
-    if(club.hand)library();
+    if(openingScreen!=='new')library();
     try{
       await render.open(initial);
       if(off)return;

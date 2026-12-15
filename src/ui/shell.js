@@ -161,6 +161,8 @@ export function createUI(root,emit=()=>{},changed){
      */
     show(layer,node,again=false){
       const host=layers[layer],old=host.firstElementChild;
+      // The controller can arrive between pointerdown and click on the streamed selection.
+      if(old?.classList.contains('welcome')&&node?.isEqualNode(old))return;
       if(armed&&host.contains(armed))armed=null;
       const keep=again&&old?[...old.querySelectorAll('.scroll')].map(s=>[s.scrollTop,s.dataset.key,s.scrollLeft]):[];
       const focus=again&&old?.contains(document.activeElement)&&document.activeElement.matches(':focus-visible')?document.activeElement.dataset:null;

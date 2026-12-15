@@ -2,6 +2,7 @@
 const {storageKey,VERSION}=require('../meta/profile.js');
 const {hash}=require('../meta/calendar.js');
 const {request}=require('./native.js');
+const {canArchive}=require('./environment.js');
 const NAME='poolside_club_v'+VERSION;
 const SIZE_LIMIT=1024*1024;
 
@@ -51,7 +52,7 @@ const conflict=()=>problem('云端进度已变化，请重新核对',true);
 // The bridge is never called on launch. Only read the player's one matching slot.
 // Upload and restore both re-check the file id after the confirmation screen.
 function createArchive(tap,device){
-  if(!tap?.env?.USER_DATA_PATH||typeof tap.getCloudSaveManager!=='function'||typeof tap.getFileSystemManager!=='function')return null;
+  if(!canArchive(tap))return null;
   let manager,fs,busy=false,last=-Infinity;
   async function list(){
     manager??=tap.getCloudSaveManager();

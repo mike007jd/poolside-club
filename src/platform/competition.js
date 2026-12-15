@@ -1,6 +1,7 @@
 'use strict';
 // TapTap H5. Only public boards are used. No friend, avatar or profile permission is required.
-const {cleanName,cleanAvatar,isTapHost}=require('./tap.js');
+const {cleanName,cleanAvatar}=require('./tap.js');
+const {isTapHost}=require('./environment.js');
 const {request:bridgeRequest}=require('./native.js');
 const {BOARDS,EVENTS,targetFor}=require('../race.js');
 const {dayOf,weekOf}=require('../meta/calendar.js');

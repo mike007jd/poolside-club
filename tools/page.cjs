@@ -47,14 +47,16 @@ function stylesheet(css,assets={}){
 function opening(key,version,avatars,defaults,places,venues){
   let saved;
   const venue=new URLSearchParams(location.search).get('venue');
-  if(!venues.includes(venue))try{saved=JSON.parse(localStorage.getItem(key));}catch(_){}
+  const preview=venues.includes(venue);
+  if(!preview)try{saved=JSON.parse(localStorage.getItem(key));}catch(_){}
+  window.poolFirstVisit=!preview&&!saved;
   const images=[];
   if(saved?.v===version&&(saved.hand==='male'||saved.hand==='female')){
     if(!saved.active){
       const avatar=avatars.includes(saved.avatar)?saved.avatar:defaults[saved.hand];
       images.push('ui/img/avatar/'+avatar+'.webp','ui/img/lobby-coin.webp','ui/img/lobby-ticket.webp',...places);
     }
-  }else images.push('ui/img/swimmer-male.webp','ui/img/swimmer-female.webp','ui/img/title.webp');
+  }else if(!preview)images.push('ui/img/swimmer-male.webp','ui/img/swimmer-female.webp','ui/img/title.webp');
   // A missing or stalled optional portrait should not disable the app, reportScene or analytics.
   window.poolArtReady=Promise.all(images.map(src=>new Promise(done=>{
     let settled=false;
@@ -72,7 +74,7 @@ function opening(key,version,avatars,defaults,places,venues){
     document.body.appendChild(retry);
   };
 }
-function page({title,playtest,assets,css,js}){
+function page({title,playtest,assets,css,opening:menu,js}){
   const setup=[storageKey(playtest),VERSION,AVATARS.map(a=>a.id),BY_HAND,VENUES.map(v=>assets['tile_'+v.id].url),VENUES.map(v=>v.id)];
   // One navigation request carries the functioning menus. Nothing in this page depends on Three.
   return `<!DOCTYPE html>
@@ -91,7 +93,8 @@ canvas:active{cursor:grabbing}
 <body><div id="launch"></div>
 <!-- Materials (CC0) https://polyhaven.com/a/marble_01 https://polyhaven.com/a/teak_veneer https://polyhaven.com/a/cliff_side https://polyhaven.com/a/rock_face_04 https://polyhaven.com/a/marble_cliff_04 -->
 <!-- Audio created with Stable Audio 3 on ggpc. Powered by Stability AI. -->
-<script>${stylesheet(css,assets)}</script>
+<script>${stylesheet(css,assets)}
+${menu.replace(/<\/script/gi,'<\\/script')}</script>
 <script>${js.replace(/<\/script/gi,'<\\/script')}</script>
 </body></html>
 `;
