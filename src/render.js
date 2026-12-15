@@ -48,6 +48,12 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
   for(const group of Object.values(views))for(const [layer,id] of Object.entries(group)){
     const tex=textures[id];
     tex.flipY=false;
+    if(layer==='indirectMap'){
+      // Chart gutters are for bilinear filtering at level zero only.
+      tex.format=id==='light_rain'?T.RGFormat:T.RedFormat;
+      tex.generateMipmaps=false;tex.minFilter=T.LinearFilter;
+      continue;
+    }
     // Weight the colour of leaves by coverage through the mip chain.
     if(layer==='plantMap'||layer==='pinnaMap'||layer==='fernMap')tex.premultiplyAlpha=true;
     if(layer!=='outlook')tex.anisotropy=4;

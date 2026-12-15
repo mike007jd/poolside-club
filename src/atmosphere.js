@@ -178,6 +178,7 @@ const steel=`
         c+=vec3(.38,.183,.036)*(1.-smoothstep(.015,.029,abs(d-3.107)));
       }
     }
+    if(L.x>0.)c*=clamp(1.34*texture2D(indirectMap,L).r-.10,.26,1.1);
     return mix(c,vec3(.011,.079,.107),1.-exp(-dist*.009));
 `;
 const ice=`
@@ -289,6 +290,7 @@ const ice=`
       c+=vec3(.041,.016,.003)*exp(-2.31*abs(p.y-1.65))*timber;
       c+=vec3(.015,.028,.048)*up;
     }
+    if(L.x>0.)c*=clamp(1.33*texture2D(indirectMap,L).r-.09,.32,1.08);
     float fog=1.-exp(-.0031*dist-.006*dist*exp(-max(.0,p.y)*.64));
     return mix(c,air,fog);
 `;
@@ -399,6 +401,7 @@ const sandstone=`
     c+=vec3(.119,.094,.028)*pow(sat(dot(-v,sun)),4.)*(.4+.6*tc.x);
   }
   vec3 light=vec3(1.81,1.067,.581)*sunlit*(.86*nl+.26*up+.054);
+  if(L.x>0.)ao*=clamp(1.29*texture2D(indirectMap,L).r-.06,.3,1.07);
   c*=ao*(vec3(.39,.277,.257)*(.51+.42*nl+.48*up)+light);
   c+=vec3(1.54,.533,.089)*lamp;
   if(k==43.||k==65.){

@@ -3,6 +3,31 @@ const assert=require('node:assert/strict'),vm=require('node:vm');
 const {script}=require('../tools/bundle.cjs');
 const {BAY,GARDEN,BATHS,STATION,LAKE,CANYON,REEF}=require('../src/venues.js');
 
+// A cancelled precompile can still be owned by the browser's linker.
+function cancelCompile(){
+  const {createDevice}=require('../src/device.js');
+  const extension={COMPLETION_STATUS_KHR:0x91B1},deleted=[];
+  let complete=false,release;
+  const gl=new Proxy({
+    getExtension:name=>name==='KHR_parallel_shader_compile'?extension:null,
+    createProgram:()=>({}),isContextLost:()=>false,
+    getProgramParameter(handle,key){
+      assert.equal(key,extension.COMPLETION_STATUS_KHR);
+      return complete;
+    },
+    deleteProgram:program=>deleted.push(program)
+  },{get:(obj,key)=>obj[key]??(()=>{})});
+  const device=createDevice({Vector3:class{}},{getContext:()=>gl});
+  const material={addEventListener(_,fn){release=fn;},removeEventListener(){}};
+  device.compile(material);release();device.beginFrame();
+  assert.equal(deleted.length,0);
+  complete=true;device.beginFrame();device.beginFrame();
+  assert.equal(deleted.length,1);
+  device.compile(material);release();device.reset();device.beginFrame();
+  assert.equal(deleted.length,1,'restoration discards pending handles from the old context');
+  device.dispose();
+}
+
 // A late context restore must neither revive a departed venue nor
 // overwrite a larger image that arrived while the decode was running.
 async function restoring(){
@@ -39,6 +64,7 @@ async function restoring(){
 
 // Real pool loader with an isolated browser surface. No GPU or network needed.
 module.exports=async function verify(){
+  cancelCompile();
   await restoring();
   const {js}=await script("module.exports=require('./platform/pool.js');",{globalName:'pool'});
   for(const mode of ['world','hands','crossing','late','mineral']){
@@ -112,14 +138,15 @@ module.exports=async function verify(){
     assert(view.draw({venue:BAY}));
     assert.deepEqual(frames,[[844,390,2,1200000],'paint',[844,390,2,720000],'paint','paint']);
     // Do not make anyone download the reef for the opening pool.
-    const reefMaps=['seafan','canopy','fern','islets','headstone','whale','plaster','tradecloud'];
+    const reefMaps=['seafan','canopy','fern','islets','headstone','whale','plaster','tradecloud','light_reef'];
     for(const key of reefMaps)assert.equal(calls[key],undefined);
     assert.equal(calls.island,undefined);
     await Promise.all([view.prepare(REEF,false),view.prepare(REEF,false)]);
     // The old frame can still be presented while the next venue is ready.
     assert(view.draw({venue:BAY}));
-    assert(!disposed.includes('loggia'));
+    assert(!disposed.includes('loggia')&&!disposed.includes('light_sunset'));
     assert(view.draw({venue:REEF}));
+    assert.equal(textures.light_sunset.image,null);
     assert(disposed.includes('loggia')&&!disposed.includes('yachts'));
     assert.equal(world(BAY),undefined);
     assert.equal(calls.island,1);
@@ -157,6 +184,8 @@ module.exports=async function verify(){
       ]){
         await view.prepare(v,false);
         assert(view.draw({venue:v}));
+        const lights=Object.keys(textures).filter(k=>k.startsWith('light_')&&textures[k].image);
+        assert.deepEqual(lights,['light_'+v.id]);
         for(const map of ['palazzo','lido','pinna','pelagic','acer','inkstone','sprig']){
           assert.equal(!!textures[map].image,expected.includes(map),v.id+' '+map);
         }

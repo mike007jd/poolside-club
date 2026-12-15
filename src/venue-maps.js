@@ -11,5 +11,6 @@ const views={
   canyon:{cladding:'palazzo',pinnaMap:'pinna'},
   reef:{plantMap:'canopy',pinnaMap:'pinna',fernMap:'fern'}
 };
+for(const id in views)views[id].indirectMap='light_'+id;
 const layers=[...new Set(Object.values(views).flatMap(Object.keys))];
 module.exports={views,layers};

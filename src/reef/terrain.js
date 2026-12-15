@@ -53,7 +53,7 @@ function footing(surface,crag,r,a,across,along){
 
 // Keep landmarks in separate batches so the renderer can skip the ones behind the swimmer.
 function* land(T){
-  const b=builder(T),{surface}=b,random=sequence(1939460851);
+  const b=builder(T,require('../lightmap.js').charts('reef')),{surface}=b,random=sequence(1939460851);
   const leaves=sequence(45761);
   function scrub(p,h,w,light=.9){
     const spread=.9+.2*leaves();

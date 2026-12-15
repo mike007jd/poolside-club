@@ -36,13 +36,16 @@ function waterline(geo){
 // and its three waterline ranges. No index data changes while swimming.
 function batch(T,parts,vertices,material){
   const g=new T.BufferGeometry(),patches=[];
-  for(const name of Object.keys(parts[0].geo.attributes)){
-    const a=parts[0].geo.attributes[name];
+  // Only static architecture has a light chart. In a mixed batch the
+  // uncharted coral patches keep the zero coordinates.
+  const layout=parts.find(p=>p.geo.attributes.bakeUV)||parts[0];
+  for(const [name,a] of Object.entries(layout.geo.attributes)){
     const data=new a.array.constructor(vertices*a.itemSize);
     let off=0;
     for(const {geo} of parts){
-      const input=geo.attributes[name].array;
-      data.set(input,off);off+=input.length;
+      const input=geo.attributes[name];
+      if(input)data.set(input.array,off);
+      off+=geo.attributes.position.count*a.itemSize;
     }
     g.setAttribute(name,new T.BufferAttribute(data,a.itemSize,a.normalized));
   }

@@ -3,8 +3,10 @@
 // each arch, spruce and layer of rock costs only its parameters in the package.
 const {sin,cos,PI,abs,pow}=Math,TAU=2*PI,R=100/TAU;
 const {palm}=require('./palm.js');
+const {charts}=require('./lightmap.js');
 const {spruceTree,lakeshore,waterfront}=require('./lakeshore.js');
 function landscape(T,v,ridges){
+  const light=charts(v.id);
   const geo=new T.BufferGeometry(),xyz=[],uv=[],kind=[],index=[],paths=[];
   let seed=48547;
   const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
@@ -15,6 +17,7 @@ function landscape(T,v,ridges){
       xyz.push(pt[0],pt[1],pt[2]);kind.push(k);uv.push(pt[3]??u*scaleX,pt[4]??w*scaleY);
       if(x&&y)index.push(a-m-2,a-m-1,a,a-m-2,a,a-1);
     }
+    light.add(k,xyz,first,m,n);
   }
   function block(k,x,y,z,w,h,d){
     for(const side of [-1,1]){
@@ -422,6 +425,7 @@ function landscape(T,v,ridges){
   geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   const bake=new Float32Array(kind.length*2);
+  light.write(bake);
   for(const [i,x,z] of paths){bake[2*i]=x;bake[2*i+1]=z;}
   geo.setAttribute('bakeUV',new T.Float32BufferAttribute(bake,2));
   geo.setAttribute('kind',new T.BufferAttribute(Uint8Array.from(kind),1));

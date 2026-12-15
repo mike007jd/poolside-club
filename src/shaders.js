@@ -508,8 +508,6 @@ const architecture=venue=>venue.id==='aurora'?'c=finishRoom(p,n,V,R,k,dist);':`
         float fibre=clamp(.93+4.26*(wood.r-.51),.44,1.54);
         c*=vec3(1.05,.91,.72)*fibre*(.62+.38*smoothstep(.32,.81,p.y));
       }
-      float lamp=exp(-1.81*length(vec3(abs(p.x)-3.69,p.y-2.39,abs(p.z+.543)-2.86)));
-      c+=vec3(.49,.213,.054)*lamp;
       c+=vec3(.012,.018,.023)*wet*pow(1.-facing,2.);
     }else if(baths>.5){
       // Concave grooves on the 32-flute shafts. Filter the shadow
@@ -535,7 +533,9 @@ const architecture=venue=>venue.id==='aurora'?'c=finishRoom(p,n,V,R,k,dist);':`
       if(k==23.)c=c*vec3(.69,.84,1.02)+vec3(.007,.015,.025);
       c+=vec3(.025,.021,.016)*(.52+.48*sat(n.y));
     }
-    ${venue.id==='rain'?halls.rain:venue.id==='baths'?halls.tiles:halls.bay}
+    ${venue.id==='rain'?halls.rain:`
+    c*=clamp(.32+.82*texture2D(indirectMap,L).r,.41,1.06);
+    ${venue.id==='baths'?halls.tiles:halls.bay}`}
   }else if(k==5.) c=vec3(.024,.017,.01);
   else if(k==6.) c=vec3(5.7,3.33,1.47);
   else if(k==24.){
@@ -581,7 +581,7 @@ function roomMaterials(venue){
 }
 const roomFrag=(scan,venue)=>root+roomFlags(venue)+lightFrame+`
 uniform sampler2D bounce,mineral,rockMap,summits,firMap,cabins;
-uniform sampler2D plantMap,cladding;
+uniform sampler2D plantMap,cladding,indirectMap;
 uniform float mirror;
 
 varying vec3 P,N;

@@ -41,10 +41,14 @@ const bay=`
     if(p.z>15.)c+=vec3(.82,.382,.129)*exp(-7.2*abs(length(p.xy-vec2(2.8169,2.53))-2.19));
 `;
 const rain=`
+    vec2 irradiance=texture2D(indirectMap,L).rg;
+    float shade=clamp(1.27*irradiance.r-.078,.27,1.055);
+    vec3 paperLight=vec3(.34,.142,.047)*sq(irradiance.g);
     if(k==3.){
       vec3 cedar=blockFace(board*vec2(1.,1.22),vec2(0.,1.));
       float under=smoothstep(.19,1.52,p.y);
       c=c*(.52+cedar*vec3(.99,1.03,1.01))+cedar*vec3(.034,.019,.012)*under;
+      paperLight*=.59+1.12*cedar.r;
     }else if(k==0.){
       vec2 q=vec2(abs(n.x)>.6?p.z:p.x,-p.y);
       vec3 plaster=blockFace(q*.47,vec2(0.));
@@ -59,6 +63,7 @@ const rain=`
       c+=vec3(.043,.059,.066)*gleam;
       if(n.y>.73)c+=pow(1.-facing,2.7)*vec3(.078,.117,.13)*(.41+1.4*gleam);
     }
+    c=c*shade+paperLight;
 `;
 
 const tiles=`

@@ -8,10 +8,11 @@ const plus=([x,y,z],a,b,c)=>[x+a,y+b,z+c];
 function sequence(seed){
   return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
 }
-function builder(T){
+function builder(T,light){
   const xyz=[],tints=[],uv=[],ids=[],index=[];
   // Optional fourth and fifth fields give per-vertex colour and atlas UV.
   function surface(id,color,cols,rows,at){
+    const first=ids.length;
     const c=typeof color==='number'?tone(color):color;
     for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
       const k=ids.length,u=i/cols,v=j/rows,p=at(u,v,i,j),col=p[3]||c;
@@ -20,6 +21,7 @@ function builder(T){
       ids.push(id);
       if(i&&j)index.push(k-cols-2,k-cols-1,k,k-cols-2,k,k-1);
     }
+    light?.add(id,xyz,first,cols,rows);
   }
   function oval(id,color,p,rx,ry,rz,cols=10,rows=6){
     surface(id,color,cols,rows,(u,v)=>{
@@ -61,6 +63,11 @@ function builder(T){
     chart.array=Uint16Array.from(chart.array,x=>Math.round(65535*x));
     normal.normalized=chart.normalized=true;
     part.array=Uint8Array.from(part.array);
+    if(light?.used){
+      const coords=new Uint16Array(ids.length*2);
+      light.write(coords,65535);
+      geo.setAttribute('bakeUV',new T.BufferAttribute(coords,2,true));
+    }
     xyz.length=tints.length=uv.length=ids.length=index.length=0;
     return geo;
   }

@@ -475,6 +475,16 @@ for(const v of VENUES.slice(3).filter(v=>v.id!=='reef')){
     assert(a.count===verts&&a.array.every(Number.isFinite));
   }
   assert(geo.index.array.every(i=>i<verts));
+  const bakedKinds=require('./src/lightmap.js').layouts[v.id][2];
+  let shaded=0;
+  for(let i=0;i<verts;i++){
+    const k=geo.attributes.kind.getX(i);
+    if(!bakedKinds.includes(k))continue;
+    const chart=geo.attributes.bakeUV;
+    assert(chart.getX(i)>0&&chart.getX(i)<1&&chart.getY(i)>0&&chart.getY(i)<1,v.id+' light chart');
+    shaded++;
+  }
+  assert(shaded>0);
   if(!v.loop)verifyApron(v,geo.attributes.position.array,geo.attributes.kind.array,geo.index.array);
   if(v.loop){
     const a=geo.attributes.position,k=geo.attributes.kind;

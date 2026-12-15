@@ -8,6 +8,7 @@ function createDevice(T,canvas){
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
   if(!gl)throw Error('需要 WebGL 2');
   const programs=new Map(),geometries=new Map(),images=new Map(),targets=new Map();
+  const linking=new Set();
   const bound=[],view=frustum(),center=new T.Vector3();
   const frameData=new Float32Array(28);
   let environment;
@@ -15,7 +16,7 @@ function createDevice(T,canvas){
   function reset(){
     current=null;depth=write=blend=fbo=null;active=-1;w=h=0;
     vertexArray=null;
-    bound.length=0;
+    bound.length=0;linking.clear();
     gl.depthFunc(gl.LEQUAL);
     gl.clearColor(0,0,0,0);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
@@ -163,7 +164,22 @@ function createDevice(T,canvas){
     }
     shader(gl.VERTEX_SHADER,mat.vertexShader);shader(gl.FRAGMENT_SHADER,mat.fragmentShader);
     gl.linkProgram(handle);
-    return own(programs,mat,{handle,ready:false},p=>{gl.deleteProgram(p.handle);if(current===p)current=null;});
+    return own(programs,mat,{handle,ready:false},p=>{
+      // A quick venue switch can cancel a precompile. ANGLE may still
+      // query the program asynchronously until the link finishes.
+      if(!p.ready&&parallel&&!gl.isContextLost())linking.add(p.handle);
+      else gl.deleteProgram(p.handle);
+      if(current===p)current=null;
+    });
+  }
+  function beginFrame(){
+    frame++;
+    if(!linking.size)return;
+    for(const handle of linking){
+      if(!gl.getProgramParameter(handle,parallel.COMPLETION_STATUS_KHR))continue;
+      gl.deleteProgram(handle);
+      linking.delete(handle);
+    }
   }
   // Unit numbers are shared across all programs. No single stage needs
   // all of them at once. Keep static maps bound when switching passes.
@@ -171,7 +187,7 @@ function createDevice(T,canvas){
     glow:7,halation:8,underlay:9,handDepth:10,pores:11,albedo:12,mineral:13,
     rockMap:14,bounce:15,finishMap:16,stoneMap:17,teakMap:18,dermis:19,
     firMap:20,summits:21,cabins:22,fanMap:23,plantMap:24,islets:25,yachts:26,
-    plaster:27,whaleSkin:28,koiSkin:29,source:30,
+    plaster:27,whaleSkin:28,koiSkin:29,source:30,indirectMap:31,
     // Palms and ferns reuse the alpine slots. The island has dedicated
     // cliff and tower maps in the two building slots.
     pinnaMap:20,fernMap:21,outlook:25,cladding:27};
@@ -379,11 +395,13 @@ function createDevice(T,canvas){
   }
   function dispose(){
     for(const cache of [geometries,programs,targets,images])for(const key of cache.keys())key.dispose();
+    for(const handle of linking)gl.deleteProgram(handle);
+    linking.clear();
     gl.deleteBuffer(environment);gl.deleteTexture(fallback);
   }
   const api={domElement:canvas,setView,setRenderTarget,clear,copy,render,fullscreen,compile,dispose,reset,
     get frame(){return frame;},
-    beginFrame(){frame++;},setSize(x,y){canvas.width=x;canvas.height=y;w=h=0;}};
+    beginFrame,setSize(x,y){canvas.width=x;canvas.height=y;w=h=0;}};
   reset();
   return api;
 }

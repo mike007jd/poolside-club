@@ -33,9 +33,13 @@ function inspect(T){
   }
   let horizon=0,station=0,trunks=0,fronds=0;
   for(const patch of land(T)){
-    const {part,position,color}=patch.attributes;
+    const {part,position,color,bakeUV}=patch.attributes;
     for(let i=0;i<part.count;i++){
       const k=part.getX(i),x=position.getX(i),z=position.getZ(i);
+      if(k===24||k===15){
+        assert(bakeUV?.normalized&&bakeUV.count===position.count);
+        assert(bakeUV.array[2*i]>0&&bakeUV.array[2*i+1]>0,'tower and boathouse light charts');
+      }
       if(k===68){
         trunks++;
         assert(Math.hypot(x,z)<R-9,'palm trunks should stay inland');

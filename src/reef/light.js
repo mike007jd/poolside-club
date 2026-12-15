@@ -5,7 +5,8 @@ const palms=require('../palm.js');
 const vertex=`
 precision highp float;
 attribute vec3 position, normal, color;
-attribute vec2 uv;
+attribute vec2 uv,bakeUV;
+varying vec2 chart;
 attribute float part;
 uniform mat4 projectionMatrix,viewMatrix,modelMatrix;
 uniform vec3 eye;
@@ -36,7 +37,7 @@ void main(){
     p.y+=.061*sin(t)+.018*offset*cos(t);
   }
   P=(modelMatrix*vec4(p,1.)).xyz;N=mat3(modelMatrix)*normal;
-  Q=p;C=color;Tex=uv;K=part;
+  Q=p;C=color;Tex=uv;K=part;chart=bakeUV;
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`;
 
@@ -66,6 +67,8 @@ void main(){
 const fragment=tide.lighthouse+`
 uniform float mirror;
 uniform sampler2D mineral,fanMap,plantMap,fernMap,rockMap,islets,yachts,plaster;
+uniform sampler2D indirectMap;
+varying vec2 chart;
 ${palms.fronds}
 uniform vec4 reefShade;
 varying vec3 P,N,C,Q;
@@ -332,7 +335,8 @@ void main(){
       shade+=w*smoothstep(.063,.223,height-Q.y);
     }
   }
-  vec3 c=surface*ao*((.56-.18*shade)*amb+vec3(1.08,.99,.84)*facing*(1.-.94*shade));
+  float bounce=chart.x>0.?clamp(1.39*texture2D(indirectMap,chart).r-.16,.24,1.08):1.;
+  vec3 c=surface*ao*((.56-.18*shade)*amb*bounce+vec3(1.08,.99,.84)*facing*(1.-.94*shade));
   if(P.y<0.){
     vec2 ca=coord*.34;
     float below=reefShade.y-P.y;
