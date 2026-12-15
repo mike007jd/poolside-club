@@ -60,7 +60,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   // Resolve an ad, a receipt and a possible level-up as one audible transaction.
   let prizeSound=null;
   const chime=(gain=.78,key='coins')=>{prizeSound={key,gain};};
-  const taps=new Set(['open','calendar','quarter','feature','standings','close','pick','nail','style','tab','venue','event','goal','toggle','quality','pause','resume','rewards','skip-lesson','confirm-swimmer','rival','scope']);
+  const taps=new Set(['open','calendar','quarter','feature','standings','close','pick','nail','style','tab','venue','event','goal','toggle','quality','pause','resume','rewards','skip-lesson','confirm-swimmer','rival','scope','slot','preview','avatar','zoom']);
   function click(name){
     if(s.ambient&&taps.has(name))sound.play?.('plip',.52,name==='close'||name==='pause'?.86:1.06);
   }
@@ -119,7 +119,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const logbook=journalPanel({club,open,close,top,scenic,host,claimOrDouble,refresh,record});
   const letters=letterPanel({club,top,open,close,join,record,image,claimOrDouble});
   const archive=archivePanel({cloud:host.archive,club,top,open,close,pop,refresh,say});
-  const fitting=createFitting({s,club,view,top,open,close,ready,record});
+  const fitting=createFitting({s,club,view,top,open,close,ready,record,motion:screens.motion});
   const submit=()=>network?.submit?.(club.standings(),club.today);
   const desk=operations({club,open,close,top,ad,say,buzz,chime,record,ranking,submit,scenic,now,race:startRace,
     award:r=>pop('renderReward',{...M.gearPop(club,r.items[0]),title:'开业礼',rewards:M.rewards(club,{coins:r.coins})},
@@ -173,7 +173,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     avatar:()=>['renderAvatar',M.avatar(club,{photo:photo()})],
     settings:()=>['renderSettings',{teach:!preview,...M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''}),links:archive.links(shortcuts?.links())}],
     shop:p=>['renderWardrobe',M.wardrobe(club,{mode:'shop',slot:p.slot,selected:p.selected})],
-    locker:p=>['renderWardrobe',M.wardrobe(club,{mode:'locker',slot:p.slot,selected:p.selected})],
+    locker:p=>['renderWardrobe',{...M.wardrobe(club,{mode:'locker',slot:p.slot,selected:p.selected}),zoom:s.fitting?.zoom||1}],
     achievements:p=>['renderAchievements',M.achievements(club,{tab:p.tab})],
     tasks:p=>['renderTasks',M.tasks(club,{tab:p.tab,now:now()})],
     checkin:()=>['renderCheckin',{...M.checkin(club),island:scenic('reef'),desktop:shortcuts?.desktop,progress:club.logbook().due}],
@@ -182,6 +182,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     result:p=>['renderResult',{...p.data,...M.returnGoal(club),rewards:rewards.summary(),goal:club.logbook().today,desk:desk.link(),ready:club.houseReady(),sponsor:club.offer('swim_sponsor')?0:p.data.sponsor}]
   };
   function refresh(){
+    if(s.fitting?.locker&&!panels.some(p=>p.id==='locker'))fitting.clear();
     // 广告播放中各个点位都答「正忙」，这时重画会把试游、双倍这些入口闪成不可用：等它结束（结束时必有一次刷新）。
     if(club.busy)return;
     if(base==='lobby'&&!top())drawLobby();
@@ -200,6 +201,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     }
     panels=panels.filter(p=>p.id!==id);
     panels.push({id,...params});
+    if(id==='locker')fitting.locker(params.slot||'band');
     if(shortcuts&&(id==='checkin'||id==='settings'))shortcuts.probe().then(()=>{if(top()?.id===id)refresh();});
   }
   // 弹窗：on 是它认的动作，处理前先收起；返回 false 表示这次不收（比如广告没看完）。
@@ -1040,7 +1042,22 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       }
     }
   };
-  PANEL.shop=PANEL.locker=PANEL.wardrobe;
+  PANEL.shop=PANEL.wardrobe;
+  PANEL.locker={
+    close,
+    open(arg){
+      if(arg==='swimmer')openPanel(arg);
+      if(arg==='shop')open('shop',{slot:top().slot||'band'},{replace:true});
+    },
+    slot(arg){fitting.locker(arg);},
+    preview(id){fitting.locker(top().slot||'band',id);},
+    zoom(){if(s.fitting?.locker)fitting.controls.zoom();},
+    equip(id){
+      if(s.fitting?.locker&&s.fitting.id===id&&wear(id)){
+        chime(.58,'award');buzz('light');
+      }
+    }
+  };
   const {buy,equip,tryon,wish}=PANEL.wardrobe;
   PANEL.fitting={...fitting.controls,buy,equip,tryon,wish};
   Object.assign(PANEL.business,{voyages:trips.enter,tryon,wish,buy,fund:PANEL.wardrobe.fund,collect:PANEL.club.collect});
@@ -1165,7 +1182,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   return {act,pointer,frame,resumed,handles,invited,refresh:settle,interrupt,
     // 给测试和调试看的只读状态。
     get coversPool(){return !!top()?.first||top()?.id==='print'||top()?.id==='bar';},
-    get shadesPool(){return !!panels.length&&top()?.id!=='camera'&&top()?.id!=='fitting';},
+    get shadesPool(){return !!panels.length&&top()?.id!=='camera'&&top()?.id!=='fitting'&&top()?.id!=='locker';},
     get view(){return {base,panel:top()?top().id:'',panels:panels.map(p=>p.id),pop:pops[0]?pops[0].screen:'',pops:pops.length,
       selected,loading:loading?loading.what:''};}};
 }

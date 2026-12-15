@@ -1,4 +1,4 @@
-/* ============ 4. 商店 / 更衣室 ============ */
+/* ============ 4. 商店 ============ */
 .wardrobe .board-left{gap:.8rem}
 .ggrid{flex:1 1 0;min-width:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(8rem,1fr));grid-auto-rows:min-content;align-content:start;gap:1rem;padding:.2rem .2rem 2.4rem;margin-bottom:-1.4rem;
   -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 3.2rem),rgba(0,0,0,0));mask-image:linear-gradient(180deg,#000 calc(100% - 3.2rem),rgba(0,0,0,0))}
@@ -14,8 +14,6 @@
 .gcard-foot.worn .ic{font-size:1.2rem}
 .gcard:active,.gcard.is-press{transform:scale(.97)}
 .gcard.on{background:var(--face2);box-shadow:inset 0 -.2rem 0 var(--rc),0 0 0 .15rem #fff}
-.gcard-more{background:none;color:var(--tx2);box-shadow:inset 0 0 0 .1rem var(--line)}
-.gcard-more .gcard-art{display:flex;align-items:center;justify-content:center;background:none;font-size:2.8rem;color:var(--tx3)}
 .gcard-art .art-nail{padding:.2rem 0}
 .vtab-nail{flex:none;width:2.1rem;height:2.1rem}
 
@@ -249,3 +247,33 @@
 .reward-receipt{display:flex;align-items:center;gap:.55rem;font-size:1.3rem;color:var(--acc);line-height:1.45}
 .reward-receipt .ic{flex:none}
 .reward-route.with-receipt{gap:1rem}
+
+/* 实景更衣室。中间透出场馆，手势由画布处理。 */
+.mirror{background:linear-gradient(180deg,rgba(3,14,22,.52),transparent 26%,transparent 52%,rgba(3,14,22,.87));text-shadow:var(--ts)}
+.mirror .fit-title{margin:0;font-weight:800}
+.mirror-tools,.mirror-tabs,.mirror-caption,.mirror-row,.mirror-tab,.mirror-worn,.mirror-rail,.mirror-store,.mirror-caption span{display:flex;align-items:center}
+.mirror-tools,.mirror-tabs,.mirror-footer{position:absolute}
+.mirror-tools{top:1.1rem;left:calc(var(--sl) + 6.6rem);gap:.8rem}
+.mirror-tools .btn{min-width:6rem;font-size:1.36rem;background:var(--plate);padding:0 1.2rem;box-shadow:none}
+.mirror-tabs{left:calc(var(--sl) + 1.6rem);top:44%;transform:translateY(-50%);flex-direction:column;gap:.4rem}
+.mirror-tab{gap:.8rem;min-height:4.4rem;width:9.1rem;padding:0 1rem;justify-content:center;font-size:1.45rem;border-radius:.5rem;background:var(--plate2);color:var(--txs)}
+.mirror-tab.on{background:#fff;color:var(--ink);text-shadow:none}
+.mirror-tab .ic,.mirror-tab .vtab-nail{width:2.7rem;height:2.7rem}
+.mirror-footer{bottom:calc(var(--sb) + 1.15rem);left:calc(var(--sl) + 1.6rem);right:calc(var(--sr) + 1.6rem)}
+.mirror-caption{gap:1.8rem;margin-bottom:.65rem}
+.mirror-caption b{font-size:2.1rem}
+.mirror-caption span{gap:.45rem;font-size:1.24rem;color:var(--txs)}
+.mirror-caption .ic{font-size:1.72rem}
+.mirror-row{gap:1.5rem;justify-content:space-between}
+.mirror-rail.scroll{min-width:0;gap:.72rem;padding:.25rem;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;pointer-events:auto}
+.mirror-piece,.mirror-store{position:relative;flex:none;width:6.6rem;height:6.4rem;background:var(--plate2);border-radius:.5rem}
+.mirror-piece{padding:.36rem}
+.mirror-piece .art-nail{padding:.55rem}
+.mirror-piece .ic{position:absolute;right:.22rem;bottom:.22rem;border-radius:50%;padding:.24rem;background:white;color:var(--ink);font-size:1.65rem}
+.mirror-piece.on{box-shadow:0 0 0 .18rem white;background:rgba(23,44,51,.74)}
+.mirror-store{flex-direction:column;justify-content:center;gap:.45rem;font-size:1.15rem}
+.mirror-store .ic{font-size:2.36rem}
+.mirror-apply{flex:none;min-width:10rem}
+.mirror-apply .btn{width:100%}
+.mirror-worn{justify-content:center;gap:.55rem;font-size:1.6rem}
+.mirror-worn .ic{font-size:2.2rem}

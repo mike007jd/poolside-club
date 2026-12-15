@@ -54,7 +54,10 @@ module.exports=async function fitting(visit){
   grant=true;use('tryon','rain_dial');await next();
   assert.equal(c.ledger.watch,'rain_dial');assert(t.layer('panel').d.item.trying);
   use('close');use('close');use('open','locker');
-  use('slot','watch');use('inspect','rain_dial');assert(!s.fitting);
+  use('slot','watch');assert(s.fitting.locker&&s.fitting.id==='watch_none');
+  use('preview','rain_dial');use('equip','rain_dial');
+  assert.equal(s.fitting.id,'watch_none','trial gear cannot enter the owned selection');
+  assert.equal(c.shop().items.find(x=>x.id==='rain_dial').owned,false);
   use('close');use('join');assert(!s.fitting&&c.ledger.watch==='rain_dial');
   t.stroke(.28);t.advance(150);t.exit();
   assert.equal(c.ledger.watch,'');

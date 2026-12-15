@@ -19,6 +19,36 @@ export * from './screens/pause.js';
 export * from './screens/popups.js';
 export * from './screens/competition.js';
 
+// 同屏换物只动选中的物品，按钮的实际触摸位置保持不变。
+const reveal={duration:230,easing:'cubic-bezier(.18,.78,.23,1)'};
+const tapFeedback={duration:165,easing:'ease-out'};
+function dressMotion(node,old){
+  if(!motion.on||!node.animate)return;
+  const pop=el=>el?.animate([{transform:'scale(.82)'},{transform:'scale(1.06)',offset:.65},{transform:'scale(1)'}],tapFeedback);
+  const slide=(el,from)=>el?.animate([{opacity:.25,transform:from},{opacity:1,transform:'none'}],reveal);
+  const changed=selector=>node.querySelector(selector)?.dataset.arg!==old?.querySelector(selector)?.dataset.arg;
+  if(node.matches('.mirror')){
+    if(!old?.matches('.mirror')){
+      node.querySelector('.mirror-tabs').animate([{opacity:.25,transform:'translate(-1rem,-50%)'},{opacity:1,transform:'translateY(-50%)'}],reveal);
+      slide(node.querySelector('.mirror-footer'),'translateY(1.3rem)');
+    }else if(changed('.mirror-tab.on')){
+      slide(node.querySelector('.mirror-rail'),'translateX(.85rem)');
+    }else if(changed('.mirror-piece.on')){
+      pop(node.querySelector('.mirror-piece.on .art'));
+    }else if(changed('.mirror-piece.worn')){
+      pop(node.querySelector('.mirror-worn .ic'));
+    }
+  }else if(node.querySelector('.wardrobe')){
+    if(changed('.vtab.on'))slide(node.querySelector('.ggrid'),'translateY(.7rem)');
+    if(changed('.gcard.on'))slide(node.querySelector('.gstage-art'),'translateX(1.2rem) scale(.94)');
+  }else if(node.querySelector('.avgrid')){
+    if(!old?.querySelector('.avgrid')){
+      node.querySelectorAll('.avc-face').forEach((face,i)=>face.animate(
+        [{opacity:.35,transform:'scale(.91)'},{opacity:1,transform:'none'}],{...reveal,delay:Math.min(i,11)*12,fill:'backwards'}));
+    }else if(changed('.avc.on'))pop(node.querySelector('.avc-ok'));
+  }
+}
+
 // Follow the real wallet change, never a promised amount on the button.
 // These elements live inside their panel so navigating away cancels the flight.
 function credit(panel,old,source){
@@ -128,7 +158,8 @@ export function createUI(root,emit=()=>{},changed){
     show(layer,node,again=false){
       const host=layers[layer],old=host.firstElementChild;
       if(armed&&host.contains(armed))armed=null;
-      const keep=again&&old?[...old.querySelectorAll('.scroll')].map(s=>[s.scrollTop,s.dataset.key]):[];
+      const keep=again&&old?[...old.querySelectorAll('.scroll')].map(s=>[s.scrollTop,s.dataset.key,s.scrollLeft]):[];
+      const focus=again&&old?.contains(document.activeElement)&&document.activeElement.matches(':focus-visible')?document.activeElement.dataset:null;
       if(again&&node&&old&&node.dataset.sig===old.dataset.sig){node.classList.add('still');countFrame(node,1e9);}
       host.textContent='';
       if(layer==='panel'){
@@ -147,7 +178,19 @@ export function createUI(root,emit=()=>{},changed){
           if(again&&source&&node.querySelector('.rewards'))credit(node,old,source);
           source=null;
         }
-        host.querySelectorAll('.scroll').forEach((s,i)=>{const [top,key]=keep[i]||[];if(top&&s.dataset.key===key)s.scrollTop=top;});
+        host.querySelectorAll('.scroll').forEach((s,i)=>{
+          const [top,key,left]=keep[i]||[];
+          if(s.dataset.key===key&&keep[i]){s.scrollTop=top;s.scrollLeft=left;}
+        });
+        if(layer==='panel'){
+          const selected=node.querySelector('.mirror-piece.on');
+          selected?.scrollIntoView({block:'nearest',inline:'nearest'});
+          if(focus){
+            const target=[...node.querySelectorAll('[data-act]')].find(b=>b.dataset.act===focus.act&&b.dataset.arg===focus.arg);
+            (target||selected)?.focus({preventScroll:true});
+          }
+          dressMotion(node,old);
+        }
       }
       // Only the front layer accepts input or exposes buttons to assistive technology.
       if(layer!=='base')syncInert();

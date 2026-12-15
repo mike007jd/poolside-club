@@ -2241,8 +2241,17 @@ async function testApp(){
   }
   // The wardrobe's shortcut to the other half replaces the panel instead of stacking.
   t.press('open','locker');assert(t.view.panel==='locker'&&t.view.panels.length===1);
+  assert(t.s.fitting?.locker&&t.s.fitting.slot==='band'&&!t.app.shadesPool);
+  const worn=club.shop().items.filter(x=>x.equipped).map(x=>x.id);
+  t.press('slot','watch');assert(t.s.fitting.slot==='watch');
+  t.press('preview','watch_none');assert.equal(t.s.fitting.id,'watch_none');
+  t.press('zoom');assert.equal(t.s.fitting.zoom,2);
+  t.press('slot','nail');assert(t.s.fitting.slot==='nail'&&t.s.fitting.zoom===1);
+  t.press('preview','nail_none');assert.equal(t.s.fitting.id,'nail_none');
+  assert.deepStrictEqual(club.shop().items.filter(x=>x.equipped).map(x=>x.id),worn);
   t.press('open','swimmer');assert(t.view.panels.join()==='locker,swimmer');
   t.press('close');t.press('close');assert(t.view.panel==='');
+  assert(!t.s.fitting);
 
   // Settings are the saved ones and the sound follows at once.
   t.press('open','settings');
@@ -2469,6 +2478,12 @@ async function testScreens(){
       assert.strictEqual(t.view.panel,panel);
       if(panel==='checkin')assert.strictEqual(m.includes('checkin-double'),ads);
       if(panel==='avatar')assert(m.includes('av-whitecap')&&m.includes('data-act="locked"')&&!m.includes('avc-host'));
+      if(panel==='locker'){
+        assert(m.includes('mirror-rail')&&!m.includes('ggrid')&&!m.includes('data-act="buy"'));
+        t.press('preview','jade_ring');assert.notEqual(t.s.fitting.id,'jade_ring');
+        t.press('preview','coral_cord');assert.equal(t.s.fitting.id,'coral_cord');
+        t.press('equip','coral_cord');assert.equal(club.ledger.gear,1);
+      }
       if(panel==='tasks'){assert.strictEqual(m.includes('data-act="swap"'),ads);t.press('tab','weekly');check(t,tag+' weekly');}
       if(panel==='achievements')for(const tab of ['swim','skill','explore','collect','club','secret']){t.press('tab',tab);check(t,tag+' achievements '+tab);}
       if(panel==='shop'){

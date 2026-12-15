@@ -1,4 +1,4 @@
-// 商店 / 更衣室：整屏面板。左侧槽位页签，中间商品格，右侧是选中那件的大图和购买操作。
+// 商店用商品格和大图，更衣室在场馆里直接看手腕和自己的装备。
 // 物品图不加框，撑场面的是图本身；稀有度只占卡片底下一条细线、详情里一个小标签和大图背后一团很淡的底光。
 // 「预览」= 点了卡片在右侧看大图；「佩戴」= 真正换上。点大图在当前场馆看上手效果。
 // 槽位：手环 / 手表 / 美甲。
@@ -56,17 +56,35 @@ const slotIcon=(s,items)=>{
   return `<span class="vtab-nail">${nailArt(worn?worn.color:'',worn?worn.finish:'')}</span>`;
 };
 
+function mirror(d,slot,items,g){
+  const tabs=d.slots.map(s=>`<button class="${cx('tap mirror-tab',s.id===slot.id&&'on')}" data-act="slot" data-arg="${s.id}" aria-pressed="${s.id===slot.id}">${slotIcon(s,d.items)}${esc(s.name)}</button>`).join('');
+  const rail=items.map(x=>`<button class="${cx('tap mirror-piece',x===g&&'on',x.equipped&&'worn')}" data-act="preview" data-arg="${x.id}" aria-label="${esc(x.name)}${x.equipped?'，已选用':''}" aria-pressed="${x===g}">
+    ${gearArt(x)}${x.equipped?icon('check'):''}</button>`).join('');
+  const action=g.equipped?`<span class="mirror-worn">${icon('check')}${word(g,1)}</span>`:btn(word(g,0),{act:'equip',arg:g.id});
+  return el(`<section class="scr mirror">
+    ${backKey}<div class="mirror-tools">${btn('选手',{act:'open',arg:'swimmer',ic:'user',kind:'plain'})}
+    ${btn(d.zoom===2?'还原':'放大',{act:'zoom',kind:'plain'})}</div>
+    <h2 class="fit-title">更衣室</h2>
+    <nav class="mirror-tabs">${tabs}</nav>
+    <div class="mirror-footer">
+      <div class="mirror-caption"><b>${esc(g.name)}</b><span>${icon('swap')}左右滑动转腕</span></div>
+      <div class="mirror-row">
+        <div class="mirror-rail scroll" data-key="${slot.id}">${rail}<button class="tap mirror-store" data-act="open" data-arg="shop">${icon('shop')}去商店</button></div>
+        <div class="mirror-apply" aria-live="polite">${action}</div>
+      </div>
+    </div>
+  </section>`);
+}
+
 export function renderWardrobe(d){
-  const locker=d.mode==='locker',w=d.wallet;
-  const slots=locker?d.slots.filter(s=>d.items.some(g=>g.slot===s.id&&g.owned)):d.slots;
+  const locker=d.mode==='locker',w=d.wallet,slots=d.slots;
   const slot=slots.find(s=>s.id===d.slot)||slots[0];
   const inSlot=slot?d.items.filter(g=>g.slot===slot.id&&(!locker||g.owned)):[];
   const g=inSlot.find(x=>x.id===d.selected)||inSlot.find(x=>x.equipped)||inSlot[0];
-  const tabs=slots.map(s=>`<button class="${cx('tap vtab',s===slot&&'on')}" data-act="slot" data-arg="${s.id}">${slotIcon(s,d.items)}<span>${esc(s.name)}</span>${locker?'':badge(s.badge)}</button>`).join('')
-    +(locker?`<button class="tap vtab" data-act="open" data-arg="swimmer">${icon('user')}<span>选手</span></button>`:'');
+  if(locker)return mirror(d,slot,inSlot,g);
+  const tabs=slots.map(s=>`<button class="${cx('tap vtab',s===slot&&'on')}" data-act="slot" data-arg="${s.id}" aria-pressed="${s===slot}">${slotIcon(s,d.items)}<span>${esc(s.name)}</span>${badge(s.badge)}</button>`).join('');
   const none=inSlot.find(bare);
-  const grid=inSlot.map(x=>card(x,x===g,w.coins)).join('')
-    +(locker?`<button class="tap gcard gcard-more" data-act="open" data-arg="shop"><span class="gcard-art">${icon('shop')}</span><span class="gcard-name">去商店</span></button>`:'');
+  const grid=inSlot.map(x=>card(x,x===g,w.coins)).join('');
   const state=g&&(g.equipped?['worn','check',word(g,1)]:g.trying?['worn','',word(g,3)]:['view','eye','预览中']);
   const pin=g=>`<button class="tap gstate gwish" data-act="wish" data-arg="${esc(g.id)}" aria-pressed="${!!g.wished}">${icon('heart')}${g.wished?'取消心愿':'设心愿'}</button>`;
   const detail=g?`<aside class="${cx('gdetail','r'+g.rarity)}">
@@ -76,7 +94,7 @@ export function renderWardrobe(d){
 ${g.desc?`<p class="gd-desc">${esc(g.desc)}</p>`:''}
 <div class="gd-foot">${actions(g,none,d)}</div></aside>`:'<aside class="gdetail gd-empty"><p class="gd-note">这里还是空的</p></aside>';
   const boardNode=el(board({
-    cls:'wardrobe',title:locker?'更衣室':'商店',
+    cls:'wardrobe',title:'商店',
     tools:wallet(w,d.topup,d.vip),
     body:`<nav class="vtabs">${tabs}</nav><div class="ggrid scroll" data-key="${slot?.id||''}">${grid}</div>${detail}`
   }));

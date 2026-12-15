@@ -14,7 +14,8 @@ function fittingView(pool){
   const active=side>0?1:0,arm=s.arms[active],b=arm.bones;
   s.arms[1-active].pose.length=0;
   const feather=Math.sin(1.42*t),lift=.008*Math.sin(1.09*t+.4);
-  const pronation=f.angle+.09*feather+.13*Math.sin(.82*t);
+  const reveal=f.reveal==null?0:Math.max(0,1-(pool.time-f.reveal)/.27);
+  const pronation=f.angle+.09*feather+.13*Math.sin(.82*t)-.24*reveal*reveal;
   const roll=(nails?1.03:.82)+pronation;
   // Relax the last two knuckles as the wrist turns towards the light.
   for(let i=0;i<4;i++){
@@ -37,7 +38,17 @@ function fittingView(pool){
   const dz=z+ahead*Math.cos(flare)*Math.cos(down);
   s.pitch=Math.atan2(dy,Math.hypot(dx,dz))+.014;
   s.yaw=Math.atan2(dx,dz);
-  s.photo.zoom=nails?(f.zoom===2?3.98:2.52):f.zoom*2.24;
+  // Reverse from the displayed magnification, even midway through a zoom.
+  const remaining=f.zoomAt==null?0:Math.max(0,1-(pool.time-f.zoomAt)/.22);
+  f.magnification=remaining?f.zoom+(f.from-f.zoom)*remaining**3:f.zoom;
+  const zoom=f.magnification;
+  s.photo.zoom=nails?2.52+1.46*(zoom-1):zoom*2.24;
+  if(f.locker){
+    // Leave space below the wrist for the inventory strip.
+    s.photo.zoom*=.76+.06*(zoom-1);
+    s.pitch-=.125/s.photo.zoom;
+    s.yaw-=(nails?0:.116*side)/s.photo.zoom;
+  }
   return s;
 }
 module.exports={fittingView};
