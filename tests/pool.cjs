@@ -101,7 +101,11 @@ module.exports=async function verify(){
     const view=createPool({club:{hand:'female',ledger},assets:{blob:data,mesh:data,bytes:data},install(){}});
     if(mode==='entry'){
       const room=view.open(BAY),entry=view.prepare(BAY,false,true);
+      const read=view.progress(BAY,true),initial=read();
       await new Promise(r=>setImmediate(r));
+      const waiting=read();
+      assert(waiting.progress>initial.progress&&waiting.progress<1);
+      assert.equal(waiting.phase,'正在载入场馆');
       assert.equal(calls.hands_female,1);
       assert.equal(calls.hands,undefined);
       assert.equal(calls.low_palazzo,1);
@@ -110,6 +114,7 @@ module.exports=async function verify(){
       release();
       await Promise.all([room,entry]);
       await view.prepare(BAY,true);
+      assert.equal(read().progress,1);
       assert.equal(calls.hands_female,1);
     }
     if(mode==='world'){

@@ -190,7 +190,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const p=top(),q=pops[0];
     if(p)put('panel',...PANELS[p.id](p));else put('panel');
     if(q)put('pop',q.screen,dataOf(q));
-    else if(loading&&!loading.revealAt)put('pop','renderLoading',{...loading.message,...(loading.total>1?{progress:loading.done/loading.total}:{})});
+    else if(loading&&!loading.revealAt)drawLoading();
     else put('pop');
   }
   function open(id,params={},{replace=false}={}){
@@ -303,6 +303,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(loading)record('wait',{stage:loading.what.split(':')[0],venue:loading.venue,action,wait_ms:Math.max(0,Math.round(now()-loading.start))});
     loading=null;
   }
+  function drawLoading(){
+    const l=loading;
+    const progress=l.read?.()||(l.total>1?{progress:l.done/l.total}:{});
+    put('pop','renderLoading',{...l.message,...progress});
+  }
   function loadMessage(what,v){
     const [kind,id]=what.split(':');
     if(kind==='venue')return {text:'正在前往 · '+v.name,hint:s.keyboard&&v.id==='reef'?'按住 S 下潜，松开上浮':v.hint};
@@ -337,8 +342,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
           if(fresh){
             // Keep the current mirror and selection visible until the replacement is ready.
             const swap=s.fitting&&what.startsWith('fitting:');
-            loading={what,token,start:at,venue:v.id,total:steps.length,revealAt:swap?at+FIT_WAIT_MS:0,
-              message:message||loadMessage(what,v)};
+            const read=message?null:view.progress?.(v,entering||swim);
+            loading={what,token,start:at,venue:v.id,total:steps.length,revealAt:swap?at+FIT_WAIT_MS:0,read,
+              message:message||{...loadMessage(what,v),...(read?{venue:v.name,photo:scenic(v.id),firstAt:host.firstArrival?.()}:{})}};
           }
           loading.done=steps.length-list.length;loading.at=at;
           loading.expire=()=>{if(serial===token){serial++;failed('timeout');}};
@@ -1040,21 +1046,29 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       'first-swim'(){
         const p=top();
         if(!p.first)return;
-        PANEL.swimmer['confirm-swimmer'](p.selected);
+        if(!confirmSwimmer(p,p.selected))return;
         const event=invitation?.event||'sprint',target=invitation?.target;
         if(!invitation?.board)invitation=null;
         startRace(event,target);
       },
       'confirm-swimmer'(arg){
         const p=top(),id=arg||p.selected;
-        // 先定手型，再处理美甲：第一次选女手时运营层会顺手涂上裸粉，玩家自己选的甲色要盖在它后面。
-        if(!club.setHand(id))return;
-        if(p.nail===M.BARE)club.unequip('nail');
-        else if(p.nail)club.equip(p.nail);
-        close();
+        // Cancelling a gallery transition returns to the original selection.
+        if(p.first&&!invitation)ready('venue:'+s.venue.id,[[s.venue,false]],()=>{
+          if(top()===p)confirmSwimmer(p,id);
+        });
+        else confirmSwimmer(p,id);
       }
     }
   };
+  function confirmSwimmer(p,id){
+    // Setting the hand can grant a starter nail. Apply the explicit choice last.
+    if(!club.setHand(id))return false;
+    if(p.nail===M.BARE)club.unequip('nail');
+    else if(p.nail)club.equip(p.nail);
+    close();
+    return true;
+  }
   PANEL.shop=PANEL.wardrobe;
   PANEL.locker={
     close,
@@ -1123,6 +1137,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function frame(){
     drain();
     if(loading&&now()-loading.at>LOAD_TIMEOUT&&!(host.suspended&&host.suspended()))loading.expire();
+    if(loading?.read&&!pops.length&&!loading.revealAt)drawLoading();
     if(loading?.revealAt&&now()>=loading.revealAt){loading.revealAt=0;refresh();}
     if(s.stage==='swim'&&base==='hud'&&!s.portrait){
       if(waitingStroke&&s.mode!=='idle'){

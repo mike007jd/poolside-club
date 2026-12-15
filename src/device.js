@@ -5,13 +5,15 @@
 const {frustum}=require('./visibility.js');
 const {dropImage}=require('./bitmap.js');
 function createDevice(T,canvas){
-  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
+  // Only the final fullscreen triangle goes to the canvas. Scene depth
+  // belongs to the offscreen passes, never to the presentation surface.
+  const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false,powerPreference:'high-performance'});
   if(!gl)throw Error('需要 WebGL 2');
   const programs=new Map(),geometries=new Map(),images=new Map(),targets=new Map();
   const linking=new Set();
   const bound=[],view=frustum(),center=new T.Vector3();
   const frameData=new Float32Array(28);
-  let environment;
+  const environment=[],transientDepth=[gl.DEPTH_ATTACHMENT];
   let current,active,depth,write,blend,fbo,w,h,aniso,maxAniso,parallel,multi,fallback,vertexArray;
   function reset(){
     current=null;depth=write=blend=fbo=null;active=-1;w=h=0;
@@ -21,9 +23,12 @@ function createDevice(T,canvas){
     gl.clearColor(0,0,0,0);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-    environment=gl.createBuffer();
-    gl.bindBufferBase(gl.UNIFORM_BUFFER,0,environment);
-    gl.bufferData(gl.UNIFORM_BUFFER,frameData.byteLength,gl.DYNAMIC_DRAW);
+    // Don't overwrite the mirror's uniforms while it is still rendering.
+    for(let i=0;i<2;i++){
+      environment[i]=gl.createBuffer();
+      gl.bindBuffer(gl.UNIFORM_BUFFER,environment[i]);
+      gl.bufferData(gl.UNIFORM_BUFFER,frameData.byteLength,gl.DYNAMIC_DRAW);
+    }
     aniso=gl.getExtension('EXT_texture_filter_anisotropic');
     maxAniso=aniso?gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT):1;
     parallel=gl.getExtension('KHR_parallel_shader_compile');
@@ -40,6 +45,7 @@ function createDevice(T,canvas){
     data.rightV.toArray(frameData,12);data.upV.toArray(frameData,16);
     data.fieldInfo.toArray(frameData,20);data.lens.toArray(frameData,24);
     frameData[26]=u.night.value;frameData[27]=u.veil.value;
+    gl.bindBufferBase(gl.UNIFORM_BUFFER,0,environment[u.mirror.value]);
     gl.bufferSubData(gl.UNIFORM_BUFFER,0,frameData);
   }
   function own(cache,item,data,remove){
@@ -132,6 +138,11 @@ function createDevice(T,canvas){
   function clear(){
     if(!write)gl.depthMask(write=true);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  }
+  function discardDepth(){
+    // End a tile pass without saving its transient Z renderbuffer. Keep
+    // the sampled color (including encoded distance) and the solar map.
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER,transientDepth);
   }
   function copy(source,target){
     setRenderTarget(target);
@@ -397,9 +408,10 @@ function createDevice(T,canvas){
     for(const cache of [geometries,programs,targets,images])for(const key of cache.keys())key.dispose();
     for(const handle of linking)gl.deleteProgram(handle);
     linking.clear();
-    gl.deleteBuffer(environment);gl.deleteTexture(fallback);
+    for(const buffer of environment)gl.deleteBuffer(buffer);
+    gl.deleteTexture(fallback);
   }
-  const api={domElement:canvas,setView,setRenderTarget,clear,copy,render,fullscreen,compile,dispose,reset,
+  const api={domElement:canvas,setView,setRenderTarget,clear,discardDepth,copy,render,fullscreen,compile,dispose,reset,
     get frame(){return frame;},
     beginFrame,setSize(x,y){canvas.width=x;canvas.height=y;w=h=0;}};
   reset();

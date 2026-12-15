@@ -13,16 +13,15 @@ const common={bundle:true,write:false,charset:'utf8',legalComments:'none',logLev
 const inflateLicense=fs.readFileSync(path.join(root,'libs','tiny-inflate.js'),'utf8').match(/^\/\*[\s\S]*?\*\//)[0].replace(/^\/\*/,'/*!');
 const imageLoaders=Object.fromEntries(['.webp','.png','.jpg','.jpeg','.gif','.svg','.avif'].map(e=>[e,'file']));
 
-// The HTML decoder supplies PoolPage.assets. Only the channel flags and script names remain here.
+// The resource manifest travels with the club, after the standalone selector.
 // 试玩版在入口前多一行模拟广告宿主；发行入口里没有这一行，playtest.cjs 不会进入发行脚本。
 // 开发版（dev）把 boot 函数交给逐帧步进句柄 tools/debug-handle.cjs，取景工具 tools/closeup.cjs 靠它定格；
 // 发行入口同样没有这一层，句柄不会进入发行脚本。
 function entry(config,playtest,dev){
-  const boot="require('./platform-web.js').boot({..."+JSON.stringify({...config,playtest:!!playtest})+",assets:PoolPage.assets,UI:PoolShell.UI,early:PoolPage.early})";
-  // Start the largest request after the navigation bytes arrive, before initializing the club.
-  const preload=config.world?`const link=document.createElement('link');
-    link.rel='preload';link.as='script';link.href=${JSON.stringify(config.world)};document.head.appendChild(link);\n`:'';
-  return preload+(playtest?"require('../playtest.cjs')();\n":'')+(dev?"require('../tools/debug-handle.cjs')(()=>"+boot+')':boot)+';';
+  const boot="require('./platform-web.js').boot({..."+JSON.stringify({...config,playtest:!!playtest})+",assets:PoolPage.assets,UI:PoolShell.UI,early})";
+  const mock=playtest?"require('../playtest.cjs')();":'';
+  if(!dev)return 'module.exports=early=>{'+mock+'return '+boot+';};';
+  return 'const early=null;'+mock+"require('../tools/debug-handle.cjs')(()=>"+boot+');';
 }
 // 返回 {js, inputs, files}；files 是 JS 里 import 的图片（相对产物根目录的路径与内容）。
 async function script(contents,{minify=true,globalName,dir=src}={}){
@@ -117,14 +116,14 @@ async function worldScript({minify=true}={}){
     hud:{...require('./app/hud.js'),...require('./ui/screens/hud.js'),...require('./ui/screens/race-hud.js')},
     ...require('./world.js'),...require('./unpack.js'),...require('./platform/poster.js')};`,{globalName:'PoolWorld',minify});
 }
-async function bundle({config={},playtest=false,dev=false,minify=true}={}){
-  const [game,shell,css]=await Promise.all([script(entry(config,playtest,dev),{minify}),
+async function bundle({config={},assets={},playtest=false,dev=false,minify=true}={}){
+  const [game,shell,css]=await Promise.all([script(entry(config,playtest,dev),{minify,globalName:dev?undefined:'PoolClub'}),
     script("module.exports=require('./platform/opening.js');",{globalName:'PoolShell',minify}),styles({minify})]);
   // Generate first-visit options with the same wardrobe rules as the live menu.
   const club=require('../src/meta/index.js').createClub();
   const defaults=Object.fromEntries(club.hands().map(({id})=>[id,require('../src/app/model.js').swimmer(club,{first:true,selected:id})]));
-  const opening=shell.js+(playtest||dev?'':'\nPoolPage.early=PoolShell.opening('+JSON.stringify(defaults)+');');
-  return {...game,css,opening,inputs:[...new Set([...shell.inputs,...game.inputs])],files:[...shell.files,...game.files]};
+  const js='PoolPage.assets=PoolPage.decode('+packedJSON(assets)+');\n'+game.js;
+  return {...game,js,css,opening:shell.js,defaults,shellInputs:shell.inputs,inputs:[...new Set([...shell.inputs,...game.inputs])],files:[...shell.files,...game.files]};
 }
 
 // 发行包里不得出现的内容：试玩版模拟广告、开发版的逐帧步进句柄，以及界面预览用的假数据 src/ui/fixtures.js。

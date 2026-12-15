@@ -833,7 +833,7 @@ function createClub(host={},preview=false){
   if(!d.tasks.daily.length){tasks.rollDay(d.day);profile.touch();}
   if(!d.tasks.weekly.length){tasks.rollWeek(d.week);profile.touch();}
   settle(META_KEYS);notices.length=0;
-  if(firstOpen){d.house.firstDay=d.day;d.openedAt=now();save();}
+  if(firstOpen){d.house.firstDay=d.day;d.openedAt=host.openedAt||now();save();}
   // A ranked run cannot continue from a partial physics snapshot. Bank the real
   // metres but never manufacture a result. Ordinary swims resume at their position.
   if(d.active&&d.visit.event)leave();

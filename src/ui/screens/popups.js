@@ -125,13 +125,46 @@ function loadingState({text,hint,progress}){
   return {title:text||'加载中',tip:hint||'',bar:cx('load-bar',progress==null&&'idle',progress===0&&'begin'),
     width:progress==null?'':pct(progress,1)};
 }
+// The photo is a small in-game preview. It is never a dependency of the room.
+function venueLoading(d){
+  const node=el(`<section class="modal pop pop-load pool-arrival">
+    <button class="tap arrival-back" data-act="cancel-load">${icon('back')}取消</button>
+    <div class="arrival-name"><h2>${esc(d.venue)}</h2></div>
+    <div class="arrival-status">
+      <div><span class="arrival-phase"></span><span class="arrival-count n"></span></div>
+      <span class="load-bar"><i></i></span>
+      <span class="arrival-tip"></span>
+    </div></section>`);
+  node.dataset.venue=d.venue;
+  if(d.photo)node.style.setProperty('--arrival-photo','url("'+d.photo+'")');
+  updateLoading(node,d);
+  // Carry the same wait across the selector-to-club handoff. Short loads
+  // only show the play tip, and later visits never repeat the first-time note.
+  if(d.firstAt!=null)setTimeout(()=>{
+    if(!node.isConnected)return;
+    node.dataset.slow='1';
+    setText(node.querySelector('.arrival-tip'),'首次进馆可能稍慢，之后通常会快一些哦');
+  },Math.max(0,1300-(performance.now()-d.firstAt)));
+  return node;
+}
 export function renderLoading(d={}){
+  if(d.venue)return venueLoading(d);
   const {title,tip,bar,width}=loadingState(d);
   return el(`<div class="modal pop pop-load preparing"><div class="load"><b class="load-t">${esc(title)}</b>
 <span class="${bar}"><i style="width:${width}"></i></span>
 ${btn('取消',{act:d.cancelAct||'cancel-load',kind:'plain'})}</div><span class="load-tip">${esc(tip)}</span></div>`);
 }
 export function updateLoading(node,d={}){
+  if(node.dataset.venue!==d.venue)return false;
+  if(d.venue){
+    setText(node.querySelector('.arrival-phase'),d.phase);
+    setText(node.querySelector('.arrival-count'),d.count||'');
+    if(!node.dataset.slow)setText(node.querySelector('.arrival-tip'),d.hint||'');
+    const bar=node.querySelector('.load-bar');
+    bar.classList.toggle('idle',d.progress==null);
+    bar.firstElementChild.style.width=d.progress==null?'':pct(d.progress,1);
+    return true;
+  }
   const t=node.querySelector('.load-t'),b=node.querySelector('.load-bar');
   if(!t||!b)return false;
   const {title,tip,bar,width}=loadingState(d);

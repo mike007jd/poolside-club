@@ -13,12 +13,8 @@ import {renderPortrait} from './screens/popups.js';
 
 export {motion,countFrame,runCounts} from './dom.js';
 
-export * from './screens/lobby.js';
-export * from './screens/result.js';
 export * from './screens/swimmer.js';
-export * from './screens/pause.js';
-export * from './screens/popups.js';
-export * from './screens/competition.js';
+export {renderBusy,renderPortrait,renderLoading,updateLoading,renderLoadFail} from './screens/popups.js';
 
 // 同屏换物只动选中的物品，按钮的实际触摸位置保持不变。
 const reveal={duration:230,easing:'cubic-bezier(.18,.78,.23,1)'};

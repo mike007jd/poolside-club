@@ -93,7 +93,7 @@ async function main(){
   const worldBody='/*!\n'+fs.readFileSync('libs/LICENSE','utf8')+'*/\n'+packShaders(source);
   const world=hashed(worldBody,'world','js');
   write(world,worldBody,'脚本');
-  const out=await bundle({config:{world,panels,report:release,...tap},playtest,dev});
+  const out=await bundle({assets:manifest,config:{world,panels,report:release,...tap},playtest,dev});
   const problems=release?forbidden(out.js):[];
   if(problems.length)throw Error('发行脚本含不该有的内容：\n'+problems.join('\n'));
   // 界面图片：CSS 的 url(img/…) 相对 ui/ui.*.css，JS 里 import 的图片也落在同一位置。
@@ -102,11 +102,13 @@ async function main(){
   sizes['界面图片']=sizes['界面图片']||0;
 
   const title=playtest?'晴湾泳社 · 试玩':dev?'晴湾泳社 · 开发':'晴湾泳社';
-  const html=page({title,playtest,assets:manifest,css:out.css,opening:out.opening,js:out.js});
+  const club=dev?null:hashed(out.js,'club','js');
+  if(club)write(club,out.js,'脚本');
+  const html=page({title,playtest,assets:manifest,club,world,...out});
   write('index.html',html,'index.html');
 
   // 再查一遍写出的全部文本文件。
-  if(release)for(const f of [world,panels,'index.html']){
+  if(release)for(const f of [club,world,panels,'index.html']){
     const found=forbidden(fs.readFileSync(path.join(ROOT,f),'utf8'));
     if(found.length)throw Error(f+' 含不该有的内容：\n'+found.join('\n'));
   }

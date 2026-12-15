@@ -321,6 +321,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     data.handCenter.set(s.x,s.y,s.z);
     arms.overrideMaterial=occluder;
     renderer.setRenderTarget(contact);renderer.clear();renderer.render(arms,camera);
+    renderer.discardDepth();
     arms.overrideMaterial=null;
   }
   const kickMat=mat(S.roomVert(false),S.roomFrag(false));
@@ -451,6 +452,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     if(following&&(!refl||camera.position.y>=0))renderer.render(swimmersBelow.layer,camera);
     if(venue.id===BAY.id)renderer.render(unis.night.value?lanterns.layer:regatta.layer,camera);
     if(glinting)renderer.render(glints.layer,camera);
+    renderer.discardDepth();
   }
   let lastFrame=null,backdrop=-1,revision=-1;
   function invalidate(){backdrop=-1;lastFrame=null;}

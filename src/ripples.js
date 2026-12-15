@@ -19,7 +19,7 @@ function makeWater(bytes=typeof window==='undefined'?null:require('../libs/rippl
   const pixels=fast?new Uint8Array(fast.memory.buffer,fast.pixels.value,N*N*4):new Uint8Array(N*N*4);
   const buffers=[height,velocity,froth],tmp={x:0,y:0,z:0};
   const particles=Array.from({length:COUNT},()=>({birth:-32}));
-  let seed=6642,ptr=0,center=600,acc=0,revision=0,epoch=0,packed=false;
+  let seed=6642,ptr=0,center=600,acc=0,revision=0,epoch=0,packed=false,flat=true;
   function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
   for(let z=0;z<drag.length/N;z++)for(let x=0;x<N;x++)
     drag[z*N+x]=clamp(Math.min(x,z,N-x-1,N-z-1)*.123,0,.955);
@@ -36,7 +36,7 @@ function makeWater(bytes=typeof window==='undefined'?null:require('../libs/rippl
   // A depression along the submerged finger line and a rim of displaced water.
   function impulse(x,z,r,amount,foam,vx,vz){
     if(Math.abs(amount)<.00001&&foam<.001)return;
-    packed=false;
+    flat=packed=false;
     const X=x*S+N*.5,Z=z*S-center+N*.5,R=r*S,ir=1/R;
     if(fast){seed=fast.impulse(X,Z,R,amount,foam,vx,vz,seed)>>>0;return;}
     for(let j=Math.max(1,Math.ceil(Z-R));j<=Math.min(N-2,Z+R);j++){
@@ -144,7 +144,11 @@ function makeWater(bytes=typeof window==='undefined'?null:require('../libs/rippl
     }
   }
   function advance(s){
-    revision++;shift(s.z);hands(s);
+    shift(s.z);hands(s);
+    // Still sample the hands so the first catch has the correct velocity.
+    // Until an impulse, a zero field stays zero and its GPU texture is current.
+    if(flat)return;
+    revision++;
     if(fast){fast.advance();packed=true;return;}
     for(let k=N;k<N*N-N;k++){
       const lap=height[k-1]+height[k+1]+height[k-N]+height[k+N]-4*height[k];
@@ -177,7 +181,7 @@ function makeWater(bytes=typeof window==='undefined'?null:require('../libs/rippl
     return center/S;
   }
   function reset(s){
-    height.fill(0);velocity.fill(0);froth.fill(0);packed=false;
+    height.fill(0);velocity.fill(0);froth.fill(0);packed=false;flat=true;
     for(const q of particles)q.birth=-32;
     epoch++;revision++;ptr=0;acc=0;center=Math.round(s.z*S);seed=6642;
     tick(s,0);

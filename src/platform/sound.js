@@ -1,4 +1,6 @@
 'use strict';
+const {createMixer}=require('./mixer.js');
+// Media element fallback for hosts without Web Audio.
 // Short effects are reused and overlap. A shared local blob lets the player seek
 // even when the H5 host ignores Range requests. Keep the long music streamed.
 function samples(assets,win){
@@ -63,39 +65,79 @@ function samples(assets,win){
 // breaststroke pair alongside the arms, then queue the rest before long loops.
 const FIRST=['left1','right1','sweep','whip'];
 const SWIM=[...FIRST,'exhale','muffleL','muffleR','dip','subdip','surface','air','left0','right0','left2','right2','air2','award','beat','jet','personal','coins','plip'];
-function audioBank(assets,win=window){
+function audioBank(assets,win=window,context){
   // Relative mix is already in the assets so it survives fixed-volume mobile playback.
   const gains={sweep:.86,whip:.88,pour:.98,serve:.85,touch:.94,trade_wind:.93,shoal:.88,moonlit:.91,moonpath:.91,humpback:.94,submerge:.76,shellbell:.67,breach:.68,atrium:.73,rill:.48,lazuli:.88,hull:.72,ice:.7,spring:.79,abyss:.93,boreal:.88,ochre:.86,award:.86,relay:.77,arc:1,swell:.88,drizzle:.94,eaves:.81,jade:.82,sea:.9,dusk:.9,left0:.905,left1:.87,left2:.945,right0:.905,right1:.87,right2:.945,air:.9,air2:.82,tumble:.83,plant:.89,surge:.91,dip:.9,subdip:.72,muffleL:.93,muffleR:.93,eddyL:.92,eddyR:.92,exhale:.78,surface:.69,deep:.75};
   const beds={sunset:['sea','dusk'],rain:['drizzle','eaves','jade'],baths:['atrium','rill','lazuli'],station:['hull','abyss'],aurora:['ice','boreal'],canyon:['spring','ochre'],reef:['shoal','trade_wind'],tide:['moonlit','moonpath']};
   const reef=id=>id==='reef'||id==='tide';
-  const bank={},effects=samples(assets,win),loopKeys=['deep',...Object.values(beds).flat()];
+  const mixer=createMixer(assets,win,context);
+  const bank={},effects=mixer||samples(assets,win),loopKeys=['deep',...Object.values(beds).flat()];
   const songs=Object.values(beds).map(group=>group[group.length-1]);
   let submerged=0,ambient=false,music=false,suspended=false,room='sunset',travel=null,fade=0,sunPath=0,quiet=0,songCall=0;
   const wanted=k=>(songs.includes(k)?music:ambient)&&
     (k==='deep'?submerged>=.012:beds[room].includes(k)||(travel&&beds[travel].includes(k)));
   const levels={};
+  const pending=new WeakMap(),blocked=new Set();
   let disposed=false;
   function track(key){
     if(bank[key])return bank[key];
     const a=new win.Audio();
     a.preload='auto';a.loop=true;a.src=assets.url(key);a.load();
-    return bank[key]=a;
+    bank[key]=a;
+    levelOf(key);
+    return a;
   }
-  function levelOf(key){
+  function levelOf(key,previous){
     const track=bank[key],value=levels[key]||0;
     track.volume=Math.min(1,gains[key]*value);
-    track.muted=value<.012;
+    if(previous==null||(previous<.012)!==(value<.012))track.muted=value<.012;
+  }
+  function pauseLoop(a){
+    if(a&&(pending.delete(a)||!a.paused))a.pause();
+  }
+  function syncLoop(key){
+    if(mixer){
+      if(suspended||disposed||!wanted(key))mixer.pauseLoop(key,key!=='deep'&&!wanted(key));
+      else mixer.loop(key,Math.min(1,gains[key]*(levels[key]||0)));
+      return;
+    }
+    if(suspended||disposed||!wanted(key)){pauseLoop(bank[key]);return;}
+    const a=track(key);
+    if(!a.paused||pending.has(a)||blocked.has(a))return;
+    // WebKit can require a gesture for each audio element. A rejected start
+    // must not become a new play() promise on every simulation step.
+    let task;
+    try{task=a.play();}catch(e){
+      if(e.name==='NotAllowedError')blocked.add(a);
+      return;
+    }
+    if(!task)return;
+    pending.set(a,task);
+    function finish(error){
+      if(pending.get(a)!==task)return; // Paused or replaced in the meantime.
+      pending.delete(a);
+      if(error?.name==='NotAllowedError')blocked.add(a);
+    }
+    task.then(()=>finish(),finish);
   }
   function depth(mix,glint=0,stillness=0,whale=0){
-    sunPath=glint;quiet=stillness;songCall=whale;
+    if(mix===submerged&&glint===sunPath&&stillness===quiet&&whale===songCall)return;
+    const crossing=(mix>=.012)!==(submerged>=.012);
+    submerged=mix;sunPath=glint;quiet=stillness;songCall=whale;
+    applyMix();
+    if(crossing)syncLoop('deep');
+  }
+  function applyMix(){
+    const mix=submerged,glint=sunPath,stillness=quiet,whale=songCall;
     const weight=id=>room===id?1-fade:travel===id?fade:0;
     const garden=weight('rain'),baths=weight('baths'),sea=weight('sunset');
-    submerged=mix;
     const air=1-.99*mix,day=weight('reef'),night=weight('tide'),island=day+night;
     function gain(key,level){
-      if(levels[key]===level)return;
+      const previous=levels[key];
+      if(previous===level)return;
       levels[key]=level;
-      if(bank[key])levelOf(key);
+      if(mixer)mixer.level(key,Math.min(1,gains[key]*level));
+      else if(bank[key])levelOf(key,previous);
     }
     // Let the long call rise through the water, then bring the score back gradually.
     const score=(1-.19*mix)*(1-.46*whale);
@@ -117,11 +159,6 @@ function audioBank(assets,win=window){
     gain('rill',baths*air*.56);
     gain('lazuli',baths*(1-.23*mix));
     gain('dusk',sea);gain('jade',garden*(1-.29*stillness));
-    if(wanted('deep')){
-      const a=track('deep');
-      levelOf('deep');
-      if(!suspended&&!disposed&&a.paused)a.play()?.catch(()=>{});
-    }else bank.deep?.pause();
   }
   function play(key,factor=1,rate=1){
     if(suspended||disposed)return;
@@ -140,36 +177,36 @@ function audioBank(assets,win=window){
     if(water&&!ambient)effects.warm(SWIM);
     ambient=water;music=song;
     if(water&&reef(room))effects.warm(['eddyL','eddyR','submerge','shellbell','humpback','breach']);
-    depth(submerged,sunPath,quiet,songCall);
-    for(const key of loopKeys){
-      if(wanted(key)){
-        const a=track(key);
-        levelOf(key);
-        if(!suspended&&a.paused)a.play()?.catch(()=>{});
-      }else bank[key]?.pause();
-    }
+    applyMix();
+    for(const key of loopKeys)syncLoop(key);
     if(!water)effects.stop();
   }
   function step(dt){
     if(!travel||suspended)return;
     fade=Math.max(0,fade-dt/.52);
-    depth(submerged,sunPath,quiet,songCall);
+    applyMix();
     if(fade===0){
-      for(const key of beds[travel])bank[key]?.pause();
+      const previous=travel;
       travel=null;
+      for(const key of beds[previous])syncLoop(key);
     }
   }
   function pause(){
     suspended=true;effects.stop();
-    for(const a of Object.values(bank))a.pause();
+    if(mixer)for(const key of loopKeys)mixer.pauseLoop(key);
+    for(const a of Object.values(bank))pauseLoop(a);
   }
   function stop(){
     effects.stop();ambient=music=false;travel=null;fade=submerged=sunPath=quiet=songCall=0;
-    for(const a of Object.values(bank)){a.pause();if(a.readyState)a.currentTime=0;}
+    if(mixer)for(const key of loopKeys)mixer.pauseLoop(key,true);
+    for(const a of Object.values(bank)){pauseLoop(a);if(a.readyState)a.currentTime=0;}
   }
-  function resume(){if(!disposed){suspended=false;layers(ambient,music,room);}}
+  function resume(){if(!disposed){suspended=false;mixer?.unlock();layers(ambient,music,room);}}
   function unlock(){
-    if(!suspended&&loopKeys.some(k=>wanted(k)&&(!bank[k]||bank[k].paused)))resume();
+    if(suspended||disposed)return;
+    mixer?.unlock();
+    blocked.clear();
+    for(const key of loopKeys)if(wanted(key))syncLoop(key);
   }
   function dispose(){
     disposed=true;stop();effects.dispose();

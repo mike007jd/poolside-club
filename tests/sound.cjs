@@ -2,7 +2,62 @@
 const assert=require('node:assert/strict');
 const {audioBank}=require('../src/platform/sound.js');
 const next=()=>new Promise(r=>setImmediate(r));
+async function underwaterPlayback(){
+  const tracks={},denied=Object.assign(Error('needs a gesture'),{name:'NotAllowedError'});
+  let start=()=>Promise.reject(denied);
+  class Audio{
+    constructor(){this.paused=true;this.starts=this.pauses=this.volumes=this.mutes=0;}
+    load(){if(this.src)tracks[this.src]=this;}
+    set volume(v){this.volumes++;this.gain=v;}
+    set muted(v){this.mutes++;this.silent=v;}
+    play(){
+      this.starts++;
+      if(this.src==='deep'&&start)return start();
+      this.paused=false;
+      return Promise.resolve();
+    }
+    pause(){this.pauses++;this.paused=true;}
+    removeAttribute(key){this[key]='';}
+  }
+  const bank=audioBank({url:key=>key,blob:()=>new Promise(()=>{})},{Audio});
+  bank.layers(true,true);
+  bank.depth(1);await next();
+  const deep=tracks.deep;
+  // Ten seconds underwater. Even the changing sunlight must not restart deep.
+  for(let i=0;i<600;i++)bank.depth(1,i%2);
+  bank.layers(true,true);
+  assert.deepEqual([deep.starts,deep.volumes,deep.mutes],[1,1,1]);
+  assert(deep.paused);
+  start=null;
+  bank.unlock();bank.unlock();await next();
+  assert.equal(deep.starts,2);
+  assert(!deep.paused&&!deep.silent&&deep.gain>0);
+  bank.depth(.5);
+  assert.equal(deep.gain,.375);
+  assert.equal(deep.mutes,1);
+  for(let i=0;i<600;i++)bank.depth(0);
+  bank.unlock();
+  assert.deepEqual([deep.starts,deep.pauses,deep.volumes,deep.mutes],[2,1,3,2]);
+
+  // Do not issue duplicate requests while a start is pending. Its rejection
+  // after surfacing must not lock a subsequent, successful dive.
+  let reject;
+  start=()=>new Promise((_,no)=>reject=no);
+  bank.depth(1);bank.unlock();bank.layers(true,true);
+  assert.equal(deep.starts,3);
+  bank.depth(0);
+  assert.equal(deep.pauses,2);
+  start=null;bank.depth(1);
+  reject(denied);await next();
+  bank.pause();bank.unlock();assert(deep.paused);
+  bank.resume();assert(!deep.paused&&!deep.silent);
+  bank.layers(false,true);bank.unlock();assert(deep.paused);
+  bank.layers(true,true);assert(!deep.paused);
+  bank.dispose();
+}
 async function verify(){
+  await require('./mixer.cjs')();
+  await underwaterPlayback();
   const sounds=[],removed=[],loads={},pending={};
   class Audio{
     constructor(){this.preservesPitch=true;this.paused=true;this.count=0;this.readyState=0;sounds.push(this);}
@@ -70,7 +125,7 @@ async function verify(){
   bank.warm(['late']);bank.dispose();pending.late(true);await next();
   assert.deepEqual(removed.sort(),['blob:dip','blob:eddyL','blob:left0','blob:pour']);
   assert(sounds.every(a=>a.paused&&!a.src));
-  console.log('Verified single-fetch effect playback, overlap, interruption, delayed loads, streaming fallback and cleanup');
+  console.log('Verified effect overlap, single-fetch playback, blocked and pending loop recovery, delayed loads and cleanup');
 }
 module.exports=verify;
 if(require.main===module)verify().catch(e=>{console.error(e);process.exitCode=1;});

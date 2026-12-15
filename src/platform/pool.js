@@ -15,13 +15,12 @@ const MAPS=new Set([...SCENERY].filter(k=>k!=='ridges'&&!VENUES.some(v=>v.id===k
 const LOW=['bay','loggia','wave','finish','dermis','pores','palazzo','light_sunset'];
 const HANDS=Object.fromEntries(Object.entries(presets.HANDS).map(([type,h])=>[h.asset,type]));
 const scenery=v=>ROOMS[v.id];
-const warn=e=>console.warn(e);
 
 const {loadScript}=require('./scripts.js');
 
 const {decode,install:installImage,evict}=require('../bitmap.js');
 
-function createPool({screen,club,preview,assets,world,install}){
+function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(world,'PoolWorld'),install}){
   const query=new URLSearchParams(preview?location.search:'');
   const lookOf=id=>id==='none'?{}:ITEMS[id]?.look;
   const forced={hand:presets.hand(query.get('hand')),nail:presets.nail(query.get('nail')),
@@ -38,13 +37,15 @@ function createPool({screen,club,preview,assets,world,install}){
   const gearKeys=w=>[w.band,w.watch].filter(Boolean).map(id=>'gear_'+id);
   const skin=fit=>[presets.HANDS[hand()].asset,'dermis','pores',...gearKeys(wear(fit))];
   const textures={},worlds={},tasks=new Map(),loaded=new Set(),drafts=new Set(),pending=new Map();
+  const received=new Set();
   let fullSize=!!preview;
   let render,engine,pendingSize,closed=false,picked,nail,band,watch,painted=false,room;
+  const warn=e=>{if(!closed)console.warn(e);};
   let target,checkScenery=false,companion=0,nextFit,checkGear=false;
 
   function start(){
     if(engine)return engine;
-    engine=loadScript(world,'PoolWorld').then(async runtime=>{
+    engine=fetchWorld().then(async runtime=>{
       // Let an input queued during parsing run before creating the WebGL context.
       if(!preview){
         if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
@@ -64,7 +65,7 @@ function createPool({screen,club,preview,assets,world,install}){
   function source(key,id){
     if(!pending.has(id)){
       const data=MAPS.has(key)?assets.blob(id):key==='ridges'?assets.bytes(id):assets.mesh(id);
-      pending.set(id,data.catch(e=>{pending.delete(id);throw e;}));
+      pending.set(id,data.then(value=>{received.add(key);return value;},e=>{pending.delete(id);throw e;}));
     }
     return pending.get(id);
   }
@@ -100,13 +101,27 @@ function createPool({screen,club,preview,assets,world,install}){
     render.invalidate();
   }
   function request(key){
-    if(!tasks.has(key))tasks.set(key,load(key).finally(()=>tasks.delete(key)));
+    if(!tasks.has(key))tasks.set(key,load(key).finally(()=>{
+      tasks.delete(key);received.delete(key);
+    }));
     return tasks.get(key);
   }
   function prepareKeys(keys){
     const missing=keys.filter(key=>!loaded.has(key)||(fullSize&&drafts.has(key)));
     if(!missing.length)return null;
     return Promise.all(missing.map(request));
+  }
+  // Count actual files, including shared ones already in memory. Keep a
+  // fixed list while the controller goes from scenery to swimmer preparation.
+  function progress(v,swim){
+    const roomKeys=scenery(v),keys=swim?[...roomKeys,...skin()]:roomKeys;
+    const total=1+keys.length;
+    return ()=>{
+      let done=render?1:0;
+      for(const key of keys)if(received.has(key)||loaded.has(key))done++;
+      const phase=done===total?'正在布置场景':roomKeys.every(k=>loaded.has(k))?'正在准备泳者':'正在载入场馆';
+      return {progress:done/total,phase,count:done+' / '+total};
+    };
   }
   function dress(fitting){
     if(!render)return;
@@ -142,7 +157,7 @@ function createPool({screen,club,preview,assets,world,install}){
     if(work&&entering){
       const keys=skin();
       Promise.resolve(pending.get(v.id)).then(()=>{
-        if(!closed&&target===v) return prepareKeys(keys);
+        if(!closed&&target===v)return prepareKeys(keys);
       }).catch(warn);
     }
     return work;
@@ -212,7 +227,7 @@ function createPool({screen,club,preview,assets,world,install}){
   }
   function resize(...dims){pendingSize=dims;}
   function destroy(){closed=true;pending.clear();render?.destroy();}
-  return {prepare,resize,preselect,draw,warm,destroy,invalidate:()=>render?.invalidate(),capture:(s,mark)=>render.capture(s,mark),
+  return {prepare,progress,resize,preselect,draw,warm,destroy,invalidate:()=>render?.invalidate(),capture:(s,mark)=>render.capture(s,mark),
     get renderer(){return render;},
     async poster(report){return (await start()).poster(window,report);},
     async open(v){

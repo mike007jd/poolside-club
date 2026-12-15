@@ -1488,13 +1488,17 @@ async function testBundle(){
   assert(state.distance>0);
   stage.install(()=>{throw Error('duplicate install');});
   assert(stage.pause()&&stage.switchStroke()&&stage.dive()&&state.scull);
-  const html=require('./tools/page.cjs').page({title:'晴湾泳社',playtest:false,js:release.js,opening:release.opening,css:release.css,
+  const html=require('./tools/page.cjs').page({title:'晴湾泳社',playtest:false,...release,club:"club.test.js",world:"world.test.js",
     assets:Object.fromEntries(VENUES.map(v=>['tile_'+v.id,{url:v.id+'.webp'}]))});
   assert(html.includes('ui/img/swimmer-male.webp')&&!html.includes('ui/img/bay')&&!html.includes('url(img/')&&!html.includes('<script src='));
   assert(!release.css.includes('img/bay.webp')&&!release.css.includes('img/pick-'));
   assert.equal(html.match(/<\/script>/g).length,3);
-  assert(release.opening.includes('PoolShell.opening(')&&!release.opening.includes('reportScene'));
-  assert(html.indexOf('PoolShell.opening(')<html.lastIndexOf('<script>'));
+  assert(html.includes('PoolShell.opening(')&&html.includes('club.test.js'));
+  assert(Buffer.byteLength(html)<80000,'first visit must not depend on the club bundle');
+  assert(!release.shellInputs.includes('src/ui/screens/lobby.js'));
+  assert(!release.shellInputs.includes('src/meta/index.js'));
+  assert(!html.includes('createRewardedVideoAd({')&&!html.includes('PoolWorld='));
+  assert(release.js.includes('PoolClub=')&&release.opening.includes('reportScene'));
   assert.deepStrictEqual(B.forbidden(html),[]);
   const sampleManifest={hands:{size:10719,mesh:{layout:[['ns',3,14]]}},sunset:{url:'assets/海湾.webp',size:37}};
   const sheet=require('./tools/page.cjs').stylesheet(release.css,sampleManifest);

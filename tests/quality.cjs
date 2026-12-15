@@ -56,6 +56,49 @@ function recommendation(){
     assert.deepEqual([b.mode,b.fps,b.limit],[mode,fps,limit]);
   }
 }
+function mobileBudget(){
+  const phone={userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',maxTouchPoints:5,hardwareConcurrency:6};
+  const b=createBudget('auto',60,phone),initial=b.limit;
+  const low=createBudget('eco',60,phone).limit;
+  assert(initial>low&&initial<createBudget('auto',60).limit);
+  assert.equal(createBudget('auto',60,{...phone,hardwareConcurrency:4}).limit,low);
+  assert.equal(createBudget('auto',60,{platform:'MacIntel',maxTouchPoints:5}).limit,initial);
+  assert.equal(createBudget('auto',60,{userAgentData:{mobile:true},deviceMemory:8,hardwareConcurrency:8}).limit,initial);
+  let now=0,hints=0;
+  const changes=[];
+  function run(rate,seconds){
+    for(let i=0;i<rate*seconds;i++){
+      now+=1000/rate;
+      if(b.draw(now)&&b.sample(now,()=>changes.push(b.limit)))hints++;
+    }
+  }
+  // Stable host caps, a transient hitch and two separate slow starts.
+  run(30,12);run(60,4);
+  now+=650;run(60,4);
+  run(20,1.5);b.clearSamples();run(20,1.5);b.clearSamples();
+  assert.deepEqual(changes,[]);assert.equal(hints,0);
+  run(40,3);
+  assert.deepEqual(changes,[low]);
+  b.clearSamples();run(60,20);run(30,10);
+  assert.equal(b.limit,low);assert.equal(hints,0);
+  b.reset('auto',30);run(30,4);
+  assert.deepEqual(changes,[low]);
+  run(15,5);
+  assert(b.limit>=400000&&b.limit<low);
+  assert.deepEqual(changes,[low,b.limit]);
+  assert.deepEqual([b.mode,b.fps,hints],['auto',30,0]);
+  run(15,10);assert.equal(hints,1);
+  b.reset('high',60);run(15,15);
+  assert.equal(b.limit,1280*720);
+  assert(b.limit>initial);
+  b.reset('high',30);assert.equal(b.limit,1280*720);
+  assert.equal(createBudget('high',60,{}).limit,1920*1080);
+  b.reset('eco',30);run(15,15);
+  assert.equal(b.limit,low);assert.equal(changes.length,2);
+  // A previous hint never disables adaptation after switching back to Auto.
+  b.reset('auto',60);assert.equal(b.limit,initial);
+  run(20,10);assert.equal(changes.length,4);assert.equal(hints,1);
+}
 function preferences(){
   const load=settings=>createClub({load:()=>({v:VERSION,settings})}).settings;
   assert.equal(load({quality:'eco'}).fps,30);
@@ -71,6 +114,6 @@ function preferences(){
   assert.equal(createClub(w.host).ledger.fps,30);
 }
 module.exports=function verify(){
-  cadence();recommendation();preferences();
-  console.log('Verified independent 30/60 drawing, race timing, device recommendations, one-time hints and local preferences');
+  cadence();recommendation();mobileBudget();preferences();
+  console.log('Verified independent 30/60 drawing, race timing, mobile pixel budgets, host caps, one-time hints and local preferences');
 };

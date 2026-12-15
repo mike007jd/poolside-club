@@ -5,6 +5,7 @@ const {createSwimKeys}=require('./platform/swim-keys.js');
 const {keyboardDefault,readCapsule}=require('./platform/environment.js');
 const {createStage}=require('./stage.js');
 const {createApp}=require('./app/controller.js');
+const {afterPaint,reportInteractive}=require('./platform/launch.js');
 const {panelLoader}=require('./platform/scripts.js');
 const {VENUES}=require('./venues.js');
 const {createClub}=require('./meta/index.js');
@@ -28,25 +29,25 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const root=early?.ui.root||document.createElement('div');
   root.id='ui';
   // own：广告弹出后玩家又点到了游戏自己的画面（画布或界面），见 platform/ads.js 的兜底。
-  const analytics=createAnalytics(window.tap,report);
+  const analytics=early?.analytics||createAnalytics(window.tap,report);
   let lost=false,lostStalled=false,recovery,stall=0,restoreTimer=0,hostHidden=false,returning=false,contextEpoch=0;
   const hidden=()=>hostHidden||document.hidden;
   const ads=createAds({win:window,event:analytics.event,
     blocked:()=>off||lost||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
-  const sound=audioBank(assets),device=deviceStore(window,playtest);
-  const club=createClub({load:device.load,save:device.save,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
+  const sound=audioBank(assets,window,early?.context),device=deviceStore(window,playtest);
+  const club=createClub({openedAt:early?.openedAt,load:device.load,save:device.save,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
   const archive=preview||playtest?null:createArchive(window.tap,device);
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
   const game=createStage(sound,club);
   game.s.keyboard=keyboardDefault(window);
-  const screens={...UI};
-  const render=createPool({screen,club,preview,assets,world,install:runtime=>{
+  const screens={...UI,...require('./ui/club.js')};
+  const render=createPool({screen,club,preview,assets,world,fetchWorld:early?.fetchWorld,install:runtime=>{
     game.install(runtime.createMotion);
     Object.assign(screens,runtime.hud);
   }});
   const budget=createBudget(club.ledger.quality,club.ledger.fps,window.navigator);
-  let raf=0,last=0,off=false,paused=false;
+  let raf=0,last=0,off=false,paused=false,revealed=false;
   const suspended=()=>paused||hidden();
   const observeOffers=analytics.offers(root,()=>suspended()||club.videoWait()>0);
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
@@ -74,7 +75,8 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const competition=createCompetitionHost(window,{leaderboards,shareTemplate});
   const photos=preview?null:createPhotos(window,playtest);
   const app=createApp({club,game,ui,screens,view:render,sound,host:{
-    choice:early?.choice,library,event:analytics.event,photos,archive,shortcuts:preview?null:shortcuts(window),
+    choice:early?.choice,firstArrival:()=>early&&!revealed?(opening.since??performance.now()):undefined,
+    library,event:analytics.event,photos,archive,shortcuts:preview?null:shortcuts(window),
     canSave:canSave(window),
     saveReport:async report=>saveJpeg(window,await render.poster(report),'晴湾泳社-'+report.title+'-'+report.date+'.jpg'),
     thumb:assetUrl('thumb_'),tile:assetUrl('tile_'),card:assetUrl('card_'),competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
@@ -91,7 +93,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     const cs=window.getComputedStyle(probe);
     ui.setCapsule(readCapsule(window,{top:parseFloat(cs.paddingTop)||0,right:parseFloat(cs.paddingRight)||0}));
   }
-  let revealed=false,entered=false,warming=false,checkDayAt=0,video=ads.ready();
+  let entered=false,warming=false,checkDayAt=0,video=ads.ready();
   function milestone(stage){
     performance.mark('pool:'+stage);
     analytics.event('load',{stage,ms:Math.round(performance.now())});
@@ -110,7 +112,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     },e=>{warming=false;if(!off)console.warn(e);});
   }
   function paint(){
-    if(lost||hidden()||revealed&&app.coversPool)return;
+    if(lost||hidden()||app.coversPool&&(revealed||!club.hand))return;
     if(!render.draw(game.s))return;
     if(!revealed){
       revealed=true;screen.style.opacity='';welcome.remove();
@@ -159,17 +161,20 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     sound.step(d);
     while(d>0){const h=d<.017?d:1/60;keys.step(h);game.tick(h);d-=h;}
     app.frame();
+    if(!revealed&&club.hand&&!welcome.style.backgroundImage&&!app.view.loading){
+      welcome.style.backgroundImage='linear-gradient(#071c2355,#071c2355),url("'+assets.url('thumb_'+game.s.venue.id)+'")';
+    }
     const {quality,fps}=club.ledger;
     if(quality!==budget.mode||fps!==budget.fps){
       const resize=quality!==budget.mode;
       budget.reset(quality,fps);
       if(resize)resizeCanvas();
     }
-    const swimming=game.s.stage==='swim'&&game.s.mode!=='idle'&&!game.s.race?.done;
+    const swimming=game.s.stage==='swim'&&game.s.mode!=='idle'&&!game.s.race?.done&&!app.shadesPool;
     if(!swimming||!delta||delta>=1)budget.clearSamples();
     if(!revealed||budget.draw(ms,app.shadesPool)){
       const drawn=paint();
-      if(drawn&&swimming&&budget.sample(ms)){
+      if(drawn&&swimming&&budget.sample(ms,resizeCanvas)){
         ui.toast('画面有些卡顿，可在设置里调整画质或帧率',{ic:'settings'});
       }
     }
@@ -246,6 +251,10 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     app.pointer(kind,e.clientX/window.innerWidth,e.clientY/window.innerHeight,e.pointerId);
   }
   for(const kind of ['down','up','move','cancel'])listen(window,'pointer'+kind,dispatch);
+  // WebKit may admit playback on touchend but reject the earlier pointerdown.
+  const touchEnd=()=>{if(!off&&!paused)sound.unlock();};
+  window.addEventListener('touchend',touchEnd,{passive:true});
+  listeners.push(()=>window.removeEventListener('touchend',touchEnd));
   function key(e){
     if(off||paused||!keys.key(e))return;
     if(e.cancelable)e.preventDefault();
@@ -324,14 +333,11 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const nextFrame=()=>new Promise(resolve=>window.requestAnimationFrame(resolve));
   // Paint the actual selection, lobby or saved visit with its input handlers installed.
   // Hidden tabs and the portrait prompt are not an interactive game screen.
-  let visible=false,painted=false;
+  let visible=!!opening?.reported,painted=false;
   function interactive(){
     if(!painted||visible||off||lost||hidden()||game.s.portrait)return;
-    visible=true;performance.mark('pool:interactive');
-    const costTime=Math.round(performance.now());
-    if(report&&typeof window.tap?.reportScene==='function'){
-      try{window.tap.reportScene({sceneId:7,costTime,success(){},fail(){}})?.catch?.(()=>{});}catch(_){}
-    }
+    visible=true;
+    const costTime=reportInteractive(report);
     analytics.start(club.dayIndex,{screen:openingScreen,ms:costTime,video:ads.ready()});
     observeOffers?.();
   }
@@ -343,21 +349,17 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   }
   listen(document,'visibilitychange',visibility);
   listen(window,'resize',interactive);
-  if(!preview)listeners.push(listenApp(window.tap,competition.invitations(app.invited),away=>{
-    hostHidden=away;visibility();
-  }));
+  if(!preview){
+    const invited=competition.invitations(app.invited);
+    if(opening?.invitation)invited(opening.invitation);
+    listeners.push(listenApp(window.tap,invited,away=>{hostHidden=away;visibility();}));
+  }
   if(openingScreen==='new'&&opening?.pending&&!hidden())app.act(...opening.pending);
-  Promise.resolve(window.poolArtReady).then(async()=>{
-    await nextFrame();await nextFrame();
-    // A WebView can run two animation callbacks before the first compositor presentation.
-    if(window.PerformanceObserver?.supportedEntryTypes?.includes('paint')){
-      for(let i=0;i<4&&!performance.getEntriesByName('first-contentful-paint').length;i++)await nextFrame();
-    }
-    painted=true;interactive();
-  });
+  if(opening)opening.since=undefined;
+  if(!visible)afterPaint().then(()=>{painted=true;interactive();});
   await nextFrame();await nextFrame();
   if(off)return;
-  if(!preview){
+  if(!preview&&(openingScreen!=='new'||!report&&!playtest)){
     if(openingScreen!=='new')library();
     try{
       await render.open(initial);

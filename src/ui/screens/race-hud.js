@@ -55,7 +55,10 @@ export function renderRaceHud(d){
 }
 export function updateRaceHud(node,d){
   const e=elements(node);
-  set(e.value,num(d.primary));set(e.time,d.time);set(e.speed,d.speed);set(e.gear,d.gear);set(e.detail,d.detail);
+  // The stopwatch changes nearly every frame. Keep its Text node alive.
+  const clock=e.time.firstChild;
+  if(clock.data!==d.time)clock.data=d.time;
+  set(e.value,num(d.primary));set(e.speed,d.speed);set(e.gear,d.gear);set(e.detail,d.detail);
   style(e,'_progress',e.progress,'transform','scaleX('+d.progress.toFixed(4)+')');
   style(e,'_stamina',e.stamina,'transform','scaleX('+d.stamina.toFixed(3)+')');
   if(e.ghost)style(e,'_ghost',e.ghost,'left',pct(d.ghost,1));

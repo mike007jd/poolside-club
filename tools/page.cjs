@@ -44,12 +44,17 @@ function stylesheet(css,assets={}){
 
 // Start the first screen's photographs while the page itself is arriving. No remote URLs
 // from a save are trusted here. Full-size images stay on the screens that need them.
-function opening(key,version,avatars,defaults,places,venues){
+function opening(key,version,avatars,defaults,places,venues,club){
   let saved;
   const venue=new URLSearchParams(location.search).get('venue');
   const preview=venues.includes(venue);
   if(!preview)try{saved=JSON.parse(localStorage.getItem(key));}catch(_){}
   window.poolFirstVisit=!preview&&!saved;
+  if(club&&!window.poolFirstVisit){
+    const link=document.createElement('link');
+    link.rel='preload';link.as='script';link.href=club;
+    document.head.appendChild(link);
+  }
   const images=[];
   if(saved?.v===version&&(saved.hand==='male'||saved.hand==='female')){
     if(!saved.active){
@@ -74,8 +79,10 @@ function opening(key,version,avatars,defaults,places,venues){
     document.body.appendChild(retry);
   };
 }
-function page({title,playtest,assets,css,opening:menu,js}){
-  const setup=[storageKey(playtest),VERSION,AVATARS.map(a=>a.id),BY_HAND,VENUES.map(v=>assets['tile_'+v.id].url),VENUES.map(v=>v.id)];
+function page({title,playtest,assets,css,opening:menu,js,club,world,defaults}){
+  const setup=[storageKey(playtest),VERSION,AVATARS.map(a=>a.id),BY_HAND,VENUES.map(v=>assets['tile_'+v.id].url),VENUES.map(v=>v.id),club];
+  const bay={venue:VENUES[0].name,photo:assets.card_sunset_0?.url};
+  const start=club?'PoolShell.opening('+JSON.stringify({club,world,defaults,bay,playtest})+');':js;
   // One navigation request carries the functioning menus. Nothing in this page depends on Three.
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -87,15 +94,15 @@ html,body,canvas,#launch{display:block;margin:0;width:100%;height:100%;overflow:
 body{background:#071c23}
 canvas{position:absolute;inset:0;cursor:grab}
 canvas:active{cursor:grabbing}
-#launch{position:absolute;inset:0;background:linear-gradient(116deg,#071c29,#104955)}
+#launch{position:absolute;inset:0;background:linear-gradient(116deg,#071c29,#104955);background-size:cover;background-position:center}
 #launch-error{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:16px 24px;z-index:200;border:0;border-radius:6px;color:white;background:#05131bf0;font:600 18px sans-serif}
 </style></head>
 <body><div id="launch"></div>
 <!-- Materials (CC0) https://polyhaven.com/a/marble_01 https://polyhaven.com/a/teak_veneer https://polyhaven.com/a/cliff_side https://polyhaven.com/a/rock_face_04 https://polyhaven.com/a/marble_cliff_04 -->
 <!-- Audio created with Stable Audio 3 on ggpc. Powered by Stability AI. -->
-<script>${stylesheet(css,assets)}
+<script>${stylesheet(css)}
 ${menu.replace(/<\/script/gi,'<\\/script')}</script>
-<script>${js.replace(/<\/script/gi,'<\\/script')}</script>
+<script>${start.replace(/<\/script/gi,'<\\/script')}</script>
 </body></html>
 `;
 }
