@@ -22,7 +22,10 @@ ${o.id===d.selected?`<i class="scard-ok">${icon('check')}</i>`:''}</button>`).jo
         ${btn(d.invited?'查看邀请':'选择泳馆',{act:'confirm-swimmer',kind:d.invited?'plain':'main',size:'lg',arg:d.selected})}
         ${btn(d.invited||'50 米体验赛',{act:'first-swim',kind:d.invited?'main':'plain',size:'lg'})}
       </div>
-      ${d.archive?`<button class="tap restore-start" data-act="archive">${icon('refresh')}找回云存档</button>`:''}
+      <div class="welcome-links">
+        <button class="tap" data-act="open" data-arg="settings">${icon('settings')}设置</button>
+        ${d.archive?`<button class="tap" data-act="archive">${icon('refresh')}找回云存档</button>`:''}
+      </div>
     </div>
     <div class="welcome-floor">
       <div class="scards">${cards}</div>

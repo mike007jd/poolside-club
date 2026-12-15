@@ -61,7 +61,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   // Resolve an ad, a receipt and a possible level-up as one audible transaction.
   let prizeSound=null;
   const chime=(gain=.78,key='coins')=>{prizeSound={key,gain};};
-  const taps=new Set(['open','calendar','quarter','feature','standings','close','pick','nail','style','tab','venue','event','goal','toggle','quality','pause','resume','rewards','skip-lesson','confirm-swimmer','rival','scope','slot','preview','avatar','zoom']);
+  const taps=new Set(['open','calendar','quarter','feature','standings','close','pick','nail','style','tab','venue','event','goal','toggle','quality','fps','pause','resume','rewards','skip-lesson','confirm-swimmer','rival','scope','slot','preview','avatar','zoom']);
   function click(name){
     if(s.ambient&&taps.has(name))sound.play?.('plip',.52,name==='close'||name==='pause'?.86:1.06);
   }
@@ -617,6 +617,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(arg==='swimmer')open('swimmer',{first:false,selected:club.hand||'female',nail:''},opts);
     else open(arg,{},opts);
   }
+  const openSettings=arg=>{if(arg==='settings')open('settings');};
   const common={
     open:arg=>openPanel(arg),
     topup:arg=>topup(arg==='ticket'?'ticket':'coin')
@@ -879,7 +880,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         hud?.reset();resume();
       },
       zen(){club.setSetting('zen',!club.settings.zen);hud?.reset();resume();},
-      open:arg=>{if(arg==='settings')open('settings');},
+      open:openSettings,
       leave(){
         if(preview){leave();return;}
         const visit=club.session(),w=club.wallet(),trial=visit.paid==='pass';
@@ -905,6 +906,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         else say('下次进入普通泳池时跟随教学提示练习');
       },
       quality(id){club.setSetting('quality',id);},
+      fps(value){club.setSetting('fps',Number(value));},
       volume(arg){
         const [key,level]=String(arg).split(':');
         if(key!=='music'&&key!=='ambient')return;
@@ -1022,7 +1024,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       locked(arg){const a=club.avatars().find(x=>x.id===arg);if(a)say('泳社 '+a.level+' 级解锁这个头像');}
     },
     swimmer:{
-      archive:archive.enter,
+      open:openSettings,archive:archive.enter,
       close(){if(!top().first)close();},
       pick(arg){
         const p=top();

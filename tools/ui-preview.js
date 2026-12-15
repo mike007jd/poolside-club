@@ -167,7 +167,7 @@ const SCREENS={
   }},
   swimmer:{name:'选手',states:['','edit','male','bare','full'],view(st){
     const d=F.swimmer;if(st!=='keep')d.first=st!=='edit';
-    if(st==='male')d.selected='male';
+    if(st==='male'){d.selected='male';d.archive=true;}
     if(st==='bare')d.nails=[];
     if(st==='full'){d.first=false;d.nails=F.gear.filter(g=>g.slot==='nail');}
     return {panel:UI.renderSwimmer(d)};
@@ -354,6 +354,7 @@ function onAct(act,arg){
   if(act==='volume'){const [k,v]=arg.split(':');F.settings[k]=+v;return rerender();}
   if(act==='toggle'){F.settings[arg]=!F.settings[arg];return rerender();}
   if(act==='quality'){F.settings.quality=arg;return rerender();}
+  if(act==='fps'){F.settings.fps=+arg;return rerender();}
   if(/^claim/.test(act)||act==='chest'||act==='checkin')return ui.show('pop',UI.renderReward(F.popReward));
   if(act==='ok'||act==='double'||act==='offer')return ui.show('pop',null);
   function rerender(){

@@ -144,11 +144,11 @@ export const pause={
   zen:false,trial:false,race:'',invite:'',breast:false,guide:false,preview:false
 };
 // music / ambient 是音量 0–100，但只有开和关两态（界面画成开关）；canVibrate 设备支不支持震动；
-// qualities 为空没有画质行；version / playerId 为空不写；links 可选（模型现在不给）
+// version / playerId 为空不写；links 可选（模型现在不给）
 export const settings={
   music:100,ambient:100,calm:false,zen:false,quiet:false,teach:true,
   vibrate:true,canVibrate:true,
-  quality:'auto',qualities:M.settings(mock).qualities,
+  fps:60,quality:'auto',qualities:M.settings(mock).qualities,
   version:'0.6.0',playerId:'SW-204815',
   links:[{id:'privacy',name:'隐私政策'},{id:'support',name:'联系客服'}]
 };

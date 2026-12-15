@@ -19,7 +19,7 @@ const Nature=require('./nature.js');
 const Log=require('./logbook.js');
 const {course}=require('../race.js');
 const {FAUNA}=require('../swim-state.js');
-const {validQuality}=require('../platform/quality.js');
+const {validQuality,validFps}=require('../platform/quality.js');
 const TICKET_CAP=3;
 const LESSONS=['tap','pull','pair','turn','shore','done'];
 // Mileage: a coin every COIN_METERS, a point of experience every metre.
@@ -57,7 +57,9 @@ function normalize(raw){
     // '' until the player picks an avatar: 'host' is the account's own picture, anything else a preset id.
     avatar:o.avatar==='host'||faces.find(o.avatar)?o.avatar:'',
     settings:{quiet:!!set.quiet,music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,zen:!!set.zen,breast:!!set.breast,
-      vibrate:set.vibrate!==false,quality:validQuality(set.quality)?set.quality:'auto'},
+      vibrate:set.vibrate!==false,quality:validQuality(set.quality)?set.quality:'auto',
+      // Before the frame selector, an explicit eco choice also meant 30 fps.
+      fps:validFps(set.fps)?set.fps:set.fps==null&&set.quality==='eco'?30:60},
     business:Business.normalize(o.business),voyages:Trips.normalize(o.voyages),stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
     season:Season.normalize(o.season),milestones:Milestones.normalize(o.milestones),nature:Nature.normalize(o.nature),log:Log.normalize(o.log),tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
   };
@@ -847,6 +849,7 @@ function createClub(host={},preview=false){
     get calm(){return d.settings.calm;},
     get breast(){return d.active?d.visit.breast:d.settings.breast;},
     get quality(){return d.settings.quality;},
+    get fps(){return d.settings.fps;},
     get zen(){return d.settings.zen;},
     get quiet(){return d.settings.quiet;},
     get fish(){
@@ -909,6 +912,7 @@ function createClub(host={},preview=false){
     setSetting(key,value){
       if(pending)return;
       if(key==='quality'){if(!validQuality(value))return;}
+      else if(key==='fps'){if(!validFps(value))return;}
       else if(typeof d.settings[key]==='boolean')value=!!value;
       else return;
       if(key==='breast'&&d.active){

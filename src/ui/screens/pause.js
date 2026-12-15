@@ -1,8 +1,8 @@
 // 暂停、设置。
 // 暂停动作：resume / open(settings) / leave
-// 设置动作：volume(<music|ambient>:<0|100>) / toggle(<vibrate|calm>) / quality(<id>) / link(<id>) / close
+// 设置动作：volume(<music|ambient>:<0|100>) / toggle(<vibrate|calm>) / quality(<id>) / fps(30|60) / link(<id>) / close
 // 声音只有开和关：配乐、水声是两枚开关，点了上报 volume，参数是要变成的音量（开 100 / 关 0）。
-// 每一行都跟着数据走，没有数据的不出：canVibrate 不为真没有震动；qualities 为空没有画质；
+// 每一行都跟着数据走，没有数据的不出：canVibrate 不为真没有震动。
 // version、playerId 为空不写；links（[{id,name}]，隐私政策、联系客服这类）不给就没有链接；页脚三样都没有时整条不占位。
 import {el,esc,num,clock,cx} from '../dom.js';
 import {icon} from '../icons.js';
@@ -38,14 +38,18 @@ const sw=(act,arg,label,ic,on)=>`<div class="srow"><span class="srow-ic">${icon(
 const sound=(id,label,ic,level)=>level==null?'':sw('volume',id+':'+(level>0?0:100),label,ic,level>0);
 const toggle=(id,label,ic,on)=>on==null?'':sw('toggle',id,label,ic,on);
 
+function choice(act,label,ic,current,options){
+  return `<div class="srow"><span class="srow-ic">${icon(ic)}</span><b class="srow-l">${label}</b>
+<span class="sseg" role="group" aria-label="${label}">${options.map(x=>`<button class="${cx('tap sseg-b',x.id===current&&'on')}" data-act="${act}" data-arg="${x.id}" aria-pressed="${x.id===current}">${esc(x.name)}</button>`).join('')}</span></div>`;
+}
 export function renderSettings(d){
-  const quality=d.qualities&&d.qualities.length?`<div class="srow"><span class="srow-ic">${icon('quality')}</span><b class="srow-l">画质</b>
-<span class="sseg">${d.qualities.map(x=>`<button class="${cx('tap sseg-b',x.id===d.quality&&'on')}" data-act="quality" data-arg="${x.id}">${esc(x.name)}</button>`).join('')}</span></div>`:'';
+  const quality=choice('quality','画质','quality',d.quality,d.qualities);
+  const fps=choice('fps','帧率','speed',d.fps,[{id:30,name:'30 帧'},{id:60,name:'60 帧'}]);
   const id=[d.version&&'版本 '+d.version,d.playerId&&'编号 '+d.playerId].filter(Boolean).map(t=>`<span>${esc(t)}</span>`).join('');
   const links=(d.links||[]).map(x=>`<button class="tap slink" data-act="link" data-arg="${esc(x.id)}">${esc(x.name)}</button>`).join('');
   return el(board({
     cls:'settings',title:'设置',tools:d.teach?btn('重看教学',{act:'teach',kind:'plain',size:'sm',ic:'stroke'}):'',
-    body:`<div class="slist scroll" data-key="settings">${sound('music','配乐','music',d.music)}${sound('ambient','水声与音效','sound',d.ambient)}${d.canVibrate?toggle('vibrate','震动','vibrate',d.vibrate):''}${toggle('calm','舒缓镜头','camera',d.calm)}${toggle('zen','休闲游隐藏读数','eye',d.zen)}${toggle('quiet','免打扰 · 关闭活动提醒','gift',d.quiet)}${quality}</div>
+    body:`<div class="slist scroll" data-key="settings">${quality}${fps}${sound('music','配乐','music',d.music)}${sound('ambient','水声与音效','sound',d.ambient)}${d.canVibrate?toggle('vibrate','震动','vibrate',d.vibrate):''}${toggle('calm','舒缓镜头','camera',d.calm)}${toggle('zen','休闲游隐藏读数','eye',d.zen)}${toggle('quiet','免打扰 · 关闭活动提醒','gift',d.quiet)}</div>
 ${id||links?`<div class="sfoot">${id?`<span class="sfoot-id n">${id}</span>`:''}${links}</div>`:''}`
   }));
 }

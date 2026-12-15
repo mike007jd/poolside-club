@@ -17,6 +17,7 @@ function archivePanel({cloud,club,top,open,close,pop,refresh,say}){
     }else if(kind==='download'){
       // Keep this device's drawing budget, and do not transfer the local photo library.
       result.data.settings.quality=club.ledger.quality;
+      result.data.settings.fps=club.ledger.fps;
       if(!cloud.restart(result.data))say('无法写入本机，原进度已保留','warn');
     }else{
       p.remote=result.entry;

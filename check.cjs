@@ -2084,7 +2084,7 @@ function testModel(){
   assert(a.tabs[0].badge>0&&a.tabs[0].badge===ads.badges().achievements&&model.lobby(ads,{now:c.now()}).badges.achievements===a.tabs[0].badge);
   // Sound is on or off; the five-step slider shows the two ends.
   bare.setSetting('music',false);
-  assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,zen:false,quiet:false,canVibrate:false,quality:'auto',qualities:require('./src/platform/quality.js').QUALITIES,version:'',playerId:''});
+  assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,zen:false,quiet:false,canVibrate:false,quality:'auto',fps:60,qualities:require('./src/platform/quality.js').QUALITIES,version:'',playerId:''});
   assert(model.settings(bare,{canVibrate:true}).vibrate);
   assert.deepStrictEqual(model.rewards(ads,{coins:5,xp:7,tickets:1,item:'coral_cord'}).map(x=>x.kind),['coin','ticket','xp','gear']);
   for(const why of ['unavailable','preview','busy','active','cap','cooldown','full','vip','signed','none','invalid'])assert(model.adReason(why));
@@ -2102,6 +2102,11 @@ async function testApp(){
   let {club,t,box}=fresh();
   assert(t.view.panel==='swimmer'&&t.layer('panel').d.selected==='female'&&t.layer('panel').d.nail==='nail_nude');
   t.press('pick','nope');t.press('pick','male');assert(t.layer('panel').d.selected==='male'&&t.layer('panel').d.nail===model.BARE&&club.hand==='');
+  t.press('open','settings');assert.equal(t.layer('panel').d.fps,60);
+  t.press('quality','eco');assert.equal(t.layer('panel').d.fps,60);
+  t.press('fps','30');t.press('fps','120');t.press('close');
+  assert.equal(t.layer('panel').d.selected,'male');assert(!club.hand);
+  assert.equal(createClub(box.host).ledger.fps,30);
   t.press('pick','female');t.press('nail',model.BARE);t.press('confirm-swimmer','female');
   assert(club.hand==='female'&&club.ledger.nail==='none'&&t.view.panel===''&&box.data.hand==='female');
   // (This player signed in twice long ago: the third time is an achievement.)

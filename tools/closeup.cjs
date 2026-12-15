@@ -66,7 +66,7 @@ async function capture(opt){
     update.call(this);
   };
   const lens=k=>{zoom=k;if(camera)camera.fov=0;};
-  // 固定在游戏的最高画质：平台层会按帧率自动降分辨率，取景不要它。
+  // 取景固定在最高画质，避免设备推荐值影响对照。
   const ratio=Math.min(2.6,Math.max(1.15,devicePixelRatio||1));
   const sharp=()=>{d.render.resize(innerWidth,innerHeight-1,ratio,2073600);d.render.resize(innerWidth,innerHeight,ratio,2073600);};
   const step=n=>{for(let i=0;i<n;i++)d.tick(1/60);};

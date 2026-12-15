@@ -355,7 +355,7 @@ function settings(club,{canVibrate=false,version=''}={}){
   const set=club.settings;
   // 音量开关：开 = 100，关 = 0。
   return {music:set.music?100:0,ambient:set.ambient?100:0,vibrate:canVibrate&&set.vibrate,calm:set.calm,zen:set.zen,quiet:set.quiet,
-    canVibrate,quality:set.quality,qualities:QUALITIES,version,playerId:''};
+    canVibrate,quality:set.quality,qualities:QUALITIES,fps:set.fps,version,playerId:''};
 }
 function rewardPop(club,title,reward,{canDouble=false,doubleText=''}={}){
   const l=club.level();

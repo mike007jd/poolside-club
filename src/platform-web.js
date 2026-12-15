@@ -45,7 +45,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     game.install(runtime.createMotion);
     Object.assign(screens,runtime.hud);
   }});
-  const budget=createBudget(club.ledger.quality);
+  const budget=createBudget(club.ledger.quality,club.ledger.fps,window.navigator);
   let raf=0,last=0,off=false,paused=false;
   const suspended=()=>paused||hidden();
   const observeOffers=analytics.offers(root,()=>suspended()||club.videoWait()>0);
@@ -118,6 +118,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(!entered&&game.s.stage==='swim'){
       entered=true;milestone('swim');warm();
     }
+    return true;
   }
   function resizeCanvas(){
     if(window.innerWidth<2||window.innerHeight<2)return false;
@@ -156,9 +157,20 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     sound.step(d);
     while(d>0){const h=d<.017?d:1/60;keys.step(h);game.tick(h);d-=h;}
     app.frame();
-    if(club.ledger.quality!==budget.mode){budget.reset(club.ledger.quality);resizeCanvas();}
-    if(!revealed||(game.s.stage==='paused'&&!app.shadesPool)||budget.draw(ms,app.shadesPool))paint();
-    if(revealed&&!app.shadesPool&&game.s.stage!=='paused'&&budget.adapt(delta,screen.width*screen.height))resizeCanvas();
+    const {quality,fps}=club.ledger;
+    if(quality!==budget.mode||fps!==budget.fps){
+      const resize=quality!==budget.mode;
+      budget.reset(quality,fps);
+      if(resize)resizeCanvas();
+    }
+    const swimming=game.s.stage==='swim'&&game.s.mode!=='idle'&&!game.s.race?.done;
+    if(!swimming||!delta||delta>=1)budget.clearSamples();
+    if(!revealed||budget.draw(ms,app.shadesPool)){
+      const drawn=paint();
+      if(drawn&&swimming&&budget.sample(ms)){
+        ui.toast('画面有些卡顿，可在设置里调整画质或帧率',{ic:'settings'});
+      }
+    }
     raf=window.requestAnimationFrame(tick);
   }
   let adWait,adOverlay;

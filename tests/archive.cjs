@@ -86,7 +86,9 @@ module.exports=async function archive(visit){
   press('restore');press('apply-archive');press('close');await after();
   assert.equal(restarts.length,0);
   press('link','archive');await after();
+  c.setSetting('quality','high');c.setSetting('fps',30);
   press('restore');press('apply-archive');await after();assert.equal(restarts.length,1);
+  assert.deepEqual([restarts[0].settings.quality,restarts[0].settings.fps],['high',30]);
   assert.equal(restarts[0].stats.all.meters,814.734);
   assert.equal(files.size,0);
   const raw=JSON.parse(log.data);
