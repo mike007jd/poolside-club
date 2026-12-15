@@ -394,6 +394,23 @@ court.kind.forEach((id,i)=>{
   assert(Math.abs(court.xyz[i*3])===GARDEN.edge&&Math.abs(court.xyz[i*3+2])===GARDEN.length/2);
 });
 assert.strictEqual(waterVertices,20);
+// Both long eaves and the return beam must carry grain along their span.
+// The material reads the second UV coordinate along the wood fibres.
+const beamAxes=new Set();
+for(let j=0;j<court.idx.length;j+=3){
+  const a=court.idx[j];
+  if(court.kind[a]!==3||court.xyz[a*3+1]<2.84||Math.abs(court.norm[a*3+1])>.01)continue;
+  for(const b of [court.idx[j+1],court.idx[j+2]]){
+    if(court.xyz[a*3+1]!==court.xyz[b*3+1])continue;
+    for(const axis of [0,2]){
+      if(Math.abs(court.xyz[a*3+axis]-court.xyz[b*3+axis])<10)continue;
+      assert.equal(court.uv[a*2],court.uv[b*2]);
+      assert.notEqual(court.uv[a*2+1],court.uv[b*2+1]);
+      beamAxes.add(axis);
+    }
+  }
+}
+assert.equal(beamAxes.size,2);
 const leaves=canopy(T,court.shoots,GARDEN);
 assert(leaves.getIndex().array.every(i=>i<leaves.getAttribute('position').count));
 assert(leaves.getAttribute('position').count<70000);

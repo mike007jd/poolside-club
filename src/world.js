@@ -65,6 +65,25 @@ function makeWorld(buffer,venue=BAY){
     xyz[a]+=venue.origin;
   }
   let idx=read(p.indices,1,Uint32Array);
+  if(venue.id===GARDEN.id){
+    // The timber shader reads grain along T.y. The exporter splits flat
+    // faces at their edges, so beam sides can follow either corridor axis
+    // without turning the grain on the posts or changing the light map.
+    for(let i=0;i<idx.length;i+=3){
+      const a=3*idx[i],b=3*idx[i+1],c=3*idx[i+2];
+      if(kind[idx[i]]!==3||Math.min(xyz[a+1],xyz[b+1],xyz[c+1])<2.84)continue;
+      const x=Math.max(xyz[a],xyz[b],xyz[c])-Math.min(xyz[a],xyz[b],xyz[c]);
+      const z=Math.max(xyz[a+2],xyz[b+2],xyz[c+2])-Math.min(xyz[a+2],xyz[b+2],xyz[c+2]);
+      if(Math.max(x,z)<.5)continue;
+      const along=x>z?0:2;
+      const across=Math.abs(norm[a+1])>.707?2-along:1;
+      for(let j=i;j<i+3;j++){
+        const v=idx[j];
+        uv[2*v]=xyz[3*v+across];
+        uv[2*v+1]=.65*xyz[3*v+along];
+      }
+    }
+  }
   if(venue.id===BATHS.id){
     // Open the ceramic shell down to the cornices on both sides.
     // Keep the existing lattice in the same draw, including its parallax.

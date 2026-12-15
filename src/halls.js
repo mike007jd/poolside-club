@@ -45,10 +45,6 @@ const rain=`
       vec3 cedar=blockFace(board*vec2(1.,1.22),vec2(0.,1.));
       float under=smoothstep(.19,1.52,p.y);
       c=c*(.52+cedar*vec3(.99,1.03,1.01))+cedar*vec3(.034,.019,.012)*under;
-      if(abs(n.y)<.24&&abs(p.x)<3.15&&p.y>2.94){
-        float bracket=1.-smoothstep(.08,.11,abs(mod(p.z+.18,.36)-.18));
-        c*=.64+.36*bracket;
-      }
     }else if(k==0.){
       vec2 q=vec2(abs(n.x)>.6?p.z:p.x,-p.y);
       vec3 plaster=blockFace(q*.47,vec2(0.));
