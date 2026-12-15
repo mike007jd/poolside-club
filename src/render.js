@@ -1,4 +1,5 @@
 'use strict';
+const {bufferSize}=require('./resolution.js');
 const {createDevice}=require('./device.js');
 const {decode,install,evict,restoreImage}=require('./bitmap.js');
 const {billboards}=require('./billboards.js');
@@ -411,9 +412,8 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     const th=Math.tan(camera.fov*Math.PI/360);
     data.lens.set(th*camera.aspect,th);
   }
-  function resize(w,h,pixelRatio,limit){
-    const r=Math.min(Math.max(pixelRatio,1),2.7,Math.sqrt(limit/(w*h)));
-    W=Math.max(2,Math.round(w*r));H=Math.max(2,Math.round(h*r));
+  function resize(w,h,pixelRatio,limit,scale){
+    [W,H]=bufferSize(w,h,pixelRatio,limit,scale);
     renderer.setSize(W,H,false);
     camera.aspect=w/h;
     baseFov=84-17*Math.min(1,Math.max(0,(w/h-.6)/1.15));

@@ -148,7 +148,7 @@ export const pause={
 export const settings={
   music:100,ambient:100,calm:false,zen:false,quiet:false,teach:true,
   vibrate:true,canVibrate:true,
-  fps:60,quality:'auto',qualities:M.settings(mock).qualities,
+  fps:60,scale:70,scales:M.settings(mock).scales,renderSize:'858 × 337',quality:'auto',qualities:M.settings(mock).qualities,
   version:'0.6.0',playerId:'SW-204815',
   links:[{id:'privacy',name:'隐私政策'},{id:'support',name:'联系客服'}]
 };

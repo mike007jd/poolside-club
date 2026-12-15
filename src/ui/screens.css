@@ -323,10 +323,13 @@
 .p-swim{display:flex;gap:1rem}
 .p-swim .btn{flex:1;min-width:0;padding:0 .25rem;font-size:1.36rem;gap:.6rem}
 
-.settings .board-body{flex-direction:column;align-items:center;gap:.65rem}
-.slist{flex:1;min-height:0;display:flex;flex-wrap:wrap;align-content:flex-start;gap:.7rem 1rem;width:100%;max-width:64rem;padding:.15rem 0}
-.srow{display:flex;align-items:center;gap:.75rem;flex:1 1 26rem;min-width:0;height:4.65rem;padding:0 1rem;border-radius:.5rem;background:var(--face)}
+.settings .board-body{flex-direction:column;align-items:center;gap:.65rem;padding-bottom:.5rem}
+.slist{flex:1;min-height:0;display:flex;flex-wrap:wrap;align-content:flex-start;gap:.5rem 1rem;width:100%;max-width:64rem;padding:.15rem 0}
+.srow{display:flex;align-items:center;gap:.75rem;flex:1 1 26rem;min-width:0;height:4rem;padding:0 1rem;border-radius:.5rem;background:var(--face)}
 @media(max-height:360px){.pc .slist{gap:.7rem}.pc .srow{min-height:4.4rem}}
+.srow-scale{flex-basis:100%}
+.srow-scale small{margin-left:1rem;color:var(--tx2);font:500 1.3rem/1 var(--font);font-variant-numeric:tabular-nums}
+.srow-scale .sseg-b{min-width:5.4rem}
 .srow-ic{display:flex;flex:none;font-size:2rem;color:var(--tx2)}
 .srow-l{flex:1;min-width:0;font:700 1.45rem/1 var(--font);white-space:nowrap}
 /* 开关：开着是白底深色钮，关着是一条暗槽 */

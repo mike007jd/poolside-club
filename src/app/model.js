@@ -350,12 +350,12 @@ function swimmer(club,{first=false,selected='',nail=''}={}){
 }
 
 // ——— 9. 设置与弹出 ———
-const {QUALITIES}=require('../platform/quality.js');
+const {QUALITIES,SCALES}=require('../platform/quality.js');
 function settings(club,{canVibrate=false,version=''}={}){
   const set=club.settings;
   // 音量开关：开 = 100，关 = 0。
   return {music:set.music?100:0,ambient:set.ambient?100:0,vibrate:canVibrate&&set.vibrate,calm:set.calm,zen:set.zen,quiet:set.quiet,
-    canVibrate,quality:set.quality,qualities:QUALITIES,fps:set.fps,version,playerId:''};
+    canVibrate,scale:set.scale,scales:SCALES,quality:set.quality,qualities:QUALITIES,fps:set.fps,version,playerId:''};
 }
 function rewardPop(club,title,reward,{canDouble=false,doubleText=''}={}){
   const l=club.level();

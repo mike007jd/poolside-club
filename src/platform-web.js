@@ -1,6 +1,7 @@
 'use strict';
 const {createPool}=require('./platform/pool.js');
-const {createBudget}=require('./platform/quality.js');
+const {bufferSize}=require('./resolution.js');
+const {createBudget,isMobile}=require('./platform/quality.js');
 const {createSwimKeys}=require('./platform/swim-keys.js');
 const {keyboardDefault,readCapsule}=require('./platform/environment.js');
 const {createStage}=require('./stage.js');
@@ -36,7 +37,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     blocked:()=>off||lost||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets,window,early?.context),device=deviceStore(window,playtest);
-  const club=createClub({openedAt:early?.openedAt,load:device.load,save:device.save,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
+  const club=createClub({defaultScale:isMobile(window.navigator)?70:100,openedAt:early?.openedAt,load:device.load,save:device.save,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
   const archive=preview||playtest?null:createArchive(window.tap,device);
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
   const game=createStage(sound,club);
@@ -47,6 +48,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     Object.assign(screens,runtime.hud);
   }});
   const budget=createBudget(club.ledger.quality,club.ledger.fps,window.navigator);
+  let appliedScale=club.ledger.scale;
   let raf=0,last=0,off=false,paused=false,revealed=false;
   const suspended=()=>paused||hidden();
   const observeOffers=analytics.offers(root,()=>suspended()||club.videoWait()>0);
@@ -77,6 +79,11 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const app=createApp({club,game,ui,screens,view:render,sound,host:{
     choice:early?.choice,firstArrival:()=>early&&!revealed?(opening.since??performance.now()):undefined,
     library,event:analytics.event,photos,archive,shortcuts:preview?null:shortcuts(window),
+    renderSize(){
+      const {quality,fps,scale}=club.ledger;
+      const b=quality===budget.mode?budget:createBudget(quality,fps,window.navigator);
+      return bufferSize(window.innerWidth,window.innerHeight,b.ratio(window.devicePixelRatio),b.limit,scale).join(' × ');
+    },
     canSave:canSave(window),
     saveReport:async report=>saveJpeg(window,await render.poster(report),'晴湾泳社-'+report.title+'-'+report.date+'.jpg'),
     thumb:assetUrl('thumb_'),tile:assetUrl('tile_'),card:assetUrl('card_'),competition,vibrate:type=>vibrate(window,type),canVibrate:canVibrate(window),
@@ -126,7 +133,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   }
   function resizeCanvas(){
     if(window.innerWidth<2||window.innerHeight<2)return false;
-    render.resize(window.innerWidth,window.innerHeight,budget.ratio(window.devicePixelRatio),budget.limit);
+    render.resize(window.innerWidth,window.innerHeight,budget.ratio(window.devicePixelRatio),budget.limit,club.ledger.scale);
     return true;
   }
   function resize(){
@@ -135,6 +142,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     game.s.portrait=window.innerHeight>=window.innerWidth;
     ui.portrait(game.s.portrait);
     resizeCanvas();
+    if(app.view.panel==='settings')app.refresh();
     if(game.s.portrait)paint();
     capsule();
     syncPause();
@@ -164,9 +172,10 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(!revealed&&club.hand&&!welcome.style.backgroundImage&&!app.view.loading){
       welcome.style.backgroundImage='linear-gradient(#071c2355,#071c2355),url("'+assets.url('thumb_'+game.s.venue.id)+'")';
     }
-    const {quality,fps}=club.ledger;
-    if(quality!==budget.mode||fps!==budget.fps){
-      const resize=quality!==budget.mode;
+    const {quality,fps,scale}=club.ledger;
+    if(quality!==budget.mode||fps!==budget.fps||scale!==appliedScale){
+      const resize=quality!==budget.mode||scale!==appliedScale;
+      appliedScale=scale;
       budget.reset(quality,fps);
       if(resize)resizeCanvas();
     }

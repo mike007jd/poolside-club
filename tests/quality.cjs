@@ -100,6 +100,18 @@ function mobileBudget(){
   run(20,10);assert.equal(changes.length,4);assert.equal(hints,1);
 }
 function preferences(){
+  const {isMobile}=require('../src/platform/quality.js');
+  const {bufferSize}=require('../src/resolution.js');
+  assert(isMobile({userAgent:'iPhone'}));
+  assert(isMobile({platform:'MacIntel',maxTouchPoints:5}));
+  assert(!isMobile({platform:'MacIntel',maxTouchPoints:0}));
+  const phone={defaultScale:70,load:()=>({v:VERSION,settings:{quality:'auto'}})};
+  assert.equal(createClub(phone).ledger.scale,70);
+  const saved=scale=>createClub({...phone,load:()=>({v:VERSION,settings:{scale}})}).ledger.scale;
+  assert.equal(saved(80),80);assert.equal(saved(130),70);
+  assert.deepEqual(bufferSize(932,366,2.6,1024*576,70),[858,337]);
+  assert.deepEqual(bufferSize(932,366,2.6,1024*576),[1226,481]);
+  assert.deepEqual(bufferSize(800,400,1,1920*1080,70),[560,280]);
   const load=settings=>createClub({load:()=>({v:VERSION,settings})}).settings;
   assert.equal(load({quality:'eco'}).fps,30);
   assert.equal(load({quality:'high'}).quality,'high');

@@ -61,7 +61,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   // Resolve an ad, a receipt and a possible level-up as one audible transaction.
   let prizeSound=null;
   const chime=(gain=.78,key='coins')=>{prizeSound={key,gain};};
-  const taps=new Set(['open','calendar','quarter','feature','standings','close','pick','nail','style','tab','venue','event','goal','toggle','quality','fps','pause','resume','rewards','skip-lesson','confirm-swimmer','rival','scope','slot','preview','avatar','zoom']);
+  const taps=new Set(['open','calendar','quarter','feature','standings','close','pick','nail','style','tab','venue','event','goal','toggle','quality','scale','fps','pause','resume','rewards','skip-lesson','confirm-swimmer','rival','scope','slot','preview','avatar','zoom']);
   function click(name){
     if(s.ambient&&taps.has(name))sound.play?.('plip',.52,name==='close'||name==='pause'?.86:1.06);
   }
@@ -172,7 +172,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     report:p=>['renderReport',{...p.data,canInvite:p.data.canInvite&&!!network?.canInvite&&(p.data.id!=='daily'||p.data.day===club.today),canSave:host.canSave,saving:p.saving}],
     swimmer:p=>['renderSwimmer',{...M.swimmer(club,p),keyboard:s.keyboard,archive:!!host.archive&&p.first,invited:p.first&&invitation?.event?course(invitation.event,club.today).name:'',goal:p.first&&invitation?.event?activeTarget(invitation.target,invitation.event,club.today)?.value:''}],
     avatar:()=>['renderAvatar',M.avatar(club,{photo:photo()})],
-    settings:()=>['renderSettings',{teach:!preview,...M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''}),links:archive.links(shortcuts?.links())}],
+    settings:()=>['renderSettings',{renderSize:host.renderSize?.(),teach:!preview,...M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''}),links:archive.links(shortcuts?.links())}],
     shop:p=>['renderWardrobe',M.wardrobe(club,{mode:'shop',slot:p.slot,selected:p.selected})],
     locker:p=>['renderWardrobe',{...M.wardrobe(club,{mode:'locker',slot:p.slot,selected:p.selected}),zoom:s.fitting?.zoom||1}],
     achievements:p=>['renderAchievements',M.achievements(club,{tab:p.tab})],
@@ -916,6 +916,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         else say('下次进入普通泳池时跟随教学提示练习');
       },
       quality(id){club.setSetting('quality',id);},
+      scale(value){club.setSetting('scale',Number(value));},
       fps(value){club.setSetting('fps',Number(value));},
       volume(arg){
         const [key,level]=String(arg).split(':');

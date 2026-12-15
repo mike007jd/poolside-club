@@ -2091,7 +2091,7 @@ function testModel(){
   assert(a.tabs[0].badge>0&&a.tabs[0].badge===ads.badges().achievements&&model.lobby(ads,{now:c.now()}).badges.achievements===a.tabs[0].badge);
   // Sound is on or off; the five-step slider shows the two ends.
   bare.setSetting('music',false);
-  assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,zen:false,quiet:false,canVibrate:false,quality:'auto',fps:60,qualities:require('./src/platform/quality.js').QUALITIES,version:'',playerId:''});
+  assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,zen:false,quiet:false,canVibrate:false,quality:'auto',fps:60,scale:100,scales:require('./src/platform/quality.js').SCALES,qualities:require('./src/platform/quality.js').QUALITIES,version:'',playerId:''});
   assert(model.settings(bare,{canVibrate:true}).vibrate);
   assert.deepStrictEqual(model.rewards(ads,{coins:5,xp:7,tickets:1,item:'coral_cord'}).map(x=>x.kind),['coin','ticket','xp','gear']);
   for(const why of ['unavailable','preview','busy','active','cap','cooldown','full','vip','signed','none','invalid'])assert(model.adReason(why));
@@ -2270,6 +2270,8 @@ async function testApp(){
   assert(t.layer('panel').d.music===100&&t.layer('panel').d.vibrate===true);
   t.press('quality','eco');t.press('quality','unknown');
   assert.equal(t.layer('panel').d.quality,'eco');
+  t.press('scale','80');t.press('scale','105');
+  assert.equal(t.layer('panel').d.scale,80);
   t.press('quality','auto');
   t.press('volume','music:0');t.press('volume','ambient:25');t.press('toggle','calm');t.press('toggle','vibrate');t.press('toggle','nope');t.press('volume','nope:0');
   assert(!club.settings.music&&club.settings.ambient&&club.settings.calm&&!club.settings.vibrate&&!t.s.music&&t.s.ambient);

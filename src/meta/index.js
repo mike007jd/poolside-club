@@ -19,7 +19,7 @@ const Nature=require('./nature.js');
 const Log=require('./logbook.js');
 const {course}=require('../race.js');
 const {FAUNA}=require('../swim-state.js');
-const {validQuality,validFps}=require('../platform/quality.js');
+const {validQuality,validFps,validScale}=require('../platform/quality.js');
 const TICKET_CAP=3;
 const LESSONS=['tap','pull','pair','turn','shore','done'];
 // Mileage: a coin every COIN_METERS, a point of experience every metre.
@@ -32,7 +32,7 @@ const PLAY=new Set(['sample','pause','kick','glide','duo','distance','time','spe
 // Lacquer put on the first time a hand type is picked: an item every profile owns.
 const FIRST_NAIL={female:'nail_nude'};
 const META_KEYS=['level','meta.venues','meta.notes','shop.owned','shop.rare','shop.band','signin.total','signin.best'];
-function normalize(raw){
+function normalize(raw,defaultScale=100){
   const o=obj(raw),set=obj(o.settings),passes={};
   for(const id of Object.keys(obj(o.passes)))if(findVenue(id))passes[id]=1;
   const trial=obj(o.trial).item,item=P.ITEMS[trial],v=obj(o.visit);
@@ -57,6 +57,7 @@ function normalize(raw){
     // '' until the player picks an avatar: 'host' is the account's own picture, anything else a preset id.
     avatar:o.avatar==='host'||faces.find(o.avatar)?o.avatar:'',
     settings:{quiet:!!set.quiet,music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,zen:!!set.zen,breast:!!set.breast,
+      scale:validScale(set.scale)?set.scale:defaultScale,
       vibrate:set.vibrate!==false,quality:validQuality(set.quality)?set.quality:'auto',
       // Before the frame selector, an explicit eco choice also meant 30 fps.
       fps:validFps(set.fps)?set.fps:set.fps==null&&set.quality==='eco'?30:60},
@@ -76,7 +77,7 @@ const ROMAN=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ','Ⅷ','Ⅸ','Ⅹ','Ⅺ','
 function createClub(host={},preview=false){
   const now=()=>host.now?host.now():Date.now();
   const random=host.random||Math.random;
-  const profile=createProfile(host,{preview,normalize});
+  const profile=createProfile(host,{preview,normalize:raw=>normalize(raw,host.defaultScale)});
   const d=profile.data;
   const stats=S.createStats(d.stats),level=L.createLevel(d.level),shop=P.createShop(d.shop);
   const competition=C.createCompetition(d.competition),house=H.createHouse(d.house,read);
@@ -849,6 +850,7 @@ function createClub(host={},preview=false){
     get calm(){return d.settings.calm;},
     get breast(){return d.active?d.visit.breast:d.settings.breast;},
     get quality(){return d.settings.quality;},
+    get scale(){return d.settings.scale;},
     get fps(){return d.settings.fps;},
     get zen(){return d.settings.zen;},
     get quiet(){return d.settings.quiet;},
@@ -912,6 +914,7 @@ function createClub(host={},preview=false){
     setSetting(key,value){
       if(pending)return;
       if(key==='quality'){if(!validQuality(value))return;}
+      else if(key==='scale'){if(!validScale(value))return;}
       else if(key==='fps'){if(!validFps(value))return;}
       else if(typeof d.settings[key]==='boolean')value=!!value;
       else return;
