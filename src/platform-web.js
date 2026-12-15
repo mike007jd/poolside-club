@@ -55,12 +55,13 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
   const player=createPlayer(window,()=>{if(app)app.refresh();});
   const library=panelLoader(panels,screens,()=>{if(!off)app.refresh();});
-  function action(act,arg,element){
+  function action(act,arg,element,trusted){
     if(off||hidden())return;
     if(lost){
       if(act==='restart-graphics'&&!club.busy)window.location.reload();
       return;
     }
+    if(trusted&&!visible&&!game.s.portrait){painted=true;interactive();}
     if(act==='retry-panels'){library(true);app.refresh();return;}
     if(act==='profile'&&!preview&&!club.busy&&!game.s.portrait){
       const spot=element&&(element.querySelector('.pcard-av')||element);
@@ -171,6 +172,11 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     app.frame();
     if(!revealed&&club.hand&&!welcome.style.backgroundImage&&!app.view.loading){
       welcome.style.backgroundImage='linear-gradient(#071c2355,#071c2355),url("'+assets.url('thumb_'+game.s.venue.id)+'")';
+      // Cancelling a direct race in another venue can expose the gallery
+      // before its own scenery has ever been requested.
+      if(openingScreen==='new'&&game.s.stage==='gallery'&&!app.view.pop){
+        render.prepare(game.s.venue,false)?.catch(()=>{if(!off)ui.toast('场馆载入中断，入水时将重试');});
+      }
     }
     const {quality,fps,scale}=club.ledger;
     if(quality!==budget.mode||fps!==budget.fps||scale!==appliedScale){

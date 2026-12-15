@@ -135,7 +135,7 @@ export function createUI(root,emit=()=>{},changed){
         const r=t.getBoundingClientRect();
         source={x:r.left+r.width/2,y:r.top+r.height/2};
       }
-      emit(t.dataset.act,t.dataset.arg||'',t);
+      emit(t.dataset.act,t.dataset.arg||'',t,e.isTrusted);
     }
   });
   return {

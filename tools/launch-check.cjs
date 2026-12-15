@@ -7,7 +7,7 @@ const assert=require('node:assert/strict');
 const {serve,browser,findChrome}=require('./closeup.cjs');
 const {storageKey,VERSION}=require('../src/meta/profile.js');
 
-async function sample(chrome,url,mbps,data,cpu){
+async function sample(chrome,url,mbps,data,cpu,holdPortrait=false){
   // Separate storage per sample. Disabling the network cache alone leaves the
   // previous player's paused swim in localStorage for the next cold launch.
   const {browserContextId}=await chrome.send('Target.createBrowserContext',{disposeOnDetach:true});
@@ -21,6 +21,8 @@ async function sample(chrome,url,mbps,data,cpu){
       return r.result.value;
     };
     await page('Page.enable');await page('Network.enable');
+    // Leave one optional portrait pending until the first trusted tap.
+    if(holdPortrait)await page('Fetch.enable',{patterns:[{urlPattern:'*/swimmer-male.webp'}]});
     await page('Network.setCacheDisabled',{cacheDisabled:true});
     await page('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:2,mobile:true});
     await page('Emulation.setTouchEmulationEnabled',{enabled:true});
@@ -47,7 +49,14 @@ async function sample(chrome,url,mbps,data,cpu){
       await page('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
       await page('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     };
-    const interactive=await at('interactive');
+    if(holdPortrait){
+      await evaluate(`new Promise((resolve,reject)=>{
+        const poll=()=>document.querySelector('[data-act=first-swim]')?resolve(true):
+          performance.now()>3500?reject(Error('选手页未就绪')):setTimeout(poll,16);
+        poll();
+      })`);
+      assert.equal(await evaluate('window.times.length'),0);
+    }else await at('interactive');
     const {x,y,action}=await evaluate(`(()=>{
       const button=document.querySelector('[data-act=first-swim],[data-act=resume]')||document.querySelector('[data-act=join]');
       const r=button.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
@@ -56,6 +65,11 @@ async function sample(chrome,url,mbps,data,cpu){
     })()`);
     assert.equal(action,!data?'first-swim':data.active?'resume':'join');
     await tap(x,y);
+    if(holdPortrait){
+      assert.equal(await evaluate('window.times.length'),1,'点按不应等待选手照片');
+      await page('Fetch.disable');
+    }
+    const interactive=await at('interactive');
     const swim=await at('swim');
     await tap(200,245);
     const result=await evaluate(`({
@@ -84,6 +98,7 @@ async function main(){
   let chrome;
   try{
     chrome=await browser(findChrome(),844,390);
+    await sample(chrome,site.url,0,null,1,true);
     for(const rate of rates.split(',').map(Number))for(const returning of [false,true]){
       const group=[];
       for(let i=0;i<+count;i++)group.push(await sample(chrome,site.url,rate,returning?save:null,cpu));

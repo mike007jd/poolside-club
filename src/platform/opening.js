@@ -72,10 +72,13 @@ function opening({club,world,defaults,bay,playtest}){
     if(pending?.start)pending.start(early);
     else interactive();
   }
-  function choose(act,arg){
+  function choose(act,arg,element,trusted){
     if(blocked())return;
     firstInput??=performance.now();
     if(!pending){
+      // A real click on the visible selector proves readiness even if a
+      // portrait is still loading. Record it before the next download.
+      if(trusted){painted=true;interactive();}
       early.context??=openContext(window);
       resumeContext(early.context);
     }

@@ -64,7 +64,7 @@ function audioHost(){
   }
   const audible=key=>sources.filter(s=>s.key===key&&volume(s)>0);
   const gain=key=>audible(key).reduce((sum,s)=>sum+volume(s),0);
-  return {bank:audioBank(assets,{AudioContext}),contexts,sources,requests,delay,audible,gain,volume};
+  return {bank:audioBank(assets,{AudioContext}),assets,contexts,sources,requests,delay,audible,gain,volume};
 }
 
 async function gestureUnlock(){
@@ -83,7 +83,42 @@ async function gestureUnlock(){
   bank.dispose();
 }
 
+async function failedClips(){
+  const {bank,assets,contexts,requests,audible}=audioHost();
+  const ctx=contexts[0],decode=ctx.decodeAudioData;
+  let time=0;
+  const clock=mock.method(performance,'now',()=>time);
+  const attempts=key=>requests.filter(k=>k===key).length;
+  const read=assets.bytes;
+  assets.bytes=async key=>{
+    const bytes=await read(key);
+    if(key==='sea'&&time<90000)throw Error('offline');
+    return bytes;
+  };
+  ctx.decodeAudioData=async bytes=>{
+    const clip=await decode(bytes);
+    if(clip.key==='dusk'||clip.key==='left1'&&time<5000)throw Error('decoder failed');
+    return clip;
+  };
+  try{
+    bank.unlock();bank.layers(true,true);await next();
+    for(let i=0;i<40;i++){
+      time+=100;bank.unlock();bank.play('left1');await next();
+    }
+    assert.equal(attempts('left1'),1);assert.equal(attempts('dusk'),1);
+    assert.equal(attempts('sea'),1);
+    time=5000;bank.unlock();bank.play('left1');await next();
+    assert.equal(audible('left1').length,1);assert.equal(attempts('dusk'),2);
+    bank.layers(true,false);bank.layers(true,true);await next();
+    assert.equal(attempts('dusk'),2);
+    for(const at of [35000,90000,160000]){time=at;bank.unlock();await next();}
+    assert.equal(attempts('dusk'),3);
+    assert.equal(attempts('sea'),4);assert.equal(audible('sea').length,1);
+  }finally{clock.mock.restore();bank.dispose();}
+}
+
 async function verify(){
+  await failedClips();
   await gestureUnlock();
   const {bank,contexts,sources,requests,delay,audible,gain,volume}=audioHost();
   bank.play('plip');await next();

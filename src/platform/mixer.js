@@ -1,5 +1,8 @@
 'use strict';
 const {openContext,resumeContext}=require('./audio-context.js');
+// Retry on demand, never once per finger event. A bad file has a finite
+// budget for this page, even if its loop is toggled or its venue changes.
+const RETRY_MS=[5000,30000];
 
 // A single Web Audio graph for the page. Seeking and starting many media
 // elements for individual strokes can block WebKit for hundreds of ms.
@@ -11,15 +14,25 @@ function createMixer(assets,win,context=openContext(win)){
     if(!closed)resumeContext(context);
   }
   function clip(key){
-    if(clips.has(key))return clips.get(key);
-    const entry={};
+    const previous=clips.get(key);
+    if(previous){
+      if(!previous.retryAt)return previous;
+      if(performance.now()<previous.retryAt)return null;
+    }
+    const entry={attempt:(previous?.attempt||0)+1};
     clips.set(key,entry);
+    // Network outages can last beyond the fast retries. Allow a later
+    // gesture to recover, but stop feeding malformed data to the decoder.
+    let decoding=false;
     entry.ready=assets.bytes(key).then(bytes=>{
-      if(!closed&&clips.get(key)===entry)return context.decodeAudioData(bytes.buffer);
+      if(closed||clips.get(key)!==entry)return;
+      decoding=true;
+      return context.decodeAudioData(bytes.buffer);
     }).then(buffer=>{
       if(!closed&&clips.get(key)===entry)entry.buffer=buffer;
     }).catch(()=>{
-      if(clips.get(key)===entry)clips.delete(key);
+      const delay=RETRY_MS[entry.attempt-1]??(decoding?Infinity:60000);
+      entry.retryAt=performance.now()+delay;
     });
     return entry;
   }
@@ -50,6 +63,7 @@ function createMixer(assets,win,context=openContext(win)){
   function play(key,volume,rate){
     if(closed)return;
     const sound=clip(key),token=generation,time=performance.now();
+    if(!sound)return;
     let cancelled=false,current;
     function start(){
       if(!sound.buffer||closed||cancelled||token!==generation||performance.now()-time>=300)return;
@@ -82,6 +96,7 @@ function createMixer(assets,win,context=openContext(win)){
     loops.set(key,l);level(key,volume);
     if(l.voice||l.waiting)return;
     const sound=clip(key);
+    if(!sound)return;
     function start(){
       if(closed||loops.get(key)!==l||!l.waiting)return;
       l.waiting=false;
@@ -97,7 +112,10 @@ function createMixer(assets,win,context=openContext(win)){
     l.waiting=false;
     if(l.voice){l.offset=l.voice.stop();l.voice=null;}
     // Don't retain the decoded music of previously visited rooms.
-    if(release){loops.delete(key);clips.delete(key);}
+    if(release){
+      loops.delete(key);
+      if(!clips.get(key)?.retryAt)clips.delete(key);
+    }
   }
   function dispose(){
     closed=true;stop();

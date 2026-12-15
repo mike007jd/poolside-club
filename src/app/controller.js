@@ -324,8 +324,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(loading&&loading.what===what)return;
     const token=++serial,list=steps.slice();
     endLoading('replaced');retry=null;
-    function failed(reason='error'){
+    function failed(reason='error',error){
       endLoading(reason);
+      if(error?.needsWebGL){
+        pop('renderLoadFail',{title:'无法开启 3D 画面',text:'游戏需要 WebGL 2。请尝试重新打开游戏，或更新系统和浏览器。',act:'cancel',ok:'返回'},
+          {cancel(){selected=s.venue.id;}});
+        refresh();
+        return;
+      }
       const again=()=>ready(what,steps,then,message);
       if(host.suspended&&host.suspended()){retry=again;refresh();return;}
       const text=what.startsWith('fitting:')||what==='camera'?'资源没有取到，检查网络后再试一次。':'场馆没有取到，检查网络后再试一次。';
@@ -350,7 +356,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
           loading.expire=()=>{if(serial===token){serial++;failed('timeout');}};
           // 第一步由发起它的那次操作收尾时画出来；之后每做完一步在这里推进度。
           if(!fresh)refresh();
-          work.then(()=>{if(serial===token){list.shift();next();}},()=>{if(serial===token)failed();});
+          work.then(()=>{if(serial===token){list.shift();next();}},error=>{if(serial===token)failed('error',error);});
           // 超时后 serial 已经换了：迟到的结果不再接。
           return;
         }
@@ -1055,7 +1061,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       'confirm-swimmer'(arg){
         const p=top(),id=arg||p.selected;
         // Cancelling a gallery transition returns to the original selection.
-        if(p.first&&!invitation)ready('venue:'+s.venue.id,[[s.venue,false]],()=>{
+        if(p.first)ready('venue:'+s.venue.id,[[s.venue,false]],()=>{
           if(top()===p)confirmSwimmer(p,id);
         });
         else confirmSwimmer(p,id);

@@ -1475,9 +1475,12 @@ async function testBundle(){
   assert.equal(typeof engineModule.makeRenderer,'function');
   assert.equal(typeof engineModule.hud.renderRaceHud,'function');
   assert.equal(typeof engineModule.hud.createHud,'function');
-  const stage=require('./src/stage.js').createStage({layers(){},stop(){},play(){}},createClub());
+  let mixes=0;
+  const stage=require('./src/stage.js').createStage({layers(){mixes++;},stop(){},play(){}},createClub());
   const state=stage.s;
   assert.equal(state.water,undefined);
+  stage.s.club.setSetting('music',false);stage.audio();
+  assert(!state.music&&!mixes,'选手页调整配乐不应启动场馆音频');
   stage.show(BAY);assert(stage.s.club.admit('sunset'));assert(!stage.dive());
   stage.tick(.016);
   stage.install(engineModule.createMotion);
@@ -2757,6 +2760,30 @@ async function testLoading(){
     t.press('cancel-load');done();await settle();
     assert.equal(t.layer('base').screen,'renderLobby');
     assert(!club.active);
+  }
+  // The invitation detail can be dismissed without ever joining a race.
+  for(const [id,panel] of [['sprint','events'],['turnover','rank']]){
+    const club=createClub();
+    let finish;
+    const t=visit(club,{view:{prepare(v,swim){
+      assert.equal(v.id,'sunset');assert(!swim);
+      return new Promise(r=>finish=r);
+    }}});
+    t.app.invited(id);t.press('confirm-swimmer','female');
+    assert.equal(t.view.loading,'venue:sunset');
+    finish();await settle();
+    assert.equal(t.view.panel,panel);
+    t.press('close');
+    assert.equal(t.layer('base').screen,'renderLobby');assert(!club.active);
+  }
+  {
+    const club=createClub(),t=visit(club,{view:{prepare:async()=>{
+      throw Object.assign(Error('no graphics'),{needsWebGL:true});
+    }}});
+    t.press('confirm-swimmer','female');await settle();
+    assert.match(t.layer('pop').d.text,/WebGL 2/);
+    assert(!t.app.handles('retry'));
+    t.press('cancel');assert.equal(t.view.panel,'swimmer');assert(!club.hand);
   }
   // Tapping "enter" twice while loading admits once, and the ticket goes only when the pool is ready.
   let {t,club,jobs,state}=setup();

@@ -75,6 +75,8 @@ function createStage(sound,club){
   function audio(){
     const set=club.settings;
     s.ambient=set.ambient;s.music=set.music;
+    // Settings can be opened before the first venue or swimmer exists.
+    if(s.stage==='gallery'&&!club.hand)return;
     sound.layers(s.ambient,s.music,s.soundscape);
   }
   function enter(venue){
