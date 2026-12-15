@@ -71,7 +71,7 @@
       {"tint": [0.95, 0.97, 1], "metal": 1, "rough": 0.2, "coat": 0, "glow": 0},
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.35, "coat": 1, "glow": 0}
     ],
-    "fit": {"edge": -27, "gap": 1.0, "keep": 34, "blend": 22}
+    "fit": {"edge": -14, "gap": 1.0, "keep": 34, "blend": 22}
   },
   "abyss_gauge": {
     "slot": "watch", "tris": 4000, "texture": 1024,
@@ -87,7 +87,7 @@
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.3, "coat": 1, "glow": 0},
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.3, "coat": 1, "glow": 0.9}
     ],
-    "fit": {"edge": -27, "gap": 1.0, "scale": 0.92, "keep": 34, "blend": 22}
+    "fit": {"edge": -14, "gap": 1.0, "scale": 0.92, "keep": 34, "blend": 22}
   },
   "tide_tourbillon": {
     "slot": "watch", "tris": 4000, "texture": 1024,
@@ -101,7 +101,7 @@
       {"tint": [1.04, 0.88, 0.8], "metal": 1, "rough": 0.2, "coat": 0, "glow": 0},
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.2, "coat": 1, "glow": 0.05}
     ],
-    "fit": {"edge": -27, "gap": 1.0, "scale": 0.95, "keep": 34, "blend": 22}
+    "fit": {"edge": -14, "gap": 1.0, "scale": 0.95, "keep": 34, "blend": 22}
   },
   "sea_glass": {
     "slot": "band", "tris": 6200, "texture": 64,
@@ -171,7 +171,7 @@
       {"tint":[1,1,1],"metal":0,"rough":0.145,"coat":0.95,"glow":0},
       {"tint":[1,1,1],"metal":0.13,"rough":0.23,"coat":0.6,"glow":0.42}
     ],
-    "fit": {"edge":-27,"gap":0.7,"keep":22,"blend":12,"wrapVertices":2232}
+    "fit": {"edge":-14,"gap":0.7,"keep":22,"blend":12,"wrapVertices":2232}
   },
   "dive_basic": {
     "slot": "watch", "tris": 9100, "texture": 64,
@@ -181,7 +181,7 @@
       {"tint":[1,1,1],"metal":0,"rough":0.145,"coat":0.95,"glow":0},
       {"tint":[1,1,1],"metal":0.13,"rough":0.23,"coat":0.6,"glow":0.42}
     ],
-    "fit": {"edge":-27,"gap":0.7,"keep":22,"blend":12,"wrapVertices":2232}
+    "fit": {"edge":-14,"gap":0.7,"keep":22,"blend":12,"wrapVertices":2232}
   },
   "reef_chrono": {
     "slot": "watch", "tris": 10100, "texture": 64,
@@ -191,7 +191,7 @@
       {"tint":[1,1,1],"metal":0,"rough":0.145,"coat":0.95,"glow":0},
       {"tint":[1,1,1],"metal":0.13,"rough":0.23,"coat":0.6,"glow":0.42}
     ],
-    "fit": {"edge":-27,"gap":0.7,"keep":22,"blend":12,"wrapVertices":2232}
+    "fit": {"edge":-14,"gap":0.7,"keep":22,"blend":12,"wrapVertices":2232}
   },
   "aurora_compass": {
     "slot": "watch", "tris": 9100, "texture": 64,
@@ -201,7 +201,7 @@
       {"tint":[1,1,1],"metal":0,"rough":0.145,"coat":0.95,"glow":0},
       {"tint":[1,1,1],"metal":0.13,"rough":0.23,"coat":0.6,"glow":0.42}
     ],
-    "fit": {"edge":-27,"gap":0.7,"keep":22,"blend":12,"wrapVertices":2232}
+    "fit": {"edge":-14,"gap":0.7,"keep":22,"blend":12,"wrapVertices":2232}
   },
   "dawn_regatta": {
     "slot": "watch", "tris": 10700, "texture": 64,
@@ -211,6 +211,6 @@
       {"tint":[1,1,1],"metal":0,"rough":0.145,"coat":0.95,"glow":0},
       {"tint":[1,1,1],"metal":0.13,"rough":0.23,"coat":0.6,"glow":0.42}
     ],
-    "fit": {"edge":-27,"gap":0.7,"keep":22,"blend":12,"wrapVertices":3432}
+    "fit": {"edge":-14,"gap":0.7,"keep":22,"blend":12,"wrapVertices":3432}
   }
 }

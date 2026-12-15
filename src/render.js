@@ -466,6 +466,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
   function draw(s){
     if(!W||!H||(s.reef&&!reef))return;
     if(s.fitting)s=fittingView(s);
+    data.complexion.z=s.stage==='fitting'?1:0;
     const gallery=s.stage==='gallery';
     // A paused pool does not change: one frame is enough.
     if(lastFrame===s.time&&venue===s.venue&&s.stage==='paused')return;

@@ -11,8 +11,8 @@
 // - keep 度以内（表壳、主石）是刚体：贴着手背最高处放平，不随截面弯；keep 到 keep+blend 之间渐变到包裹。
 // - 戴在左腕的先在模型自己的坐标里镜像，按右腕的截面贴好再镜像回去：两次镜像抵消，模型本身不翻面。
 // 坐标：手的静止坐标（毫米，右手，x 横向拇指在负侧，y 朝手背，z 指向指尖，腕横纹 z=0）在游戏里是 (x,y,-z)。
-// 腕带区（腕后 24～80 毫米）的皮肤和腕饰都绑在同一根刚性前臂骨上，避开腕、肘的弯折区，
-// 所以只要静止姿态不穿模，任何划水姿态都不穿模；edge 是远端边缘的静止 z，留在 -24 之后。
+// 腕带区（腕后 11～80 毫米）的皮肤和腕饰都绑在同一根刚性前臂骨上，避开腕、肘的弯折区，
+// 所以只要静止姿态不穿模，任何划水姿态都不穿模；edge 是远端边缘的静止 z，必须在弯折区之外。
 const fs=require('fs'),path=require('path');
 const CONF=require('./gear.json');
 const TAU=2*Math.PI;
@@ -164,6 +164,8 @@ function fit(id,g,hand){
   let z0=1e9,z1=-1e9;for(let i=2;i<P.length;i+=3){z0=Math.min(z0,P[i]);z1=Math.max(z1,P[i]);}
   const section=wrist(hand);
   // 模型 z 对到静止 z：远端边缘在 edge。缩放先按中段截面的周长定，宽度随之而来。
+  const {hinge,span}=require('./scan.cjs').RIG;
+  if(o.edge>hinge-span)throw Error(id+' 腕饰前缘进入腕部弯折区');
   const zMid0=o.edge-20,mid=contour(section(zMid0),o.gap);
   const k=o.scale*mid.total/ring.total,width=k*(z1-z0),zOf=gz=>o.edge+k*(gz-z1);
   const keep=o.keep*Math.PI/180,blend=o.blend*Math.PI/180;

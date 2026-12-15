@@ -31,7 +31,7 @@ function fittingView(pool){
   const P=arm.pose;
   P[0]=x;P[1]=y;P[2]=z;P[3]=flare;P[4]=down;P[5]=roll;P[6]=nails?.32:.254;P[7]=.254+lift*.55;P[8]=nails?.18:.251;
   // Keep the focus on the dial or on the polished fingertips at both magnifications.
-  const ahead=nails?.106:-.036;
+  const ahead=nails?.106:f.slot==='watch'?-.026:-.036;
   const dx=side*(x-ahead*Math.sin(flare)*Math.cos(down));
   const dy=y-s.y-ahead*Math.sin(down);
   const dz=z+ahead*Math.cos(flare)*Math.cos(down);

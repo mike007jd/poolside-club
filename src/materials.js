@@ -46,7 +46,7 @@ void main(){
 // 不带 scan 的是场景里的腿：底色、毛孔和静脉取自 dermis 图集。光照、湿膜、水珠、透光和水下焦散两边共用。
 const materials=(scan,body)=>`
 uniform sampler2D dermis,pores,handDepth,stoneMap,teakMap,finishMap;
-// complexion: fairness, fineness. lacquer: nail colour and cover. sheen: clear coat, pearl.
+// complexion: fairness, fineness, dry fitting view. lacquer: nail colour and cover. sheen: clear coat, pearl.
 // All zero reproduces the bare default hand exactly.
 uniform vec4 complexion,lacquer,sheen;${scan?`
 uniform sampler2D albedo;
@@ -153,7 +153,7 @@ ${scan?`
   vec3 N=normalize(mix(n,sn,.49));`}
   float rough=clamp(.302-.38*pigment+.055*arm+.032*palm+.038*through,.213,.497);
 ${scan?`
-  rough=mix(rough,.19,plate);`:''}
+  rough=mix(rough+.143*complexion.z,.19,plate);`:''}
   float ambient=1.-sat(occlusion*1.42)*(.83-.2*fair);
   if(side<0.)ambient*=1.-.39*exp(-.429*max(abs(mm.y+41.4)-10.,0.));
   vec3 flesh=mix(vec3(.618,.263,.146),vec3(.785,.35,.21),palm);
@@ -196,7 +196,7 @@ ${scan?`
   // Keep a soft fill from the sky on the shadow side of the fingers.
   c*=mix(vec3(1.),vec3(.86,.847,1.036),fresh);
   c+=flesh*vec3(.041,.02,.027)*ambient*fresh;
-  spec*=mix(mix(1.,.66,fresh),.32,plate);`:''}
+  spec*=mix(mix(1.,.66,fresh)*mix(1.,.27,complexion.z),.32,plate);`:''}
   c+=spec*ambient*(1.-through*.65);
 ${scan?`
   if(plate>0.&&lacquer.a>0.){
@@ -254,7 +254,7 @@ ${scan?`
   // reflection only, so the skin silhouette and pigment stay uninterrupted.
   float runoff=uv.y-.19*now+.12*side+.009*sin(uv.x*88.+uv.y*22.);
   float flow=.5+.5*cos(runoff*27.+.63*sin(uv.x*132.));
-  float film=onBack*(1.-plate)*(1.-sunken)*(1.-.66*finger)*smoothstep(.006,.055,p.y);
+  float film=(1.-complexion.z)*onBack*(1.-plate)*(1.-sunken)*(1.-.66*finger)*smoothstep(.006,.055,p.y);
   c+=min(spec,vec3(.38))*film*ambient*(.07+.25*flow*flow);`:''}
   float shimmer=caustic(p.xz*2.72+vec2(.411*p.y,p.y*1.78));
   vec3 bent=c*vec3(.634,.83,.925)*(.771+min(shimmer,1.76)*.429);

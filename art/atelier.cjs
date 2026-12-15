@@ -345,7 +345,7 @@ function workshop(){
   }
   return {beadSet,shell,lantern,ember,lighthouse,koi,watch,finish};
 }
-const timepiece=style=>['watch',w=>w.watch(style),{edge:-27,gap:.7,keep:22,blend:12}];
+const timepiece=style=>['watch',w=>w.watch(style),{edge:-14,gap:.7,keep:22,blend:12}];
 const designs={
   dive_basic:timepiece('dive'),lap_timer:timepiece('lap'),reef_chrono:timepiece('reef'),
   aurora_compass:timepiece('compass'),dawn_regatta:timepiece('regatta'),
