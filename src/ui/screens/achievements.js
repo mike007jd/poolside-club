@@ -22,7 +22,7 @@ function row(a){
   const side=a.state==='claim'?`<span class="aget">${gains(got)}</span>`+btn('领取',{size:'sm',act:'claim-ach',arg:a.id})
     :a.state==='done'?`<i class="adone">${icon('check')}</i>`
     :gain(a.reward.kind,a.reward.amount,'+');
-  return `<li class="${cx('arow',a.state)}"><span class="arow-ic">${glyph(a.icon)}</span>
+  return `<li class="${cx('arow',a.state)}" data-row="${esc(a.id)}"><span class="arow-ic">${glyph(a.icon)}</span>
 <span class="ainfo">${a.state==='claim'?name:`<span class="ahead">${name}<span class="aval n">${val} ${esc(a.unit)}</span></span>`}
   <span class="adesc">${esc(a.desc)}</span>
   ${prog}</span>
@@ -35,7 +35,7 @@ export function renderAchievements(d){
   return el(board({
     cls:'ach',title:'成就',
     tools:`${can?btn('全部领取',{size:'sm',act:'claim-all'}):''}<span class="ach-total n"><b>${d.done}</b>/${d.total}</span>`,
-    body:`<nav class="vtabs">${d.tabs.map(t=>`<button class="${cx('tap vtab',t.id===d.tab&&'on')}" data-act="tab" data-arg="${t.id}">${glyph(t.icon)}<span>${esc(t.name)}</span>${badge(t.badge)}</button>`).join('')}</nav>
+    body:`<nav class="vtabs">${d.tabs.map(t=>`<button class="${cx('tap vtab',t.id===d.tab&&'on')}" aria-pressed="${t.id===d.tab}" data-act="tab" data-arg="${t.id}">${glyph(t.icon)}<span>${esc(t.name)}</span>${badge(t.badge)}</button>`).join('')}</nav>
 <ul class="alist scroll" data-key="${esc(d.tab)}">${rows.map(row).join('')||'<li class="aempty">这一类还没有成就</li>'}</ul>`
   }));
 }

@@ -60,7 +60,7 @@ function posed(built,emitted,shape){
   const attributes=Object.entries(emitted.attributes).map(([key,values])=>[key,values,values.length/emitted.attributes.kind.length]);
   attributes.push(['index',emitted.index,1]);
   // 手型的动画修饰（style）不带：这里要看关节角度的原值。
-  const source={attributes,limits:emitted.limits,thumb:emitted.thumb,plainIndexCount:emitted.plainIndexCount,plainVertexCount:emitted.plainVertexCount};
+  const source={attributes,limits:emitted.limits,thumb:emitted.thumb};
   const rigs=[];
   const swimmer=require('../src/swimmer.js').makeSwimmer(T,(geometry,palette)=>{rigs.push({geometry,palette});return new T.Mesh(geometry);},source);
   const fan=[.094,.016,-.067,-.167],arms=[-1,1].map(side=>{

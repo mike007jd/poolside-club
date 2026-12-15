@@ -2,23 +2,23 @@
 const PI=Math.PI;
 const {attribute}=require('./world.js');
 const {LOWER,FOREARM,WRIST}=require('./arm.js');
-// The band is appended to the left arm. Mirror the common geometry in bind
+// Mirror the common geometry in bind
 // space, including winding and the sign of the dorsal / volar skin chart.
 function makeHand(T,side,source,shared){
-  const {attributes,limits,plainIndexCount,plainVertexCount,style}=source;
+  const {attributes,limits,style}=source;
   // The hand brings its thumb's own frame (rest space, right hand): the two
   // distal thumb joints hinge about the thumb's axes instead of the palm's.
   const [tx,ty,tz,tw]=source.thumb;
   const geom=shared||new T.BufferGeometry();
   if(!shared)for(const [key,values,n] of attributes){
     if(key==='index'){
-      const indices=side<0?values:values.slice(0,plainIndexCount);
+      const indices=Uint16Array.from(values);
       if(side>0)for(let i=0;i<indices.length;i+=3){
         const v=indices[i];indices[i]=indices[i+1];indices[i+1]=v;
       }
-      geom.setIndex(attribute(T,Uint16Array.from(indices),1));
+      geom.setIndex(attribute(T,indices,1));
     }else{
-      const attr=attribute(T,side<0?values:values.slice(0,n*plainVertexCount),n);
+      const attr=attribute(T,side<0?values:values.slice(),n);
       if(side>0&&(key==='position'||key==='normal'||key==='bakeUV'))
         for(let i=0;i<attr.array.length;i+=n)attr.array[i]*=-1;
       geom.setAttribute(key,attr);

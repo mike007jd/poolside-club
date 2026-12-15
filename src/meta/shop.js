@@ -1,8 +1,7 @@
 'use strict';
 // Wrist and nail catalog, inventory and one equipped item per slot.
 // `look.model` names a wrist model (art/gear/<id>, worn on the left wrist for bands, the right for watches),
-// `look.gear` one of the two procedural bands drawn with the arm (0 deep weave, 1 coral cord) and `look.nail`
-// a lacquer in src/hands.js.
+// `look.nail` names a lacquer in src/hands.js.
 const {obj}=require('./profile.js');
 // `wrist` slots make up the wrist collection that achievements count; an `optional` slot may be left empty.
 // The wardrobe opens with the always-worn band.
@@ -11,8 +10,8 @@ const RARITY=['','普通','精良','稀有','史诗','传说'];
 const SOURCES=['starter','shop','signin','achievement','level','chest'];
 const CATALOG=[
   // id, slot, name, rarity, source, price (shop) or coin value, look
-  ['deep_weave','band','深海织带',1,'starter',0,{gear:0}],
-  ['coral_cord','band','珊瑚红绳',1,'shop',60,{gear:1}],
+  ['deep_weave','band','深海织带',1,'starter',0,{model:'deep_weave'}],
+  ['coral_cord','band','珊瑚红绳',1,'shop',60,{model:'coral_cord'}],
   ['jade_ring','band','碧玉金环',2,'shop',180,{model:'jade_ring'}],
   ['tide_chain','band','潮汐银链',2,'shop',360,{model:'tide_chain'}],
   ['corona','band','日冕腕甲',3,'signin',900,{model:'corona'}],

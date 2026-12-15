@@ -154,7 +154,7 @@ function createTasks(state,ctx){
     t.claimed=true;
     const before=state.activity;
     if(kind==='daily')state.activity=Math.min(100,state.activity+ACTIVITY);
-    return {reward:{...defOf(kind,t.id).reward},chests:CHESTS.filter(c=>before<c.at&&state.activity>=c.at).map(c=>c.at)};
+    return {reward:{...defOf(kind,t.id).reward},activity:state.activity-before,chests:CHESTS.filter(c=>before<c.at&&state.activity>=c.at).map(c=>c.at)};
   }
   function claimChest(at){
     const c=CHESTS.find(c=>c.at===at);

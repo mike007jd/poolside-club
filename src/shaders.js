@@ -1,7 +1,7 @@
 'use strict';
 const tide=require('./reef/tide.js');
 const evening=require('./night.js');
-const {sky,sculpture,band}=require('./atmosphere.js');
+const {sky,sculpture}=require('./atmosphere.js');
 const {windows,mosaic,exterior}=require('./baths.js');
 const {rings,rainVert,rainFrag}=require('./rain.js');
 const {skinning,lightFrame,contactVert,materials}=require('./materials.js');
@@ -44,7 +44,7 @@ vec3 getRay(vec2 tex) {
 }
 uniform sampler2D waterMap;
 uniform float glint,garden,baths,stillness;
-uniform float station,lake,canyon,reef,orbit,eventGlow,eventAge,lights,gear;
+uniform float station,lake,canyon,reef,orbit,eventGlow,eventAge,lights;
 vec4 waveAt(vec2 xz){
   vec2 uv=(xz-vec2(0.,fieldInfo.x))*fieldInfo.y+.5+fieldInfo.z;
   vec4 h=texture2D(waterMap,uv);
@@ -279,7 +279,7 @@ void main(){
   // Reconstruct the same rest coordinates on the mirrored arm before skinning.
   T=vec2(sign(bakeUV.x)*position.x,-position.z);restY=position.y;
   mat4 skin=modelMatrix*joint();
-  P=(skin*vec4(dressed(vec3(position.x*flipX,position.yz),kind),1.)).xyz;
+  P=(skin*vec4(vec3(position.x*flipX,position.yz),1.)).xyz;
   N=mat3(skin)*vec3(normal.x*flipX,normal.yz);
 #else
   T=uv;restY=0.;
@@ -305,19 +305,7 @@ function roomFlags(venue){
 // Only the turn can draw legs and shorts. Keep skin, jewellery and architecture
 // in separate programs so the tiled floor does not carry the rig's shader.
 const hands=`
-  if(k==26.)c=jewel(p,n,V,L);else {
-    if(k==25.&&gear<.5)discard;
-    if((k==17.||k==18.||k==25.)&&gear>.5)c=wristwear(p,n,V,R,T,k);
-    else if(k==17.||k==18.){
-      float ridge=sin(1846.*T.y+.44*sin(T.x*290.))*sin(1541.*T.x);
-      ridge*=1.-smoothstep(.001,.0031,length(fwidth(T)));
-      float grain=noise(vec2(T.x*474.,T.y*1102.))-.5;
-      float glint=pow(sat(dot(R,sun)),51.);
-      vec3 web=vec3(.009,.023,.032)*(1.+.16*ridge+.34*grain);
-      c=web*(.58+1.54*sat(n.y)+key*nl)+skyHit(p,R)*(.016+.025*grain)+key*glint*.046;
-      if(k==18.)c=metal(p,n,V,R,.66,nl)*vec3(.66,.721,.751)*(.795+.124*grain);
-    }else c=skin(p,n,V,k,T,L);
-  }
+  if(k==26.)c=jewel(p,n,V,L);else c=skin(p,n,V,k,T,L);
 `;
 const kicking=`
   if(k==11.)c=vec3(.018,.029,.039)*(vec3(.143,.162,.201)+nl*sunVis*key+max(.0,n.y)*.395)+.024*skyHit(p,R);
@@ -616,7 +604,7 @@ vec3 metal(vec3 p,vec3 n,vec3 v,vec3 R,float s,float nl){
   env+=4.6*pow(max(0.,dot(R,sun)),92.)*s;
   return max(vec3(.01),env)*vec3(.57,.532,.5)*(.56+.23*s+nl*.069);
 }
-`+materials(scan,!venue)+(scan?band:roomMaterials(venue))+`
+`+materials(scan,!venue)+(scan?'':roomMaterials(venue))+`
 void main(){
   vec3 p=P,n=N*inversesqrt(max(1.e-12,dot(N,N)));
   if(mirror>.5){
@@ -634,7 +622,7 @@ void main(){
   ${scan?hands:venue?architecture(venue):kicking}
   if(k<30.)c=haze(c,dist);
   // The swimmer (arms, legs, wristwear) takes each venue's grade.
-  bool body=(k>=15.&&k<=19.)||k==25.||k==26.;
+  bool body=(k>=15.&&k<=19.)||k==26.;
   if(body){
     if(station>.5)c*=vec3(.554,.844,1.08);
     if(lake>.5)c=c*vec3(.405,.61,.811)+vec3(.0,.032,.037);

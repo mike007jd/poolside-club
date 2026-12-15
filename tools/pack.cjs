@@ -92,7 +92,7 @@ async function hands(type,raw=false){
   }
   rows.push(['index',1,hand.index.length]);parts.push(Buffer.from(hand.index.buffer));
   console.log('Hand ('+type+') triangles',hand.index.length/3,'vertices',hand.attributes.position.length/3,'texture',image.length);
-  const extra={limits:hand.limits,thumb:hand.thumb,plainIndexCount:hand.plainIndexCount,plainVertexCount:hand.plainVertexCount,
+  const extra={limits:hand.limits,thumb:hand.thumb,
     albedo:{type:raw?built.mime:'image/webp',size:image.length},tone:tone.map(v=>Math.round(v*1000)/1000),tint};
   console.log('  mean albedo',mean.map(v=>v.toFixed(3)).join(' '),'tint',tint.join(' '));
   if(built.marks.style)extra.style=built.marks.style;

@@ -108,7 +108,7 @@
 .tnode-at{padding:.2rem .5rem .22rem;border-radius:.3rem;font-size:1.2rem;line-height:1;color:var(--tx2)}
 .tnode.ready .tnode-at{background:var(--acc);color:var(--acc-ink)}
 .tnode.ready .art{animation:pc-wiggle 2.6s ease-in-out infinite}
-.tnode.opened .tnode-art{opacity:.45}
+.tnode.opened .tnode-art{opacity:.7}
 .tnode.opened .tnode-at{color:var(--tx3)}
 .tnode.locked .tnode-art{filter:grayscale(.6) brightness(.85)}
 .tweek{display:flex;align-items:center;justify-content:flex-end;flex:none;height:3rem;padding:0 .2rem}
@@ -179,7 +179,7 @@
 .krow.my-row{background:rgba(89,177,196,.2);box-shadow:inset .24rem 0 #fff}
 .kme{flex:none;width:16rem;display:flex;flex-direction:column;gap:1.25rem}
 .kplace{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.65rem;border-radius:.5rem;background:var(--face);font:600 1.35rem/1 var(--font);color:var(--tx2)}
-.kplace b{font-size:2.65rem;color:white}
+.kplace b{font-size:3.15rem;color:white}
 .kplace strong{font-size:1.75rem;color:white}
 .kplace small{font:600 1.1rem/1 var(--font);color:var(--tx2)}
 .krow{display:flex;align-items:center;gap:1rem;flex:none;height:4.2rem;padding:0 1.4rem 0 .6rem;border-radius:.5rem;background:var(--face)}
@@ -277,3 +277,15 @@
 .mirror-apply .btn{width:100%}
 .mirror-worn{justify-content:center;gap:.55rem;font-size:1.6rem}
 .mirror-worn .ic{font-size:2.2rem}
+
+/* 即时状态保留在面板内，领完后仍能看清当天、宝箱和追赶目标。 */
+.tnode.opened::after{content:"✓";position:absolute;top:.15rem;right:0;font:800 1.2rem/1.65rem var(--font);background:white;color:var(--ink);width:1.65rem;border-radius:50%;text-align:center}
+.trow.claim,.arow.claim{box-shadow:inset .22rem 0 var(--acc)}
+.trow.claim .bar-fill,.arow.claim .bar-fill,.tact-track .bar-fill{transform-origin:left}
+.cday.claimed{box-shadow:inset 0 0 0 .12rem rgba(255,255,255,.48);background-color:var(--face2)}
+.cday.claimed .cday-h{left:.55rem;font-size:1.16rem;color:white}
+.cday.claimed .cday-ok{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:white;color:var(--ink);font-size:1.32rem;top:.48rem;right:.4rem}
+.rank-wait{display:inline-block;vertical-align:middle;width:1.5rem;height:1.5rem;border-width:.16rem;margin-right:.7rem}
+.krow.picked .kchoice{font-weight:800}
+.krow.picked .kchoice .ic{background:#fff;color:var(--ink);border-radius:50%;padding:.26rem}
+@media (max-aspect-ratio:17/9){.cday.claimed .cday-ok{top:auto;bottom:.52rem;right:.52rem}}

@@ -92,6 +92,55 @@ function workshop(){
       return around(a,rad+1.17*cos(f),z+1.18*sin(f));
     },1.08,loops*9,6));
   }
+  function coral(){
+    const red=swatch('ef3828',rubber),light=swatch('ff5b3b',rubber),dark=swatch('c52115',rubber);
+    const gold=swatch('ffba50',metal),brass=swatch('b27927',metal);
+    // Four strands cross over and under in opposite directions, leaving a round silhouette.
+    ring(dark,32,1.51,0,72,8);
+    for(const s of [-1,1])for(let i=0;i<2;i++){
+      tube(i?red:s>0?light:dark,u=>{
+        const a=u*TAU,b=s*17*a+i*PI,r=1.36+s*.47*cos(2*b);
+        return around(a,32+r*cos(b),r*sin(b));
+      },1.25,187,6);
+    }
+    wrapVertices=pos.length/3;
+    pearl(gold,0,35.4,0,5.67,5.67,5.67,32,20);
+    for(const side of [-1,1]){
+      pearl(brass,.145*side,34,0,3.23,.8,3.23,16,8);
+      pearl(gold,.164*side,33.6,0,2.93,.67,2.93,16,8);
+    }
+  }
+  function weave(){
+    const navy=swatch('172c3b',rubber),edge=swatch('85a4ae',rubber),silver=swatch('d7d5ca',metal);
+    const shadow=swatch('09161f',rubber),rim=swatch('52666b',metal);
+    strap(navy,14.4,2.45,29.5,96);
+    // Repeat the same woven textile tile around the strap. Each repeat has its own UV seam.
+    for(let j=0;j<12;j++){
+      const start=pos.length/3;
+      grid(navy,8,4,(u,v)=>around(TAU*(j+u)/12,32.02,12.6*(v-.5)),false);
+      for(let k=start;k<pos.length/3;k++){
+        const q=k-start;uv[k*2]=.025+.95*(q%9)/8;uv[k*2+1]=.54+.42*Math.floor(q/9)/4;
+      }
+    }
+    for(const s of [-1,1]){
+      ring(edge,31.47,.71,6.78*s,96,6);
+      tube(edge,u=>around(TAU*u,32+.18*cos(122*TAU*u),s*6.3+.34*sin(85*TAU*u)),.36,340,4);
+    }
+    for(let j=0;j<7;j++){
+      const a=-.32-j*.214,disc=(u,r,z)=>around(a,32.25+z,r*sin(u),r*cos(u));
+      profile(shadow,[[0,0],[1.3,0]],16,disc);
+      profile(rim,[[1.14,0],[1.33,.17],[1.53,-.08]],16,disc);
+    }
+    // Keeper loop, rounded brushed metal frame and tongue.
+    grid(navy,8,6,(u,v)=>around(.335+.155*u,32.1+1.9*sin(PI*v),-8.2*cos(PI*v)),false);
+    wrapVertices=pos.length/3;
+    tube(silver,u=>{
+      const rounded=t=>Math.sign(t)*Math.pow(Math.abs(t),.43);
+      return [33.28,6.46*rounded(cos(TAU*u)),8.23*rounded(sin(TAU*u))];
+    },1.49,64,10);
+    block(silver,34.6,-2,0,10.2,2.05,1.45);
+    pearl(silver,-.192,35.1,0,1.33,1.55,1.15,16,8);
+  }
   function shell(){
     const hemp=swatch('965340',rubber),linen=swatch('eab979',rubber);
     const pink=swatch('ffaa91',glass),bone=swatch('ffdfb1',glass),gold=swatch('e6b260',metal);
@@ -200,7 +249,7 @@ function workshop(){
   }
   function watch(style){
     const dive=style==='dive',lap=style==='lap',reef=style==='reef',compass=style==='compass',regatta=style==='regatta';
-    const black=swatch('161b23',rubber),blue=swatch('132b45',glass),red=swatch('ff4430',glass);
+    const black=swatch('161b23',rubber),blue=swatch(dive?'114376':'132b45',glass),red=swatch('ff4430',glass);
     const white=swatch('fff8de',glass),cyan=swatch('84f6eb',lume);
     const steel=swatch(regatta?'ffce77':compass?'79859b':'d4d9db',metal),gold=swatch('f3ae47',metal);
     const color=swatch(reef?'f35e32':dive?'105e8a':lap?'212838':'162435',rubber);
@@ -264,7 +313,7 @@ function workshop(){
     };
     crown(0,2.83,lap?red:steel,lap?2:0);
     if(reef||lap)for(const side of [-1,1])crown(side*7,2.15,caseColor,lap?1.8:-1.42);
-    dial(reef?white:compass?swatch('063d47',glass):blue,38.42,15.56,.46,n,shape);
+    dial(reef?white:compass?swatch('085663',glass):blue,38.42,15.56,.46,n,shape);
     if(lap){
       const lcd=swatch('96c8cc',glass);
       block(lcd,38.79,0,0,13.4,27,.35);
@@ -343,10 +392,12 @@ function workshop(){
     if(pos.length/3>65535||!pos.every(Number.isFinite)||!normal.every(Number.isFinite))throw Error('invalid geometry');
     return {g,palette,wrapVertices};
   }
-  return {beadSet,shell,lantern,ember,lighthouse,koi,watch,finish};
+  return {coral,weave,beadSet,shell,lantern,ember,lighthouse,koi,watch,finish};
 }
 const timepiece=style=>['watch',w=>w.watch(style),{edge:-14,gap:.7,keep:22,blend:12}];
 const designs={
+  coral_cord:['band',w=>w.coral(),{edge:-30,gap:.88,keep:13,blend:7}],
+  deep_weave:['band',w=>w.weave(),{edge:-26,gap:.85,keep:16,blend:8}],
   dive_basic:timepiece('dive'),lap_timer:timepiece('lap'),reef_chrono:timepiece('reef'),
   aurora_compass:timepiece('compass'),dawn_regatta:timepiece('regatta'),
   sea_glass:['band',w=>w.beadSet()],shell_braid:['band',w=>w.shell()],
@@ -378,13 +429,19 @@ function glb({pos,normal,uv,idx}){
   data.writeUInt32LE(bin.length);data.write('BIN\0',4);
   return Buffer.concat([head,payload,data,bin]);
 }
-function atlas(palette){
-  const p=Buffer.alloc(64*64*4);
-  for(let i=0;i<64*64;i++){
-    const {color,kind}=palette[(i>>10)*4+((i%64)>>4)]||palette[0];
+function atlas(palette,size){
+  const p=Buffer.alloc(size*size*4);
+  for(let i=0;i<size*size;i++){
+    const x=i%size,y=Math.floor(i/size);
+    if(size===256&&y>=128){
+      const u=TAU*(x-6)*16/244,v=TAU*y/7;
+      const f=Math.round(12*cos(u+.52*sin(v))+10*sin(v)*cos(u*.5)+3*sin(v*2));
+      p.set([31+f,50+f,64+f,255],i*4);continue;
+    }
+    const {color,kind}=palette[Math.floor(y*4/size)*4+Math.floor(x*4/size)]||palette[0];
     p.writeUInt32BE(parseInt(color,16)*256+255-80*kind,i*4);
   }
-  return Buffer.concat([Buffer.from('P7\nWIDTH 64\nHEIGHT 64\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n'),p]);
+  return Buffer.concat([Buffer.from('P7\nWIDTH '+size+'\nHEIGHT '+size+'\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n'),p]);
 }
 function author(ids,dir){
   const raw=path.join(dir,'raw'),filename=path.join(dir,'gear.json');
@@ -395,10 +452,11 @@ function author(ids,dir){
     const {g,palette,wrapVertices}=w.finish();
     const count=g.idx.length/3;
     console.log(name,g.pos.length/3,'vertices',count,'tris',palette.length,'pigments');
-    spec[name]={slot,tris:Math.ceil(count/100)*100,texture:64,palette,alloy:finishes,fit:wrapVertices?{...fit,wrapVertices}:fit||{edge:-27,gap:.9}};
+    const texture=name==='deep_weave'?256:64;
+    spec[name]={slot,tris:Math.ceil(count/100)*100,texture,palette,alloy:finishes,fit:wrapVertices?{...fit,wrapVertices}:fit||{edge:-27,gap:.9}};
     fs.writeFileSync(path.join(raw,name+'.glb'),glb(g));
     const pam=path.join(dir,name+'.'+process.pid+'.pam');
-    fs.writeFileSync(pam,atlas(palette));
+    fs.writeFileSync(pam,atlas(palette,texture));
     try{execFileSync('cwebp',['-quiet','-exact','-lossless',pam,'-o',path.join(raw,name+'.webp')]);}
     finally{fs.rmSync(pam,{force:true});}
   }

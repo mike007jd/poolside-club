@@ -88,8 +88,8 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,halation:halation.texture,px:new T.Vector2(),
     beacon:vec(),sweep:vec(),reefShade:new T.Vector4(),breakers:Array.from({length:4},()=>new T.Vector4()),
     droplets:new Float32Array(64),dropZones:new Float32Array(32),speed:0,
-    waterMap,fieldInfo:vec(),fish:0,fishBeat:0,night:0,wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,reef:0,reefRadius:0,orbit:0,eventGlow:0,eventAge:0,lights:0,gear:0,stillness:0,veil:0,
-    bones:null,flipX:1,bandWidth:1,stepUV:new T.Vector2(),source:mainMap.texture,
+    waterMap,fieldInfo:vec(),fish:0,fishBeat:0,night:0,wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,reef:0,reefRadius:0,orbit:0,eventGlow:0,eventAge:0,lights:0,stillness:0,veil:0,
+    bones:null,flipX:1,wristContact:new T.Vector2(),stepUV:new T.Vector2(),source:mainMap.texture,
     complexion:new T.Vector4(),lacquer:new T.Vector4(),sheen:new T.Vector4(),albedo:blank,tone:vec(),tint:vec(1,1,1),
     alloy:Array.from({length:8},()=>new T.Vector4())
   };
@@ -199,8 +199,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
   // so they switch at run time.
   const swimmers={},armView=frustum();
   let handId='male',skinMat=null;
-  // What the wrists wear (setWear): the procedural band variant, and the band and watch models by id.
-  const wear={gear:0,band:'',watch:''};
+  const wear={band:'',watch:''};
   function prepareSwimmer(source,id='male'){
     if(swimmers[id])return;
     // Every hand (art/scan.cjs) carries its own colour texture and a nail chart: only its material
@@ -209,13 +208,14 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     const paint=colourMap(source.albedo,source.tone),tone=vec(...source.tone),tint=vec(...source.tint);
     const meshes=[],worn=[];
     const rig=require('./swimmer.js').makeSwimmer(T,(g,palette,side)=>{
-      const arm=new T.Mesh(g,skin),clip=palmRange(T,g,palette,source.plainIndexCount,-side);
-      if(side>0)arm.userData.end=source.plainIndexCount;
+      const arm=new T.Mesh(g,skin),clip=palmRange(T,g,palette,g.index.count,-side);
       arm.onBeforeRender=(renderer,scene,camera,geometry,material)=>{
         const start=material===occluder?0:clip(arm.matrixWorld,armView,renderer.frame);
-        const end=arm.userData.end??geometry.index.count;
+        const end=geometry.index.count;
         geometry.setDrawRange(start,end-start);
         unis.flipX.value=-side;
+        if(piece.visible)data.wristContact.copy(piece.geometry.userData.contact);
+        else data.wristContact.set(0,-100);
         unis.bones.value=palette;unis.albedo.value=paint.map;unis.tone.value=tone;unis.tint.value=tint;
         material.uniformsNeedUpdate=true;
       };
@@ -233,7 +233,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
       arm.visible=id===handId;
       arms.add(arm);meshes.push(arm);return arm;
     },source,true);
-    swimmers[id]={rig,meshes,worn,paint,plain:source.plainIndexCount};
+    swimmers[id]={rig,meshes,worn,paint};
     dressWrists();
   }
   // Wrist models (art/gear.cjs): one geometry per hand type, fitted at build time; shared texture and material.
@@ -248,10 +248,14 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
       const g=new T.BufferGeometry(),position=take('position_'+type),normal=take('normal_'+type);
       // Inner faces turn to the forearm's axis (bind-space z): they sit in the arm's shadow.
       const bake=new Float32Array(2*n);
+      let lo=Infinity,hi=-Infinity;
       for(let i=0;i<n;i++){
         const x=position[3*i],y=position[3*i+1],r=Math.hypot(x,y)||1;
+        // Measure strap width at the sides, excluding the dial or central bead.
+        if(Math.abs(x)>.8*r){const z=position[3*i+2]*1000;lo=Math.min(lo,z);hi=Math.max(hi,z);}
         bake[2*i+1]=Math.max(0,-(normal[3*i]*x+normal[3*i+1]*y)/r);
       }
+      g.userData.contact=new T.Vector2((lo+hi)*.5,(hi-lo)*.43);
       g.setAttribute('position',attribute(T,position,3));g.setAttribute('normal',attribute(T,normal,3));
       g.setAttribute('atlas',attribute(T,take('atlas'),2));g.setAttribute('bakeUV',attribute(T,bake,2));
       g.setAttribute('kind',attribute(T,kind,1));g.setAttribute('rig',attribute(T,rig,3));
@@ -269,23 +273,20 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     paint.map=null;
     delete gears[id];
   }
-  // gear: procedural band variant (0 deep weave, 1 coral cord); band / watch: model ids, '' for none.
   // A model that has not arrived yet is simply not drawn; the platform fetches it before the swimmer enters.
   function setWear(next){
-    if(next.gear===wear.gear&&next.band===wear.band&&next.watch===wear.watch)return;
+    if(next.band===wear.band&&next.watch===wear.watch)return;
     Object.assign(wear,next);dressWrists();invalidate();
   }
   function dressWrists(){
     for(const type in swimmers){
-      const {meshes,worn,plain}=swimmers[type];
+      const {worn}=swimmers[type];
       ['band','watch'].forEach((slot,i)=>{
         const g=gears[wear[slot]],piece=worn[i];
         piece.visible=!!g;
         piece.geometry=g?g.shapes[type]:emptyGeom;
         piece.userData.id=wear[slot];
       });
-      // The procedural band is the tail of the left arm's index buffer: leave it out under a band model.
-      meshes[0].userData.end=wear.band?plain:null;
     }
   }
   // The texture travels inside the hand's mesh file as a compressed image. It decodes in the background;
@@ -481,8 +482,6 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
       data.sun.copy(unis.night.value?BAY_NIGHT:BAY_DAY);
       if(solarNight!==unis.night.value){bakeShadow();solarNight=unis.night.value;}
     }
-    unis.gear.value=wear.gear;
-    unis.bandWidth.value=[1,.68][wear.gear];
     unis.eventAge.value=s.time-s.sceneAt;
     unis.eventGlow.value=Math.max(0,Math.min(1,(s.time-s.sceneAt)*2,(s.sceneAt+5-s.time)*.55));
     unis.orbit.value=s.lake?s.advance/R:0;unis.lights.value=Math.min(3,s.breaths);

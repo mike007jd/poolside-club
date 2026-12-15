@@ -1,4 +1,20 @@
 {
+  "deep_weave": {
+    "slot": "band",
+    "tris": 12300,
+    "texture": 256,
+    "palette": [{"color":"172c3b","kind":0},{"color":"85a4ae","kind":0},{"color":"d7d5ca","kind":1},{"color":"09161f","kind":0},{"color":"52666b","kind":1}],
+    "alloy": [{"tint":[1,1,1],"metal":0,"rough":0.49,"coat":0.05,"glow":0},{"tint":[1,1,1],"metal":1,"rough":0.205,"coat":0.1,"glow":0},{"tint":[1,1,1],"metal":0,"rough":0.145,"coat":0.95,"glow":0},{"tint":[1,1,1],"metal":0.13,"rough":0.23,"coat":0.6,"glow":0.42}],
+    "fit": {"edge":-26,"gap":0.85,"keep":16,"blend":8,"wrapVertices":7555}
+  },
+  "coral_cord": {
+    "slot": "band",
+    "tris": 12300,
+    "texture": 64,
+    "palette": [{"color":"ef3828","kind":0},{"color":"ff5b3b","kind":0},{"color":"c52115","kind":0},{"color":"ffba50","kind":1},{"color":"b27927","kind":1}],
+    "alloy": [{"tint":[1,1,1],"metal":0,"rough":0.49,"coat":0.05,"glow":0},{"tint":[1,1,1],"metal":1,"rough":0.205,"coat":0.1,"glow":0},{"tint":[1,1,1],"metal":0,"rough":0.145,"coat":0.95,"glow":0},{"tint":[1,1,1],"metal":0.13,"rough":0.23,"coat":0.6,"glow":0.42}],
+    "fit": {"edge":-30,"gap":0.88,"keep":13,"blend":7,"wrapVertices":5884}
+  },
   "jade_ring": {
     "slot": "band", "tris": 2000, "texture": 512,
     "classes": [
@@ -69,7 +85,7 @@
     "alloy": [
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.55, "coat": 0, "glow": 0},
       {"tint": [0.95, 0.97, 1], "metal": 1, "rough": 0.2, "coat": 0, "glow": 0},
-      {"tint": [1, 1, 1], "metal": 0, "rough": 0.35, "coat": 1, "glow": 0}
+      {"tint": [2.9, 2.55, 2.45], "metal": 0, "rough": 0.35, "coat": 1, "glow": 0}
     ],
     "fit": {"edge": -14, "gap": 1.0, "keep": 34, "blend": 22}
   },
@@ -84,7 +100,7 @@
     "alloy": [
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.5, "coat": 0, "glow": 0},
       {"tint": [0.95, 0.97, 1], "metal": 1, "rough": 0.18, "coat": 0, "glow": 0},
-      {"tint": [1, 1, 1], "metal": 0, "rough": 0.3, "coat": 1, "glow": 0},
+      {"tint": [1.65, 1.75, 2.15], "metal": 0, "rough": 0.3, "coat": 1, "glow": 0},
       {"tint": [1, 1, 1], "metal": 0, "rough": 0.3, "coat": 1, "glow": 0.9}
     ],
     "fit": {"edge": -14, "gap": 1.0, "scale": 0.92, "keep": 34, "blend": 22}

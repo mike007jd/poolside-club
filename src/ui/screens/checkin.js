@@ -7,7 +7,7 @@ import {btn,rewardArt,rtag,board,badge,scrim} from '../parts.js';
 
 function cell(x,big,island){
   const got=x.state==='done'||x.state==='claimed',g=x.reward.kind==='gear'&&x.reward.gear;
-  return `<div class="${cx('cday',x.state,big&&'cday-big',g&&'r'+g.rarity,island&&'cday-island')}"${island?` style="${scrim(island,'linear-gradient(0deg,#04111be6,#0825362e)')}"`:''}><b class="cday-h n">${x.day}</b>
+  return `<div data-day="${x.day}" class="${cx('cday',x.state,big&&'cday-big',g&&'r'+g.rarity,island&&'cday-island')}"${island?` style="${scrim(island,'linear-gradient(0deg,#04111be6,#0825362e)')}"`:''}><b class="cday-h n">${x.state==='today'?'今天':x.state==='claimed'?'已签到':'第 '+x.day+' 天'}</b>
 <span class="cday-art">${rewardArt(x.reward)}</span>
 ${g?`<span class="cday-name"><b>${esc(g.name)}</b>${big?rtag(g.rarity):''}</span>`:`<b class="cday-n n">×${compact(x.reward.amount)}</b>`}
 ${island?'<small>鲸歌岛</small>':''}

@@ -20,7 +20,7 @@ function task(t,swaps){
   const side=t.state==='claim'?btn('领取',{size:'sm',act:'claim-task',arg:t.id})
     :t.state==='done'?`<i class="tdone">${icon('check')}</i>`
     :`${t.swap&&swaps>0?`<button class="tap tswap" data-act="swap" data-placement="task_swap" data-arg="${t.id}" aria-label="看视频换一条"><i class="adtag"></i>${icon('refresh')}</button>`:''}${t.go?btn('前往',{kind:'plain',size:'sm',act:'go',arg:t.go}):''}`;
-  return `<li class="${cx('trow',t.state)}"><span class="trow-ic">${glyph(t.icon)}</span>
+  return `<li class="${cx('trow',t.state)}" data-row="${esc(t.id)}"><span class="trow-ic">${glyph(t.icon)}</span>
 <span class="trow-main"><span class="trow-top"><b class="trow-name">${esc(t.name)}</b><span class="trow-val n">${fmt(Math.min(t.value,t.goal))}/${fmt(t.goal)}${t.unit?' '+esc(t.unit):''}</span></span>
   <span class="trow-prog">${bar(t.value,t.goal,{kind:t.state==='doing'?'':'acc'})}<span class="trow-gain">${gains(t.rewards&&t.rewards.length?t.rewards:[t.reward])}${t.points>0?gain('bolt',t.points,'+'):''}</span></span></span>
 <span class="trow-side">${side}</span></li>`;
@@ -35,9 +35,9 @@ export function renderTasks(d){
   const a=d.activity,RANK={claim:0,doing:1,done:2},daily=d.tab!=='weekly'&&a&&a.nodes;
   return el(board({
     cls:'tasks',title:'任务',
-    tools:`<span class="htabs">${d.tabs.map(t=>`<button class="${cx('tap htab',t.id===d.tab&&'on')}" data-act="tab" data-arg="${t.id}">${esc(t.name)}${badge(t.badge)}</button>`).join('')}</span>`,
+    tools:`<span class="htabs">${d.tabs.map(t=>`<button class="${cx('tap htab',t.id===d.tab&&'on')}" aria-pressed="${t.id===d.tab}" data-act="tab" data-arg="${t.id}">${esc(t.name)}${badge(t.badge)}</button>`).join('')}</span>`,
     body:`${daily?`<div class="tact">
-  <div class="tact-score">${icon('bolt')}<b class="n">${a.value}<i>/${a.max}</i></b></div>
+  <div class="tact-score">${icon('bolt')}<b class="n"><span class="activity-value" data-value="${a.value}">${a.value}</span><i>/${a.max}</i></b></div>
   <div class="tact-track"><span class="bar"><i class="bar-fill" style="width:${pct(a.value,a.max)}"></i></span>${a.nodes.map(n=>node(n,a.max)).join('')}</div>
   <span class="tact-reset n">${resetText(d)}</span>
 </div>`:`<div class="tweek"><span class="tact-reset n">${resetText(d)}</span></div>`}

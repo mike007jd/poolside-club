@@ -13,30 +13,19 @@ vec3 lightCoord(vec3 p){
 const skinning=`
 attribute vec3 rig;
 uniform mat4 bones[53];
-uniform float bandWidth,flipX;
+uniform float flipX;
 mat4 joint(){
   mat4 a=bones[int(rig.x)];
   if(rig.z>0.)a+=(bones[int(rig.y)]-a)*rig.z;
   return a;
 }
-vec3 dressed(vec3 p,float k){
-  if(k==17.||k==18.||k==25.){
-    float offset=p.z-.041;
-    p.z=.041+offset*bandWidth;
-    p.xy*=1.+(bandWidth-1.)*offset*2.7;
-  }
-  return p;
-}
 `;
 const contactVert='precision highp float;'+lightFrame+skinning+`
-attribute float kind;
-uniform float gear;
 attribute vec3 position;
 uniform mat4 modelMatrix;
 varying float y;
 void main(){
-  vec3 p=dressed(vec3(position.x*flipX,position.yz),kind);
-  if(kind==25.&&gear<.5)p.y*=.62;
+  vec3 p=vec3(position.x*flipX,position.yz);
   vec3 v=lightCoord((modelMatrix*joint()*vec4(p,1.)).xyz);
   y=v.z;
   gl_Position=vec4(2.*v.xy-1.,1.-2.*y,1.);
@@ -51,6 +40,7 @@ uniform sampler2D dermis,pores,handDepth,stoneMap,teakMap,finishMap;
 uniform vec4 complexion,lacquer,sheen;${scan?`
 uniform sampler2D albedo;
 uniform vec3 tone,tint;
+uniform vec2 wristContact;
 // digit: across the nail plate (-1..1), along it (0 cuticle, 1 free edge), texture weight.
 varying vec3 digit;
 varying vec2 A;`:''}
@@ -155,7 +145,7 @@ ${scan?`
 ${scan?`
   rough=mix(rough+.143*complexion.z,.19,plate);`:''}
   float ambient=1.-sat(occlusion*1.42)*(.83-.2*fair);
-  if(side<0.)ambient*=1.-.39*exp(-.429*max(abs(mm.y+41.4)-10.,0.));
+${scan?`  ambient*=1.-.37*exp(-.76*max(abs(mm.y+wristContact.x)-wristContact.y,0.));`:''}
   vec3 flesh=mix(vec3(.618,.263,.146),vec3(.785,.35,.21),palm);
   flesh=mix(flesh,mix(vec3(.74,.415,.288),vec3(.855,.47,.335),palm),fair);
   flesh*=vec3(1.0-.052*arm,1.-.023*arm,1.+.019*arm);
@@ -295,6 +285,14 @@ vec3 jewel(vec3 p,vec3 n,vec3 v,vec2 meta){
   float strip=smoothstep(.05,.3,R.y)*(1.-smoothstep(.62,.9,R.y));
   vec3 env=sky*(.45+.8*strip)+vec3(.62,.6,.56)*pow(sat(1.-abs(R.y-.22)*3.2),4.)*(1.-.6*through);
   env=mix(env,skylight*1.2,sat(rough*1.7-.15));
+  // Softbox and a warm bounce in the fitting mirror keep polished metals legible.
+  if(complexion.z>.5){
+    vec3 across=normalize(cross(v,vec3(0.,0.,1.))),above=cross(v,across);
+    float softbox=pow(sat(dot(R,normalize(v+.76*above-.65*across))),16.);
+    float panel=smoothstep(-.18,.43,dot(R,above));
+    env=mix(env,vec3(.23,.2,.17)+vec3(3.2,3.,2.9)*softbox+vec3(.95)*panel,.82);
+    skylight+=vec3(.35,.34,.3);
+  }
   vec3 F0=mix(vec3(.04),col,metal);
   vec3 F=F0+(1.-F0)*pow(1.-nv,5.)*(1.-.6*rough);
   vec3 hv0=Ld+v,h=hv0*inversesqrt(max(1.e-12,dot(hv0,hv0)));

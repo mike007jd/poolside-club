@@ -625,9 +625,8 @@ function testTables(){
   for(const i of CATALOG){
     assert(SLOTS.some(s=>s.id===i.slot)&&i.rarity>=1&&i.rarity<=5&&M.shop.SOURCES.includes(i.source));
   }
-  // 上架的手环：两条程序化腕带（look.gear），其余是 art/gear/ 下的腕饰模型（look.model 就是 art/gear.json 的键），手表同样只有模型款。
   const bands=CATALOG.filter(i=>i.slot==='band'),models=require('./art/gear.json');
-  assert.deepStrictEqual(bands.filter(i=>!i.look.model).map(i=>i.look.gear).sort(),[0,1]);
+  assert(bands.every(i=>i.look.model===i.id));
   const worn=CATALOG.filter(i=>i.look.model);
   assert.deepStrictEqual(worn.map(i=>i.look.model).sort(),Object.keys(models).sort());
   for(const i of worn)assert(i.look.model===i.id&&models[i.id].slot===i.slot,i.id+' 的模型与栏位对不上');
@@ -821,7 +820,7 @@ function testShop(){
   assert(polish.owns('nail_nude')&&polish.owns('nail_red')&&!polish.owns('nail_pearl')&&polish.worn('nail')===null);
   assert.deepStrictEqual(bare.equipped,{band:'deep_weave'});
   assert(!polish.equip('nail_pearl')&&polish.equip('nail_red')&&polish.worn('nail').look.nail==='red');
-  assert(polish.worn('nail','nail_pearl').look.nail==='pearl'&&polish.worn('band','nail_pearl').look.gear===0);
+  assert(polish.worn('nail','nail_pearl').look.nail==='pearl'&&polish.worn('band','nail_pearl').look.model==='deep_weave');
   assert(polish.owned()===1&&polish.rare()===0&&polish.complete('nail')===3&&polish.priceOf('nail_nude')===null&&polish.priceOf('nail_pearl')>0);
   assert(polish.unequip('nail')&&polish.worn('nail')===null&&!polish.unequip('nail')&&!polish.unequip('band')&&!polish.unequip('watch')&&!polish.unequip('nope'));
 }
@@ -845,17 +844,17 @@ async function testSwimmer(){
   assert(club.read('shop.owned')===1&&club.read('shop.rare')===0&&club.read('all.buys')===1&&club.read('all.equips')===1);
   assert(club.shop().slots.find(s=>s.id==='nail').equipped==='nail_green'&&club.shop().items.find(i=>i.id==='nail_green').look.nail==='green');
   assert((await club.watch('try_on',{item:'nail_green'})).reason==='invalid'&&(await club.watch('try_on',{item:'nail_tea'})).ok);
-  assert(club.ledger.nail==='tea'&&club.ledger.gear===0&&club.ledger.band===''&&club.ledger.watch===''&&club.admit('sunset'));
+  assert(club.ledger.nail==='tea'&&club.ledger.band==='deep_weave'&&club.ledger.watch===''&&club.admit('sunset'));
   club.track('stroke');club.leave();assert(club.ledger.nail==='green');
   const again=createClub(box.host);
   assert(again.hand==='male'&&again.ledger.nail==='green'&&views(again)===views(club));
   // 腕饰模型款：买了能戴，左腕手环、右腕手表各走各的；手表能摘，手环不能。
   const purse=again.coins;
   assert(again.buy('jade_ring')&&again.buy('rain_dial')&&again.coins===purse-180-1000);
-  assert(again.equip('jade_ring')&&again.equip('rain_dial')&&again.ledger.band==='jade_ring'&&again.ledger.watch==='rain_dial'&&again.ledger.gear===0);
+  assert(again.equip('jade_ring')&&again.equip('rain_dial')&&again.ledger.band==='jade_ring'&&again.ledger.watch==='rain_dial');
   assert.deepStrictEqual([createClub(box.host).ledger.band,createClub(box.host).ledger.watch],['jade_ring','rain_dial']);
   assert(again.unequip('watch')&&again.ledger.watch===''&&!again.unequip('band')&&again.ledger.band==='jade_ring');
-  assert(again.equip('deep_weave')&&again.ledger.band===''&&createClub(box.host).ledger.watch==='');
+  assert(again.equip('deep_weave')&&again.ledger.band==='deep_weave'&&createClub(box.host).ledger.watch==='');
   // A damaged save falls back to "not picked" and bare nails.
   for(const hand of ['f','constructor',7,null,{}])assert.strictEqual(createClub({load:()=>({...box.data,hand})}).hand,'');
   assert.strictEqual(createClub({load:()=>({...box.data,shop:{owned:{nail_red:1},equipped:{nail:'coral_cord'}}})}).ledger.nail,'none');
@@ -1070,10 +1069,10 @@ async function testClubFlow(){
   assert(!club.buy('nope')&&!club.buy('corona')&&!club.buy('sea_glass'));
   const cash=club.coins;
   assert(club.buy('coral_cord')&&club.coins===cash-60&&!club.buy('coral_cord'));
-  assert(club.equip('coral_cord')&&club.ledger.gear===1);
+  assert(club.equip('coral_cord')&&club.ledger.band==='coral_cord');
   assert(club.equip('deep_weave')&&club.equip('coral_cord')&&club.coins===cash-60);
   assert(!club.equip('jade_ring'));
-  assert.strictEqual(createClub(box.host).ledger.gear,1);
+  assert.strictEqual(createClub(box.host).ledger.band,'coral_cord');
   assert(!createClub({now:c.now}).buy('coral_cord'));
   // Previews neither read nor write the save and may enter any venue.
   const saved=JSON.stringify(box.data);
@@ -1366,10 +1365,10 @@ async function testTrials(){
   // Try-on lasts one visit and changes only the rendered band.
   assert((await club.watch('try_on',{item:'deep_weave'})).reason==='invalid');
   assert((await club.watch('try_on',{item:'aurora_trail'})).ok);
-  assert(club.admit('sunset')&&club.ledger.band==='aurora_trail'&&club.ledger.gear===0&&!club.shop().items.find(i=>i.id==='aurora_trail').owned);
-  club.track('stroke');club.leave();assert(club.ledger.band===''&&club.ledger.gear===0);
+  assert(club.admit('sunset')&&club.ledger.band==='aurora_trail'&&!club.shop().items.find(i=>i.id==='aurora_trail').owned);
+  club.track('stroke');club.leave();assert(club.ledger.band==='deep_weave');
   // 手表试戴只换右腕，手环照旧。
-  assert((await club.watch('try_on',{item:'abyss_gauge'})).ok&&club.admit('sunset')&&club.ledger.watch==='abyss_gauge'&&club.ledger.band==='');
+  assert((await club.watch('try_on',{item:'abyss_gauge'})).ok&&club.admit('sunset')&&club.ledger.watch==='abyss_gauge'&&club.ledger.band==='deep_weave');
   club.track('stroke');club.leave();assert(club.ledger.watch==='');
   // Free chest: random coins within the table range, with a cooldown.
   const before=club.coins,r=await club.watch('free_chest');
@@ -2165,6 +2164,7 @@ async function testApp(){
   let coins=club.coins;const due=club.tasks().daily.find(x=>x.kind+':'+x.slot===done.id).reward.coins;
   t.press('claim-task',done.id);
   assert(club.coins===coins+due&&t.view.pop==='renderReward'&&t.layer('panel').d.list.find(x=>x.id===done.id).state==='done');
+  assert.deepStrictEqual(t.layer('pop').d.rewards.find(x=>x.kind==='bolt'),{kind:'bolt',amount:club.tasks().activity});
   t.ok();t.press('claim-task',done.id);assert(club.coins===coins+due&&!t.view.pop);
   const node=t.layer('panel').d.activity.nodes.find(n=>n.state==='ready');
   if(node){coins=club.coins;t.press('claim-node',node.at);assert(club.coins>coins&&t.view.pop);t.ok();}
@@ -2198,11 +2198,11 @@ async function testApp(){
     const coins=club.coins,rest=t.layer('panel').d.claimTotal.amount;
     assert(rest>=M.ads.PLACEMENT.achievement_double.reward.min&&!club.offer('achievement_double',{all:true}),'seasoned '+rest+' '+club.offer('achievement_double',{all:true})+' '+club.achievements().filter(a=>a.claimable).map(a=>a.id));
     t.press('claim-all');
-    assert(t.view.pop==='renderReward'&&t.layer('pop').d.canDouble&&club.coins===coins,'nothing is paid before the choice');
+    assert(t.view.pop==='renderReward'&&t.layer('pop').d.canDouble&&!t.layer('pop').d.totals&&club.coins===coins,'nothing is paid before the choice');
     t.press('double');assert(club.busy);
     t.press('ok');t.press('close');assert(t.view.pop&&club.coins===coins,'taps wait for the ad');
     await settle();
-    assert(club.coins===coins+2*rest&&t.view.pop==='renderReward'&&!t.layer('pop').d.canDouble&&t.view.pops===1);
+    assert(club.coins===coins+2*rest&&t.view.pop==='renderReward'&&!t.layer('pop').d.canDouble&&t.layer('pop').d.totals.coin===club.coins&&t.view.pops===1);
   }
 
   // Shop: a price is confirmed before it is paid; the new band can go straight on.
@@ -2213,8 +2213,8 @@ async function testApp(){
   t.press('buy','coral_cord');assert(t.view.pop==='renderConfirm'&&t.layer('pop').d.cost.amount===60&&club.coins===coins);
   t.press('cancel');assert(!t.view.pop&&club.coins===coins&&!club.shop().items.find(i=>i.id==='coral_cord').owned);
   t.press('buy','coral_cord');t.press('buy-now','coral_cord');
-  assert(club.coins===coins-60&&t.view.pop==='renderReward'&&t.layer('pop').d.kind==='gear'&&club.ledger.gear===0);
-  t.press('equip','coral_cord');assert(club.ledger.gear===1&&!t.view.pop&&t.layer('panel').d.items.find(i=>i.id==='coral_cord').equipped);
+  assert(club.coins===coins-60&&t.view.pop==='renderReward'&&t.layer('pop').d.kind==='gear'&&club.ledger.band==='deep_weave');
+  t.press('equip','coral_cord');assert(club.ledger.band==='coral_cord'&&!t.view.pop&&t.layer('panel').d.items.find(i=>i.id==='coral_cord').equipped);
   t.press('buy','coral_cord');assert(!t.view.pop&&club.coins===coins-60);
   // Lacquers: bought and worn like a band, taken off through the bare item.
   t.press('slot','nail');assert(t.layer('panel').d.slot==='nail'&&t.layer('panel').d.items.find(i=>i.id===model.BARE).equipped);
@@ -2482,7 +2482,7 @@ async function testScreens(){
         assert(m.includes('mirror-rail')&&!m.includes('ggrid')&&!m.includes('data-act="buy"'));
         t.press('preview','jade_ring');assert.notEqual(t.s.fitting.id,'jade_ring');
         t.press('preview','coral_cord');assert.equal(t.s.fitting.id,'coral_cord');
-        t.press('equip','coral_cord');assert.equal(club.ledger.gear,1);
+        t.press('equip','coral_cord');assert.equal(club.ledger.band,'coral_cord');
       }
       if(panel==='tasks'){assert.strictEqual(m.includes('data-act="swap"'),ads);t.press('tab','weekly');check(t,tag+' weekly');}
       if(panel==='achievements')for(const tab of ['swim','skill','explore','collect','club','secret']){t.press('tab',tab);check(t,tag+' achievements '+tab);}
@@ -2517,7 +2517,7 @@ async function testScreens(){
       if(panel==='settings')assert(m.includes('data-act="volume"')&&m.includes('data-act="toggle"'));
       t.press('close');
     }
-    t.press('open','checkin');t.press('checkin');check(t,tag+' sign-in reward');t.ok();t.press('close');
+    t.press('open','checkin');t.press('checkin');assert(check(t,tag+' sign-in reward').includes('pr-paid'));t.ok();t.press('close');
     t.press('topup','ticket');if(ads){check(t,tag+' top-up');t.press('cancel');}else assert(!t.view.pop);
     // Into the pool.
     t.press('join','sunset');t.advance(900,true);
@@ -2610,7 +2610,7 @@ async function testStreams(){
       }
     }
     const left=rigs[0].geometry.attributes.position,right=rigs[1].geometry.attributes.position;
-    assert(left.count>right.count);
+    assert.equal(left.count,right.count);
     const side=rigs.map(r=>r.geometry.attributes.bakeUV);
     for(let i=0;i<right.count;i++){
       assert(side[0].getX(i)<0&&side[1].getX(i)===-side[0].getX(i));
@@ -2687,10 +2687,7 @@ async function testStreams(){
       const l=skinned(rigs[0],i),r=skinned(rigs[1],i);
       assert(Math.abs(l[0]+r[0])<1e-5&&Math.abs(l[1]-r[1])<1e-5&&Math.abs(l[2]-r[2])<1e-5,'左右手蒙皮不镜像');
     }
-    // 腕带三件都在尾部，只跟前臂链。
-    const parts=new Set();
-    for(let i=bare;i<position.count;i++){parts.add(kind.getX(i));assert(rig.getX(i)<=32);}
-    assert.deepStrictEqual([...parts].sort(),[17,18,25]);
+    assert(kind.array.every(k=>k===15));
     }
     // 腕饰：art/gear.json 每一款都打成 gear_<id> 随包下发，贴图原样塞在头部，两种手型各有一套贴合后的位置和法线；
     // 贴合不穿皮、不悬空太远；商店有它的物品图和 .g-<id>。

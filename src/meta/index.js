@@ -355,7 +355,9 @@ function createClub(host={},preview=false){
     const c=tasks.claim(kind,slot);
     if(!c)return null;
     for(const at of c.chests)notify('chest',{at});
-    return grant(c.reward,mult,1);
+    const reward=grant(c.reward,mult,1);
+    if(c.activity)reward.activity=c.activity;
+    return reward;
   }
   function claimTask(kind,slot,mult=1){
     if(!atDesk())return null;
@@ -830,11 +832,9 @@ function createClub(host={},preview=false){
   if(d.active&&d.visit.event)leave();
   if(!preview&&profile.dirty)save();
   // Read-only view kept for rendering, try-on included: the platform passes `hand` and `nail` (ids in src/hands.js)
-  // to render.setHand / setNail, and `band` / `watch` (model ids, '' for none) with `gear` (the procedural band
-  // drawn when the band has no model) to render.setWear.
+  // to render.setHand / setNail, and `band` / `watch` (model ids, '' for none) to render.setWear.
   const look=slot=>{const i=shop.worn(slot,d.trial&&d.trial.item);return i&&i.look||{};};
   const ledger={
-    get gear(){return look('band').gear||0;},
     get band(){return look('band').model||'';},
     get watch(){return look('watch').model||'';},
     get hand(){return d.hand||'male';},

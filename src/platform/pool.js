@@ -30,10 +30,10 @@ function createPool({screen,club,preview,assets,world,install}){
   const hand=()=>forced.hand||club.hand||(preview?'male':candidate);
   function wear(fitting){
     const look=ITEMS[fitting?.id]?.look;
-    const band=fitting?.slot==='band'?look:forced.band||{gear:club.ledger.gear,model:club.ledger.band};
+    const band=fitting?.slot==='band'?look:forced.band||{model:club.ledger.band};
     const watch=fitting?.slot==='watch'?look?.model||'':forced.watch?forced.watch.model||'':club.ledger.watch;
     const nail=fitting?.slot==='nail'?look?.nail||'none':forced.nail||club.ledger.nail;
-    return {gear:band.gear||0,band:band.model||'',watch,nail};
+    return {band:band.model||'',watch,nail};
   }
   const gearKeys=w=>[w.band,w.watch].filter(Boolean).map(id=>'gear_'+id);
   const skin=fit=>[presets.HANDS[hand()].asset,'dermis','pores',...gearKeys(wear(fit))];

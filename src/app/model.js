@@ -360,7 +360,9 @@ function settings(club,{canVibrate=false,version=''}={}){
 function rewardPop(club,title,reward,{canDouble=false,doubleText=''}={}){
   const l=club.level();
   const totals=canDouble?null:{coin:club.coins,ticket:club.tickets,level:l.level,remain:l.need-l.into};
-  return {kind:'reward',title,rewards:rewards(club,reward),canDouble,doubleText,totals};
+  const list=rewards(club,reward);
+  if(reward?.activity)list.push({kind:'bolt',amount:reward.activity});
+  return {kind:'reward',title,rewards:list,canDouble,doubleText,totals};
 }
 function gearPop(club,id){
   const i=ITEMS[id];

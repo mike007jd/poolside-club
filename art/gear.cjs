@@ -74,7 +74,7 @@ function wrist(hand,raw=false){
   return z=>{
     const key=Math.round(z*2);
     if(cache.has(key))return cache.get(key)[+raw];
-    const pts=scan.section(hand.m.pos,hand.m.skinIndex,key/2),bins=new Array(BINS).fill(NaN);
+    const pts=scan.section(hand.m.pos,hand.m.idx,key/2),bins=new Array(BINS).fill(NaN);
     for(const [x,y] of pts){
       const b=Math.floor(((Math.atan2(x,y)/TAU)%1+1)%1*BINS),r=Math.hypot(x,y);
       if(!(bins[b]>=r))bins[b]=r;

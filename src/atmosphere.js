@@ -444,22 +444,4 @@ function sculpture(venue){
   const code=venue&&({station:steel,aurora:ice,canyon:sandstone})[venue.id];
   return code?header+code+'}\n':'';
 }
-// The procedural coral cord (gear 1); the deep weave (gear 0) is drawn in shaders.js. Every other band is a model.
-const band=`
-vec3 wristwear(vec3 p,vec3 n,vec3 V,vec3 R,vec2 chart,float k){
-  float along=chart.y*1000.,across=chart.x*1000.;
-  vec3 c=vec3(.76,.029,.012),trim=vec3(.942,.54,.132);
-  float inlay=max(step(.88,sin(along*.77+sin(across*1.64))),smoothstep(7.88,8.52,abs(along+41.5)));
-  c=mix(c,trim,k==18.?1.:inlay);
-  if(k==25.){
-    float facet=abs(across)+abs(along+41.);
-    c=mix(c*.58+vec3(.006,.048,.08),trim,step(8.,facet));
-    c+=trim*pow(sat(dot(R,normalize(vec3(-.31,.8,.45)))),11.)*1.81;
-  }
-  float glint=pow(sat(dot(R,normalize(vec3(.18,.89,-.45)))),28.);
-  vec3 lit=c*(.47+.72*sat(n.y)+.57*sat(dot(n,sun)));
-  lit+=vec3(.91,.83,.74)*(glint+.41*pow(1.-sat(abs(dot(n,V))),3.));
-  return lit*mix(vec3(.613,.828,.92),vec3(1.),smoothstep(-.18,.05,p.y));
-}
-`;
-module.exports={sky,sculpture,band};
+module.exports={sky,sculpture};

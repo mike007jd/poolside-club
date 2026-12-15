@@ -8,6 +8,7 @@
 // 图片都在 img/ 下，由 ui.css 用相对路径引用，脚本里不出现图片地址。
 import {el,esc,countFrame,motion,compact} from './dom.js';
 import {icon} from './icons.js';
+import {progressMotion} from './progress-motion.js';
 import {renderPortrait} from './screens/popups.js';
 
 export {motion,countFrame,runCounts} from './dom.js';
@@ -53,12 +54,15 @@ function dressMotion(node,old){
 // These elements live inside their panel so navigating away cancels the flight.
 function credit(panel,old,source){
   if(!source||!old||!motion.on||!panel.animate)return;
+  const receipt=panel.querySelector('.reward-receipt');
+  let paid=receipt&&receipt.textContent!==old.querySelector('.reward-receipt')?.textContent;
   for(const kind of ['coin','ticket']){
     const selector='.pill-'+kind+' [data-balance]';
     const before=old.querySelector(selector)?.dataset.balance,label=panel.querySelector(selector);
     if(!before||!label?.dataset.balance)continue;
     const from=+before,to=+label.dataset.balance;
     if(!(to>from))continue;
+    paid=true;
     const target=label.closest('.pill'),rect=target.querySelector('.ic-main').getBoundingClientRect();
     const dx=rect.x+rect.width/2-source.x,dy=rect.y+rect.height/2-source.y;
     const n=Math.min(6,Math.ceil(Math.log2(to-from+1)));
@@ -84,9 +88,8 @@ function credit(panel,old,source){
       if(u<1)requestAnimationFrame(step);
     }
     step(start);
-    const receipt=panel.querySelector('.reward-receipt');
-    if(receipt&&kind==='coin')receipt.animate([{opacity:.3,transform:'translateY(.65rem)'},{opacity:1,transform:'none'}],{duration:270});
   }
+  if(paid&&receipt)receipt.animate([{opacity:.4,transform:'translateY(.55rem)'},{opacity:1,transform:'none'}],reveal);
 }
 
 export function createUI(root,emit=()=>{},changed){
@@ -94,6 +97,7 @@ export function createUI(root,emit=()=>{},changed){
   root.innerHTML='<div class="pc-layer" data-layer="base"></div><div class="pc-layer" data-layer="panel"></div><div class="pc-layer" data-layer="pop"></div><div class="toasts"></div>';
   const layers={};
   root.querySelectorAll('[data-layer]').forEach(n=>layers[n.dataset.layer]=n);
+  const progress=progressMotion(layers);
   const toasts=root.querySelector('.toasts');
   let turn=null,portraitOn=false;
   let pouring=null,armed=null,x=0,y=0,source=null;
@@ -193,7 +197,7 @@ export function createUI(root,emit=()=>{},changed){
         }
       }
       // Only the front layer accepts input or exposes buttons to assistive technology.
-      if(layer!=='base')syncInert();
+      if(layer!=='base'){syncInert();progress(layer,node,old,again);}
       changed?.();
     },
     /** 竖屏提示：on 为真时盖住整个界面（包括面板和弹窗），横回来再收起。 */

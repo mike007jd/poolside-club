@@ -6,7 +6,7 @@ function rewardRow(r){
   const regular=r.take||r.link?btn(r.link||'领取',{act:'take',arg:r.token,kind:r.link||r.video?'plain':'main',size:'sm'}):'';
   const extra=r.video==='free_chest'?icon('coin')+'100–140':gains(r.extra);
   const video=r.video?btn(r.take?'视频加领':'看视频',{ad:r.video,act:'extra',arg:r.token,size:'sm',sub:extra}):'';
-  return `<li class="reward-row">
+  return `<li class="reward-row" data-row="${esc(r.token)}">
     <span class="reward-icon">${icon(r.icon)}</span>
     <div class="reward-label"><b>${esc(r.name)}</b>${r.base.length?`<div>${gains(r.base)}</div>`:''}</div>
     ${regular}${video}</li>`;

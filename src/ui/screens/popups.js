@@ -17,8 +17,8 @@ export function renderReward(d){
   const total=d.totals;
   const items=(d.rewards||[]).map((r,i)=>{
     const detail=!total?'':r.kind==='coin'?'余额 '+num(total.coin):r.kind==='ticket'?'现有 '+num(total.ticket)+' 张':
-      r.kind==='xp'?(total.remain?'还差 '+num(total.remain)+' 升 Lv.'+(total.level+1):'已满级'):'';
-    const value=r.amount?count(r.amount,{prefix:total?'+':'×',delay:180+i*90,dur:460}):'';
+      r.kind==='xp'?(total.remain?'还差 '+num(total.remain)+' 升 Lv.'+(total.level+1):'已满级'):r.kind==='bolt'?'活跃度':'';
+    const value=r.amount?d.canDouble?'<b class="n pr-base">×'+num(r.amount)+'</b>':count(r.amount,{prefix:total?'+':'×',delay:180+i*90,dur:460}):'';
     return `<span class="pr-item" style="animation-delay:${110+i*90}ms"><span class="pr-art">${rewardArt(r)}</span>${value}${detail?`<small class="pr-after">${detail}</small>`:''}</span>`;
   }).join('');
   let hero='',acts=btn(total?'知道了':'收下',{act:'ok',size:'lg'});
@@ -45,8 +45,8 @@ export function renderReward(d){
       {ad:d.placement||true,act:'double',size:'lg',sub:coins?gain('coin',coins*2,'+'):''});
   }
   // 同一张奖励重画（比如双倍的广告没看完）不重播；内容换了才算新的一次演出
-  const sig=[d.kind,d.title,d.canDouble,d.gear?d.gear.id:'',d.level||'',(d.rewards||[]).map(r=>r.kind+(r.amount||'')+(r.gear?r.gear.id:'')).join('+')].join('|');
-  return runCounts(el(`<div class="${cx('modal pop pop-reward','k-'+d.kind,d.kind==='gear'&&d.gear&&'r'+d.gear.rarity)}" data-sig="${esc(sig)}"><div class="pr-body"><h2 class="pr-title">${esc(d.title)}</h2><div class="pr-main">${hero}${items?`<div class="pr-items">${items}</div>`:''}</div><div class="pr-acts">${acts}</div></div></div>`));
+  const sig=[d.kind,d.title,d.canDouble,total?.coin,total?.ticket,total?.level,total?.remain,d.gear?d.gear.id:'',d.level||'',(d.rewards||[]).map(r=>r.kind+(r.amount||'')+(r.gear?r.gear.id:'')).join('+')].join('|');
+  return runCounts(el(`<div class="${cx('modal pop pop-reward',d.canDouble&&'pr-choice',total&&'pr-paid','k-'+d.kind,d.kind==='gear'&&d.gear&&'r'+d.gear.rarity)}" data-sig="${esc(sig)}"><div class="pr-body" role="status"><h2 class="pr-title">${esc(d.title)}</h2>${d.canDouble?'<div class="pr-state">选择领取方式</div>':total?'<div class="pr-state paid">'+icon('check')+'已到账</div>':''}<div class="pr-main">${hero}${items?`<div class="pr-items">${items}</div>`:''}</div><div class="pr-acts">${acts}</div></div></div>`));
 }
 
 /** 确认框。带 gear / cost 时显示商品和价格。 */
