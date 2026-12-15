@@ -14,6 +14,8 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
   --font:"PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif;
   --num:"DIN Alternate","Bahnschrift","Roboto Condensed","Roboto","Helvetica Neue",var(--font);
 }
+/* Safari 的地址栏和标签栏展开时，按当前可见高度排版。旧宿主沿用 vh。 */
+@supports(height:100dvh){html{font-size:min(2.7778dvh,1.5625vw)}}
 
 .pc{
   --ink:#070d12;--bg-rgb:7,13,18;--shade-rgb:0,10,16;--ts-rgb:0,8,14;
