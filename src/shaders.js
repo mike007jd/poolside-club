@@ -548,10 +548,7 @@ const architecture=venue=>venue.id==='aurora'?'c=finishRoom(p,n,V,R,k,dist);':`
   else if(k==21.){
     ${halls.roof}
   }
-  else if(k==22.){
-    float rib=pow(.5+.5*cos(p.y*247.),4.);
-    c=vec3(3.87,1.816,.641)*(1.-.145*rib)*(.57+.43*abs(dot(n,V)));
-  }`:''}
+  ${venue.id==='rain'?halls.lantern:''}`:''}
   else if(k==7.){
     c=metal(p,n,V,R,sunVis,nl);
     if(n.y>.95&&p.y<.096&&p.y>.08){

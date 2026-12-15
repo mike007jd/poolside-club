@@ -11,7 +11,7 @@ const {VENUES}=require('../src/venues.js');
 const {makeWorld}=require('../src/world.js');
 const {landscape}=require('../src/expeditions.js');
 const {land}=require('../src/reef/terrain.js');
-const {layouts}=require('../src/lightmap.js');
+const {layouts,paper}=require('../src/lightmap.js');
 const dir='out/irradiance';
 fs.mkdirSync(dir,{recursive:true});
 function meshes(v){
@@ -54,6 +54,32 @@ function exportRoom(v,size,name){
   fs.writeFileSync(name,Buffer.concat([Buffer.from(header.buffer),...chunks]));
   console.log(v.id,size,header[2],'triangles');
 }
+// R holds the close-up transmission through the paper and bamboo hoops.
+// G stores its smooth envelope so distant lanterns keep their brightness.
+function lantern(src,size){
+  const {width:w,height:h}=paper;
+  let seed=9342;
+  const random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296-.5;
+  const pulp=Float32Array.from({length:w*h},random);
+  const density=(x,y)=>pulp[Math.min(h-1,Math.max(0,y))*w+Math.min(w-1,Math.max(0,x))];
+  const gauss=x=>Math.exp(-x*x);
+  const encode=v=>Math.round(Math.min(1,Math.max(0,v))*63)*4;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=3*(y*size+x);
+    if(src[i]||src[i+1]||src[i+2])throw Error('Lamp overlaps Rain Garden light charts');
+    const t=x/(w-1),s=y/(h-1),rim=Math.min(t,1-t),side=Math.min(s,1-s);
+    const core=.45+.54*gauss((t-.52)/.42)-.29*gauss(rim/.066);
+    const frame=1-.36*gauss(side/.093);
+    const rings=t*paper.ribs+.027*Math.sin(10*t+5*s)+.012*Math.sin(21*t-9*s);
+    const rib=gauss((rings-Math.round(rings))/.113);
+    const seam=gauss((s-.73+.006*Math.cos(t*8))/.015);
+    let fibre=.069*density(x,y);
+    for(let j=-2;j<=2;j++)fibre+=.045*density(x+j,y)+.024*density(x+j,y+1);
+    const light=core*frame;
+    src[i]=src[i+2]=encode(light*(1-.23*rib-.062*seam+fibre));
+    src[i+1]=encode(light*.954);
+  }
+}
 const [mode,...which]=process.argv.slice(2);
 for(const v of VENUES){
   if(which.length&&!which.includes(v.id))continue;
@@ -62,6 +88,7 @@ for(const v of VENUES){
   else if(mode==='pack'){
     const src=fs.readFileSync(file+'.rgb');
     if(src.length!==size*size*3)throw Error(file);
+    if(v.id==='rain')lantern(src,size);
     const header=Buffer.from('P6\n'+size+' '+size+'\n255\n');
     // Keep lantern irradiance independent from sky visibility, without YUV subsampling.
     const options=v.id==='rain'?['-lossless']:['-q','87'];

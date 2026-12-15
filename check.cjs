@@ -385,6 +385,12 @@ console.log('Sunset Bay',world.idx.length/3,'triangles plus',world.shoots.length
 
 const file=require('fs').readFileSync(require('path').join(__dirname,'assets/rain.glb'));
 const court=makeWorld(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),GARDEN);
+// The lantern transmission chart uses the empty strip above all baked
+// surfaces. Keep bilinear taps clear even after an atlas repack.
+const paperHeight=require('./src/lightmap.js').paper.height;
+court.kind.forEach((k,i)=>{
+  if([0,3,4,20,23].includes(k))assert(court.lm[2*i+1]*1024>paperHeight+.5,'lantern atlas overlap');
+});
 let waterVertices=0;
 assert(court.idx.length%3===0&&court.idx.every(i=>i<court.kind.length));
 assert(court.norm.every(Number.isFinite)&&court.xyz.every(Number.isFinite));

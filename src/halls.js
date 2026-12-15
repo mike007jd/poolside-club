@@ -1,4 +1,5 @@
 'use strict';
+const {paper}=require('./lightmap.js');
 // Photographic trim and decorative inlays for the three baked buildings.
 // Keep the Cycles light maps as the source of occlusion and bounce light.
 const patterns=`
@@ -40,6 +41,19 @@ const bay=`
     }
     if(p.z>15.)c+=vec3(.82,.382,.129)*exp(-7.2*abs(length(p.xy-vec2(2.8169,2.53))-2.19));
 `;
+const lantern=`
+  else if(k==22.){
+    // Quarter turns meet behind the four corner posts. Sample from the
+    // model normal so the paper stays fixed during turns and reflections.
+    float h=sat((p.y-(p.z>5.35?2.31:2.13))/.53);
+    float panel=fract(atan(n.z,n.x)*.63661977+.5);
+    vec2 st=vec2(h,panel)*vec2(${paper.width-1}.,${paper.height-1}.)+.5;
+    vec2 paper=texture2D(indirectMap,st/vec2(textureSize(indirectMap,0))).rg;
+    float footprint=max(${paper.ribs}.*fwidth(h),3.*length(fwidth(n.xz)));
+    float light=mix(paper.r,paper.g,smoothstep(.135,.45,footprint));
+    light*=.75+.25*abs(dot(n,V));
+    c=vec3(.15,.047,.019)+vec3(3.68,1.03+.83*light,.88*light)*sq(light);
+  }`;
 const rain=`
     vec2 irradiance=texture2D(indirectMap,L).rg;
     float shade=clamp(1.27*irradiance.r-.078,.27,1.055);
@@ -156,4 +170,4 @@ const roof=`
       }
     }
 `;
-module.exports={patterns,bay,rain,tiles,trees,roof};
+module.exports={patterns,bay,rain,lantern,tiles,trees,roof};

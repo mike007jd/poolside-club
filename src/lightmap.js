@@ -8,6 +8,8 @@ const layouts={
   canyon:[768,9,[30,31,41,42,44,63,64]],
   reef:[640,14,[5,6,15,17,24,25,26,28]]
 };
+// One quarter of a lantern, laid sideways in the Rain Garden atlas.
+const paper={width:160,height:70,ribs:16};
 function charts(id){
   const [size,density,materials]=layouts[id],shelves=new Map();
   let bottom=2;
@@ -50,4 +52,4 @@ function charts(id){
   }
   return {add,write,get used(){return pieces.length>0;}};
 }
-module.exports={charts,layouts};
+module.exports={charts,layouts,paper};
