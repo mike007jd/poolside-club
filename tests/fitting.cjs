@@ -7,6 +7,28 @@ const {wardrobe}=require('../src/app/model.js');
 const {CATALOG}=require('../src/meta/shop.js');
 
 module.exports=async function fitting(visit){
+  {
+    let now=Date.now(),resolve;
+    const user=createClub({load:()=>({v:VERSION,hand:'female',coins:500,stats:{all:{visits:3}}})});
+    assert(user.buy('coral_cord')&&user.buy('jade_ring'));
+    const t=visit(user,{host:{now:()=>now},view:{prepare(v,fit){
+      if(fit?.id==='jade_ring')return new Promise(done=>{resolve=done;});
+    }}});
+    const select=id=>t.press('preview',id);
+    t.press('open','locker');
+    select('coral_cord');select('jade_ring');
+    assert(t.view.loading&&!t.layer('pop')&&t.s.fitting.id==='coral_cord');
+    t.press('equip','coral_cord');assert.equal(user.ledger.band,'deep_weave');
+    select('deep_weave');resolve();await new Promise(done=>setImmediate(done));
+    assert.equal(t.s.fitting.id,'deep_weave');
+    select('jade_ring');now+=100;t.app.frame();assert(!t.layer('pop'));
+    resolve();await new Promise(done=>setImmediate(done));
+    assert.equal(t.s.fitting.id,'jade_ring');assert(!t.calls.renders.renderLoading);
+    select('deep_weave');select('jade_ring');now+=300;t.app.frame();
+    assert.equal(t.layer('pop').screen,'renderLoading');
+    t.press('cancel-load');resolve();await new Promise(done=>setImmediate(done));
+    assert(!t.layer('pop')&&!t.view.loading&&t.s.fitting.id==='deep_weave');
+  }
   let grant=false,request,save={v:VERSION,coins:300,tickets:2,hand:'female',stats:{all:{meters:102,visits:2}}};
   const c=createClub({load:()=>save,save:x=>save=x,showAd:()=>grant});
   const view={prepare(v,fit){

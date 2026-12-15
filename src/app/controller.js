@@ -33,6 +33,7 @@ const {ITEMS}=require('../meta/shop.js');
 const {GALLERY,venue:findVenue,unlockHint}=require('../venues.js');
 // 每一步能主动取消，超时后另给重试入口。
 const LOAD_TIMEOUT=25000;
+const FIT_WAIT_MS=240;
 // 按日结算的双倍领取，和弹窗跨日作废时的提示。
 const DAILY_CLAIMS={task_double:'任务已刷新',distance_double:'泳历已更新，请重新领取',house_double:'营收已更新，请重新领取'};
 
@@ -189,7 +190,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const p=top(),q=pops[0];
     if(p)put('panel',...PANELS[p.id](p));else put('panel');
     if(q)put('pop',q.screen,dataOf(q));
-    else if(loading)put('pop','renderLoading',{...loading.message,...(loading.total>1?{progress:loading.done/loading.total}:{})});
+    else if(loading&&!loading.revealAt)put('pop','renderLoading',{...loading.message,...(loading.total>1?{progress:loading.done/loading.total}:{})});
     else put('pop');
   }
   function open(id,params={},{replace=false}={}){
@@ -329,7 +330,12 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         const [v,swim]=list[0],work=view.prepare&&view.prepare(v,swim);
         if(work){
           const fresh=!loading,at=now();
-          if(fresh)loading={what,token,start:at,venue:v.id,total:steps.length,message:message||loadMessage(what,v)};
+          if(fresh){
+            // Keep the current mirror and selection visible until the replacement is ready.
+            const swap=s.fitting&&what.startsWith('fitting:');
+            loading={what,token,start:at,venue:v.id,total:steps.length,revealAt:swap?at+FIT_WAIT_MS:0,
+              message:message||loadMessage(what,v)};
+          }
           loading.done=steps.length-list.length;loading.at=at;
           loading.expire=()=>{if(serial===token){serial++;failed('timeout');}};
           // 第一步由发起它的那次操作收尾时画出来；之后每做完一步在这里推进度。
@@ -1075,6 +1081,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       settle();return;
     }
     if(loading&&name==='cancel-load'){abandon();settle();return;}
+    // A tap on another piece may supersede this load. Never buy or wear the previous selection by accident.
+    if(loading?.revealAt&&name!=='preview'&&name!=='slot'&&name!=='change'&&name!=='close')return;
     const p=top(),table=p?PANEL[p.id]:BASE[base],f=table&&table[name];
     if(!f)return;
     click(name);
@@ -1108,6 +1116,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function frame(){
     drain();
     if(loading&&now()-loading.at>LOAD_TIMEOUT&&!(host.suspended&&host.suspended()))loading.expire();
+    if(loading?.revealAt&&now()>=loading.revealAt){loading.revealAt=0;refresh();}
     if(s.stage==='swim'&&base==='hud'&&!s.portrait){
       if(waitingStroke&&s.mode!=='idle'){
         waitingStroke=false;
