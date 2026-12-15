@@ -135,7 +135,7 @@
 .cday.today{background:var(--face2);box-shadow:0 0 0 .15rem var(--acc)}
 .cday.today .cday-h{color:#fff}
 .cday.done .cday-art,.cday.done .cday-n,.cday.done .cday-name,.cday.claimed .cday-art,.cday.claimed .cday-n,.cday.claimed .cday-name{opacity:.35}
-.cday-ok{position:absolute;right:.8rem;top:.7rem;display:flex;font-size:1.5rem;font-style:normal;color:#fff}
+.cday-ok{position:absolute;right:.52rem;bottom:.52rem;display:flex;font-size:1.5rem;font-style:normal;color:#fff}
 .cday-big{background:radial-gradient(closest-side at 50% 46%,var(--rg,rgba(255,255,255,0)),rgba(255,255,255,0)),var(--face)}
 .cday-big.today{background:radial-gradient(closest-side at 50% 46%,var(--rg,rgba(255,255,255,0)),rgba(255,255,255,0)),var(--face2)}
 .cday-big .cday-art{width:100%;height:7.6rem}
@@ -253,9 +253,9 @@
 .mirror .fit-title{margin:0;font-weight:800}
 .mirror-tools,.mirror-tabs,.mirror-caption,.mirror-row,.mirror-tab,.mirror-worn,.mirror-rail,.mirror-store,.mirror-caption span{display:flex;align-items:center}
 .mirror-tools,.mirror-tabs,.mirror-footer{position:absolute}
-.mirror-tools{top:1.1rem;left:calc(var(--sl) + 6.6rem);gap:.8rem}
+.mirror-tools{top:1.1rem;left:calc(var(--sl) + 6.9rem);gap:.8rem}
 .mirror-tools .btn{min-width:6rem;font-size:1.36rem;background:var(--plate);padding:0 1.2rem;box-shadow:none}
-.mirror-tabs{left:calc(var(--sl) + 1.6rem);top:44%;transform:translateY(-50%);flex-direction:column;gap:.4rem}
+.mirror-tabs{left:calc(var(--sl) + 1.6rem);top:6.9rem;flex-direction:column;gap:.62rem}
 .mirror-tab{gap:.8rem;min-height:4.4rem;width:9.1rem;padding:0 1rem;justify-content:center;font-size:1.45rem;border-radius:.5rem;background:var(--plate2);color:var(--txs)}
 .mirror-tab.on{background:#fff;color:var(--ink);text-shadow:none}
 .mirror-tab .ic,.mirror-tab .vtab-nail{width:2.7rem;height:2.7rem}
@@ -284,7 +284,7 @@
 .trow.claim .bar-fill,.arow.claim .bar-fill,.tact-track .bar-fill{transform-origin:left}
 .cday.claimed{box-shadow:inset 0 0 0 .12rem rgba(255,255,255,.48);background-color:var(--face2)}
 .cday.claimed .cday-h{left:.55rem;font-size:1.16rem;color:white}
-.cday.claimed .cday-ok{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:white;color:var(--ink);font-size:1.32rem;top:.48rem;right:.4rem}
+.cday.claimed .cday-ok{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:white;color:var(--ink);font-size:1.32rem;top:.48rem;bottom:auto;right:.4rem}
 .rank-wait{display:inline-block;vertical-align:middle;width:1.5rem;height:1.5rem;border-width:.16rem;margin-right:.7rem}
 .krow.picked .kchoice{font-weight:800}
 .krow.picked .kchoice .ic{background:#fff;color:var(--ink);border-radius:50%;padding:.26rem}

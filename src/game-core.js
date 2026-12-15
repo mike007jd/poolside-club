@@ -43,7 +43,7 @@ function createGame(sound,club){
 function createMotion(sound,s){
   const club=s.club,pointers=new Map(),breastCycle={};
   s.water=makeWater();
-  let lastHand,previous,breath,strokeCounter,breathSide,swivel,cadence,dropIndex,seed,linked,level,breathCount,lengthAt,floating;
+  let lastHand,previous,pullOrder,breath,strokeCounter,breathSide,swivel,cadence,dropIndex,seed,linked,level,breathCount,lengthAt,floating;
   let beatAt,beatHand,beatPointer,beatGap,beatRef,want,aim,sprinting,praised,strokeGap;
   // Report play events to the club for the venue on screen.
   const track=(type,data={})=>club.track(type,{venue:s.venue.id,...data});
@@ -72,7 +72,7 @@ function createMotion(sound,s){
   }
   function offbeat(){beatHand=0;beatPointer=null;beatGap=beatRef=0;want=aim=1;sprinting=false;}
   function resetStroke(){
-    strokeCounter=lastHand=0;linked=false;previous=-5;breath=4;
+    pullOrder=strokeCounter=lastHand=0;linked=false;previous=-5;breath=4;
   }
   function reset(){
     pointers.clear();seed=28242;
@@ -155,7 +155,8 @@ function createMotion(sound,s){
     // Without rhythm the extra tempo is wasted and the push stays that of a cruise; with it most carries over.
     const fast=Math.min(1,aim/PACE.boost),loose=fast**PACE.waste;
     a.boost=(alternating?1.17:1.)*(loose+(fast**PACE.shorten*surge-loose)*flow());
-    a.leadIn=interval>0&&interval<1.6?s.chain:0;
+    a.pullOrder=++pullOrder;
+    a.leadIn=interval<1.6?s.chain:0;
     a.by=id??a.queuedBy;a.askedAt=id==null?a.queuedAt:s.time;
     a.drag=id==null?a.queuedDrag||0:0;
     a.phase=0;a.active=true;a.entered=false;a.counted=a.paired=a.hit=false;
@@ -231,7 +232,7 @@ function createMotion(sound,s){
         if(type!=='move')pointers.delete(id);
         return;
       }
-      h.kickOnly=false;
+      h.kickOnly=false;h.at=s.time;
       if(s.scull)pullBoth(id);
       else{
         launch(h.i,.69,id);
@@ -292,7 +293,9 @@ function createMotion(sound,s){
       Math.abs(a.askedAt-b.askedAt)>PACE.duoGap||Math.max(a.phase,b.phase)>.46||
       Math.min(a.drag,b.drag)<.58||p.winded||p.stamina<PACE.duoCost)return;
     a.paired=b.paired=true;
-    const linked=s.mode==='swim'&&Math.max(a.leadIn,b.leadIn)>=3;
+    // Only the chain before the first arm launched counts, including staggered catches.
+    const first=a.pullOrder<b.pullOrder?a:b;
+    const linked=s.mode==='swim'&&first.leadIn>=3;
     p.stamina-=PACE.duoCost;
     p.duoAt=s.time;p.duoLimit=linked?3.2:2.94;
     p.duo=s.mode==='turn'?'蹬壁接双划':linked?'连划爆发':'双臂合划';

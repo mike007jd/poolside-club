@@ -77,7 +77,8 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
     }
     const result=read(page,nearby);
     if(!nearby||result.me&&result.rows.length)return result;
-    return {...read(await leaders(),false),canSwitch:false,nearUnavailable:true};
+    const fallback=read(await leaders(),false);
+    return {...fallback,canSwitch:false,nearUnavailable:fallback.state==='online'&&fallback.rows.length>0};
   }
   // Send the best total, never an increment. All boards use best-value aggregation,
   // so timeout retries cannot double a distance. Forget acknowledged scores when periods change.

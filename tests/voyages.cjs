@@ -88,7 +88,10 @@ async function ui(visit){
   const tickets=c.tickets;
   tap('sail',first.token);assert.equal(c.active,first.id);assert.equal(c.ledger.fish,first.fish);
   assert(c.voyageGoal().voyage&&c.voyageGoal().goal===25);
-  assert.equal(t.view.base,'hud');t.advance(1500,true);tap('pause');tap('leave');tap('leave-now');
+  assert.equal(t.view.base,'hud');t.advance(60,true);tap('pause');tap('leave');
+  assert.match(t.layer('pop').d.text,/保留免券资格/);tap('cancel');
+  t.advance(1440,true);tap('pause');tap('leave');
+  assert.match(t.layer('pop').d.text,/巡游已完成/);tap('leave-now');
   assert.equal(t.view.panel,'result');assert(panel().voyage.done);tap('voyages');
   assert.equal(panel().stamps,1);assert.equal(c.tickets,tickets);
   const next=panel().routes.find(r=>r.sponsored);

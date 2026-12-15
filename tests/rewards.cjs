@@ -10,6 +10,11 @@ function earn(c,meters){
 }
 async function ledger(){
   const w=fresh({ads:true}),c=w.club,day=c.today;
+  const {VERSION}=require('../src/meta/profile.js');
+  const {rewardPop}=require('../src/app/model.js');
+  const restoredMax=createClub({...w.host,load:()=>({v:VERSION,level:{xp:999999},signin:{last:day,step:-1}})});
+  assert.equal(restoredMax.signin().day,1);assert(!restoredMax.signin().canSign);
+  assert.equal(rewardPop(restoredMax,'签到',{xp:20}).totals.remain,0);
   const arg={day,target:25};
   assert(!c.claimMilestone(arg));assert.equal(c.offer('swim_day',arg),'invalid');
   earn(c,25);

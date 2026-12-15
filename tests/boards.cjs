@@ -58,6 +58,7 @@ module.exports=async function boards(visit){
     },
     loadPlayerCenteredScores({collection,leaderboardId,callback}){
       calls.push(['near',leaderboardId,collection]);
+      if(failure)return callback.onFailure(1,'offline');
       callback.onSuccess({scores:[{...self},{rank:830,score:25812}]});
     },
     openLeaderboard({collection,leaderboardId,callback}){
@@ -81,6 +82,8 @@ module.exports=async function boards(visit){
   assert.deepEqual(calls[0],['top','board-sprint','public',100]);
   assert.equal((await network.load('sprint',true)).rows.length,1);
   failure=true;
+  const offline=await network.load('sprint',true);
+  assert.equal(offline.state,'error');assert(!offline.nearUnavailable);
   const error=await network.load('sprint');
   assert.equal(error.state,'error');assert.equal(error.me.rank,831);
   failure=false;

@@ -32,7 +32,7 @@ export function rewardsKey(d){
   const single=d.slots?.length===1?d.slots[0]:null;
   const label=single?single.label+'可领':d.count?'领取 '+d.count+' 份':'今日泳程';
   const image=single?.icon||(d.count?'gift':'dist');
-  return `<button class="tap rewards-key" data-act="rewards"><span class="art gift-art${d.count?' rocking':''}">${icon(image)}</span><b>${esc(label)}</b>${badge(!!d.count)}</button>`;
+  return `<button class="tap rewards-key"${attrs('rewards',single?.id)}><span class="art gift-art${d.count?' rocking':''}">${icon(image)}</span><b>${esc(label)}</b>${badge(!!d.count)}</button>`;
 }
 
 export function placeText(r){

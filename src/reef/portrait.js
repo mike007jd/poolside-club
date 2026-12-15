@@ -20,7 +20,7 @@ function photograph(groups,s,draw,mark){
   for(const g of groups){
     let x=Math.abs(g.f.at-s.advance);
     if(x>half)x=span-x;
-    if(x<=g.f.near+3)candidates.push({g,x});
+    if(g.meshes.some(m=>m.visible))candidates.push({g,x});
   }
   if(!candidates.length)return draw();
   candidates.sort((a,b)=>a.x-b.x);

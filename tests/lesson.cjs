@@ -4,6 +4,16 @@ const {createClub}=require('../src/meta/index.js');
 const {fresh}=require('../tools/economy.cjs');
 function tests(visit){
   const w=fresh(),c=w.club;
+  const {lesson}=require('../src/app/lesson.js');
+  const state={mode:'swim',venue:{loop:true},lengths:0,distance:11,speed:1,time:12,
+    scull:{grade:2,at:8},lessonStart:{time:10,serial:[0,0]}};
+  assert.equal(lesson(state,c),'hold');
+  state.scull.at=10.2;
+  assert.equal(lesson(state,c),'again');
+  state.venue.loop=false;assert.equal(lesson(state,c),'glide');
+  state.venue.loop=true;state.scull=null;state.arms=[{serial:1},{serial:1}];
+  state.pace={duoAt:-10};state.lessonStart=null;
+  assert.equal(lesson(state,{lesson:'turn',ledger:{},setLesson(){}}),'');
   let prompt='';
   const t=visit(c,{screens:{updateLesson(n,step){prompt=step;}}});
   t.press('confirm-swimmer','male');assert(t.layer('base').d.learn);

@@ -16,6 +16,16 @@ const {run}=require('../tools/race-check.cjs');
 const {enter,stepTurn,cameraYaw,cameraPitch,wash,dock}=require('../src/turn.js');
 
 function mechanics(){
+  const {club,game}=fresh();
+  club.setSetting('breast',true);
+  assert(club.admit('sunset','sprint')&&game.dive());
+  for(const [delta,text] of [[-5,'领先 0.01 秒'],[-4,'持平'],[0,'持平'],[4,'持平'],[5,'落后 0.01 秒']]){
+    game.s.race.delta=delta;
+    assert.equal(raceHud(game.s,club.session()).detail,text);
+  }
+  game.input('down',.2,.3,1);
+  assert.equal(club.leave().breast,false);
+  assert(club.settings.breast);
   const places=new Set();
   for(let day=0;day<VENUES.length;day++){
     const w=fresh();w.wait(86400*day);

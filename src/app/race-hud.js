@@ -66,7 +66,7 @@ function raceHud(s,visit){
   const time=daily?Math.max(0,DAY_SECONDS-elapsed):elapsed;
   const best=r.ghost.length?r.best/1000:null;
   const guided=!daily&&(best||r.target);
-  const gap=r.delta==null?'':r.delta===0?'持平':(r.delta>0?'落后 ':'领先 ')+(Math.abs(r.delta)/1000).toFixed(2)+' 秒';
+  const gap=r.delta==null?'':Math.abs(r.delta)<5?'持平':(r.delta>0?'落后 ':'领先 ')+(Math.abs(r.delta)/1000).toFixed(2)+' 秒';
   const hint=coach(s,visit);
   const goal=r.target&&r.target.label+' '+r.target.value;
   const delta=r.target&&gap?(r.target.tier?r.target.label.slice(0,2)+' · ':'')+gap:gap;

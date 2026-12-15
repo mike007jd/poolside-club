@@ -21,7 +21,7 @@ function lesson(s,c){
   }
   if(!s.venue.loop&&s.advance>s.venue.length-3.5)return s.speed<.3?'continue':'wall';
   if(s.scull){
-    if(s.scull.grade>0)return s.time-s.scull.at<1.6?'':'glide';
+    if(s.scull.grade>0&&(!start||s.scull.at>start.time))return s.time-s.scull.at<1.6?'':s.venue.loop?'again':'glide';
     if(s.scull.holding!=null)return 'release';
     return 'hold';
   }
@@ -36,7 +36,7 @@ function lesson(s,c){
     case 'turn':
       if(s.time-s.pace.duoAt<1.15)return 'success';
       if(s.speed<.4)return 'continue';
-      return distance<14?'glide':'';
+      return distance<14&&!s.venue.loop?'glide':'';
   }
   return '';
 }

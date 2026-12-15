@@ -4,7 +4,7 @@ const {createGame}=require('../src/game-core.js');
 const {createClub}=require('../src/meta/index.js');
 const {fresh}=require('../tools/economy.cjs');
 const {FAUNA,DEPTH,hint,jump,breaker}=require('../src/reef-route.js');
-const {inFrame}=require('../src/reef/portrait.js');
+const {inFrame,photograph}=require('../src/reef/portrait.js');
 const {guidePage,speciesCard}=require('../src/app/nature.js');
 const {REEF}=require('../src/venues.js');
 const {R,land,beacon}=require('../src/reef/terrain.js');
@@ -184,6 +184,7 @@ function circuit(T){
   w.wait(8*86400);
   c=createClub(w.host);
   assert(c.ledger.tide&&c.nature().list.every(f=>f.first===date));
+  assert.match(guidePage(c,{animal:'dolphin'},x=>x.id,[],true).hint,/松开 S/);
   const photo=guidePage(c,{animal:'whale'},x=>x.id,[{venue:'reef',subject:'turtle',src:'wrong'},
     {venue:'reef',subject:'whale',src:'mine'}]);
   assert(photo.personal&&photo.multiple&&photo.photo==='mine');
@@ -245,6 +246,15 @@ function verify(T,visit){
   assert(!inFrame(blank,pixels),'a fragment at the edge cannot label a photograph');
   pixels.fill(219,160*40*4,160*41*4);
   assert(inFrame(blank,pixels));
+  const f=FAUNA.find(a=>a.id==='whale'),doc=global.document;
+  let shown=true,subject='';
+  const mesh={visible:true,layers:{disable(){shown=false;},enable(){shown=true;}}};
+  const ctx={drawImage(){},getImageData:()=>({data:shown?pixels:blank})};
+  try{
+    global.document={createElement:()=>({getContext:()=>ctx})};
+    photograph([{f,meshes:[mesh]}],{venue:REEF,advance:f.at-26},()=>({}),id=>{subject=id;});
+    assert.equal(subject,'whale');assert(shown);
+  }finally{if(doc)global.document=doc;else delete global.document;}
   const bad=createClub({load:()=>({v:VERSION,nature:{first:{fantasy:14,whale:1e90},tide:true}})});
   assert(!bad.nature().count&&!bad.setTide(true)&&!bad.ledger.tide);
   if(visit){

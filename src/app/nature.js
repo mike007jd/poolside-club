@@ -19,7 +19,7 @@ function guidePage(club,p,image,photos=[],keyboard=false){
   const book=club.nature();
   const f=book.list.find(x=>x.id===p.animal)||book.list.find(x=>x.unread)||book.list.find(x=>x.first==null)||book.list[0];
   const [tip,fact]=NOTES[f.id];
-  const hint=keyboard&&f.id==='turtle'?'出发就按住 S 下潜，望向左侧浅滩。':tip;
+  const hint=keyboard?tip.replace('长按下潜','按住 S 下潜').replace('松手上浮','松开 S 上浮'):tip;
   const pictures=photos.filter(x=>x.venue==='reef'&&x.subject===f.id).map(x=>x.src);
   pictures.push(image({id:'guide_'+f.id,venue:'reef'}));
   const frame=(p.frame||0)%pictures.length;

@@ -4,7 +4,7 @@ const {fresh}=require('../tools/economy.cjs');
 const {createClub}=require('../src/meta/index.js');
 const {dock,kick}=require('../src/turn.js');
 
-function wall(hz,hands,{breast=false,calm=false,cancel=false,same=false,early=false}={}){
+function wall(hz,hands,{breast=false,calm=false,cancel=false,same=false,early=false,delay=.08}={}){
   const {game:g,club:c}=fresh(),s=g.s;
   c.setSetting('breast',breast);c.setSetting('calm',calm);
   assert(c.admit('sunset',breast?'':'sprint')&&g.dive());
@@ -22,7 +22,7 @@ function wall(hz,hands,{breast=false,calm=false,cancel=false,same=false,early=fa
   const serial=s.arms.map(a=>a.serial);
   input('down',1);assert.equal(s.entry.tap.grade,early?0:2);
   if(!same)input('up',1);
-  for(let n=0;n<Math.round(.08*hz);n++)step();
+  for(let n=0;n<Math.round(delay*hz);n++)step();
   if(hands&&!same)input('down',1);
   if(hands===2)input('down',2);
   for(let i=1;i<=hands;i++)input('up',i,.67);
@@ -31,6 +31,7 @@ function wall(hz,hands,{breast=false,calm=false,cancel=false,same=false,early=fa
   const count=cancel?0:breast&&hands?2:hands;
   assert.deepEqual(s.arms.map((a,i)=>a.serial-serial[i]),[Number(count>0),Number(count>1)]);
   if(!breast){
+    if(hands===2&&!cancel)assert.equal(s.pace.duo,'蹬壁接双划');
     assert.equal(s.race.kicks,early?0:1);
     for(const a of s.arms.slice(0,count))assert.equal(a.power,1.25);
   }
@@ -41,7 +42,7 @@ function wall(hz,hands,{breast=false,calm=false,cancel=false,same=false,early=fa
   return s.advance;
 }
 
-function combo(hz,lead){
+function combo(hz,lead,lag=0){
   const {game:g,club:c}=fresh(),s=g.s;
   assert(c.admit('sunset','sprint')&&g.dive());
   const touch=(kind,id)=>g.input(kind,id===1?.22:.78,kind==='down'?.3:.62,id);
@@ -51,9 +52,11 @@ function combo(hz,lead){
     touch('down',id);touch('up',id);run(n===lead-1?1.22:.65);
   }
   const stamina=s.pace.stamina;
-  for(const type of ['down','up'])for(const id of [1,2])touch(type,id);
+  touch('down',1);run(lag);touch('down',2);
+  touch('up',1);touch('up',2);
   run(.36);
-  assert.equal(s.pace.duo,lead?'连划爆发':'双臂合划');
+  assert.equal(s.pace.duo,lead>=3?'连划爆发':'双臂合划');
+  assert.equal(s.pace.duoLimit,lead>=3?3.2:2.94);
   assert(s.pace.stamina<stamina);
   const at=s.pace.duoAt;
   g.cancel();run(.05);
@@ -78,7 +81,12 @@ async function offers(visit){
   const calls=[];
   const host={now:()=>now,load:()=>saved,save:x=>{saved=x;},firstVideoDelay:60000,
     showAd:id=>{calls.push(id);return new Promise(r=>{done=r;});}};
-  const c=createClub(host);
+  const rollback=createClub(host);
+  now-=3600000;assert.equal(rollback.videoWait(),60);
+  now+=1000;assert.equal(rollback.videoWait(),59);
+  now+=3599000;assert.equal(rollback.videoWait(),0);
+  saved=null;const c=createClub(host);
+
   assert.equal(c.videoWait(),60);
   assert.equal((await c.watch('tickets')).reason,'opening');
   assert(c.signIn());assert.equal(c.coins,30);
@@ -122,12 +130,14 @@ async function offers(visit){
 module.exports=async visit=>{
   fingers();
   for(const hz of [60,90,120]){
+    for(const lag of [0,1/hz,.1])for(const lead of [2,3])combo(hz,lead,lag);
     assert(combo(hz,4)>combo(hz,0));
     assert(wall(hz,2,{early:true})>wall(hz,0,{early:true}));
     const glide=wall(hz,0),single=wall(hz,1),both=wall(hz,2);
     assert(glide<single&&single<both);
     assert.equal(wall(hz,2,{cancel:true}),glide);
     assert.equal(wall(hz,2,{same:true}),both);
+    wall(hz,2,{same:true,delay:.18});
     assert(wall(hz,2,{calm:true})>glide);
     assert(wall(hz,2,{breast:true})>wall(hz,0,{breast:true}));
     console.log('After perfect push, glide / one / both',hz,glide,single,both);

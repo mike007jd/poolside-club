@@ -230,7 +230,7 @@ function createClub(host={},preview=false){
     // Suggestions made by a letter or task apply to this visit only.
     const skill=letter&&mail.letter(letter,d.day).stat;
     const task=focus?.venue===id&&!letter&&!event?focus.id:'';
-    const breast=task?(focus.breast??d.settings.breast):skill==='glides'||(skill!=='chain'&&skill!=='swift0'&&skill!=='sightings'&&d.settings.breast);
+    const breast=event?false:task?(focus.breast??d.settings.breast):skill==='glides'||(skill!=='chain'&&skill!=='swift0'&&skill!=='sightings'&&d.settings.breast);
     d.visit={paid,event,duos:0,linked:0,wallDuos:0,found:0,letter,task,breast,day:d.day,seen:[],discovered:false,started:false,coins:0,findCoins:0,boostCoins:0,xp:0};
     stats.resetSession();save();return true;
   }
@@ -760,7 +760,12 @@ function createClub(host={},preview=false){
   }
   // On TapTap the first minute is play-only. Preview the offers, but never queue a video.
   function videoWait(){
-    return d.openedAt&&host.firstVideoDelay?Math.max(0,Math.ceil((d.openedAt+host.firstVideoDelay-now())/1000)):0;
+    const delay=host.firstVideoDelay;
+    if(!d.openedAt||!delay)return 0;
+    const t=now();
+    // Rebase a future start once so the countdown keeps moving after a clock correction.
+    if(d.openedAt>t){d.openedAt=t;profile.touch();}
+    return Math.max(0,Math.ceil((d.openedAt+delay-t)/1000));
   }
   // Plays an ad through host.showAd. Only an explicit `true` completion pays.
   async function watch(id,arg={}){

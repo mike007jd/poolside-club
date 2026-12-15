@@ -47,7 +47,7 @@ const CASES={
   toasts:['','panel','pop','reward']
 };
 // 有意叠放的（同一单元内）：红点、数字角标、文字小旗压在图标角上；选中勾压在卡片角上
-const WHITE=['.dot','.flag','.tag','.gcard-check','.scard-ok','.avc-ok'];
+const WHITE=['.dot','.flag','.tag','.gcard-check','.scard-ok','.avc-ok','.mirror-piece.worn > .ic'];
 const SHOTS=[
   ['business','business',''],['opening','business','gifts'],['window','business','wish'],['voyages','voyages',''],
   ['lobby','lobby',''],['lobby-launch','lobby','launch'],['lobby-noads','lobby','noads'],['lobby-canyon','lobby','asis','&venue=canyon'],['lobby-rain','lobby','','&venue=rain'],

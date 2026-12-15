@@ -13,9 +13,9 @@ const CYCLE=[
 function normalize(raw){
   const o=obj(raw);
   const bonus=obj(o.bonus);
+  const last=Number.isSafeInteger(o.last)&&Math.abs(o.last)<1e8?o.last:null;
   return {bonus:int(bonus.coins)?{coins:int(bonus.coins),tickets:int(bonus.tickets)}:null,
-    last:Number.isSafeInteger(o.last)&&Math.abs(o.last)<1e8?o.last:null,
-    step:Math.min(6,Number.isFinite(o.step)?Math.max(-1,Math.floor(o.step)):-1),
+    last,step:last==null?-1:Math.min(CYCLE.length-1,int(o.step)),
     total:int(o.total),streak:int(o.streak),best:int(o.best)};
 }
 function createSignin(state){

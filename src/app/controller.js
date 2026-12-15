@@ -883,8 +883,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       leave(){
         if(preview){leave();return;}
         const visit=club.session(),w=club.wallet(),trial=visit.paid==='pass';
-        const mail=club.invitation();
+        const mail=club.invitation(),voyage=club.voyageGoal();
         const note=mail?(mail.progress>=mail.goal?'邀约达成，离馆后可读回信。':'邀约未完成，下次可免券重试。'):visit.event?'中途离开保留里程，不计比赛成绩。':!visit.started?'还没划水，本次不消耗泳券或试游资格。':
+          voyage?(voyage.value<voyage.goal?'巡游未满 '+voyage.goal+' 米，保留免券资格。':'巡游已完成，离馆后结算。'):
           trial?'试游只有这一次。':w.vip?'':'再入馆要用 1 张泳券。';
         pop('renderConfirm',{title:visit.event?'结束本场挑战？':'现在离馆？',text:'已游 '+Math.floor(visit.meters)+' m。'+note,
           ok:visit.event?'退出挑战':!visit.started?'离开':'离馆结算',cancel:'继续游',tone:'normal',act:'leave-now'},{'leave-now':leave,cancel:resume});
