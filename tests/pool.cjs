@@ -67,7 +67,7 @@ module.exports=async function verify(){
   cancelCompile();
   await restoring();
   const {js}=await script("module.exports=require('./platform/pool.js');",{globalName:'pool'});
-  for(const mode of ['world','hands','crossing','late','mineral','entry']){
+  for(const mode of ['world','hands','crossing','late','mineral','entry','cancel']){
     const calls={},marks=[],disposed=[],frames=[],planned=[];
     let textures,release,world;
     const gear=new Set();
@@ -80,7 +80,10 @@ module.exports=async function verify(){
           releaseReef(){disposed.push('island');},
           prepareGear(id){gear.add(id);},releaseGear(id){assert(gear.delete(id));},
           setHand(){},setNail(){},setWear(){},invalidate(){},destroy(){},
-          resize(...size){frames.push(size);},draw(){frames.push('paint');}};
+          resize(...size){frames.push(size);},draw(s){
+            if(s.venue===REEF)assert.equal(textures.loggia.image,null,'retire the old room before uploading the island');
+            frames.push('paint');
+          }};
       },
       unpack:async x=>x,makeWorld:x=>x
     };
@@ -95,6 +98,7 @@ module.exports=async function verify(){
       if(mode==='hands'&&key==='hands_female'&&calls[key]===1)throw Error('interrupted');
       if(mode==='mineral'&&(key==='mineral'||key==='bay')&&calls[key]===1)throw Error('offline');
       if((mode==='crossing'||mode==='entry')&&key==='low_loggia')await pending;
+      if(mode==='cancel'&&key==='seafan')await pending;
       return key;
     }
     const ledger={};
@@ -122,6 +126,30 @@ module.exports=async function verify(){
       win.PoolWorld=runtime;
     }
     await view.open(mode==='crossing'||mode==='late'?CANYON:BAY);
+    if(mode==='cancel'){
+      assert(view.draw({venue:BAY}));
+      const trip=view.prepare(REEF,false);
+      await new Promise(r=>setImmediate(r));
+      view.cancelPrepare(BAY);
+      assert(view.draw({venue:BAY}));
+      assert(disposed.includes('island')&&!disposed.includes('yachts'));
+      release();await trip;
+      assert(view.draw({venue:BAY}));
+      assert.equal(textures.seafan.image,null);
+      assert.deepEqual(planned,['reef','sunset']);
+      const wrist={slot:'band',id:'jade_ring'};
+      const fit=view.prepare(BAY,wrist);
+      view.cancelPrepare(BAY);await fit;
+      assert(view.draw({venue:BAY}));
+      assert(!gear.has('jade_ring'));
+      const again=view.prepare(REEF,false);
+      view.cancelPrepare(BAY);
+      await Promise.all([again,view.prepare(REEF,false)]);
+      assert(view.draw({venue:BAY})&&view.draw({venue:REEF}));
+      assert.equal(calls.island,2);
+      assert.equal(textures.seafan.image.key,'seafan');
+      view.destroy();continue;
+    }
     if(mode==='hands')await assert.rejects(view.warm(),/interrupted/);
     const trip=mode==='crossing'?view.prepare(BAY,false):null;
     const work=view.warm();

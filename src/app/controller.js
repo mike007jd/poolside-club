@@ -328,7 +328,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       endLoading(reason);
       if(error?.needsWebGL){
         pop('renderLoadFail',{title:'无法开启 3D 画面',text:'游戏需要 WebGL 2。请尝试重新打开游戏，或更新系统和浏览器。',act:'cancel',ok:'返回'},
-          {cancel(){selected=s.venue.id;}});
+          {cancel:cancelPreparation});
         refresh();
         return;
       }
@@ -336,7 +336,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(host.suspended&&host.suspended()){retry=again;refresh();return;}
       const text=what.startsWith('fitting:')||what==='camera'?'资源没有取到，检查网络后再试一次。':'场馆没有取到，检查网络后再试一次。';
       pop('renderLoadFail',{title:'载入失败',text,ok:'重试',cancel:'取消',act:'retry'},
-        {retry:again,cancel(){selected=s.venue.id;}});
+        {retry:again,cancel:cancelPreparation});
       refresh();
     }
     (function next(){
@@ -367,9 +367,13 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(waited)settle();
     })();
   }
+  function cancelPreparation(){
+    selected=s.venue.id;
+    view.cancelPrepare?.(s.venue);
+  }
   function abandon(){
     if(!loading&&!retry)return;
-    serial++;endLoading('cancel');retry=null;selected=s.venue.id;
+    serial++;endLoading('cancel');retry=null;cancelPreparation();
   }
 
   // ——— 选馆、入馆、暂停、离馆 ———

@@ -51,18 +51,20 @@ function builder(T,light){
   }
   function finish(){
     const geo=new T.BufferGeometry();
-    for(const [name,data,n] of [['position',xyz,3],['color',tints,3],['uv',uv,2],['part',ids,1]]){
-      geo.setAttribute(name,new T.Float32BufferAttribute(data,n));
-    }
+    geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(tints,3));
     geo.setIndex(index);geo.computeVertexNormals();
     // The static reefs share these buffers between the CPU and GPU copies.
     // UVs cover exactly one chart, parts are integer tags, normals are unit length.
     // Keep positions and the HDR tints at full precision.
-    const {normal,uv:chart,part}=geo.attributes;
-    normal.array=Int16Array.from(normal.array,x=>Math.round(32767*x));
-    chart.array=Uint16Array.from(chart.array,x=>Math.round(65535*x));
-    normal.normalized=chart.normalized=true;
-    part.array=Uint8Array.from(part.array);
+    // Pack directly, without Array.from's intermediate iterator lists.
+    // Preserve the old float32 rounding at UV quantisation boundaries.
+    const src=geo.attributes.normal.array,normals=new Int16Array(src.length),chart=new Uint16Array(uv.length);
+    for(let i=0;i<src.length;i++)normals[i]=Math.round(32767*src[i]);
+    for(let i=0;i<uv.length;i++)chart[i]=Math.round(65535*Math.fround(uv[i]));
+    geo.setAttribute('normal',new T.BufferAttribute(normals,3,true));
+    geo.setAttribute('uv',new T.BufferAttribute(chart,2,true));
+    geo.setAttribute('part',new T.BufferAttribute(new Uint8Array(ids),1));
     if(light?.used){
       const coords=new Uint16Array(ids.length*2);
       light.write(coords,65535);

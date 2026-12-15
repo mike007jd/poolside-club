@@ -2730,7 +2730,7 @@ async function testLoading(){
   const c=clock();
   function setup(screens){
     const jobs=[],state={suspended:false,ready:new Set()};
-    const view={prepare(v,swim){
+    const view={cancelPrepare(v){state.retained=v;},prepare(v,swim){
       const key=v.id+(swim?':swim':'');
       if(state.ready.has(key))return null;
       let done,fail;
@@ -2805,6 +2805,7 @@ async function testLoading(){
     if(stage){v.jobs[0].done();await settle();}
     assert(v.t.app.handles('cancel-load'));
     v.t.press('cancel-load');v.jobs[stage].done();await settle();
+    assert.equal(v.state.retained,BAY);
     assert(!v.t.view.loading&&!v.t.layer('pop')&&!v.club.active&&v.club.tickets===3&&v.t.s.venue===BAY);
   }
   // Slow entry explains the chosen stroke or event without changing admission.
@@ -2857,6 +2858,7 @@ async function testLoading(){
   assert(t.app.handles('retry')&&t.app.handles('cancel')&&!t.app.handles('join'));
   t.press('retry');assert(t.view.loading==='venue:rain'&&jobs.length===2&&!t.view.pop&&t.layer('pop').screen==='renderLoading');
   jobs[1].fail();await settle();assert(t.view.pop==='renderLoadFail');t.press('cancel');
+  assert.equal(state.retained,BAY);
   assert(!t.view.pop&&!t.layer('pop')&&t.view.selected==='sunset'&&t.s.venue===BAY&&!club.active&&club.tickets===3);
   // A load that neither lands nor fails would leave the player behind a screen with no button: after 25 seconds
   // it counts as failed, and what arrives later is ignored. Time spent in the background does not count.

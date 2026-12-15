@@ -10,7 +10,7 @@ const {sin,cos,atan2,PI}=Math;
 const DOLPHIN_AT=FAUNA.find(f=>f.id==='dolphin').at;
 // Blend factors in the bundled Three renderer (its minimal API omits the names).
 const CUSTOM=5,ONE=201,ZERO=200;
-function fauna(T,mat,shaders){
+function fauna(T,mat,shaders,compile){
   const solid=mat(skin.vertex,shaders.root+skin.fragment);
   // A flock shares its geometry and one draw. gl_InstanceID addresses
   // the visible poses; no per-frame vertex uploads or texture lookups.
@@ -54,6 +54,8 @@ function fauna(T,mat,shaders){
   }
   const layer=new T.Scene();
   const random=sequence(2854);
+  // The opening view has a turtle and gulls. Leave the jellyfish until sighted.
+  compile(solid);compile(flockMaterial(false));
   const models={turtle:forms.turtle(T),dolphin:forms.cetacean(T,false),ray:forms.manta(T),
     jelly:forms.jellyfish(T),whale:forms.cetacean(T,true),school:forms.yellowtail(T)};
   const geos=new Set(Object.values(models));

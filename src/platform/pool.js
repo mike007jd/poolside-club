@@ -162,6 +162,16 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
     }
     return work;
   }
+  function cancelPrepare(current){
+    // Let shared requests finish. The next draw checks their owners again,
+    // including a new request for the same room or wrist before that draw.
+    if(target&&target!==current){
+      target=current;
+      render?.prepareVenue(current);
+      checkScenery=true;
+    }
+    if(nextFit){nextFit=null;checkGear=true;}
+  }
   // Keep the displayed venue alive through loading, retries and cross-venue
   // entry. A late, cancelled request may finish during the next transition.
   function releaseScenery(){
@@ -220,14 +230,16 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
     }
     // Resizing clears the WebGL buffer. Keep the last frame until we can replace it.
     if(pendingSize){render.resize(...pendingSize);pendingSize=null;}
-    render.draw(s);painted=true;
+    // The next room is complete. Retire the old bindings before the
+    // first draw allocates the new room's GPU textures and buffers.
     if(checkScenery)releaseScenery();
     if(checkGear)releaseGear();
+    render.draw(s);painted=true;
     return true;
   }
   function resize(...dims){pendingSize=dims;}
   function destroy(){closed=true;pending.clear();render?.destroy();}
-  return {prepare,progress,resize,preselect,draw,warm,destroy,invalidate:()=>render?.invalidate(),capture:(s,mark)=>render.capture(s,mark),
+  return {prepare,cancelPrepare,progress,resize,preselect,draw,warm,destroy,invalidate:()=>render?.invalidate(),capture:(s,mark)=>render.capture(s,mark),
     get renderer(){return render;},
     async poster(report){return (await start()).poster(window,report);},
     async open(v){

@@ -142,7 +142,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
       reefMaterials.push(m);
       return m;
     }
-    try{reef=await createReef(T,reefMaterial,S,()=>disposed);}
+    try{reef=await createReef(T,reefMaterial,S,()=>disposed,renderer.compile);}
     catch(e){releaseReef();throw e;}
   }
   function releaseReef(){

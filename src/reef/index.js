@@ -69,8 +69,13 @@ function batch(T,parts,vertices,material){
 }
 
 // Build on first selection only. Yield between batches so input and the loading UI keep moving on phones.
-async function createReef(T,mat,shaders,closed){
+async function createReef(T,mat,shaders,closed,compile){
   const layer=new T.Scene(),material=mat(light.vertex,shaders.root+light.fragment);
+  const shadow=mat(light.shadowVertex,light.shadowFragment);
+  const sky=mat(shaders.skyVert,shaders.root+light.sky);
+  sky.depthWrite=false;
+  // Overlap linking the first view with patch generation.
+  for(const m of [material,shadow,sky])compile(m);
   let start=performance.now(),vertices=0;
   const group=[];
   for(const part of parts(T)){
@@ -81,17 +86,15 @@ async function createReef(T,mat,shaders,closed){
     }
     group.push(part);vertices+=n;
     if(performance.now()-start>6){
-      if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
-      else await new Promise(done=>setTimeout(done,0));
+      // Boosted scheduler.yield continuations can run back to back for
+      // the entire island build, starving the gallery's animation frames.
+      await new Promise(done=>setTimeout(done,0));
       if(closed()){for(const m of layer.children)m.geometry.dispose();return;}
       start=performance.now();
     }
   }
   if(group.length)layer.add(batch(T,group,vertices,material));
-  const animals=fauna(T,mat,shaders);
-  const shadow=mat(light.shadowVertex,light.shadowFragment);
-  const sky=mat(shaders.skyVert,shaders.root+light.sky);
-  sky.depthWrite=false;
+  const animals=fauna(T,mat,shaders,compile);
   function bake(renderer,solar,camera){
     // The solar pass projects the whole island in local space, independently of the swim camera.
     for(const m of layer.children){
