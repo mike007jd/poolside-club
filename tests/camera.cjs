@@ -10,7 +10,7 @@ module.exports=async function verifyCamera(visit){
   // Every collected photo has its own scene, separate from the small selection tiles.
   const frames=new Set(CARDS.map(c=>fs.readFileSync('assets/card_'+c.id+'.webp').toString('base64')));
   assert.equal(frames.size,21);
-  for(const c of CARDS)assert(fs.existsSync('design/venues/thumbs/'+c.venue+'.webp'));
+  for(const c of CARDS)assert(fs.existsSync('assets/thumbs/'+c.venue+'.webp'));
   const valid=new Set(),win={
     URL:{createObjectURL(){const url='blob:'+ ++seq;valid.add(url);return url;},revokeObjectURL(url){valid.delete(url);}},
     get indexedDB(){throw Error('access denied');},Blob,tap:{}

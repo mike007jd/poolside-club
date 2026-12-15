@@ -74,7 +74,7 @@ async function main(){
 
   // 选馆小图均取自对应的实机场景。
   for(const v of VENUES){
-    const data=fs.readFileSync(path.join('design','venues','thumbs',v.id+'.webp'));
+    const data=fs.readFileSync(path.join('assets','thumbs',v.id+'.webp'));
     emit('thumb_'+v.id,data,'webp','界面图片');
     emit('tile_'+v.id,pack.lobbyTile(data),'webp','界面图片');
   }

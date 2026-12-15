@@ -35,13 +35,8 @@ function sync(){
 function images(){
   const venues=path.join(dest,'venues');
   fs.mkdirSync(path.join(venues,'thumbs'),{recursive:true});
-  // 概念图（横版）、缩略图、3D 实景截图
-  for(const f of fs.readdirSync(at('design','venues')))
-    if(/\.webp$/.test(f)&&!/portrait/.test(f))fs.copyFileSync(at('design','venues',f),path.join(venues,f));
-  copyDir(at('design','venues','thumbs'),path.join(venues,'thumbs'),f=>/\.webp$/.test(f));
+  copyDir(at('assets','thumbs'),path.join(venues,'thumbs'),f=>/\.webp$/.test(f));
   for(const f of fs.readdirSync(at('assets')))if(/^card_.*\.webp$/.test(f))fs.copyFileSync(at('assets',f),path.join(venues,f));
-  const live=at('design','venues','live');
-  if(fs.existsSync(live))copyDir(live,path.join(venues,'live'),f=>/\.jpe?g$/.test(f));
 }
 
 fs.mkdirSync(dest,{recursive:true});

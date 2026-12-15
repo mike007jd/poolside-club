@@ -1,6 +1,6 @@
 // 界面预览页：不启动 3D，用场馆图垫底逐个看界面。
-// 地址参数：?screen=shop&state=legend&venue=rain&bg=live|concept&inset=44&capsule=1&hands=1&chrome=0
-//   screen 界面；state 该界面的变体；venue 垫底的馆；bg 用 3D 实景截图还是概念图；
+// 地址参数：?screen=shop&state=legend&venue=rain&inset=44&capsule=1&hands=1&chrome=0
+//   screen 界面；state 该界面的变体；venue 垫底的馆；
 //   inset 模拟左右刘海安全区（px）；bottom 模拟底部横条安全区（px）；capsule=1 画出宿主右上角的菜单胶囊（88×34，离安全区 16）；capsule=0 按没有胶囊排版；
 //   hands=1 叠一层泳中双手和拇指落点的示意（只为检查 HUD 让位）；chrome=0 隐藏顶部切换器；
 //   still=1 关掉动画（截图用）；t=毫秒 把所有动画暂停在这一刻（逐帧看动效）；press=选择器 给匹配的元素加按下态。
@@ -9,7 +9,7 @@ import * as UI from './ui/index.js';
 import * as FX from './ui/fixtures.js';
 
 const q=new URLSearchParams(location.search);
-const S={screen:q.get('screen')||'lobby',state:q.get('state')||'',venue:q.get('venue')||'sunset',bg:q.get('bg')||'live',inset:+q.get('inset')||0,bottom:+q.get('bottom')||0,chrome:q.get('chrome')!=='0',still:q.get('still')==='1',
+const S={screen:q.get('screen')||'lobby',state:q.get('state')||'',venue:q.get('venue')||'sunset',inset:+q.get('inset')||0,bottom:+q.get('bottom')||0,chrome:q.get('chrome')!=='0',still:q.get('still')==='1',
   capsule:q.get('capsule')||'',hands:q.get('hands')==='1',t:q.has('t')?+q.get('t'):null,press:q.get('press')||''};
 // 截静帧和逐帧看的时候，跳动的数字不自己跑：still 直接是终值，t= 由 freeze() 摆到那一刻
 if(S.still||S.t!=null)UI.motion.on=false;
@@ -281,8 +281,7 @@ function render(){
   try{v=def.view(S.state);}catch(e){console.error(e);ui.root.dataset.error=e.message;v={};}
   ui.root.querySelectorAll('.toast').forEach(n=>n.remove());
   ui.show('base',v.base||null);ui.show('panel',v.panel||null);ui.show('pop',v.pop||null);ui.portrait(!!v.portrait);
-  const live=S.venue==='reef'?'venues/card_reef_0.webp':'venues/live/'+S.venue+'.jpg';
-  bgEl.style.backgroundImage=`url(${S.bg==='concept'&&!['canyon','reef'].includes(S.venue)?'venues/'+S.venue+'.webp':live})`;
+  bgEl.style.backgroundImage='url(venues/card_'+venueOf(S.venue).id+'_0.webp)';
   document.getElementById('ui').style.setProperty('--inset',S.inset+'px');
   S.bottom?document.getElementById('ui').style.setProperty('--sb',S.bottom+'px'):document.getElementById('ui').style.removeProperty('--sb');
   document.body.classList.toggle('pv-still',S.still);
@@ -296,7 +295,7 @@ function render(){
   }
   const p=new URLSearchParams();
   p.set('screen',S.screen);if(S.state)p.set('state',S.state);p.set('venue',S.venue);
-  if(S.bg!=='live')p.set('bg',S.bg);if(S.inset)p.set('inset',S.inset);if(S.bottom)p.set('bottom',S.bottom);if(S.capsule)p.set('capsule',S.capsule);if(S.hands)p.set('hands','1');
+  if(S.inset)p.set('inset',S.inset);if(S.bottom)p.set('bottom',S.bottom);if(S.capsule)p.set('capsule',S.capsule);if(S.hands)p.set('hands','1');
   if(!S.chrome)p.set('chrome','0');if(S.still)p.set('still','1');if(S.t!=null)p.set('t',S.t);if(S.press)p.set('press',S.press);
   history.replaceState(null,'','?'+p);
   drawer();
@@ -372,7 +371,7 @@ function drawer(){
   const b=(label,on,fn)=>`<button class="${on?'on':''}" data-fn="${fn}">${label}</button>`;
   drawerEl.innerHTML=`<h4>界面</h4><div class="row">${Object.entries(SCREENS).map(([k,v])=>b(v.name,k===S.screen,'screen:'+k)).join('')}</div>
 <h4>变体</h4><div class="row">${(SCREENS[S.screen].states||['']).map(s=>b(s||'默认',s===S.state,'state:'+s)).join('')}</div>
-<h4>场馆底图</h4><div class="row">${F.venues.map(v=>b(v.name,v.id===S.venue,'venue:'+v.id)).join('')}${b('3D 实景',S.bg==='live','bg:live')}${b('概念图',S.bg==='concept','bg:concept')}</div>
+<h4>场馆底图</h4><div class="row">${F.venues.map(v=>b(v.name,v.id===S.venue,'venue:'+v.id)).join('')}</div>
 <h4>安全区</h4><div class="row">${[0,44,59].map(n=>b(n?n+'px 刘海':'无',S.inset===n,'inset:'+n)).join('')}${b('画出宿主胶囊',S.capsule==='1','capsule:'+(S.capsule==='1'?'':'1'))}${b('按无胶囊排版',S.capsule==='0','capsule:'+(S.capsule==='0'?'':'0'))}${b('双手示意',S.hands,'hands:'+(S.hands?'':'1'))}${b('隐藏切换器（chrome=0）',false,'chrome:0')}</div>`;
 }
 drawerEl.addEventListener('click',e=>{
