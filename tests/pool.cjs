@@ -25,6 +25,20 @@ function cancelCompile(){
   assert.equal(deleted.length,1);
   device.compile(material);release();device.reset();device.beginFrame();
   assert.equal(deleted.length,1,'restoration discards pending handles from the old context');
+  // A host without completion polling can still queue links during loading.
+  // No status query or useProgram should block the initiating tap.
+  const linked=[];
+  gl.getExtension=()=>null;
+  gl.linkProgram=p=>linked.push(p);
+  gl.getProgramParameter=gl.useProgram=()=>assert.fail('blocking precompile');
+  device.reset();
+  device.compile(material);device.compile(material);
+  assert.equal(linked.length,1);
+  release();device.beginFrame();
+  assert.equal(deleted[1],linked[0]);
+  gl.isContextLost=()=>true;
+  device.compile(material);
+  assert.equal(linked.length,1);
   device.dispose();
 }
 

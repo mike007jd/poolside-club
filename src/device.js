@@ -165,7 +165,8 @@ function createDevice(T,canvas){
       }
     }
   }
-  // Compile early when the host supports parallel linking. Inspect once, at first use.
+  // Queue linking while assets load. Even without KHR_parallel_shader_compile
+  // the driver can work ahead. Defer all blocking queries until first use.
   function link(mat){
     const handle=gl.createProgram();
     function shader(stage,src){
@@ -402,7 +403,7 @@ function createDevice(T,canvas){
     for(const m of transparent)draw(m,scene,camera,scene.overrideMaterial||m.material);
   }
   function compile(m){
-    if(parallel&&!programs.has(m)&&!gl.isContextLost())link(m);
+    if(!programs.has(m)&&!gl.isContextLost())link(m);
   }
   function dispose(){
     for(const cache of [geometries,programs,targets,images])for(const key of cache.keys())key.dispose();
