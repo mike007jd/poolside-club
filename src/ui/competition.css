@@ -4,6 +4,7 @@
 .race-link .ic{font-size:2.1rem}
 .evt-wrap,.finish-sheet{display:grid;width:100%;max-width:78rem;margin:auto;height:100%;max-height:32rem;align-self:center;
   grid-template-columns:31% minmax(0,1fr);grid-template-rows:minmax(0,1fr) 4.5rem;gap:1.2rem 1.6rem}
+.evt-wrap{grid-template-rows:minmax(0,1fr) 3.6rem}
 .evt-list{display:flex;flex-direction:column;justify-content:space-between;gap:.65rem}
 .swim-event{position:relative;display:flex;gap:1rem;align-items:center;flex:1;min-height:4.4rem;background:var(--face);border-radius:.55rem;overflow:hidden;
   padding:0 .65rem 0 0}
@@ -17,11 +18,11 @@
 .swim-event.on>.ic{opacity:1}
 .evt-hero,.finish-scene,.report-image,.kempty{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;
   background-size:cover;background-position:center;border-radius:.6rem;text-shadow:var(--ts);overflow:hidden;isolation:isolate}
-.evt-hero{padding:1.6rem 2rem;gap:1rem}
+.evt-hero{padding:1.45rem 2rem;gap:.95rem;container-type:size}
 .evt-kicker{width:100%;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:1.4rem;margin-bottom:auto}
 .evt-kicker>span{display:inline-flex;align-items:center;gap:.4rem}
-.evt-title{font-size:3.2rem;line-height:1.1;letter-spacing:.08rem}
-.evt-rule{font-size:1.45rem}
+.evt-title{font-size:3rem;line-height:1.08;letter-spacing:.08rem}
+.evt-rule{font-size:1.42rem}
 .evt-goals{display:flex;align-items:center;width:100%;font-size:1.25rem;gap:.8rem}
 .race-goal,.evt-week span{display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap}
 .race-goal{flex:1;min-width:0;position:relative;justify-content:center;color:white;text-shadow:var(--ts);height:4.25rem;font:inherit;font-weight:700;isolation:isolate}
@@ -75,14 +76,25 @@
   .pc .race-link{min-width:7rem;font-size:1.5rem}
   .pc .evt-goals{gap:.85rem;font-size:1.15rem}
   .pc .evt-week{gap:1.25rem}
-  .evt-hero{padding:1.4rem;gap:.9rem}
+  .evt-hero{padding:1.25rem 1.4rem;gap:.88rem}
   .evt-tab b{font-size:1.35rem}
   .evt-image{width:22%}
   .evt-tab small{font-size:1.1rem}
   .swim-event{gap:.65rem}
-  .evt-title{font-size:2.8rem}
+  .evt-title{font-size:2.75rem}
   .finish-time,.report-value{font-size:5rem}
   .finish-actions .btn{padding:0 1.1rem;min-width:8.5rem}
+}
+@media(max-height:460px){
+  .evt-hero{padding:1.2rem 1.6rem;gap:.86rem}
+  .evt-title{font-size:2.7rem}
+  .evt-rule{font-size:1.36rem}
+}
+@container (max-height:22.8rem){
+  .evt-kicker{font-size:1.32rem}
+  .evt-title{font-size:2.65rem}
+  .evt-rule{font-size:1.34rem}
+  .race-goal{height:4rem}
 }
 
 /* 同场挑战只显示追光或计时读数。手势提示不接管触摸。 */

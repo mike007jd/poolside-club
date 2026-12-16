@@ -78,9 +78,9 @@
 .chest-v .ic{font-size:1.5rem}
 .chest-go{display:inline-flex;align-items:center;gap:.3rem;height:2.8rem;margin-left:.5rem;padding:0 .9rem;border-radius:.4rem;background:var(--acc);font:800 1.25rem/1 var(--font);color:var(--acc-ink);text-shadow:none}
 .boost .chest-go{background:var(--plate2);color:#fff;font-weight:700}
-.boost{display:flex;align-items:center;gap:.7rem;height:4.4rem;text-shadow:var(--ts)}
+.boost{display:flex;align-items:center;gap:.7rem;height:4.4rem;text-shadow:0 .08rem .22rem rgba(var(--ts-rgb),.88),0 0 .85rem rgba(var(--ts-rgb),.62)}
 .boost-v{display:inline-flex;align-items:center;gap:.25rem;font-size:1.5rem;line-height:1}
-.boost-v .ic{font-size:1.5rem}
+.boost-v .ic{font-size:1.5rem;filter:drop-shadow(0 .08rem .2rem rgba(var(--ts-rgb),.78))}
 .boost-on{display:inline-flex;align-items:center;gap:.3rem;margin-left:.5rem;font:700 1.25rem/1 var(--font);color:var(--acc)}
 .boost-on .ic{font-size:1.3rem}
 .chest-time{margin-left:.5rem;font-size:1.45rem;line-height:1;color:var(--txs)}
@@ -227,7 +227,7 @@
 /* ============ 3. 离馆结算 ============ */
 /* 左边一张场馆照片，右边从上到下：里程（全屏最大的一个数）、三项成绩、拿到的金币和经验、领取。
    没有相框、印章和光效；入场时数字自己跳上去，金币落下来，经验条长出去。动画都只写起点，关掉动画就是终态。 */
-.result .board-body{gap:2.4rem}
+.result .board-body{width:100%;max-width:80rem;max-height:32rem;margin:auto;gap:2.4rem}
 .photo-goto{position:absolute;left:1.3rem;top:1.3rem;max-width:calc(100% - 2.6rem);min-height:4rem;padding:0 1.3rem;border-radius:.5rem;background:var(--plate2);overflow:hidden}
 .desk-link{display:flex;flex-direction:column;align-items:flex-start;gap:.45rem;padding:.8rem 1.1rem;font-size:1.44rem;font-weight:700}
 .desk-link small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txs);font-size:1.18rem;font-weight:500}
@@ -324,11 +324,10 @@
 .p-swim .btn{flex:1;min-width:0;padding:0 .25rem;font-size:1.36rem;gap:.6rem}
 
 .settings .board-body{flex-direction:column;align-items:center;gap:.65rem;padding-bottom:.5rem}
-.slist{flex:1;min-height:0;display:flex;flex-wrap:wrap;align-content:flex-start;gap:.5rem 1rem;width:100%;max-width:64rem;padding:.15rem 0}
-.srow{display:flex;align-items:center;gap:.75rem;flex:1 1 26rem;min-width:0;height:4rem;padding:0 1rem;border-radius:.5rem;background:var(--face)}
+.slist{flex:1;min-height:0;display:flex;flex-wrap:wrap;align-content:flex-start;gap:.65rem 1rem;width:100%;max-width:64rem;padding:.15rem 0}
+.srow{display:flex;align-items:center;gap:.75rem;flex:1 1 26rem;min-width:0;height:4.2rem;padding:0 1rem;border-radius:.5rem;background:var(--face)}
 @media(max-height:400px){
   .settings .board-body{padding:.2rem 0;gap:.25rem}
-  .slist{gap:.4rem .8rem}
 }
 .srow-scale{flex-basis:100%}
 .srow-scale small{margin-left:1rem;color:var(--tx2);font:500 1.3rem/1 var(--font);font-variant-numeric:tabular-nums}
@@ -341,9 +340,9 @@
 .sw i{position:absolute;left:.3rem;top:.3rem;width:2.2rem;height:2.2rem;border-radius:50%;background:rgba(255,255,255,.7);transition:transform .15s,background .15s}
 .sw.on{background:#fff}
 .sw.on i{transform:translateX(2.4rem);background:var(--ink)}
-.sseg{display:inline-flex;gap:.2rem;flex:none;padding:.25rem;border-radius:.6rem;background:var(--face)}
-.sseg-b{position:relative;height:3rem;min-width:4.8rem;padding:0 .65rem;border-radius:.4rem;font:700 1.35rem/1 var(--font);color:var(--tx2);text-align:center;white-space:nowrap}
-.sseg-b::after{content:"";position:absolute;left:0;right:0;top:-.7rem;bottom:-.7rem}
+.sseg{display:inline-flex;gap:.2rem;flex:none;padding:.2rem;border-radius:.6rem;background:var(--face)}
+.sseg-b{position:relative;height:2.6rem;min-width:4.8rem;padding:0 .65rem;border-radius:.4rem;font:700 1.35rem/1 var(--font);color:var(--tx2);text-align:center;white-space:nowrap}
+.sseg-b::after{content:"";position:absolute;left:0;right:0;top:-.9rem;bottom:-.9rem}
 .sseg-b.on{background:#fff;color:var(--ink)}
 .sfoot{display:flex;align-items:center;gap:2rem;flex:none;width:100%;max-width:64rem;height:4.4rem}
 .sfoot-id{display:flex;gap:1.6rem;font-size:1.2rem;line-height:1;color:var(--tx3);white-space:nowrap}

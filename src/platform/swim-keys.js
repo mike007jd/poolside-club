@@ -27,7 +27,25 @@ function createSwimKeys(s,app){
     }
     if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.isComposing||e.target?.isContentEditable||
         /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)||code==='Space'&&e.target?.closest?.('button,[role="button"]'))return false;
-    if(s.portrait||s.club.busy||app.view.pop||app.view.loading)return false;
+    if(s.portrait||s.club.busy)return false;
+    if(code==='Escape'){
+      if(e.repeat)return true;
+      if(app.view.pop){
+        if(app.handles?.('cancel')){clear();app.act('cancel');return true;}
+        if(app.view.pop==='renderReward'&&app.handles?.('ok')){clear();app.act('ok');return true;}
+        return false;
+      }
+      if(app.view.loading)return false;
+      if(app.view.panel){
+        if(app.view.panel==='pause'&&s.stage==='paused'){clear();app.act('resume');return true;}
+        if(app.view.panel==='swimmer'&&!s.club.hand)return false;
+        if(app.handles?app.handles('close'):app.view.panel!=='result'){clear();app.act('close');return true;}
+        return false;
+      }
+      if(s.stage==='swim'){clear();app.act('pause');return true;}
+      return false;
+    }
+    if(app.view.pop||app.view.loading)return false;
     const pause=name==='pause';
     if(s.stage!=='swim'&&!(pause&&s.stage==='paused'&&app.view.panel==='pause'))return false;
     if(e.repeat||old)return true;

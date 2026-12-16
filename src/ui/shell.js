@@ -96,7 +96,8 @@ export function createUI(root,emit=()=>{},changed){
   const progress=progressMotion(layers);
   const toasts=root.querySelector('.toasts');
   let turn=null,portraitOn=false;
-  let pouring=null,armed=null,x=0,y=0,source=null;
+  let pouring=null,armed=null,x=0,y=0,source=null,inClick=null,guard=null;
+  const guarded=e=>!!guard&&performance.now()<guard.until&&Math.hypot((e.clientX||0)-guard.x,(e.clientY||0)-guard.y)<=48;
   function syncInert(){
     const pop=!!layers.pop.firstElementChild;
     layers.pop.toggleAttribute('inert',portraitOn);
@@ -104,7 +105,10 @@ export function createUI(root,emit=()=>{},changed){
     layers.base.toggleAttribute('inert',portraitOn||pop||!!layers.panel.firstElementChild);
   }
   root.addEventListener('pointerdown',e=>{
-    if(e.isPrimary){armed=e.target.closest('[data-act]');x=e.clientX;y=e.clientY;}
+    if(e.isPrimary){
+      if(guarded(e)){armed=null;return;}
+      armed=e.target.closest('[data-act]');x=e.clientX;y=e.clientY;
+    }
     const tap=e.target.closest('[data-act="pour"]');
     if(!tap||tap.disabled||pouring||!e.isPrimary||e.button!==0)return;
     tap.setPointerCapture(e.pointerId);pouring={tap,id:e.pointerId};
@@ -126,7 +130,7 @@ export function createUI(root,emit=()=>{},changed){
     // Only the button the player actually pressed can consume that click. Keyboard activation has detail 0.
     if(e.detail){
       const pressed=armed;armed=null;
-      if(t!==pressed||t?.dataset.act==='pour')return;
+      if(guarded(e)||t!==pressed||t?.dataset.act==='pour')return;
     }
     if(t&&root.contains(t)&&!t.disabled){
       for(const n of toasts.querySelectorAll('.toast-warn'))n.remove();
@@ -135,7 +139,9 @@ export function createUI(root,emit=()=>{},changed){
         const r=t.getBoundingClientRect();
         source={x:r.left+r.width/2,y:r.top+r.height/2};
       }
-      emit(t.dataset.act,t.dataset.arg||'',t,e.isTrusted);
+      inClick=e.detail?{x:e.clientX||x,y:e.clientY||y}:null;
+      try{emit(t.dataset.act,t.dataset.arg||'',t,e.isTrusted);}
+      finally{inClick=null;}
     }
   });
   return {
@@ -163,6 +169,8 @@ export function createUI(root,emit=()=>{},changed){
       const keep=again&&old?[...old.querySelectorAll('.scroll')].map(s=>[s.scrollTop,s.dataset.key,s.scrollLeft]):[];
       const focus=again&&old?.contains(document.activeElement)&&document.activeElement.matches(':focus-visible')?document.activeElement.dataset:null;
       if(again&&node&&old&&node.dataset.sig===old.dataset.sig){node.classList.add('still');countFrame(node,1e9);}
+      if(layer!=='base'&&old&&(!node||!again)&&inClick)guard={x:inClick.x,y:inClick.y,until:performance.now()+280};
+      old?._cleanup?.();
       host.textContent='';
       if(layer==='panel'){
         pouring=null;
@@ -186,7 +194,9 @@ export function createUI(root,emit=()=>{},changed){
         });
         if(layer==='panel'){
           const selected=node.querySelector('.mirror-piece.on');
-          selected?.scrollIntoView({block:'nearest',inline:'nearest'});
+          if(selected&&typeof requestAnimationFrame==='function'){
+            requestAnimationFrame(()=>{if(selected.isConnected)selected.scrollIntoView({block:'nearest',inline:'nearest'});});
+          }else selected?.scrollIntoView({block:'nearest',inline:'nearest'});
           if(focus){
             const target=[...node.querySelectorAll('[data-act]')].find(b=>b.dataset.act===focus.act&&b.dataset.arg===focus.arg);
             (target||selected)?.focus({preventScroll:true});

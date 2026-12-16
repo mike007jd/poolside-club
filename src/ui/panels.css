@@ -72,6 +72,7 @@
 .ach .vtab{height:4rem}
 .alist,.tlist{flex:1 1 0;min-width:0;min-height:0;margin:0 0 -1.4rem;padding:.2rem .2rem 2.4rem;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(32rem,1fr));grid-auto-rows:min-content;align-content:start;gap:.7rem 1rem;
   -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 3.2rem),rgba(0,0,0,0));mask-image:linear-gradient(180deg,#000 calc(100% - 3.2rem),rgba(0,0,0,0))}
+.tlist{grid-template-columns:repeat(auto-fill,minmax(36rem,1fr))}
 .arow{display:flex;align-items:center;gap:1.2rem;min-width:0;height:5.8rem;padding:0 1rem 0 1.3rem;border-radius:.5rem;background:var(--face);content-visibility:auto;contain-intrinsic-size:5.8rem}
 .arow-ic,.trow-ic{display:flex;flex:none;font-size:2.2rem;color:var(--tx2)}
 .ainfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:.55rem}
@@ -219,7 +220,7 @@
 .fit-note .ic{font-size:1.7rem}
 
 /* 奖励中心 */
-.rewards .board-body{margin:auto;width:100%;max-width:88rem;gap:1.8rem}
+.rewards .board-body{margin:auto;width:100%;max-width:88rem;gap:1.8rem;container-type:inline-size}
 .reward-route{flex:0 0 30%;min-width:0;border-radius:.6rem;padding:1.6rem;display:flex;flex-direction:column;justify-content:flex-end;gap:1.6rem;background:center/cover;text-shadow:var(--ts)}
 .reward-meter{font-size:1.55rem}
 .reward-meter b{font-size:4.8rem;line-height:1.1;font-style:italic;padding-right:.3rem}
@@ -229,10 +230,10 @@
 .reward-clear{display:flex;align-items:center;justify-content:center;gap:.6rem;height:4.4rem;background:var(--plate);border-radius:.5rem}
 .reward-list{flex:1;min-width:0;margin:0;padding:0 .4rem;list-style:none;display:flex;flex-direction:column;gap:.75rem}
 .reward-row{display:flex;align-items:center;flex:none;min-height:5.5rem;gap:1rem;padding:.65rem .8rem;background:var(--face);border-radius:.5rem}
-.reward-icon{display:flex;font-size:2.4rem;margin-right:.3rem}
+.reward-icon{display:flex;flex:none;font-size:2.4rem;margin-right:.3rem}
 .reward-label{flex:1;min-width:0}
-.reward-label>b{display:block;font-size:1.5rem;line-height:1.3;overflow-wrap:anywhere}
-.reward-label>div{display:flex;align-items:center;gap:.8rem;margin-top:.3rem;font-size:1.3rem}
+.reward-label>b{display:block;font-size:1.5rem;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reward-label>div{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .75rem;margin-top:.3rem;font-size:1.3rem}
 .reward-row .btn{padding:0 .95rem}
 .reward-row .gain-gear{width:2rem;height:2rem}
 .reward-row .btn .sub{display:flex;gap:.4rem}
@@ -243,6 +244,15 @@
   .reward-row .btn{min-width:5.4rem;padding:0 .7rem}
   .reward-row{gap:.7rem}
   .reward-label>b{font-size:1.35rem}
+  .reward-label>div{gap:.25rem .6rem}
+}
+@container (max-width:68rem){
+  .reward-route{padding:1rem}
+  .reward-icon{display:none}
+  .reward-row .btn{min-width:5.4rem;padding:0 .7rem}
+  .reward-row{gap:.7rem}
+  .reward-label>b{font-size:1.35rem}
+  .reward-label>div{gap:.25rem .6rem}
 }
 .reward-receipt{display:flex;align-items:center;gap:.55rem;font-size:1.3rem;color:var(--acc);line-height:1.45}
 .reward-receipt .ic{flex:none}

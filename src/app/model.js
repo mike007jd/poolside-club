@@ -106,8 +106,11 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
 
 // 任务进度按任务自己的单位给：统计项按秒记，「游泳 60 分钟」的进度条和数字是 12/60 分钟，不是 720/3600。
 const TASK_UNIT={min:[60,'分钟'],s:[1,'秒']};
+const TASK_STAT_UNIT={meters:'米',sessionMeters:'米',swift0:'米',lengths:'趟',
+  turns:'次',chain:'次',breaths:'次',notes:'次',strokes:'次',visits:'次',equips:'次',hits:'次',glides:'次',kicks:'次',
+  buys:'件',finishes:'场',dailyTasks:'条',sightings:'种'};
 function taskProgress(t){
-  const [per,unit]=TASK_UNIT[t.unit]||[1,''];
+  const [per,unit]=TASK_UNIT[t.unit]||[1,TASK_STAT_UNIT[t.stat]||''];
   return {value:shown(t.progress/per,''),goal:t.goal/per,unit};
 }
 
@@ -172,7 +175,7 @@ function result(club,{before=null,thumb=()=>''}={}){
   const from=before?before.level:l;
   return {
     venue:{id:v.id,name:v.name,loop:v.loop,thumb:thumb(v.id)},
-    distance:Math.floor(r.meters+1e-7),laps:r.lengths,topSpeed:top,seconds:r.seconds,glides:r.breast||r.glides?r.glides:null,
+    distance:Math.floor(r.meters+1e-7),laps:r.lengths,topSpeed:top,seconds:r.seconds,glides:r.glides>0?r.glides:null,breast:!!r.breast,
     letter:r.letter,delivered:r.delivered,voyage:r.voyage,
     records:{distance:!!before&&before.meters>0&&r.meters>before.meters+.5,topSpeed:!!before&&before.speed>0&&top>before.speed+.005},
     chain:r.chain,duos:r.duos,linked:r.linked,wallDuos:r.wallDuos,

@@ -20,7 +20,7 @@ export function renderResult(d){
     d.desk?`<button class="tap photo-goto desk-link" data-act="business">${esc(d.desk.title)} ›<small>${esc(d.desk.note)}</small></button>`:
     d.ready?'<button class="tap photo-goto" data-act="club">去泳社领取 ›</button>':'';
   return runCounts(el(board({
-    cls:'result',tools:rewardsKey(d.rewards),title:d.glides!=null?'蛙泳 · 完美蹬腿 '+num(d.glides)+' 次':'离馆结算',close:'',
+    cls:'result',tools:rewardsKey(d.rewards),title:d.glides>0?'蛙泳 · 完美蹬腿 '+num(d.glides)+' 次':d.breast||d.glides===0?'蛙泳结算':'离馆结算',close:'',
     body:`<div class="res-photo" style="background-image:url('${esc(d.venue.thumb)}')"><button class="tap res-log" data-act="logbook"><b>${esc(d.venue.name)}</b>
         <span>${icon('checkin')} ${d.goal?.due?'里程达标 · 可领取':'我的泳历'} ${icon('next')}</span></button>${above}${returnLink(d)}</div>
 <div class="res-main">

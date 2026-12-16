@@ -13,6 +13,7 @@ import {faceArt,chestArt,photoOk,bindPhoto} from '../art.js';
 import {pill,bar,badge,placeText} from '../parts.js';
 
 const NAV=[['shop','商店'],['locker','更衣室'],['tasks','任务'],['checkin','签到'],['achievements','成就'],['rank','排行'],['club','泳社'],['settings','设置']];
+let stripObserver=null;
 const nav=(id,label,ic,b)=>`<button class="tap nav nav-${id}" data-act="open" data-arg="${id}"><span class="nav-ic">${icon(ic)}${badge(b)}</span><span class="nav-lb">${label}</span></button>`;
 
 // 免费宝箱：实物图 + 奖励数 + 一枚强调色的「领取」；冷却中只剩倒计时。不写「免费宝箱」四个字，箱子自己会说话
@@ -117,10 +118,19 @@ export function renderLobby(d){
   if(name)name.textContent=p.name;
   bindPhoto(node.querySelector('.pcard-img'),p.photo);
   // 窄屏下场馆条可横向滑动：挂上页面后、以及横竖屏或窗口尺寸变化后，把选中的馆滚到可见处
+  stripObserver?.disconnect();stripObserver=null;
   const strip=node.querySelector('.vsel-strip'),on=node.querySelector('.vcard.on');
   if(strip&&on){
     const center=()=>{strip.scrollLeft=on.offsetLeft-strip.offsetLeft-(strip.clientWidth-on.offsetWidth)/2;};
-    if(typeof ResizeObserver==='function')new ResizeObserver(center).observe(strip);else setTimeout(center,0);
+    if(typeof ResizeObserver==='function'){
+      const ro=new ResizeObserver(()=>{
+        if(!strip.isConnected){ro.disconnect();if(stripObserver===ro)stripObserver=null;return;}
+        center();
+      });
+      stripObserver=ro;
+      ro.observe(strip);
+      node._cleanup=()=>{ro.disconnect();if(stripObserver===ro)stripObserver=null;};
+    }else setTimeout(center,0);
   }
   return node;
 }
