@@ -1728,33 +1728,77 @@ async function testAdHost(){
     late();await settle();assert(!ads.busy&&!ads.ready()&&!await retry);
     ad.close({isEnded:true});assert(ads.ready()&&!win.listening('pointerdown'));
     const after=ads.show('tickets');await settle();ad.close({isEnded:true});assert(await after);
+    // Even if that late-opened video never emits onClose, PLAY_MS still unlocks the slot.
+    let late2;
+    ad.show=()=>new Promise(resolve=>{late2=resolve;});
+    const f2=ads.show('tickets');win.advance(TAP_LOAD_MS);assert(!await f2);
+    late2();await settle();assert(!ads.ready());
+    win.advance(PLAY_MS);assert(ads.ready());
   }
-  // Shown but the host never calls back: released after PLAY_MS. The late isEnded of that play
-  // must not pay the next request, and the slot stays taken until it arrives.
+  // Shown but the host drops onClose: released after PLAY_MS so the slot recovers immediately,
+  // the next show() works and pays, and any late onClose({isEnded:true}) never pays or corrupts it.
   {
-    const ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad)}),{ads,log}=host(win);
+    const evs=[],ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad)});
+    const log=[];
+    const ads=createAds({win,event:(k,d)=>evs.push([k,d.step]),changed:()=>log.push(ads.busy),own:el=>el==='game'});
     const run=ads.show('tickets');await settle();
     win.advance(PLAY_MS-1);assert(ads.busy);win.advance(1);
-    assert(await run===false&&!ads.busy&&win.listening('pointerdown')===0);
+    assert(await run===false&&!ads.busy&&ads.ready()&&win.listening('pointerdown')===0);
     assert.deepStrictEqual(log,[true,false]);
-    assert(!ads.ready()&&ads.show('tickets')===false);
+    // No onClose ever arrived for `run`: the player can immediately watch again and earn the reward.
+    const next=ads.show('tickets');assert(next instanceof Promise&&ads.busy);
+    await settle();ad.close({isEnded:true});
+    assert.strictEqual(await next,true);
+    assert(ads.ready()&&!ads.busy);
+    // A late onClose({isEnded:true}) arriving after PLAY_MS timeout (while idle) must not double-pay.
+    const completes=()=>evs.filter(e=>e[0]==='ad'&&e[1]==='complete').length;
+    assert.strictEqual(completes(),1);
+    const timed=ads.show('tickets');await settle();
+    win.advance(PLAY_MS);assert.strictEqual(await timed,false);assert(ads.ready());
     ad.close({isEnded:true});
-    assert(ads.ready());
-    const next=ads.show('tickets');await settle();ad.close({isEnded:false});
-    assert(await next===false);
-    // Cancel (e.g. destroy) while showing also cleans up the pointerdown listener.
+    assert.strictEqual(completes(),1);assert(ads.ready());
+    // A late onClose({isEnded:true}) arriving while the next request is still loading must not pay or abort it.
+    const timed2=ads.show('tickets');await settle();
+    win.advance(PLAY_MS);assert.strictEqual(await timed2,false);assert(ads.ready());
+    let resolveNext;
+    ad.show=()=>{ad.shows++;return new Promise(r=>{resolveNext=r;});};
+    const loading=ads.show('tickets');assert(ads.busy);
+    ad.close({isEnded:true});
+    assert(ads.busy&&completes()===1);
+    resolveNext();await settle();
+    ad.close({isEnded:true});
+    assert.strictEqual(await loading,true);
+    assert.strictEqual(completes(),2);
+    ad.close({isEnded:true});
+    assert.strictEqual(completes(),2);
+    // Cancel (e.g. destroy) while showing also cleans up the pointerdown listener and releases the slot.
+    ad.show=()=>{ad.shows++;return Promise.resolve();};
     const aborted=ads.show('tickets');await settle();assert(win.listening('pointerdown')===1);
-    ads.cancel();assert(await aborted===false&&win.listening('pointerdown')===0);
-    ad.close({isEnded:false});
+    ads.cancel();assert(await aborted===false&&ads.ready()&&win.listening('pointerdown')===0);
+    ad.close({isEnded:true});assert.strictEqual(completes(),2);
   }
-  // Player taps the game while the host claims the ad is showing: release without reward.
+  // Player taps the game while the host claims the ad is showing: release without reward and recover slot.
   {
     const ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad)}),{ads}=host(win);
-    const run=ads.show('tickets');await settle();
+    const c=clock(),club=createClub({now:c.now,showAd:ads.show,adReady:()=>ads.ready(),load:()=>({v:SAVE,stats:SEASONED})});
+    const coins0=club.coins;
+    const run=club.watch('free_chest');await settle();
     win.fire('pointerdown',{target:'ad-close-button'});assert(ads.busy);
     win.fire('pointerdown',{target:'game'});
-    assert(await run===false&&!ads.busy&&!ads.ready()&&win.listening('pointerdown')===0);
-    ad.close({isEnded:false});assert(ads.ready());
+    assert(!(await run).ok&&club.coins===coins0&&!ads.busy&&ads.ready()&&win.listening('pointerdown')===0);
+    // Late onClose({isEnded:true}) from the interrupted ad must never grant a reward.
+    ad.close({isEnded:true});
+    assert.strictEqual(club.coins,coins0);assert(ads.ready());
+    // Without needing any extra onClose, a second interrupted play can immediately be retried and rewarded.
+    const run2=club.watch('free_chest');await settle();
+    win.fire('pointerdown',{target:'game'});
+    assert(!(await run2).ok&&ads.ready());
+    const run3=club.watch('free_chest');await settle();
+    ad.close({isEnded:true});
+    assert((await run3).ok&&club.coins>coins0);
+    const coins1=club.coins;
+    ad.close({isEnded:true});
+    assert.strictEqual(club.coins,coins1);
   }
   // Destroyed during the ad: no reward even if it completes.
   {

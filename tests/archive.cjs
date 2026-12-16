@@ -5,18 +5,36 @@ const {createClub}=require('../src/meta/index.js');
 const {VERSION,storageKey}=require('../src/meta/profile.js');
 
 function device(){
-  let value,called=0,fail=false;
+  let value,called=0,fail=false,quota=false;
+  const warnings=[],errors=[];
+  const quotaErr=Object.assign(Error('QuotaExceededError'),{name:'QuotaExceededError'});
   const win={localStorage:{
     getItem:key=>key===storageKey(false)?value:null,
-    setItem(key,v){assert.equal(key,storageKey(false));value=v;},
+    setItem(key,v){assert.equal(key,storageKey(false));if(quota)throw quotaErr;value=v;},
     removeItem(){value=null;}
-  },location:{reload(){if(fail)throw Error('unavailable');called++;}}};
-  const d=deviceStore(win,false);
-  d.save({coins:45});
+  },console:{warn(...a){warnings.push(a);}},location:{reload(){if(fail)throw Error('unavailable');called++;}}};
+  const d=deviceStore(win,false,err=>errors.push(err));
+  assert(d.ok&&d.lastError===null);
+  assert(d.save({coins:45})&&d.ok&&d.lastError===null);
+  // QuotaExceededError never crashes, surfaces lastError/ok/onError, throttles console.warn per streak, and clears on recovery.
+  quota=true;
+  assert.equal(d.save({coins:50}),false);
+  assert(!d.ok&&d.lastError===quotaErr&&warnings.length===1&&errors.length===1);
+  assert.equal(d.save({coins:51}),false);
+  assert(!d.ok&&d.lastError===quotaErr&&warnings.length===1&&errors.length===2);
+  assert.equal(d.restart({coins:60}),false);
+  assert(!d.ok&&d.lastError===quotaErr&&called===0);
+  quota=false;
+  assert(d.save({coins:45})&&d.ok&&d.lastError===null);
+  quota=true;
+  assert.equal(d.save({coins:52}),false);
+  assert(!d.ok&&d.lastError===quotaErr&&warnings.length===2);
+  quota=false;
+  assert(d.save({coins:45})&&d.ok&&d.lastError===null);
   fail=true;assert(!d.restart({coins:72}));
   assert.deepEqual(d.load(),{coins:45});
   fail=false;assert(d.restart({coins:72}));
-  d.save({coins:46});assert.equal(d.load().coins,72);
+  assert.equal(d.save({coins:46}),false);assert.equal(d.load().coins,72);
   assert.equal(called,1);
 }
 function bridge(){
@@ -110,5 +128,35 @@ module.exports=async function archive(visit){
   assert(!noApi.ok&&/不支持/.test(noApi.message));
   press('close');press('close');press('join');press('pause');press('open','settings');
   assert(!c.archive()&&!t.layer('panel').d.links.some(x=>x.id==='archive'));
-  console.log('Verified TapTap H5 manual backup, restore, conflict detection, local flush protection and temp file cleanup');
+  // Transient createArchive/updateArchive network failures must NOT consume the 60s cooldown;
+  // confirmed success DOES trigger the 60s cooldown, and concurrent calls stay locked by busy.
+  {
+    const b=bridge(),cl=createArchive(b.tap,{restart:()=>true});
+    const origCreate=b.api.createArchive,origUpdate=b.api.updateArchive;
+    let failOnce=true;
+    b.api.createArchive=d=>{if(failOnce){failOnce=false;d.fail({errCode:-1});return;}origCreate(d);};
+    const r1=await cl.upload(null,data);
+    assert(!r1.ok&&/未能确认备份/.test(r1.message));
+    const r2=await cl.upload(null,data);
+    assert(r2.ok&&r2.entry.fileId==='test-1','retry right after createArchive failure must not hit 60s cooldown');
+    const r3=await cl.upload(r2.entry,data);
+    assert(!r3.ok&&/秒后再备份/.test(r3.message),'confirmed createArchive must enforce 60s cooldown');
+    // Update path: transient failure + in-flight busy lock + immediate retry + cooldown after success.
+    const cl2=createArchive(b.tap,{restart:()=>true});
+    let releaseUpdate;
+    b.api.updateArchive=d=>{releaseUpdate=()=>d.fail({errCode:-1});};
+    const pending=cl2.upload(r2.entry,data);
+    await after();
+    const overlap=await cl2.upload(r2.entry,data);
+    assert(!overlap.ok&&/还未结束/.test(overlap.message),'in-flight backup must reject concurrent upload');
+    releaseUpdate();
+    const u1=await pending;
+    assert(!u1.ok&&/未能确认备份/.test(u1.message));
+    b.api.updateArchive=origUpdate;
+    const u2=await cl2.upload(r2.entry,data);
+    assert(u2.ok&&u2.entry.fileId==='test-2','retry right after updateArchive failure must not hit 60s cooldown');
+    const u3=await cl2.upload(u2.entry,data);
+    assert(!u3.ok&&/秒后再备份/.test(u3.message),'confirmed updateArchive must enforce 60s cooldown');
+  }
+  console.log('Verified TapTap H5 manual backup, restore, conflict detection, cooldown recovery, storage error reporting, local flush protection and temp file cleanup');
 };

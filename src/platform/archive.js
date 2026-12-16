@@ -6,14 +6,32 @@ const {canArchive}=require('./environment.js');
 const NAME='poolside_club_v'+VERSION;
 const SIZE_LIMIT=1024*1024;
 
-function deviceStore(win,playtest){
+function deviceStore(win,playtest,onError){
   const key=storageKey(playtest);
-  let replaced=false;
+  let replaced=false,lastError=null,warned=false;
+  function report(err){
+    lastError=err;
+    if(!warned){
+      warned=true;
+      try{(win?.console||console).warn('[archive] localStorage write failed',err);}catch(_){}
+    }
+    if(typeof onError==='function')try{onError(err);}catch(_){}
+  }
   return {
+    get lastError(){return lastError;},
+    get ok(){return !lastError;},
     load(){try{return JSON.parse(win.localStorage.getItem(key))||{};}catch(_){return {};}},
     save(data){
       // pagehide flushes the old game's progress during a cloud restore.
-      if(!replaced)try{win.localStorage.setItem(key,JSON.stringify(data));}catch(_){}
+      if(replaced)return false;
+      try{
+        win.localStorage.setItem(key,JSON.stringify(data));
+        lastError=null;warned=false;
+        return true;
+      }catch(err){
+        report(err);
+        return false;
+      }
     },
     restart(data){
       if(replaced)return false;
@@ -21,11 +39,13 @@ function deviceStore(win,playtest){
       try{
         previous=win.localStorage.getItem(key);
         win.localStorage.setItem(key,JSON.stringify(data));
+        lastError=null;warned=false;
         replaced=true;
         win.location.reload();
         return true;
-      }catch(_){
-        if(replaced)try{
+      }catch(err){
+        if(!replaced)report(err);
+        else try{
           if(previous==null)win.localStorage.removeItem(key);
           else win.localStorage.setItem(key,previous);
         }catch(_){}
@@ -94,12 +114,12 @@ function createArchive(tap,device){
           playtime:Math.floor(data.stats.all.seconds||0)};
         const params={archiveMetaData,archiveFilePath:filePath};
         if(current)params.archiveUUID=current.uuid;
-        last=Date.now();
         const result=await request(manager,current?'updateArchive':'createArchive',params,20000);
         if(result.code===400001)return problem('每分钟可备份一次，请稍后再试');
         if(!result.ok)return problem('未能确认备份，请刷新云端记录',true);
         const archived=await list();
         if(!archived||archived.uuid!==result.data?.uuid||archived.fileId!==result.data?.fileId)return conflict();
+        last=Date.now();
         return {ok:true,entry:archived};
       });
     });
