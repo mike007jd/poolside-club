@@ -17,6 +17,7 @@ const Trips=require('./voyages.js');
 const Mail=require('./letters.js');
 const Nature=require('./nature.js');
 const Log=require('./logbook.js');
+const Redeem=require('./redeem.js');
 const {course}=require('../race.js');
 const {FAUNA}=require('../swim-state.js');
 const {validQuality,validFps,validScale}=require('../platform/quality.js');
@@ -62,7 +63,7 @@ function normalize(raw,defaultScale=100){
       // Before the frame selector, an explicit eco choice also meant 30 fps.
       fps:validFps(set.fps)?set.fps:set.fps==null&&set.quality==='eco'?30:60},
     business:Business.normalize(o.business),voyages:Trips.normalize(o.voyages),stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
-    season:Season.normalize(o.season),milestones:Milestones.normalize(o.milestones),nature:Nature.normalize(o.nature),log:Log.normalize(o.log),tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads)
+    season:Season.normalize(o.season),milestones:Milestones.normalize(o.milestones),nature:Nature.normalize(o.nature),log:Log.normalize(o.log),tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads),redeemed:Redeem.normalize(o.redeemed)
   };
 }
 // True for stat keys an achievement or task may reference.
@@ -412,6 +413,18 @@ function createClub(host={},preview=false){
     const out=takeSignIn(mult);
     if(out)save();
     return out;
+  }
+  function redeem(code){
+    if(preview||pending)return {ok:false,reason:'unavailable'};
+    roll();
+    const parsed=Redeem.decode(code);
+    if(!parsed)return {ok:false,reason:'invalid'};
+    const key=String(parsed.batch);
+    if(d.redeemed[key])return {ok:false,reason:'used',batch:parsed.batch};
+    d.redeemed[key]=1;
+    const out=grant(parsed.reward);
+    save();
+    return {ok:true,batch:parsed.batch,reward:out};
   }
 
   // The clubhouse's orders, upgrades and album are available out of the water.
@@ -864,7 +877,7 @@ function createClub(host={},preview=false){
   };
   const club={preview,notices,ledger,
     // Commands.
-    admit,leave,track,entry,claimAchievement,claimAchievements,claimTask,claimChest,claimLevel,signIn,
+    admit,leave,track,entry,claimAchievement,claimAchievements,claimTask,claimChest,claimLevel,signIn,redeem,
     serve,order,pour,upgrade,albumStamp,decorate,withdraw,
     business,receive,claimBusiness,noticeBusiness,fund,embark,
     voyages:()=>{roll();return trips.view(d.day,d.business.served);},

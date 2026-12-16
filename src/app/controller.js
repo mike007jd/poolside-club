@@ -172,7 +172,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     report:p=>['renderReport',{...p.data,canInvite:p.data.canInvite&&!!network?.canInvite&&(p.data.id!=='daily'||p.data.day===club.today),canSave:host.canSave,saving:p.saving}],
     swimmer:p=>['renderSwimmer',{...M.swimmer(club,p),keyboard:s.keyboard,archive:!!host.archive&&p.first,invited:p.first&&invitation?.event?course(invitation.event,club.today).name:'',goal:p.first&&invitation?.event?activeTarget(invitation.target,invitation.event,club.today)?.value:''}],
     avatar:()=>['renderAvatar',M.avatar(club,{photo:photo()})],
-    settings:()=>['renderSettings',{renderSize:host.renderSize?.(),teach:!preview,...M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''}),links:archive.links(shortcuts?.links())}],
+    settings:()=>['renderSettings',{renderSize:host.renderSize?.(),teach:!preview,...M.settings(club,{canVibrate:!!host.canVibrate,version:host.version||''}),
+      links:[...(!preview&&club.hand?[{id:'redeem',name:'兑换码'}]:[]),...archive.links(shortcuts?.links())]}],
     shop:p=>['renderWardrobe',M.wardrobe(club,{mode:'shop',slot:p.slot,selected:p.selected})],
     locker:p=>['renderWardrobe',{...M.wardrobe(club,{mode:'locker',slot:p.slot,selected:p.selected}),zoom:s.fitting?.zoom||1}],
     achievements:p=>['renderAchievements',M.achievements(club,{tab:p.tab})],
@@ -709,7 +710,25 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function goFromClub(id){
     join(id,'',top()?.card||'');
   }
+  function openRedeem(){
+    if(preview||!club.hand)return;
+    const state={code:'',error:''};
+    pop('renderRedeem',()=>({...state}),{
+      cancel(){},
+      redeem(arg){
+        state.code=String(arg||'').trim();
+        if(!state.code){state.error='请输入兑换码';return false;}
+        const res=club.redeem(state.code);
+        if(!res.ok){
+          state.error=res.reason==='used'?'这类兑换码已经领过了':'兑换码无效，请核对后重试';
+          return false;
+        }
+        granted('兑换奖励',res.reward);
+      }
+    });
+  }
   async function openShortcut(id){
+    if(id==='redeem'){openRedeem();return;}
     if(id==='archive'){archive.enter();return;}
     if(!shortcuts)return;
     const panel=top(),message=await shortcuts.open(id);

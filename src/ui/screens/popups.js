@@ -186,3 +186,21 @@ ${d.text?`<div class="dialog-b"><div class="dialog-t"><p>${esc(d.text)}</p></div
 <div class="dialog-f">${d.cancel?btn(d.cancel,{kind:'plain',act:d.cancelAct||'cancel',wide:true}):''}${btn(d.ok||'重试',{ic:'refresh',act:d.act||'retry',wide:true})}</div>
 </section></div>`);
 }
+
+/** 兑换码弹窗。动作：redeem(<输入值>) / cancel */
+export function renderRedeem(d={}){
+  const code=d.code||'';
+  const node=el(`<div class="modal pop"><section class="dialog redeem-dialog">
+<button class="tap ibtn ibtn-close dialog-close" data-act="cancel" aria-label="关闭">${icon('close')}</button>
+<h2 class="dialog-h">兑换码</h2>
+<div class="redeem-body">
+  <input class="redeem-in" type="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="输入 12 位兑换码" aria-label="兑换码" value="${esc(code)}">
+  <p class="${cx('redeem-msg',d.error&&'err')}">${esc(d.error||'在 TapTap 签到或活动页领取兑换码')}</p>
+</div>
+<div class="dialog-f">${btn('取消',{kind:'plain',act:'cancel',wide:true})}${btn('兑换',{act:'redeem',arg:code,wide:true})}</div>
+</section></div>`);
+  const input=node.querySelector('.redeem-in'),submit=node.querySelector('[data-act="redeem"]');
+  input?.addEventListener('input',()=>{if(submit)submit.dataset.arg=input.value;});
+  input?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submit?.click();}});
+  return node;
+}

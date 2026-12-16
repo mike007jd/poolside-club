@@ -44,6 +44,7 @@
 - [奖励中心](src/app/rewards.js)可从选馆、离馆和完赛页打开。单份签到直接进签到页，多种奖励按来源并列，点图标优先显示对应的可领项目。可一键领当前免费奖励，接待、选路线等需选择的事项单独办理。签到和[今日泳程](src/meta/milestones.js)的额外奖励可在当天补领。泳程按 25、75、150、300、500、800 米六档累计。
 - [签到](src/meta/signin.js)每七次循环，漏签保留进度。[泳历](src/meta/logbook.js)记录最近七天，可选 100、300、600、1,000 米目标，七天内可补领达标奖励。日历按北京时间零点切换，每周从周一开始。
 - [本机存档](src/meta/profile.js)使用 `poolside.club.v1`，版本不符从头开始。清除站点数据会丢失本机进度和照片。宿主可用时可在设置手动备份或恢复 TapTap 云存档，覆盖前会确认。相册照片仅留在本机。
+- [离线兑换码](src/meta/redeem.js)入口在「设置 → 兑换码」，支持 12 位批次码直接核销金币、泳券或外观（已有外观自动折算金币），每批单档限领一次。
 
 ## 运行和校验
 
@@ -58,6 +59,7 @@
 | `node tools/launch-check.cjs out/dist/poolside-club 5 0,10,4 4` | Chrome 本地、10 Mbps 和 4 Mbps 各测五次，禁用缓存与 HTTP 压缩，CPU 降速四倍。末尾可传回访存档 JSON |
 | `node tools/economy.cjs` | 对照不同划水习惯下的等级、金币、装备与成就 |
 | `node tools/tap-events.cjs` | 在 `out/运营/` 生成 TapDB 自定义事件和属性登记表，供后台预登记和核对 |
+| `node tools/redeem-codes.cjs` | 批量生成和校验 TapTap 签到/礼包可直接导入的无标题单列 UTF-8 兑换码 CSV |
 | `node tools/retention.cjs 15 4 8 1,.25,.15,.10` | 按实际泳程、消费和广告时长模拟 D0 至 D3。选择率、填充率、完播率和回访均为情景输入 |
 | `node tools/d3.cjs 24 out/运营 --matrix` | 输出离线交互测算页和路径均值。用 `--render` 复用同目录的数据，省略 `--matrix` 可只测六组参数。实收核对以同一批 D0 新增人数为分母 |
 | `node art/companions.cjs` | 用本机 Chrome 从游戏模型生成四张泳伴透明缩略图 |

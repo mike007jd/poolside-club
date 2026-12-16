@@ -2980,6 +2980,7 @@ async function run(){
   await require('./tests/competition.cjs')();
   await require('./tests/social.cjs')(visit);
   await require('./tests/archive.cjs')(visit);
+  require('./tests/redeem.cjs')(visit);
   await require('./tests/clubhouse.cjs')();
   await require('./tests/business.cjs')(visit);
   await require('./tests/voyages.cjs')(visit);
