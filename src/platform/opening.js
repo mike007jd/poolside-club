@@ -42,7 +42,7 @@ function opening({club,world,defaults,bay,playtest}){
     if(!canWarm())return;
     try{
       await fetchClub();
-      if(canWarm()&&navigator.connection?.downlink>=5)await fetchWorld();
+      if(canWarm()&&!(navigator.connection?.downlink>0&&navigator.connection.downlink<5))await fetchWorld();
     }catch(_){/* On demand the player gets the normal retry screen. */}
   }
   function interactive(){

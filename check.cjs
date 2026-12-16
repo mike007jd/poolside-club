@@ -1502,6 +1502,7 @@ async function testBundle(){
   assert(!release.shellInputs.includes('src/meta/index.js'));
   assert(!html.includes('createRewardedVideoAd({')&&!html.includes('PoolWorld='));
   assert(release.js.includes('PoolClub=')&&release.opening.includes('reportScene'));
+  assert(!release.opening.includes('downlink>=5')&&release.opening.includes('downlink<5'));
   assert.deepStrictEqual(B.forbidden(html),[]);
   const sampleManifest={hands:{size:10719,mesh:{layout:[['ns',3,14]]}},sunset:{url:'assets/海湾.webp',size:37}};
   const sheet=require('./tools/page.cjs').stylesheet(release.css,sampleManifest);
