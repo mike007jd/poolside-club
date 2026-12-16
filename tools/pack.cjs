@@ -33,7 +33,7 @@ function scene(key){
   return mesh(data,len+28,layout);
 }
 // 手模：art/hands/<手型>.glb（Tripo 生成的写实手加前臂）经 art/scan.cjs 转成游戏的属性表，底色贴图压成 webp 放在文件头部。
-const ALBEDO=['-sharp_yuv','-q','88','-resize','1536','1536'];
+const ALBEDO=['-sharp_yuv','-m','6','-q','83','-resize','1280','1280'];
 let cacheDir='out/texture-cache';
 function setCacheDir(dir){cacheDir=dir;}
 function webp(source,options,name){
@@ -117,16 +117,17 @@ async function gear(id,built){
 }
 const lod={wave:[224,224],bay:[1600,400],finish:[128,128],loggia:[512,512],dermis:[192,384],pores:[128,128],palazzo:[448,448],light_sunset:[1024,1024]};
 // These temporary maps share the first swim download with the stroke sounds.
-const lodQuality={loggia:90,dermis:86,palazzo:82,light_sunset:65};
+const lodQuality={loggia:84,dermis:82,palazzo:80,light_sunset:65,bay:84};
 function texture(key,small=false){
   // Do not subsample RGB channels which encode different physical quantities.
   const draft=small&&lodQuality[key];
-  const quality=draft||(key==='dermis'?96:key==='bay'||key==='grove'?95:93);
-  const options=['wave','finish','pores'].includes(key)?['-lossless']:
-    ['-sharp_yuv','-q',String(quality)];
-  if(draft)options.push('-m','6');
+  const quality=draft||(key==='bay'||key==='grove'?86:['dermis','loggia','court','vault'].includes(key)?82:84);
+  const options=key==='pores'?['-near_lossless','45','-m','6']:
+    key==='wave'||key==='finish'?['-near_lossless','60','-m','6']:
+    ['-sharp_yuv','-m','6','-q',String(quality)];
   if(small)options.push('-resize',...lod[key].map(String));
   // The legs use this chart. Close-ups use the scanned hands' own maps.
+  else if(key==='wave')options.push('-resize','640','640');
   else if(key==='dermis')options.push('-resize','512','1024');
   else if(key==='bay'||key==='grove')options.push('-resize','2048','512');
   else if(['loggia','court','vault'].includes(key))options.push('-resize','1280','1280');
