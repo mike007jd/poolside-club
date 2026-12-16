@@ -115,8 +115,8 @@ function lodge(grid,angle,distance,size,boathouse=false){
   }
 }
 
-function lakeshore(grid,rand,orbit,radius){
-  for(const site of sites)lodge(grid,...site);
+function* lakeshoreSteps(grid,rand,orbit,radius){
+  for(const site of sites){lodge(grid,...site);yield;}
   // The lake floor passes just below the swimmer. Rounded stones break
   // the silhouettes of both shallow shelves. Keep the middle open.
   for(let i=0;i<85;i++){
@@ -128,16 +128,21 @@ function lakeshore(grid,rand,orbit,radius){
       const b=2*PI*u,rad=scale*(1.-v*v)*(.88+.13*sin(3*b+a*35.));
       return [x+cos(b)*rad,-1.75+v*y+.051*sin(a+b*3.),z+sin(b)*rad*.9];
     });
-    if(i%3===0)continue;
-    const h=.41+.65*rand();
-    for(let blade=0;blade<9;blade++){
-      const th=blade*2.4,len=h*(.34+.62*rand()),dx=sin(th),dz=cos(th);
-      grid(62,1,3,(u,v)=>{
-        const w=len*.052*(u-.5)*(1-v*v);
-        const d=(.16+.31*v*v)*len;
-        return [x+dx*d-dz*w-.51,-1.672+len*v,z+dz*d+dx*w-.46];
-      });
+    if(i%3!==0){
+      const h=.41+.65*rand();
+      for(let blade=0;blade<9;blade++){
+        const th=blade*2.4,len=h*(.34+.62*rand()),dx=sin(th),dz=cos(th);
+        grid(62,1,3,(u,v)=>{
+          const w=len*.052*(u-.5)*(1-v*v);
+          const d=(.16+.31*v*v)*len;
+          return [x+dx*d-dz*w-.51,-1.672+len*v,z+dz*d+dx*w-.46];
+        });
+      }
     }
+    if((i&7)===7)yield;
   }
 }
-module.exports={lakeshore,spruceTree,waterfront};
+function lakeshore(grid,rand,orbit,radius){
+  for(const _ of lakeshoreSteps(grid,rand,orbit,radius));
+}
+module.exports={lakeshore,lakeshoreSteps,spruceTree,waterfront};

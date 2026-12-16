@@ -4,8 +4,9 @@
 const {sin,cos,PI,abs,pow}=Math,TAU=2*PI,R=100/TAU;
 const {palm}=require('./palm.js');
 const {charts}=require('./lightmap.js');
-const {spruceTree,lakeshore,waterfront}=require('./lakeshore.js');
-function landscape(T,v,ridges){
+const {spruceTree,lakeshoreSteps,waterfront}=require('./lakeshore.js');
+const {computeNormalsAsync,runSteps,drain}=require('./world.js');
+function* landscapeSteps(T,v,ridges,skipNormals=false){
   const light=charts(v.id);
   const geo=new T.BufferGeometry(),xyz=[],uv=[],kind=[],index=[],paths=[];
   let seed=48547;
@@ -59,8 +60,8 @@ function landscape(T,v,ridges){
       for(let j=1;j<5;j++)block(7,s*(edge-.287),-.25*j,s*D*.54,.049,.046,.62);
     }
   }
-  function station(){
-    pool();
+  function* station(){
+    pool();yield;
     for(let i=-5;i<=5;i++){
       const z=i*5.4;
       arch(31,z,8.12,.51,.62);
@@ -75,6 +76,7 @@ function landscape(T,v,ridges){
         block(31,8.016*s,1.45,z,.568,.131,1.14);
         block(33,7.73*s,1.45,z,.012,.036,.31);
       }
+      yield;
     }
     for(const s of [-1,1]){
       for(const theta of [.19,.78,1.37]){
@@ -91,7 +93,7 @@ function landscape(T,v,ridges){
         if(i%4===0)block(7,s*7.61,.59,i-24,.057,1.01,.054);
       }
       block(7,s*7.61,1.09,0,.044,.043,50);
-      observatory(s);
+      observatory(s);yield;
       // A gasket and a second recessed light rotate around the vault.
       for(let j=-4;j<=4;j++){
         const z=5.4*j;
@@ -101,8 +103,9 @@ function landscape(T,v,ridges){
         arch(33,z,7.96,.02,.063,a+.022,a+.105);
         if(s>0&&j%2===0)arch(32,z,8.07,.035,.093,PI/2-.13,PI/2+.13);
       }
+      yield;
     }
-    shoals();
+    yield* shoals();
   }
   // A real aperture. The sill, gasket and light have different depths;
   // the sea and the animals behind them remain visible in the reflection.
@@ -138,7 +141,7 @@ function landscape(T,v,ridges){
   }
   // In the room batch, bakeUV stores the path origin, uv stores height
   // and signed speed. The small fish have a keel so they also read from below.
-  function shoals(){
+  function* shoals(){
     function animal(k,x,y,z,speed,size,shape){
       function point(u,h,w){
         xyz.push(u*size,h*size,w*size);uv.push(y,speed);
@@ -166,6 +169,7 @@ function landscape(T,v,ridges){
         const y=height+3.7*breadth*(rand()-.5)+1.6*sin(.41*z+j);
         animal(50,x,y,z,speed,.41+rand()*.56,fish);
       }
+      yield;
     }
     // Broad, swept pectoral fins, two cephalic lobes and a tapering whip.
     function ray(pt){
@@ -191,6 +195,7 @@ function landscape(T,v,ridges){
         const f=rand()-.5;
         animal(55,4.75*f+side,1.28+rand()*2.12+f,side*(32.+rand()*5),.81+.12*rand(),.32+rand()*.39,fish);
       }
+      yield;
     }
   }
   // Smooth value noise in metres. Keep angular rings periodic at the seam.
@@ -247,7 +252,7 @@ function landscape(T,v,ridges){
       grid(43,9,5,(u,t)=>[x+side*.61+.78*(u-.5)*(1+.13*t),.598-.593*t*t,22.607-.281*t-.015*sin(u*12)]);
     }
   }
-  function aurora(){
+  function* aurora(){
     const orbit=(a,r,y)=>[r*cos(a),y,-r*sin(a)];
     // One continuous lake bed. The swimmer still follows the 100 m orbit.
     grid(37,56,1,(u,t)=>orbit(u*TAU,75*t,-1.65));
@@ -256,16 +261,18 @@ function landscape(T,v,ridges){
       const x=r*cos(a),z=-r*sin(a);
       return [x,.12+(1-t*t)*1.54+.34*field(x*.58,z*.58)-.58*pow(t,9),z];
     }
-    grid(36,128,12,(u,t)=>bank(u*TAU,t*1.18));
+    grid(36,128,12,(u,t)=>bank(u*TAU,t*1.18));yield;
     for(let i=0;i<64;i++){
       const a=TAU*(i+rand()*.62)/64;
       const [x,,z]=bank(a,.89+rand()*.132);
       crag(x,-.073,z,.38+rand()*.99,.47+rand()*1.66,36,10);
+      if((i&7)===7)yield;
     }
     for(let i=0;i<62;i++){
       const a=rand()*TAU,t=.12+.71*rand();
       const [x,y,z]=bank(a,t);
       spruce(x,y-.49,z,(1.51+rand()*4.9)*(1.25-.63*t));
+      if((i&3)===3)yield;
     }
     // An irregular treeline bridges the open water and the glacial cirque.
     function foothill(a,t){
@@ -277,15 +284,16 @@ function landscape(T,v,ridges){
     grid(48,288,12,(u,t)=>{
       const [x,y,z]=foothill(u*TAU,t);
       return [x,waterfront(x,y,z),z];
-    });
+    });yield;
     for(let i=0;i<1150;i++){
       const a=TAU*rand(),t=.11+rand()*.62;
-      if(sin(11*a)+sin(29*a)<-.69)continue;
-      const [x,y,z]=foothill(a,t);
-      if(y<-.18||y>5.6)continue;
-      spruce(x,y-.68,z,1.12+rand()*2.98,true);
+      if(sin(11*a)+sin(29*a)>=-.69){
+        const [x,y,z]=foothill(a,t);
+        if(y>=-.18&&y<=5.6)spruce(x,y-.68,z,1.12+rand()*2.98,true);
+      }
+      if((i&63)===63)yield;
     }
-    lakeshore(grid,rand,orbit,R);
+    yield* lakeshoreSteps(grid,rand,orbit,R);
     // The high resolution snow, crags and shadows were already projected
     // in art/alpine.cjs. Preserve the outline and two parallax planes.
     const {columns,radii,rows,gutter,levels}=require('./ridge.js');
@@ -297,6 +305,7 @@ function landscape(T,v,ridges){
         const j=2*i+1;
         uv[j]=(layer*rows+gutter+.5+(rows-1-2*gutter)*uv[j])/(radii.length*rows);
       }
+      yield;
     }
   }
   function datePalm(x,z,h){
@@ -306,8 +315,8 @@ function landscape(T,v,ridges){
     const fronds=Array.from({length:16},()=>({span:h*(.24+.24*rand()),arch:.48+rand()*.86}));
     palm(grid,[x,.17,z],h,0,Math.round(x*855+z*318),{lean,fronds});
   }
-  function canyon(){
-    pool();
+  function* canyon(){
+    pool();yield;
     for(const side of [-1,1]){
       for(let j=0;j<4;j++){
         block(41,side*(5.81+j*.61),.15+j*.212,0,.609,.27,40.1);
@@ -319,9 +328,11 @@ function landscape(T,v,ridges){
         block(33,side*6.2,.799,z,.168,.217,.168);
         block(44,side*6.2,.929,z,.26,.062,.26);
       }
+      yield;
       for(let j=0;j<7;j++){
         const z=-22+j*7.45+rand()*3.7;
         datePalm(side*(7.4+1.05*rand()),z,3.12+rand()*4.39);
+        yield;
       }
       // Agave clumps between the boulders and the last step.
       for(let j=0;j<57;j++){
@@ -333,6 +344,7 @@ function landscape(T,v,ridges){
             return [x+span*w*sin(a)+rib*cos(a),.794+h*w*(tip+.46-.46*w)+.59*abs(rib),z+span*w*cos(a)-rib*sin(a)];
           });
         }
+        if((j&3)===3)yield;
       }
       // Three benches of wind-eroded sandstone. Sample the same geology on
       // the top lip and the face. A weathered shoulder turns away into the cap.
@@ -352,12 +364,14 @@ function landscape(T,v,ridges){
           const x=11.7+7.1*j+2.45*spur+1.54*heel+.62*mesa+shelf+crack+setback;
           return [side*(Math.max(8.38+.15*heel,x)+6*tail*tail),y-t*h*tail**4,z+.31*field(z*.6,y*.55)];
         });
+        yield;
       }
       for(let i=0;i<61;i++){
         const z=(rand()-.5)*58;
         const x=8.54+rand()*2,r=.76+rand()*1.4,h=.62+rand()*3.6;
         // Leave the lit risers clear. Sink the base behind the last ledge.
         crag(side*Math.max(x,7.42+1.12*r),.62,z,r,h,49,9);
+        if((i&7)===7)yield;
       }
       // Split sandstone pylons and a limestone arch frame each end.
       for(const t of [-1,1]){
@@ -385,6 +399,7 @@ function landscape(T,v,ridges){
         const r=[0,.31,.37,.45,.56,.61][j],front=[1.32,1.24,1.2,1.23,1.16,.91][j];
         return [cos(u*TAU)*r,9.198+sin(u*TAU)*r,z-side*front];
       });
+      yield;
       for(let i=0;i<14;i++){
         const x=side*(8.55+rand()*15),z=(i%2?-1:1)*(31+rand()*35);
         const h=3+rand()*19,r=1.5+rand()*4;
@@ -394,6 +409,7 @@ function landscape(T,v,ridges){
           const q=r*(1.22-.32*t-.73*pow(t,24)+.186*joints+.054*sin(y*2+.5*dx));
           return [x+dx*q,y-1+joints*.84,z+dz*q];
         });
+        if((i&3)===3)yield;
       }
     }
     // Distant mesas enclose the vista through the two stone arches.
@@ -405,6 +421,7 @@ function landscape(T,v,ridges){
         return [x,y,end*(48+23*j+4*t+3.7*field(x*.13,1.5*t))];
       });
     }
+    yield;
     for(const z of [-20.87,20.87])for(const side of [-1,1]){
       block(42,side*3.62,1.21,z,.22,2.25,.25);
       block(33,side*3.62,2.53,z,.212,.51,.21);
@@ -417,19 +434,29 @@ function landscape(T,v,ridges){
       block(41,x,.23,23.3,2.59,.53,1.39);
       block(42,x,.524,23.3,2.72,.108,1.41);
       waterfall(x);
+      yield;
     }
   }
-  if(v.id==='station')station();
-  if(v.id==='aurora')aurora();
-  if(v.id==='canyon')canyon();
+  if(v.id==='station')yield* station();
+  if(v.id==='aurora')yield* aurora();
+  if(v.id==='canyon')yield* canyon();
   geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  yield;
   const bake=new Float32Array(kind.length*2);
   light.write(bake);
   for(const [i,x,z] of paths){bake[2*i]=x;bake[2*i+1]=z;}
   geo.setAttribute('bakeUV',new T.Float32BufferAttribute(bake,2));
   geo.setAttribute('kind',new T.BufferAttribute(Uint8Array.from(kind),1));
-  geo.setIndex(index);geo.computeVertexNormals();
+  geo.setIndex(index);
+  if(!skipNormals)geo.computeVertexNormals();
   return geo;
 }
-module.exports={landscape,R};
+function landscape(T,v,ridges){return drain(landscapeSteps(T,v,ridges,false));}
+async function landscapeAsync(T,v,ridges,cancelled=()=>false){
+  const geo=await runSteps(landscapeSteps(T,v,ridges,true),cancelled);
+  if(!geo)return null;
+  if(!await computeNormalsAsync(T,geo,cancelled)){geo.dispose();return null;}
+  return geo;
+}
+module.exports={landscape,landscapeAsync,R};

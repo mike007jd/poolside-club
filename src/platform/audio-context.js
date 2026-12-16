@@ -9,4 +9,76 @@ function openContext(win){
 function resumeContext(context){
   if(context&&context.state!=='running'&&context.state!=='closed')context.resume().catch(()=>{});
 }
-module.exports={openContext,resumeContext};
+// Defer the synchronous OS audio-device query inside `new AudioContext()` until
+// after the initiating click or launch frame has painted, while exposing the
+// AudioContext surface that createMixer() expects.
+function lazyContext(win){
+  const Context=win.AudioContext||win.webkitAudioContext;
+  if(!Context)return null;
+  let real=null,closed=false,failed=false,wantResume=false,scheduled=false,raf=0,timer=0,guard=0;
+  const waiters=[];
+  function clear(){
+    if(raf&&win.cancelAnimationFrame)win.cancelAnimationFrame(raf);
+    clearTimeout(timer);clearTimeout(guard);raf=timer=guard=0;scheduled=false;
+  }
+  function flush(ctx){
+    while(waiters.length)waiters.shift()(ctx);
+  }
+  function materialize(){
+    clear();
+    if(closed||failed)return null;
+    if(!real){
+      real=openContext(win);
+      if(!real){failed=true;flush(null);return null;}
+      if(wantResume)resumeContext(real);
+      flush(real);
+    }
+    return real;
+  }
+  function schedule(){
+    if(real||closed||failed||scheduled)return;
+    scheduled=true;
+    const go=()=>{
+      clearTimeout(guard);guard=0;raf=0;
+      timer=setTimeout(materialize,0);
+    };
+    if(typeof win.requestAnimationFrame==='function'&&!win.document?.hidden){
+      guard=setTimeout(materialize,50);
+      raf=win.requestAnimationFrame(go);
+    }else timer=setTimeout(materialize,0);
+  }
+  function wait(){
+    if(real)return Promise.resolve(real);
+    if(closed||failed)return Promise.resolve(null);
+    return new Promise(resolve=>waiters.push(resolve));
+  }
+  return {
+    get state(){return closed?'closed':real?real.state:'suspended';},
+    get currentTime(){return real?real.currentTime:0;},
+    get destination(){return real?real.destination:null;},
+    prepare(){schedule();},
+    resume(){
+      if(closed||failed)return Promise.resolve();
+      wantResume=true;
+      if(real)return real.resume();
+      schedule();
+      return wait().then(ctx=>ctx?ctx.resume():undefined);
+    },
+    decodeAudioData(buffer){
+      if(closed||failed)return Promise.reject(Error('AudioContext unavailable'));
+      if(real)return real.decodeAudioData(buffer);
+      return wait().then(ctx=>{
+        if(!ctx||closed)throw Error('AudioContext closed');
+        return ctx.decodeAudioData(buffer);
+      });
+    },
+    createBufferSource(){return (real||materialize()).createBufferSource();},
+    createGain(){return (real||materialize()).createGain();},
+    close(){
+      closed=true;clear();flush(null);
+      if(real)return real.close();
+      return Promise.resolve();
+    }
+  };
+}
+module.exports={openContext,resumeContext,lazyContext};

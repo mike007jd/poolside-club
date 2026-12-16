@@ -17,7 +17,7 @@ function createProfile(host,{preview=false,normalize=x=>x,interval=2000}={}){
   function flush(){
     if(preview||!host.save){dirty=false;return;}
     dirty=false;last=now();
-    try{host.save(clone(data));}catch(_){/* Storage may be unavailable. */}
+    try{host.save(host.serializes?data:clone(data));}catch(_){/* Storage may be unavailable. */}
   }
   function touch(){
     dirty=true;

@@ -1,8 +1,8 @@
 'use strict';
 // The first-visit selector is an independent screen. No account, save, 3D or
 // club code is needed to pick a swimmer, change nails or start a transition.
-const {canArchive,keyboardDefault,readCapsule}=require('./environment.js');
-const {openContext,resumeContext}=require('./audio-context.js');
+const {canArchive,isTapHost,keyboardDefault,readCapsule}=require('./environment.js');
+const {lazyContext,resumeContext}=require('./audio-context.js');
 const {loadScript}=require('./scripts.js');
 const {listenApp}=require('./native.js');
 const {afterPaint,reportInteractive}=require('./launch.js');
@@ -79,7 +79,7 @@ function opening({club,world,defaults,bay,playtest}){
       // A real click on the visible selector proves readiness even if a
       // portrait is still loading. Record it before the next download.
       if(trusted){painted=true;interactive();}
-      early.context??=openContext(window);
+      early.context??=lazyContext(window);
       resumeContext(early.context);
     }
     if(pending){
@@ -94,13 +94,24 @@ function opening({club,world,defaults,bay,playtest}){
   }
   let emit=choose,changed;
   const ui=UI.createUI(root,(...args)=>emit(...args),()=>changed?.());
+  let probe=null;
+  if(isTapHost(window)){
+    probe=document.createElement('div');
+    probe.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 0';
+  }
   function layout(){
     ui.portrait(innerHeight>=innerWidth);
-    ui.setCapsule(readCapsule(window));
+    let safe;
+    if(probe){
+      const cs=window.getComputedStyle(probe);
+      safe={top:parseFloat(cs.paddingTop)||0,right:parseFloat(cs.paddingRight)||0};
+    }
+    ui.setCapsule(readCapsule(window,safe));
     resume();
   }
   const early={choice,ui,analytics,fetchWorld,openedAt:Date.now(),connect(handler,offers){
     connected=true;unlisten();
+    probe?.remove();probe=null;
     window.removeEventListener('resize',layout);
     document.removeEventListener('visibilitychange',resume);
     emit=handler;changed=offers;
@@ -108,6 +119,7 @@ function opening({club,world,defaults,bay,playtest}){
     return {firstInput,pending:pending?.action,since:pending?.since,reported,invitation};
   }};
   document.getElementById('launch').after(root);
+  if(probe)document.body.appendChild(probe);
   layout();draw();
   window.addEventListener('resize',layout);
   document.addEventListener('visibilitychange',resume);

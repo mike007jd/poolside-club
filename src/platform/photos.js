@@ -63,9 +63,34 @@ function createPhotos(win,playtest=false){
       }catch(_){resolve(null);}
     });
   }
-  async function save(canvas,venue,subject=''){
+  function snapshot(canvas){
+    if(typeof win.OffscreenCanvas!=='function'||!(canvas?.width>0&&canvas?.height>0))return null;
+    try{
+      const off=new win.OffscreenCanvas(canvas.width,canvas.height);
+      const ctx=off.getContext('2d',{alpha:false});
+      if(!ctx)return null;
+      ctx.drawImage(canvas,0,0);
+      return off;
+    }catch(_){return null;}
+  }
+  async function encode(canvas){
     // Read pixels in this frame. A WebGL canvas without preserveDrawingBuffer clears after presentation.
-    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.91));
+    const off=snapshot(canvas);
+    if(off){
+      await new Promise(done=>{
+        if(typeof win.requestAnimationFrame==='function'&&!win.document?.hidden){
+          let settled=false;
+          const finish=()=>{if(settled)return;settled=true;clearTimeout(t);done();};
+          const t=setTimeout(finish,50);
+          win.requestAnimationFrame(finish);
+        }else setTimeout(done,0);
+      });
+      return off.convertToBlob({type:'image/jpeg',quality:.91}).catch(()=>null);
+    }
+    return new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.91));
+  }
+  async function save(canvas,venue,subject=''){
+    const blob=await encode(canvas);
     await open();
     if(!blob||closed)return null;
     if(frames.size+saving>=LIMIT)return {full:true};

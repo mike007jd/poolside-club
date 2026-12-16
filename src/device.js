@@ -206,7 +206,9 @@ function createDevice(T,canvas){
   function inspect(p,m){
     const id=p.handle;
     if(!gl.getProgramParameter(id,gl.LINK_STATUS)){
-      throw Error('着色器编译失败 '+gl.getProgramInfoLog(id)+' '+gl.getAttachedShaders(id).map(s=>gl.getShaderInfoLog(s)).join('\n'));
+      if(gl.isContextLost())return;
+      const shaders=gl.getAttachedShaders(id)||[];
+      throw Error('着色器编译失败 '+(gl.getProgramInfoLog(id)||'')+' '+shaders.map(s=>gl.getShaderInfoLog(s)).join('\n'));
     }
     const attrs=p.attrs=[],values=p.values=[],textures=p.textures=[];
     // Only these cells can be changed by a per-mesh onBeforeRender.
@@ -329,7 +331,7 @@ function createDevice(T,canvas){
   function fullscreen(m){
     const p=programs.get(m)||link(m);
     use(p);
-    if(!p.ready)inspect(p,m);
+    if(!p.ready){inspect(p,m);if(!p.ready)return;}
     setup(m);upload(p);
     if(vertexArray)gl.bindVertexArray(vertexArray=null);
     gl.drawArrays(gl.TRIANGLES,0,3);
@@ -342,7 +344,7 @@ function createDevice(T,canvas){
     if(count<=0)return;
     const p=programs.get(m)||link(m);
     use(p);
-    if(!p.ready)inspect(p,m);
+    if(!p.ready){inspect(p,m);if(!p.ready)return;}
     if(m!==lastMat){
       setup(m);
       if(p.viewMatrix)sendMatrix(p.viewMatrix,camera.matrixWorldInverse);
@@ -405,6 +407,25 @@ function createDevice(T,canvas){
   function compile(m){
     if(!programs.has(m)&&!gl.isContextLost())link(m);
   }
+  function needsUpload(tex){
+    return !!(tex?.image&&!tex.isRenderTargetTexture&&(!images.has(tex)||images.get(tex).version!==tex.version));
+  }
+  function uploadTexture(tex){
+    if(gl.isContextLost()||!needsUpload(tex))return false;
+    sample(tex,12);
+    return true;
+  }
+  function uploadGeometry(g){
+    if(gl.isContextLost()||!g||geometries.has(g))return false;
+    geometry(g);
+    return true;
+  }
+  function prepareTarget(rt){
+    if(gl.isContextLost()||!rt||targets.has(rt))return false;
+    targetBuffer(rt);
+    if(fbo!==null){gl.bindFramebuffer(gl.FRAMEBUFFER,fbo=null);}
+    return true;
+  }
   function dispose(){
     for(const cache of [geometries,programs,targets,images])for(const key of cache.keys())key.dispose();
     for(const handle of linking)gl.deleteProgram(handle);
@@ -412,7 +433,8 @@ function createDevice(T,canvas){
     for(const buffer of environment)gl.deleteBuffer(buffer);
     gl.deleteTexture(fallback);
   }
-  const api={domElement:canvas,setView,setRenderTarget,clear,discardDepth,copy,render,fullscreen,compile,dispose,reset,
+  const api={domElement:canvas,setView,setRenderTarget,clear,discardDepth,copy,render,fullscreen,compile,
+    needsUpload,uploadTexture,uploadGeometry,prepareTarget,dispose,reset,
     get frame(){return frame;},
     beginFrame,setSize(x,y){canvas.width=x;canvas.height=y;w=h=0;}};
   reset();

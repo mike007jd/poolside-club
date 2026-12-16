@@ -7,9 +7,9 @@ const S=require('./shaders.js');
 const {COUNT}=require('./ripples.js');
 const {FOREARM}=require('./arm.js');
 const {frustum,palmRange}=require('./visibility.js');
-const {R,landscape}=require('./expeditions.js');
+const {R,landscape,landscapeAsync}=require('./expeditions.js');
 const {cameraPitch,cameraYaw,wash}=require('./turn.js');
-const {SUN,roomBatch,orderByDepth,attribute}=require('./world.js');
+const {SUN,roomBatch,roomBatchAsync,orderByDepth,orderByDepthAsync,nextSlice,attribute}=require('./world.js');
 const {BAY}=require('./venues.js');
 const {views,layers}=require('./venue-maps.js');
 const presets=require('./hands.js');
@@ -132,6 +132,160 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
   const emptyGeom=new T.BufferGeometry();
   const add=(geo,material)=>{const obj=new T.Mesh(geo,material);scene.add(obj);return obj;};
   let venue=null,architecture=[],trimRoom=null,reef,solarNight=-1;
+  let staged=null,reefStaged=false,stageToken=0,stageTask=null;
+  const uploadQueue=[];
+  let uploadRaf=0;
+  function clearUploads(){
+    uploadQueue.length=0;
+    if(uploadRaf){
+      if(typeof cancelAnimationFrame==='function')cancelAnimationFrame(uploadRaf);
+      clearTimeout(uploadRaf);
+      uploadRaf=0;
+    }
+  }
+  function pumpUploads(){
+    uploadRaf=0;
+    if(disposed||!uploadQueue.length)return;
+    const start=performance.now();
+    let count=0;
+    while(uploadQueue.length){
+      const item=uploadQueue.shift();
+      if(item.ok&&!item.ok())continue;
+      if(item.kind==='tex'){if(renderer.uploadTexture(item.value))count++;}
+      else if(item.kind==='geo'){if(renderer.uploadGeometry(item.value))count++;}
+      if(count>=2||performance.now()-start>3.5)break;
+    }
+    if(uploadQueue.length)scheduleUpload();
+  }
+  function scheduleUpload(){
+    if(disposed||uploadRaf||!uploadQueue.length)return;
+    if(typeof requestAnimationFrame==='function'&&!(typeof document!=='undefined'&&document.hidden)){
+      uploadRaf=requestAnimationFrame(pumpUploads);
+    }else uploadRaf=setTimeout(pumpUploads,0);
+  }
+  function queueUpload(kind,value,ok){
+    if(disposed||!value)return;
+    uploadQueue.push({kind,value,ok});
+    scheduleUpload();
+  }
+  function queueTexture(tex){
+    if(tex&&renderer.needsUpload(tex))queueUpload('tex',tex);
+  }
+  function disposeStaged(){
+    if(staged){staged.geometry?.dispose();staged=null;}
+  }
+  function cancelStage(keep){
+    if(keep&&staged?.id===keep.id&&(!stageTask||stageTask.id===keep.id))return;
+    stageToken++;
+    stageTask=null;
+    if(!keep||staged?.id!==keep.id)disposeStaged();
+    if(!keep||keep.id!=='reef')reefStaged=false;
+    if(venue&&keep?.id===venue.id&&(venue.id==='baths'||venue.id==='aurora'||venue.id==='station'))solar.dispose();
+  }
+  function isReady(v){
+    if(!v)return false;
+    if(venue?.id===v.id)return true;
+    if(v.id==='reef')return !!reef&&reefStaged;
+    return staged?.id===v.id;
+  }
+  async function uploadVenueTextures(keys,cancelled){
+    let slice=performance.now(),count=0;
+    for(const key of keys){
+      const tex=textures[key];
+      if(!tex||!renderer.needsUpload(tex))continue;
+      const big=tex.image.width*tex.image.height>=512*512;
+      renderer.uploadTexture(tex);
+      count++;
+      if(big||count>=2||performance.now()-slice>3.5){
+        await nextSlice();
+        if(cancelled())return;
+        slice=performance.now();count=0;
+      }
+    }
+  }
+  async function stageVenue(v,texKeys=[],night=false){
+    if(disposed)return;
+    if(venue?.id===v.id){
+      await uploadVenueTextures(texKeys,()=>disposed);
+      return;
+    }
+    if(isReady(v)&&!stageTask){
+      await uploadVenueTextures(texKeys,()=>disposed);
+      return;
+    }
+    if(stageTask?.id===v.id)return stageTask.promise;
+    const token=++stageToken;
+    if(staged?.id!==v.id)disposeStaged();
+    if(v.id!=='reef')reefStaged=false;
+    const cancelled=()=>disposed||token!==stageToken;
+    const work=(async()=>{
+      prepareVenue(v);
+      if(v.id==='rain'){ensureRain();await nextSlice();if(cancelled())return;}
+      else if(v.id===BAY.id){
+        if(night)ensureLanterns();else ensureRegatta();
+        await nextSlice();if(cancelled())return;
+      }
+      let geometry=null,trim=null;
+      if(v.id!=='reef'){
+        if(v.index>=3){
+          geometry=await landscapeAsync(T,v,loadWorld(v),cancelled);
+          if(!geometry||cancelled()){geometry?.dispose();return;}
+          if(!v.loop){
+            trim=await orderByDepthAsync(T,geometry,null,null,cancelled);
+            if(!trim||cancelled()){geometry.dispose();return;}
+          }
+        }else{
+          const worldData=loadWorld(v);
+          if(!worldData||cancelled())return;
+          const batch=await roomBatchAsync(T,worldData,cancelled);
+          if(!batch||cancelled()){batch?.geometry?.dispose();return;}
+          geometry=batch.geometry;trim=batch.trim;
+        }
+        await nextSlice();
+        if(cancelled()){geometry.dispose();return;}
+        renderer.uploadGeometry(geometry);
+        await nextSlice();
+        if(cancelled()){geometry.dispose();return;}
+      }else if(reef){
+        let slice=performance.now();
+        for(const mesh of reef.layer.children){
+          renderer.uploadGeometry(mesh.geometry);
+          if(performance.now()-slice>4){
+            await nextSlice();
+            if(cancelled())return;
+            slice=performance.now();
+          }
+        }
+        await nextSlice();
+        if(cancelled())return;
+      }
+      await uploadVenueTextures(texKeys,cancelled);
+      if(cancelled()){geometry?.dispose();return;}
+      // Pre-allocate screen targets (when already sized before first paint) and solar FBO across frames.
+      if(W&&H){
+        let built=0;
+        for(const rt of [baseMap,mirrorMap,mainMap,soft,glow,haloA,halation]){
+          if(renderer.prepareTarget(rt)&&++built>=2){
+            built=0;
+            await nextSlice();
+            if(cancelled()){geometry?.dispose();return;}
+          }
+        }
+        if(built){await nextSlice();if(cancelled()){geometry?.dispose();return;}}
+      }
+      const sunlit=v.id!=='baths'&&v.id!=='aurora'&&v.id!=='station';
+      if(sunlit&&renderer.prepareTarget(solar)){
+        await nextSlice();
+        if(cancelled()){geometry?.dispose();return;}
+      }
+      if(v.id==='reef')reefStaged=true;
+      else staged={id:v.id,geometry,trim};
+    })();
+    const entry={id:v.id,promise:work};
+    stageTask=entry;
+    try{await work;}
+    finally{if(stageTask===entry)stageTask=null;}
+  }
   const reefMaterials=[];
   async function prepareReef(){
     if(reef||disposed)return;
@@ -146,6 +300,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     catch(e){releaseReef();throw e;}
   }
   function releaseReef(){
+    reefStaged=false;
     reef?.dispose();
     reef=null;
     releaseMaterials(reefMaterials);
@@ -166,13 +321,19 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     const sunlit=!s.baths&&!s.lake&&!s.station;
     unis.solar.value=sunlit?solar.texture:blank;
     if(!sunlit)solar.dispose();
-    if(s.reef){reef.bake(renderer,solar,camera);architecture=[];}
-    else if(venue.index>=3){
+    if(s.reef){disposeStaged();reef.bake(renderer,solar,camera);architecture=[];}
+    else if(staged?.id===venue.id){
+      architecture=[add(staged.geometry,active.surface)];
+      trimRoom=staged.trim;
+      staged=null;
+    }else if(venue.index>=3){
+      disposeStaged();
       const g=landscape(T,venue,loadWorld(venue));
       if(!s.lake)trimRoom=orderByDepth(T,g);
       architecture=[add(g,active.surface)];
     }
     else{
+      disposeStaged();
       const batch=roomBatch(T,loadWorld(venue));
       architecture=[add(batch.geometry,active.surface)];
       trimRoom=batch.trim;
@@ -205,7 +366,12 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     if(swimmers[id])return;
     // Every hand (art/scan.cjs) carries its own colour texture and a nail chart: only its material
     // compiles those inputs. The scene (including legs) keeps the original ones.
-    const skin=skinMat??=mat('#define HAND\n'+S.roomVert(true),S.roomFrag(true));
+    if(!skinMat){
+      skinMat=mat('#define HAND\n'+S.roomVert(true),S.roomFrag(true));
+    }
+    const skin=skinMat;
+    // Precompile first-swim materials so the first stroke never stalls on shader linking.
+    for(const m of [skin,occluder,sprayMat,glintsMat,swimmersMat,kickMat,post,radiance,blur,shadow])renderer.compile(m);
     const paint=colourMap(source.albedo,source.tone),tone=vec(...source.tone),tint=vec(...source.tint);
     const meshes=[],worn=[];
     const rig=require('./swimmer.js').makeSwimmer(T,(g,palette,side)=>{
@@ -235,6 +401,8 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
       arms.add(arm);meshes.push(arm);return arm;
     },source,true);
     swimmers[id]={rig,meshes,worn,paint};
+    for(const arm of meshes)queueUpload('geo',arm.geometry);
+    queueTexture(dermis);queueTexture(pores);
     dressWrists();
   }
   // Wrist models (art/gear.cjs): one geometry per hand type, fitted at build time; shared texture and material.
@@ -302,6 +470,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
       if(disposed||!paint.map){picture.close?.();return;}
       install(map,blob,picture);
       paint.map=map;flat.dispose();invalidate();
+      queueUpload('tex',map,()=>!disposed&&paint.map===map);
     },e=>console.warn(e));
     return paint;
   }
@@ -326,8 +495,13 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     arms.overrideMaterial=null;
   }
   const kickMat=mat(S.roomVert(false),S.roomFrag(false));
-  const legs=require('./kick.js').makeKick(T,g=>add(g,kickMat));
+  let legs=null;
+  function ensureLegs(){
+    if(!legs)legs=require('./kick.js').makeKick(T,g=>add(g,kickMat));
+    return legs;
+  }
   // Billboards have a spherical normal and a world-space trajectory.
+  let sprayMat;
   function waterEntry(){
     // Each particle owns one origin and velocity, shared by all four corners.
     const g=billboards(T,1);
@@ -335,7 +509,8 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     const born=new T.InstancedBufferAttribute(new Float32Array(COUNT*4),4);
     const vel=new T.InstancedBufferAttribute(new Float32Array(COUNT*4),4);
     g.setAttribute('origin',born);g.setAttribute('velocity',vel);
-    const obj=new T.Mesh(g,mat(S.sprayVert,S.sprayFrag,false));obj.frustumCulled=false;
+    sprayMat=mat(S.sprayVert,S.sprayFrag,false);
+    const obj=new T.Mesh(g,sprayMat);obj.frustumCulled=false;
     spray.add(obj);
     let pool,epoch,cursor,last;
     return field=>{
@@ -373,16 +548,29 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
       for(let y=bottom;y<=top;y++)dropZones[y+16]|=bit;
     }
   }
-  const glints=require('./gleam.js').makeGleam(T,mat);
-  const lanterns=require('./night.js').lanterns(T,mat);
-  const regatta=require('./regatta.js').regatta(T,mat,S.root);
-  // Start linking the opening bay while its images and mesh decode.
+  let glintsMat,swimmersMat;
+  const glints=require('./gleam.js').makeGleam(T,(...a)=>glintsMat=mat(...a));
+  let lanterns=null,regatta=null;
+  function ensureLanterns(){
+    if(!lanterns){
+      lanterns=require('./night.js').lanterns(T,mat);
+      for(const mesh of lanterns.layer.children)renderer.compile(mesh.material);
+    }
+    return lanterns;
+  }
+  function ensureRegatta(){
+    if(!regatta){
+      regatta=require('./regatta.js').regatta(T,mat,S.root);
+      for(const mesh of regatta.layer.children)renderer.compile(mesh.material);
+    }
+    return regatta;
+  }
+  const swimmersBelow=require('./companions.js').companions(T,(...a)=>swimmersMat=mat(...a));
+  // Start linking the opening bay and core swim programs while images and meshes decode.
   if(bay){
     prepareVenue(BAY);
-    for(const m of [post,radiance,blur,shadow,kickMat])renderer.compile(m);
-    for(const mesh of (bay.night?lanterns:regatta).layer.children)renderer.compile(mesh.material);
+    for(const m of [post,radiance,blur,shadow,occluder,sprayMat,glintsMat,swimmersMat,kickMat])renderer.compile(m);
   }
-  const swimmersBelow=require('./companions.js').companions(T,mat);
   let glinting=false,following=false;
   // One screen-aligned stroke per falling drop. The shader uses the same
   // world-space cell and phase as its impact ring on the surface.
@@ -400,7 +588,26 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     const mesh=new T.Mesh(geometry,drops);mesh.frustumCulled=false;
     spray.add(mesh);return mesh;
   }
-  const rain=shower();
+  let rain=null;
+  function ensureRain(){
+    if(!rain){
+      rain=shower();
+      renderer.compile(rain.material);
+    }
+    return rain;
+  }
+  async function warmSwimmer(){
+    if(disposed)return;
+    for(const m of [occluder,sprayMat,glintsMat,swimmersMat,kickMat,post,radiance,blur,shadow])renderer.compile(m);
+    if(skinMat)renderer.compile(skinMat);
+    queueTexture(dermis);queueTexture(pores);
+    if(!legs){
+      await nextSlice();
+      if(disposed)return;
+      ensureLegs();
+    }
+    if(renderer.prepareTarget(contact))await nextSlice();
+  }
   let W=0,H=0,baseFov=84,arrival=1;
   function focalLength(burst,zoom=1){
     const gallery=2*Math.atan(18/GALLERY_CAMERA[venue?.id||BAY.id].span/camera.aspect)*180/Math.PI;
@@ -450,7 +657,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     renderer.fullscreen(state.reef?reef.sky:active.sky);
     if(state.reef)renderer.render(reef.animals,camera);
     if(following&&(!refl||camera.position.y>=0))renderer.render(swimmersBelow.layer,camera);
-    if(venue.id===BAY.id)renderer.render(unis.night.value?lanterns.layer:regatta.layer,camera);
+    if(venue.id===BAY.id)renderer.render((unis.night.value?ensureLanterns():ensureRegatta()).layer,camera);
     if(glinting)renderer.render(glints.layer,camera);
     renderer.discardDepth();
   }
@@ -494,7 +701,8 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     }
     unis.stillness.value=s.stillness;
     unis.veil.value=wash(s);
-    rain.visible=s.rain&&s.y>.018;
+    if(rain)rain.visible=s.rain&&s.y>.018;
+    else if(s.rain&&s.y>.018)ensureRain().visible=true;
     // Settle from the gallery camera into the actual swimmer's eyes. Input
     // can interrupt the approach and propels the body on the same frame.
     const u=gallery?0:Math.max(0,Math.min(1,(s.age-.32)/1.91));
@@ -516,7 +724,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     const hasSpray=droplets(field);
     glinting=glints.update(s);
     following=(s.club.ledger.fish===2||!!textures.koi.asset)&&swimmersBelow.update(s,unis);
-    legs(s);
+    if(legs||s.turn>.013&&s.turn<2.19&&!s.entry?.open)ensureLegs()(s);
     // The chosen hand is fetched on demand; until its mesh arrives there is nothing to pose.
     arms.visible=arrival<.72&&s.photo?.hands!==false&&!!swimmers[handId];
     if(arms.visible){
@@ -530,7 +738,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
       backdrop=gallery?s.time:-1;
     }else renderer.setView(data,unis,camera);
     quad(active.water,mainMap);
-    if(hasSpray||rain.visible){
+    if(hasSpray||rain?.visible){
       // The first blur target is a temporary refraction buffer until bloom.
       if(hasSpray)renderer.copy(mainMap,soft);
       renderer.setRenderTarget(mainMap);renderer.render(spray,camera);
@@ -547,9 +755,10 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
   }
   // Release bindings for the lost context. Keep compressed sources and mesh data.
   function releaseGPU(){
+    stageToken++;stageTask=null;reefStaged=false;disposeStaged();clearUploads();
     for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...pictures(),emptyGeom,...mats,blank,...Object.values(gears).flatMap(g=>Object.values(g.shapes))])x.dispose();
     for(const layer of [scene,arms,spray])layer.traverse(obj=>{if(obj.geometry)obj.geometry.dispose();});
-    reef?.dispose();glints.dispose();swimmersBelow.dispose();lanterns.dispose();regatta.dispose();
+    reef?.dispose();glints.dispose();swimmersBelow.dispose();lanterns?.dispose();regatta?.dispose();
   }
   function destroy(){
     disposed=true;
@@ -561,6 +770,6 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
     const frame=()=>{invalidate();draw(s);return renderer.domElement;};
     return mark&&s.photo&&s.reef&&reef?reef.portrait(s,frame,mark):frame();
   }
-  return {resize,draw,capture,lens:data.lens,prepareVenue,prepareReef,releaseReef,prepareSwimmer,prepareGear,releaseGear,setHand,setNail,setWear,invalidate,releaseGPU,restore,destroy};
+  return {resize,draw,capture,lens:data.lens,prepareVenue,stageVenue,cancelStage,isReady,queueTexture,warmSwimmer,prepareReef,releaseReef,prepareSwimmer,prepareGear,releaseGear,setHand,setNail,setWear,invalidate,releaseGPU,restore,destroy};
 }
 module.exports={makeRenderer};

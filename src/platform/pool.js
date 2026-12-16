@@ -76,7 +76,7 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
       return;
     }
     const id=!fullSize&&LOW.includes(key)?'low_'+key:key;
-    const [data,{unpack,makeWorld}]=await Promise.all([source(key,id),start()]);
+    const [data,{unpack,makeWorld,makeWorldAsync,nextSlice}]=await Promise.all([source(key,id),start()]);
     pending.delete(id);
     if(closed)return;
     if(MAPS.has(key)){
@@ -84,6 +84,9 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
       if(closed){image.close?.();return;}
       installImage(texture,data,image);
       if(id===key)drafts.delete(key);else drafts.add(key);
+      if(painted&&(key==='dermis'||key==='pores'||key==='mineral'||key==='koi'||(room&&scenery(room).includes(key)))){
+        render.queueTexture?.(texture);
+      }
     }else if(key==='ridges')worlds.aurora=data;
     else{
       const unpacked=await unpack(data);
@@ -92,9 +95,15 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
         render.prepareGear(key.slice(5),unpacked);
         checkGear=true;
       }else if(HANDS[key]){
+        if(!preview&&nextSlice)await nextSlice();
+        if(closed)return;
         render.prepareSwimmer(unpacked,HANDS[key]);
         if(HANDS[key]===hand())render.setHand(hand());
-      }else worlds[key]=makeWorld(unpacked,VENUES.find(v=>v.id===key));
+      }else{
+        const venue=VENUES.find(v=>v.id===key);
+        worlds[key]=makeWorldAsync?await makeWorldAsync(unpacked,venue,()=>closed):makeWorld(unpacked,venue);
+        if(closed||!worlds[key])return;
+      }
     }
     loaded.add(key);
     if(SCENERY.has(key))checkScenery=true;
@@ -142,12 +151,20 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
     candidate=id;
     if(painted)dress();
   }
+  const venueMaps=v=>scenery(v).filter(k=>MAPS.has(k));
+  const isNight=v=>v.id==='sunset'?!!club.ledger.night:v.id==='reef'?!!club.ledger.tide:false;
+  function stage(v){
+    if(closed||preview||!render?.stageVenue)return;
+    if(!painted&&pendingSize){render.resize(...pendingSize);pendingSize=null;}
+    return render.stageVenue(v,venueMaps(v),isNight(v));
+  }
   function prepare(v,swim,entering=false){
     if(nextFit)checkGear=true;
     nextFit=swim?.slot?swim:null;
     if(nextFit)return prepareKeys(skin(nextFit));
     if(!swim&&target!==v){
       target=v;
+      render?.cancelStage?.(v);
       render?.prepareVenue(v);
     }
     if(swim)dress();
@@ -160,6 +177,10 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
         if(!closed&&target===v)return prepareKeys(keys);
       }).catch(warn);
     }
+    if(!swim){
+      if(work)return work.then(()=>{if(!closed&&target===v)return stage(v);});
+      if(room!==v&&!preview&&render?.stageVenue)return stage(v);
+    }
     return work;
   }
   function cancelPrepare(current){
@@ -167,6 +188,7 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
     // including a new request for the same room or wrist before that draw.
     if(target&&target!==current){
       target=current;
+      render?.cancelStage?.(current);
       render?.prepareVenue(current);
       checkScenery=true;
     }
@@ -208,6 +230,8 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
     await prepareKeys(skin());
     if(closed)return;
     if(!fullSize)performance.mark('pool:swimmer');
+    await render?.warmSwimmer?.();
+    if(closed)return;
     fullSize=true;
     const mineral=prepareKeys(['mineral']);
     await Promise.all([...LOW.map(k=>refine(k).catch(warn)),...(mineral?[mineral.catch(warn)]:[])]);
@@ -217,6 +241,10 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
     if(!render||closed)return false;
     if(room!==s.venue){
       if(!scenery(s.venue).every(key=>loaded.has(key)))return false;
+      if(!preview&&render.isReady&&!render.isReady(s.venue)){
+        if(target===s.venue)stage(s.venue)?.catch(warn);
+        return false;
+      }
       room=s.venue;checkScenery=true;
     }
     dress(s.fitting);
@@ -243,7 +271,9 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
     get renderer(){return render;},
     async poster(report){return (await start()).poster(window,report);},
     async open(v){
+      target=v;
       await prepareKeys(preview?[...scenery(v),...skin(),'mineral','koi']:scenery(v));
+      if(!closed&&!preview&&target===v)await stage(v);
     }};
 }
 module.exports={createPool};

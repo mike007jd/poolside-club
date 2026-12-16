@@ -54,8 +54,8 @@ function fauna(T,mat,shaders,compile){
   }
   const layer=new T.Scene();
   const random=sequence(2854);
-  // The opening view has a turtle and gulls. Leave the jellyfish until sighted.
-  compile(solid);compile(flockMaterial(false));
+  // Precompile animal shaders (including jellyfish and night plankton) during island build.
+  compile(solid);compile(flockMaterial(false));compile(flockMaterial(true));
   const models={turtle:forms.turtle(T),dolphin:forms.cetacean(T,false),ray:forms.manta(T),
     jelly:forms.jellyfish(T),whale:forms.cetacean(T,true),school:forms.yellowtail(T)};
   const geos=new Set(Object.values(models));
@@ -90,15 +90,14 @@ function fauna(T,mat,shaders,compile){
   gull.computeBoundingSphere();gull.boundingSphere.radius*=1.4;
   batch(birds);
   const leap={},wake={};
-  let sparks;
+  const sparks=require('./tide.js').plankton(T,mat);
+  sparks.mesh.visible=false;
+  layer.add(sparks.mesh);geos.add(sparks.mesh.geometry);
+  compile(sparks.mesh.material);
   function update(s,uniforms){
     if(uniforms.night.value){
-      if(!sparks){
-        sparks=require('./tide.js').plankton(T,mat);
-        layer.add(sparks.mesh);geos.add(sparks.mesh.geometry);
-      }
       sparks.mesh.visible=true;sparks.update(s);
-    }else if(sparks)sparks.mesh.visible=false;
+    }else sparks.mesh.visible=false;
     const t=s.time,theta=s.advance/R;
     for(const bird of birds){
       const {cx,cz,height,phase,radius,rate}=bird.userData;

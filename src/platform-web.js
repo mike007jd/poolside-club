@@ -21,6 +21,7 @@ const {createPhotos}=require('./platform/photos.js');
 const {vibrate,canVibrate,createPlayer}=require('./platform/tap.js');
 
 const {audioBank}=require('./platform/sound.js');
+const {lazyContext}=require('./platform/audio-context.js');
 
 async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemplate,world,panels,UI,early,report=false}={}){
   const welcome=document.getElementById('launch'),screen=document.createElement('canvas');
@@ -36,8 +37,8 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const ads=createAds({win:window,event:analytics.event,
     blocked:()=>off||lost||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
-  const sound=audioBank(assets,window,early?.context),device=deviceStore(window,playtest);
-  const club=createClub({defaultScale:defaultScale(window.navigator),openedAt:early?.openedAt,load:device.load,save:device.save,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
+  const sound=audioBank(assets,window,early?.context||lazyContext(window)),device=deviceStore(window,playtest);
+  const club=createClub({defaultScale:defaultScale(window.navigator),openedAt:early?.openedAt,load:device.load,save:device.save,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
   const archive=preview||playtest?null:createArchive(window.tap,device);
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
   const game=createStage(sound,club);
@@ -119,13 +120,29 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
       library();
     },e=>{warming=false;if(!off)console.warn(e);});
   }
+  let revealRaf=0,revealTimer=0;
+  function finishReveal(){
+    revealRaf=0;
+    welcome.remove();
+    if(off)return;
+    revealTimer=setTimeout(()=>{
+      revealTimer=0;
+      if(off)return;
+      warm();
+      if(game.s.ambient)sound.warmStart();
+    },0);
+  }
   function paint(){
     if(lost||hidden()||app.coversPool&&(revealed||!club.hand))return;
     if(!render.draw(game.s))return;
     if(!revealed){
-      revealed=true;screen.style.opacity='';welcome.remove();
-      milestone('world');warm();
-      if(game.s.ambient)sound.warmStart();
+      revealed=true;screen.style.opacity='';
+      milestone('world');
+      if(preview){welcome.remove();warm();if(game.s.ambient)sound.warmStart();}
+      else{
+        welcome.style.opacity='0';welcome.style.pointerEvents='none';
+        revealRaf=window.requestAnimationFrame(finishReveal);
+      }
     }
     if(!entered&&game.s.stage==='swim'){
       entered=true;milestone('swim');warm();
@@ -285,8 +302,8 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   function armStall(){if(lost&&!lostStalled&&!off&&!hidden()&&!stall)stall=setTimeout(stalled,8000);}
   function destroy(){
     if(off)return;off=true;ads.cancel();player.dismiss();photos?.dispose();
-    clearStall();clearTimeout(restoreTimer);clearTimeout(adWait);
-    window.cancelAnimationFrame(raf);for(const f of listeners)f();
+    clearStall();clearTimeout(restoreTimer);clearTimeout(adWait);clearTimeout(revealTimer);
+    window.cancelAnimationFrame(raf);window.cancelAnimationFrame(revealRaf);for(const f of listeners)f();
     observeOffers?.dispose();analytics.flush();analytics.close();
     game.cancel();club.flush();assets.close();sound.dispose();render.destroy();
     root.remove();probe.remove();screen.remove();welcome.remove();
