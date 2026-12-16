@@ -1,7 +1,7 @@
 'use strict';
 const {createPool}=require('./platform/pool.js');
 const {bufferSize}=require('./resolution.js');
-const {createBudget,isMobile}=require('./platform/quality.js');
+const {createBudget,defaultScale}=require('./platform/quality.js');
 const {createSwimKeys}=require('./platform/swim-keys.js');
 const {keyboardDefault,readCapsule}=require('./platform/environment.js');
 const {createStage}=require('./stage.js');
@@ -37,7 +37,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     blocked:()=>off||lost||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets,window,early?.context),device=deviceStore(window,playtest);
-  const club=createClub({defaultScale:isMobile(window.navigator)?70:100,openedAt:early?.openedAt,load:device.load,save:device.save,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
+  const club=createClub({defaultScale:defaultScale(window.navigator),openedAt:early?.openedAt,load:device.load,save:device.save,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
   const archive=preview||playtest?null:createArchive(window.tap,device);
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
   const game=createStage(sound,club);
