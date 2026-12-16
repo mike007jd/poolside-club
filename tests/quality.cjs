@@ -100,16 +100,12 @@ function mobileBudget(){
   run(20,10);assert.equal(changes.length,4);assert.equal(hints,1);
 }
 function preferences(){
-  const {defaultScale}=require('../src/platform/quality.js');
   const {bufferSize}=require('../src/resolution.js');
-  assert.equal(defaultScale({platform:'MacIntel',maxTouchPoints:5}),85);
-  assert.equal(defaultScale({platform:'MacIntel',maxTouchPoints:0}),100);
-  const phone={defaultScale:defaultScale({userAgent:'iPhone'})};
-  assert.equal(createClub(phone).ledger.scale,85);
-  const saved=scale=>createClub({...phone,load:()=>({v:VERSION,settings:{scale}})}).ledger.scale;
-  assert.equal(saved(undefined),85);assert.equal(saved(130),85);
+  // Phones render at full scale unless the save already holds a scale.
+  assert.equal(createClub({}).ledger.scale,100);
+  const saved=scale=>createClub({load:()=>({v:VERSION,settings:{scale}})}).ledger.scale;
+  assert.equal(saved(undefined),100);assert.equal(saved(130),100);
   for(const scale of [60,70,80,85,90,100])assert.equal(saved(scale),scale);
-  assert.deepEqual(bufferSize(932,366,2.6,1024*576,phone.defaultScale),[1042,409]);
   assert.deepEqual(bufferSize(932,366,2.6,1024*576,70),[858,337]);
   assert.deepEqual(bufferSize(932,366,2.6,1024*576),[1226,481]);
   assert.deepEqual(bufferSize(800,400,1,1920*1080,70),[560,280]);

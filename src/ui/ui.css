@@ -31,8 +31,8 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
   --cap-w:88px;--cap-h:34px;--cap-t:16px;--cap-right:calc(var(--sr) + 16px);
   --capx:calc(var(--cap-right) + var(--cap-w));--capy:calc(var(--cap-t) + var(--cap-h));
   position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;
-  font:600 1.3rem/1.25 var(--font);color:var(--tx);
-  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;
+  font:600 1.3rem/1.25 var(--font);font:600 max(1.3rem,12px)/1.25 var(--font);color:var(--tx);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;
   touch-action:manipulation;pointer-events:none;
 }
 @supports (width:max(1px,2px)){
@@ -154,8 +154,8 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
 
 /* —— 红点 / 数字角标 / 文字角标：提醒一律用红，强调色留给操作 —— */
 .dot{position:absolute;top:-.3rem;right:-.3rem;min-width:.9rem;height:.9rem;border-radius:.9rem;background:var(--red);z-index:2}
-.dot-n{min-width:1.7rem;height:1.7rem;top:-.6rem;right:-.8rem;padding:0 .4rem;display:flex;align-items:center;justify-content:center;font:700 1.15rem/1 var(--num);font-style:normal;color:#fff}
-.flag{position:absolute;top:-.6rem;right:-.8rem;padding:.2rem .45rem .22rem;border-radius:.3rem;background:var(--red);font:700 1.1rem/1 var(--font);font-style:normal;color:#fff;white-space:nowrap;z-index:2}
+.dot-n{min-width:1.7rem;height:1.7rem;top:-.6rem;right:-.8rem;padding:0 .4rem;display:flex;align-items:center;justify-content:center;font:700 1.15rem/1 var(--num);font:700 max(1.15rem,11px)/1 var(--num);font-style:normal;color:#fff}
+.flag{position:absolute;top:-.6rem;right:-.8rem;padding:.2rem .45rem .22rem;border-radius:.3rem;background:var(--red);font:700 1.1rem/1 var(--font);font:700 max(1.1rem,11px)/1 var(--font);font-style:normal;color:#fff;white-space:nowrap;z-index:2}
 
 /* —— 货币：一枚薄的深色小胶囊，实物图标 + 数字 + 加号 —— */
 .pill{position:relative;display:inline-flex;align-items:center;height:4.4rem;padding:0;flex:none}
@@ -164,7 +164,7 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
 .pill-in{display:flex;align-items:center;gap:.5rem;height:3rem;padding:0 .5rem 0 .6rem;border-radius:1.5rem;background:var(--plate)}
 .pill .ic-main{font-size:2.1rem}
 .pill-v{font-size:1.6rem;line-height:1;color:#fff;white-space:nowrap;padding-right:.3rem}
-.pill-add{display:flex;align-items:center;justify-content:center;width:2rem;height:2rem;margin-left:-.1rem;border-radius:50%;background:rgba(255,255,255,.18);font-size:1.1rem;color:#fff}
+.pill-add{display:flex;align-items:center;justify-content:center;width:2rem;height:2rem;margin-left:-.1rem;border-radius:50%;background:rgba(255,255,255,.18);font-size:1.1rem;font-size:max(1.1rem,11px);color:#fff}
 .pill-sm .pill-in{height:2.8rem}
 .pill-sm .ic-main{font-size:1.9rem}
 .pill-sm .pill-v{font-size:1.5rem}
@@ -181,10 +181,10 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
 .r4{--rc:#b07cff;--rg:rgba(176,124,255,.24)}
 .r5{--rc:rgb(var(--r5-rgb));--rg:rgba(var(--r5-rgb),.26)}
 .rgem{display:inline-block;width:.62em;height:.62em;margin:0 .2em;flex:none;border-radius:.1em;background:var(--rc);transform:rotate(45deg)}
-.rtag{display:inline-flex;align-items:center;gap:.3rem;flex:none;font:700 1.15rem/1 var(--font);color:var(--rc);white-space:nowrap}
+.rtag{display:inline-flex;align-items:center;gap:.3rem;flex:none;font:700 1.15rem/1 var(--font);font:700 max(1.15rem,11px)/1 var(--font);color:var(--rc);white-space:nowrap}
 
 /* —— 一行内的奖励：图标 + 数字 —— */
-.gain{display:inline-flex;align-items:center;gap:.25rem;font-size:1.35rem;line-height:1;white-space:nowrap}
+.gain{display:inline-flex;align-items:center;gap:.25rem;font-size:1.35rem;font-size:max(1.35rem,12px);line-height:1;white-space:nowrap}
 .gain .ic{font-size:1.4em}
 
 /* —— 整屏面板：一整面深色，页眉只有关闭、钱包和居中的标题，右上角空着给宿主胶囊 —— */
@@ -208,14 +208,14 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
 
 /* 竖向页签：文字为主，选中的一格亮起来，左边一道白线 */
 .vtabs{display:flex;flex-direction:column;gap:.6rem;flex:none;width:8.4rem}
-.vtab{position:relative;display:flex;align-items:center;gap:.5rem;height:4.4rem;padding:0 .6rem 0 1rem;border-radius:.5rem;font:700 1.35rem/1 var(--font);color:var(--tx2);white-space:nowrap}
+.vtab{position:relative;display:flex;align-items:center;gap:.5rem;height:4.4rem;padding:0 .6rem 0 1rem;border-radius:.5rem;font:700 1.35rem/1 var(--font);font:700 max(1.35rem,12px)/1 var(--font);color:var(--tx2);white-space:nowrap}
 .vtab .ic{font-size:2.1rem}
 .vtab.on{background:var(--face2);color:#fff;box-shadow:inset .25rem 0 0 #fff}
 .vtab:not(.on) .ic-b{opacity:.7}
 .vtab .dot{position:static;margin-left:auto}
 /* 横向页签：分段 */
 .htabs{display:inline-flex;gap:.2rem;flex:none;padding:.25rem;border-radius:.6rem;background:var(--face)}
-.htab{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;height:3rem;min-width:5.6rem;padding:0 1rem;border-radius:.4rem;font:700 1.35rem/1 var(--font);color:var(--tx2);white-space:nowrap}
+.htab{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;height:3rem;min-width:5.6rem;padding:0 1rem;border-radius:.4rem;font:700 1.35rem/1 var(--font);font:700 max(1.35rem,12px)/1 var(--font);color:var(--tx2);white-space:nowrap}
 .htab .dot{position:static}
 .htab::after{content:"";position:absolute;left:0;right:0;top:-.95rem;bottom:-.95rem}
 .htab.on{background:#fff;color:var(--ink)}
@@ -223,7 +223,7 @@ html{font-size:2.7778vh;font-size:min(2.7778vh,1.5625vw);
 
 /* —— 飘字 / 提示条 —— */
 .toasts{position:absolute;left:0;right:0;top:6rem;display:flex;flex-direction:column;align-items:center;gap:.8rem;pointer-events:none;z-index:50}
-.toast{display:inline-flex;align-items:center;gap:.5rem;max-width:70%;padding:.75rem 1.4rem .8rem;border-radius:.5rem;background:rgba(var(--bg-rgb),.86);font:600 1.35rem/1.2 var(--font);color:#fff;animation:pc-toast 2.4s ease-in-out both}
+.toast{display:inline-flex;align-items:center;gap:.5rem;max-width:70%;padding:.75rem 1.4rem .8rem;border-radius:.5rem;background:rgba(var(--bg-rgb),.86);font:600 1.35rem/1.2 var(--font);font:600 max(1.35rem,12px)/1.2 var(--font);color:#fff;animation:pc-toast 2.4s ease-in-out both}
 .toast .ic{font-size:1.7rem}
 .toast-good{box-shadow:inset .25rem 0 0 var(--acc)}
 .toast-good .ic{color:var(--acc)}

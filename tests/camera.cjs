@@ -45,10 +45,36 @@ module.exports=async function verifyCamera(visit){
   t.press('pause');t.press('camera');
   assert.equal(t.view.panel,'camera');
   const at=t.s.time;
-  t.app.pointer('down',.3,.2,1);t.app.pointer('move',.5,.6,1);t.app.pointer('up',.5,.6,1);
+  // The viewfinder looks the way the finger goes, as render.js builds the camera from the frame.
+  const T=require('../tools/bundle.cjs').three();
+  const look=()=>new T.Vector3(0,0,-1).applyEuler(new T.Euler(t.s.photo.pitch,-t.s.photo.yaw,0,'YXZ'));
+  const drag=(points,id=1)=>{
+    t.app.pointer('down',...points[0],id);
+    for(const p of points.slice(1))t.app.pointer('move',...p,id);
+    t.app.pointer('up',...points.at(-1),id);
+  };
+  drag([[.3,.6],[.5,.6]]);
+  assert(look().x>.1&&Math.abs(look().y)<1e-9,'right swipe turns right');
+  t.press('reset');drag([[.5,.6],[.5,.3]]);
+  assert(look().y>.1&&Math.abs(look().x)<1e-9,'up swipe looks up');
+  // Equal drags in screen pixels turn equal angles on both axes, here on a 2:1 screen.
+  view.lens={x:2,y:1};
+  t.press('reset');drag([[.5,.5],[.6,.5]]);const across=t.s.photo.yaw;
+  t.press('reset');drag([[.5,.5],[.5,.3]]);
+  assert(Math.abs(across-t.s.photo.pitch)<1e-9&&across>0);
+  delete view.lens;
+  // A second finger neither steers nor doubles the turn of the first.
+  t.press('reset');drag([[.3,.5],[.5,.4]]);const one={...t.s.photo};
+  t.press('reset');
+  t.app.pointer('down',.3,.5,1);t.app.pointer('down',.7,.5,2);
+  t.app.pointer('move',.5,.4,1);t.app.pointer('move',.9,.4,2);
+  t.app.pointer('up',.9,.4,2);t.app.pointer('move',.5,.4,1);t.app.pointer('up',.5,.4,1);
+  assert(Math.abs(t.s.photo.yaw-one.yaw)<1e-9&&Math.abs(t.s.photo.pitch-one.pitch)<1e-9);
+  t.app.pointer('down',.2,.5,2);t.app.pointer('move',.8,.5,2);t.app.pointer('up',.8,.5,2);
+  assert(Math.abs(t.s.photo.yaw-one.yaw-.6*16/9*1.43)<1e-9,'the next first finger steers');
   t.press('hands');t.press('zoom','2');t.advance(120);
   assert.equal(t.s.time,at);
-  assert(t.s.photo.yaw<0&&t.s.photo.pitch>0&&!t.s.photo.hands&&t.s.photo.zoom===2);
+  assert(t.s.photo.yaw>0&&t.s.photo.pitch>0&&!t.s.photo.hands&&t.s.photo.zoom===2);
   t.press('snap');t.press('snap');assert.equal(shots,1);
   ready(new Blob(['image']));await new Promise(resolve=>setImmediate(resolve));
   t.press('photos');t.press('print',album.list()[0].id);t.press('clean');

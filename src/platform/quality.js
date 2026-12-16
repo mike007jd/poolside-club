@@ -15,7 +15,6 @@ function isMobile(device={}){
   return device.userAgentData?.mobile||/Android|iPhone|iPad|iPod/.test(device.userAgent)||
     (device.maxTouchPoints>1&&/^(MacIntel|iPhone|iPad|iPod)$/.test(device.platform));
 }
-const defaultScale=device=>isMobile(device)?85:100;
 function createBudget(mode,fps,device={}){
   const mobile=isMobile(device);
   // Handheld HD still renders more pixels than auto. Keep the cap fixed
@@ -69,4 +68,4 @@ function createBudget(mode,fps,device={}){
     get limit(){return mode==='auto'?auto:mode==='eco'?LOW:high;},
     ratio:dpr=>Math.min(2.6,Math.max(mode==='high'?2:1.15,dpr||1))};
 }
-module.exports={SCALES,validScale,defaultScale,QUALITIES,validQuality,validFps,createBudget};
+module.exports={SCALES,validScale,QUALITIES,validQuality,validFps,createBudget};

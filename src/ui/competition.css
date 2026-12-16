@@ -13,7 +13,7 @@
 .evt-image{position:relative;align-self:stretch;width:26%;flex:none;background:center/cover}
 .evt-tab{display:flex;flex-direction:column;flex:1;align-items:flex-start;gap:.65rem;white-space:nowrap}
 .evt-tab b{font:750 1.55rem/1.3 var(--font)}
-.evt-tab small{display:flex;align-items:center;gap:.4rem;color:var(--tx2);font-size:1.15rem}
+.evt-tab small{display:flex;align-items:center;gap:.4rem;color:var(--tx2);font-size:1.15rem;font-size:max(1.15rem,11px)}
 .swim-event>.ic{opacity:.45}
 .swim-event.on>.ic{opacity:1}
 .evt-hero,.finish-scene,.report-image,.kempty{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;
@@ -23,7 +23,7 @@
 .evt-kicker>span{display:inline-flex;align-items:center;gap:.4rem}
 .evt-title{font-size:3rem;line-height:1.08;letter-spacing:.08rem}
 .evt-rule{font-size:1.42rem}
-.evt-goals{display:flex;align-items:center;width:100%;font-size:1.25rem;gap:.8rem}
+.evt-goals{display:flex;align-items:center;width:100%;font-size:1.25rem;font-size:max(1.25rem,12px);gap:.8rem}
 .race-goal,.evt-week span{display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap}
 .race-goal{flex:1;min-width:0;position:relative;justify-content:center;color:white;text-shadow:var(--ts);height:4.25rem;font:inherit;font-weight:700;isolation:isolate}
 .race-goal:before{content:"";position:absolute;inset:.26rem 0;z-index:-1;background:var(--face2);border-radius:.48rem}
@@ -35,15 +35,15 @@
 .evt-actions,.finish-actions,.kr-actions,.report-acts{display:flex;align-items:center;justify-content:center;gap:1rem;width:100%;text-shadow:none}
 .evt-actions{margin-top:.18rem}
 .evt-week,.finish-actions{grid-column:1/-1}
-.evt-week{display:flex;gap:2.2rem;padding:0 .34rem;align-items:center;color:var(--tx2);font-size:1.25rem;border-top:.1rem solid var(--line)}
+.evt-week{display:flex;gap:2.2rem;padding:0 .34rem;align-items:center;color:var(--tx2);font-size:1.25rem;font-size:max(1.25rem,12px);border-top:.1rem solid var(--line)}
 .evt-week b,.evt-week .won{color:#fff}
 .evt-week>span:last-child{margin-left:auto}
 .finish-sheet{grid-template-columns:1.1fr 1fr;gap:1.5rem 2rem;max-width:68rem}
 .finish-scene{padding:2.2rem;gap:1.2rem}
 .finish-medal,.finish-gain{display:flex;align-items:center;gap:.6rem}
 .finish-medal{font-size:2rem;font-weight:800}
-.finish-medal small{margin-left:.6rem;font-size:1.3rem;color:var(--txs);white-space:nowrap}
-.finish-tip{font-size:1.25rem;line-height:1.25;color:var(--txs)}
+.finish-medal small{margin-left:.6rem;font-size:1.3rem;font-size:max(1.3rem,12px);color:var(--txs);white-space:nowrap}
+.finish-tip{font-size:1.25rem;font-size:max(1.25rem,12px);line-height:1.25;color:var(--txs)}
 .finish-medal .ic{font-size:3rem}
 .finish-time,.report-value{line-height:1;font-size:6rem;font-weight:850;letter-spacing:-.1rem}
 .finish-time small,.report-value small{margin-left:.8rem;font:700 2rem/1 var(--font);letter-spacing:0}
@@ -53,8 +53,8 @@
 .finish-week:only-child{grid-column:1/-1;align-items:flex-start}
 .finish-metrics>div{display:flex;flex-direction:column;gap:.4rem}
 .finish-metrics b{font-size:2.15rem;line-height:1.15}
-.finish-metrics small{font-size:1.25rem;color:var(--tx2)}
-.finish-gain{gap:1rem;flex-wrap:wrap;padding-top:1.4rem;border-top:.1rem solid var(--line);color:var(--tx2);font-size:1.15rem}
+.finish-metrics small{font-size:1.25rem;font-size:max(1.25rem,12px);color:var(--tx2)}
+.finish-gain{gap:1rem;flex-wrap:wrap;padding-top:1.4rem;border-top:.1rem solid var(--line);color:var(--tx2);font-size:1.15rem;font-size:max(1.15rem,11px)}
 .finish-gain .gain{font-size:1.65rem;color:#fff}
 .finish-gain.refill{gap:.74rem}
 .finish-gain.refill .gain{font-size:1.5rem}
@@ -66,7 +66,7 @@
 .report-acts .btn{width:100%}
 .report-top,.report-bottom{display:flex;gap:.7rem;align-items:center;width:100%;font-size:1.45rem}
 .report-top{margin-bottom:auto}
-.report-sub{display:block;font-size:1.22rem}
+.report-sub{display:block;font-size:1.22rem;font-size:max(1.22rem,11px)}
 .report-top b{font-size:2.1rem;letter-spacing:.3rem}
 .report-top span,.report-bottom span{margin-left:auto}
 .report-title{font-size:2rem}
@@ -74,12 +74,12 @@
 .report-bottom b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 @media(max-aspect-ratio:19/10){
   .pc .race-link{min-width:7rem;font-size:1.5rem}
-  .pc .evt-goals{gap:.85rem;font-size:1.15rem}
+  .pc .evt-goals{gap:.85rem;font-size:1.15rem;font-size:max(1.15rem,11px)}
   .pc .evt-week{gap:1.25rem}
   .evt-hero{padding:1.25rem 1.4rem;gap:.88rem}
-  .evt-tab b{font-size:1.35rem}
+  .evt-tab b{font-size:1.35rem;font-size:max(1.35rem,12px)}
   .evt-image{width:22%}
-  .evt-tab small{font-size:1.1rem}
+  .evt-tab small{font-size:1.1rem;font-size:max(1.1rem,11px)}
   .swim-event{gap:.65rem}
   .evt-title{font-size:2.75rem}
   .finish-time,.report-value{font-size:5rem}
@@ -91,26 +91,26 @@
   .evt-rule{font-size:1.36rem}
 }
 @container (max-height:22.8rem){
-  .evt-kicker{font-size:1.32rem}
+  .evt-kicker{font-size:1.32rem;font-size:max(1.32rem,12px)}
   .evt-title{font-size:2.65rem}
-  .evt-rule{font-size:1.34rem}
+  .evt-rule{font-size:1.34rem;font-size:max(1.34rem,12px)}
   .race-goal{height:4rem}
 }
 
 /* 同场挑战只显示追光或计时读数。手势提示不接管触摸。 */
 .racing{text-shadow:var(--ts)}
-.race-clock,.race-speed,.race-read{display:flex;flex-direction:column;gap:.6rem;font-size:1.25rem;white-space:nowrap}
+.race-clock,.race-speed,.race-read{display:flex;flex-direction:column;gap:.6rem;font-size:1.25rem;font-size:max(1.25rem,12px);white-space:nowrap}
 .race-clock,.race-speed{position:absolute;top:1rem}
 .race-clock{left:50%;width:14rem;transform:translateX(-50%);align-items:center}
 .race-speed{right:calc(max(var(--capx),var(--sr)) + 1.8rem);align-items:flex-end}
 .race-metric{display:flex;align-items:baseline;gap:.5rem;height:3.4rem}
 .race-metric>b{font-size:3.4rem;font-style:italic;line-height:1;letter-spacing:.03rem}
 .race-metric .ic{align-self:center;font-size:1.9rem}
-.race-metric small{font-size:1.25rem;color:var(--txs)}
+.race-metric small{font-size:1.25rem;font-size:max(1.25rem,12px);color:var(--txs)}
 .race-speed .race-metric>b{font-size:2.7rem}
 .race-speed .race-metric{gap:.4rem;padding-top:.3rem}
 .race-speed .race-metric span{margin-left:.4rem}
-.race-power{display:inline-flex;gap:.6rem;align-items:center;font-size:1.12rem;color:var(--txs)}
+.race-power{display:inline-flex;gap:.6rem;align-items:center;font-size:1.12rem;font-size:max(1.12rem,11px);color:var(--txs)}
 .race-power i,.race-line{display:block;width:7.2rem;position:relative;height:.35rem;background:rgba(255,255,255,.27);box-shadow:0 0 .35rem #0004}
 .race-line{width:100%;margin-top:.45rem}
 .race-power b,.race-line i{display:block;width:100%;height:100%;transform-origin:left center;background:#fff}
@@ -139,12 +139,12 @@
 .aim-fx{top:39%;font-size:1.9rem;font-weight:850;white-space:nowrap}
 .aim-fx b{display:block;animation:pc-rise 1s ease-out both}
 .aim-fx.perfect{color:var(--acc)}
-.aim.aim-stroke{top:40%;width:3.7rem;height:3.7rem;line-height:3.4rem;font-size:1.2rem}
+.aim.aim-stroke{top:40%;width:3.7rem;height:3.7rem;line-height:3.4rem;font-size:1.2rem;font-size:max(1.2rem,11px)}
 .aim-fx.aim-stroke{font-size:1.5rem}
 @media(max-width:700px){
   .race-speed{right:calc(max(var(--capx),var(--sr)) + .65rem)}
   .race-clock{width:11rem}
-  .race-speed .race-metric{font-size:1.1rem}
+  .race-speed .race-metric{font-size:1.1rem;font-size:max(1.1rem,11px)}
   .race-speed .race-metric>b{font-size:2.25rem}
 }
 @media(prefers-reduced-motion:reduce){.learn-sides i,.aim-fx b{animation:none}}
@@ -152,7 +152,7 @@
 .coaching .race-tip,.coaching .learn-sides,.coaching .hud-hint{display:none}
 .lesson{position:absolute;inset:0;pointer-events:none;z-index:1}
 .lesson>div{position:absolute;left:50%;bottom:calc(var(--sb) + 2.8rem);transform:translateX(-50%);display:flex;align-items:center;gap:1.2rem;white-space:nowrap;padding-left:1.5rem;border-radius:.6rem;background:rgba(4,17,24,.79);font-size:1.55rem}
-.lesson .tap{height:4.4rem;font-size:1.3rem;color:var(--txs);padding:0 1.2rem;display:flex;align-items:center;gap:1.2rem}
+.lesson .tap{height:4.4rem;font-size:1.3rem;font-size:max(1.3rem,12px);color:var(--txs);padding:0 1.2rem;display:flex;align-items:center;gap:1.2rem}
 .lesson .tap::before{content:"";width:.1rem;height:1.6rem;background:var(--line)}
 .lesson>i{display:none;position:absolute;top:53%;left:19%;width:3.8rem;height:3.8rem;margin:-1.9rem;border-radius:50%;border:.15rem solid #fff;background:var(--plate);box-shadow:0 0 1rem #07233344}
 .lesson>i:nth-child(2){left:81%}
@@ -181,10 +181,10 @@
 .season-seals>div{display:flex;gap:.24rem}
 .season-seals>div>i{height:.42rem;flex:1;background:#ffffff48}
 .season-seals>div>i.won{background:white}
-.season-seals small{font:600 1.25rem/1.4 var(--font)}
+.season-seals small{font:600 1.25rem/1.4 var(--font);font:600 max(1.25rem,12px)/1.4 var(--font)}
 .season-dates{flex:1}
 .season-dates .htab{flex:1;padding:0 .35rem}
-.season-period,.season-prizes,.season-list li{display:flex;align-items:center;justify-content:space-between;font-size:1.32rem}
+.season-period,.season-prizes,.season-list li{display:flex;align-items:center;justify-content:space-between;font-size:1.32rem;font-size:max(1.32rem,12px)}
 .season-period{color:var(--txs)}
 .season-list{flex:1;position:relative;margin:0;padding:0;list-style:none;scroll-snap-type:y proximity}
 .season-list li{display:grid;scroll-snap-align:start;grid-template-columns:16% 31% 32% 21%;height:calc(25% - .54rem);margin-bottom:.72rem;padding:0 1rem;border-radius:.45rem;background:var(--face)}
@@ -193,20 +193,20 @@
 .season-list li.this-week{background:var(--face2);box-shadow:inset .24rem 0 #fff}
 .season-list li span:last-child{justify-self:end;display:flex;align-items:center;gap:.4rem}
 .season-prizes span{display:flex;align-items:center;gap:.4rem}
-.season-prizes>span{font-size:1.18rem;color:var(--txs)}
-.season-prizes .gain{font-size:1.22rem;color:white}
+.season-prizes>span{font-size:1.18rem;font-size:max(1.18rem,11px);color:var(--txs)}
+.season-prizes .gain{font-size:1.22rem;font-size:max(1.22rem,11px);color:white}
 @media(max-aspect-ratio:19/10){
-  .season-card{padding:1.2rem;gap:1.25rem;font-size:1.28rem}
+  .season-card{padding:1.2rem;gap:1.25rem;font-size:1.28rem;font-size:max(1.28rem,12px)}
   .season-card>b{font-size:2rem}
   .season-card .btn{font-size:1.36rem}
-  .season-list li{font-size:1.21rem}
-  .season-prizes>span{font-size:1.1rem}
+  .season-list li{font-size:1.21rem;font-size:max(1.21rem,11px)}
+  .season-prizes>span{font-size:1.1rem;font-size:max(1.1rem,11px)}
 }
-.evt-main{position:absolute;top:.65rem;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:1.1rem;padding:.3rem .45rem;border-radius:.28rem;color:#fff;background:var(--plate2)}
-.race-project{font-weight:750;font-size:1.28rem;color:white}
-.race-read>[data-read="detail"]{color:var(--txs);font-size:1.2rem}
+.evt-main{position:absolute;top:.65rem;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:1.1rem;font-size:max(1.1rem,11px);padding:.3rem .45rem;border-radius:.28rem;color:#fff;background:var(--plate2)}
+.race-project{font-weight:750;font-size:1.28rem;font-size:max(1.28rem,12px);color:white}
+.race-read>[data-read="detail"]{color:var(--txs);font-size:1.2rem;font-size:max(1.2rem,11px)}
 .race-read>[data-read="detail"]:empty{display:none}
 @media(max-aspect-ratio:19/10){
   .evt-actions .btn{min-width:0;padding:0 1.1rem;font-size:1.47rem}
-  .evt-actions .btn .sub{font-size:1.2rem}
+  .evt-actions .btn .sub{font-size:1.2rem;font-size:max(1.2rem,11px)}
 }

@@ -4,10 +4,12 @@ const {venue}=require('../venues.js');
 const {dayOf,dateText}=require('../meta/calendar.js');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const frame=()=>({yaw:0,pitch:0,zoom:1,hands:true});
+// Radians turned per screen height dragged, on either axis.
+const LOOK=1.43;
 
 function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
   const album=host.photos;
-  const fingers=new Map();
+  let finger=null;
   let shooting=false,exporting=false,removing=false;
   const redraw=()=>view.invalidate?.();
   const controls={
@@ -23,7 +25,7 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
     if(!album||s.race||s.stage!=='paused')return;
     ready('camera',[[s.venue,false],[s.venue,true]],()=>{
       if(s.stage!=='paused'||top()?.id!=='pause')return;
-      fingers.clear();s.photo=frame();redraw();open('camera');album.open();
+      finger=null;s.photo=frame();redraw();open('camera');album.open();
     },{text:'准备取景 · '+s.venue.name,hint:'拖动画面调整取景角度'});
   }
   function photos(){
@@ -48,7 +50,7 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
   }
   const actions={
     camera:{
-      close(){s.photo=null;fingers.clear();redraw();close();},
+      close(){s.photo=null;finger=null;redraw();close();},
       reset(){s.photo=frame();redraw();},
       hands(){s.photo.hands=!s.photo.hands;redraw();},
       zoom(value){s.photo.zoom=clamp(+value||1,1,2);redraw();},
@@ -87,18 +89,21 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
       }
     }
   };
+  // First-person look: the view follows the finger (right swipe turns right, up swipe looks up).
+  // Only the first finger steers, and both axes share one rate per screen height.
   function pointer(type,x,y,id){
     if(!s.photo||top()?.id!=='camera')return false;
-    if(type==='down')fingers.set(id,{x,y});
-    else if(type==='move'){
-      const previous=fingers.get(id);
-      if(!previous)return true;
-      s.photo.yaw-=(x-previous.x)*2.6/s.photo.zoom;
-      s.photo.pitch=clamp(s.photo.pitch+(y-previous.y)*1.43/s.photo.zoom,-1.24,1.24);
-      fingers.set(id,{x,y});redraw();
-    }else fingers.delete(id);
+    if(type==='down'){if(!finger)finger={id,x,y};}
+    else if(finger?.id===id){
+      if(type==='move'){
+        const rate=LOOK/s.photo.zoom,aspect=view.lens?.y>0?view.lens.x/view.lens.y:16/9;
+        s.photo.yaw+=(x-finger.x)*aspect*rate;
+        s.photo.pitch=clamp(s.photo.pitch-(y-finger.y)*rate,-1.24,1.24);
+        finger.x=x;finger.y=y;redraw();
+      }else finger=null;
+    }
     return true;
   }
-  return {controls,actions,pointer,start,photos,cancel(){fingers.clear();}};
+  return {controls,actions,pointer,start,photos,cancel(){finger=null;}};
 }
 module.exports={cameraPanels};

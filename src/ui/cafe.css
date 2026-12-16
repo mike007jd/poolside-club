@@ -46,7 +46,7 @@
 .bar-guest>div{display:flex;flex-direction:column;gap:.5rem}
 .bar-guest b,.bar-hint{font-size:1.53rem}
 .bar-guest>div span,.bar-hint{color:var(--tx2)}
-.bar-guest>div span{font-size:1.3rem}
+.bar-guest>div span{font-size:1.3rem;font-size:max(1.3rem,12px)}
 .bar-info h3{margin:auto 0 .8rem;font-size:3.1rem;line-height:1.1}
 .bar-price,.bar-price>span,.bar-actions,.bar-hint{display:flex;align-items:center;gap:.7rem;white-space:nowrap}
 .bar-price{color:var(--txs);font-size:1.4rem}

@@ -1,7 +1,7 @@
 'use strict';
 const {createPool}=require('./platform/pool.js');
 const {bufferSize}=require('./resolution.js');
-const {createBudget,defaultScale}=require('./platform/quality.js');
+const {createBudget}=require('./platform/quality.js');
 const {createSwimKeys}=require('./platform/swim-keys.js');
 const {keyboardDefault,readCapsule}=require('./platform/environment.js');
 const {createStage}=require('./stage.js');
@@ -38,7 +38,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     blocked:()=>off||lost||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets,window,early?.context||lazyContext(window)),device=deviceStore(window,playtest);
-  const club=createClub({defaultScale:defaultScale(window.navigator),openedAt:early?.openedAt,load:device.load,save:device.save,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
+  const club=createClub({openedAt:early?.openedAt,load:device.load,save:device.save,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
   const archive=preview||playtest?null:createArchive(window.tap,device);
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
   const game=createStage(sound,club);
@@ -321,6 +321,11 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     recovery.classList.add('pop-busy');
     root.appendChild(recovery);
   }
+  // A long press on the water or on a button must not open the WebView's
+  // context menu (copy, save image). Text fields keep theirs for paste.
+  for(const el of [screen,root])listen(el,'contextmenu',e=>{
+    if(!e.target.closest?.('input,textarea,[contenteditable]'))e.preventDefault();
+  });
   listen(screen,'webglcontextlost',e=>{
     e.preventDefault();
     if(off)return;
