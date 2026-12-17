@@ -20,8 +20,23 @@ const {loadScript}=require('./scripts.js');
 
 const {decode,install:installImage,evict}=require('../bitmap.js');
 
+// 3D maps ship twice (tools/tex.json): <key> is ASTC in KTX2, half_<key> a
+// half-size WebP for GPUs without ASTC. Query the actual rendering context:
+// a second canvas can use a different GPU, especially after context loss.
+const {context}=require('../context.js');
+// The file that stands for a key now. Without ASTC the half-size WebP is about
+// as small as a draft, so it is the only copy and is never refined.
+function mapFile(key,{full,twin,astc}){
+  if(twin&&!astc)return {id:'half_'+key,packed:false};
+  const id=!full&&LOW.includes(key)?'low_'+key:key;
+  return {id,packed:twin&&id===key};
+}
+
 function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(world,'PoolWorld'),install}){
   const query=new URLSearchParams(preview?location.search:'');
+  const webp=new URLSearchParams(globalThis.location?.search).get('tex')==='webp';
+  const canAstc=()=>!webp&&!!context(screen)?.getExtension('WEBGL_compressed_texture_astc');
+  const fallback=key=>assets.blob('half_'+key);
   const lookOf=id=>id==='none'?{}:ITEMS[id]?.look;
   const forced={hand:presets.hand(query.get('hand')),nail:presets.nail(query.get('nail')),
     band:lookOf(query.get('band')),watch:lookOf(query.get('watch'))};
@@ -46,7 +61,7 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
   function start(){
     if(engine)return engine;
     engine=fetchWorld().then(async runtime=>{
-      // Let an input queued during parsing run before creating the WebGL context.
+      // Let an input queued during parsing run before initializing the renderer.
       if(!preview){
         if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
         else await new Promise(done=>setTimeout(done,0));
@@ -56,15 +71,15 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
       const {T,makeRenderer}=runtime;
       for(const key of MAPS)textures[key]=new T.Texture();
       const bay=!preview&&!club.active?{night:club.ledger.night}:null;
-      render=makeRenderer(T,screen,textures,v=>worlds[v.id],bay);
+      render=makeRenderer(T,screen,textures,v=>worlds[v.id],bay,fallback);
       return runtime;
     }).catch(e=>{engine=null;throw e;});
     return engine;
   }
   // If the engine script fails first, reuse the in-flight bytes on retry. Release them as soon as decoding starts.
-  function source(key,id){
+  function source(key,id,packed){
     if(!pending.has(id)){
-      const data=MAPS.has(key)?assets.blob(id):key==='ridges'?assets.bytes(id):assets.mesh(id);
+      const data=packed||key==='ridges'?assets.bytes(id):MAPS.has(key)?assets.blob(id):assets.mesh(id);
       pending.set(id,data.then(value=>{received.add(key);return value;},e=>{pending.delete(id);throw e;}));
     }
     return pending.get(id);
@@ -75,15 +90,29 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
       if(!closed){await render.prepareReef();loaded.add(key);checkScenery=true;}
       return;
     }
-    const id=!fullSize&&LOW.includes(key)?'low_'+key:key;
-    const [data,{unpack,makeWorld,makeWorldAsync,nextSlice}]=await Promise.all([source(key,id),start()]);
+    const twin=MAPS.has(key)&&assets.has('half_'+key);
+    const {id,packed}=mapFile(key,{full:fullSize,twin,astc:twin&&canAstc()});
+    const file=source(key,id,packed);
+    // Keep downloads parallel with engine startup. Only a failed KTX2 file
+    // should trigger WebP, not a failed engine script or a closed pool.
+    let [data,{unpack,makeWorld,makeWorldAsync,nextSlice,readKtx2}]=await Promise.all([
+      packed?file.catch(e=>{warn(e);return null;}):file,start()]);
     pending.delete(id);
     if(closed)return;
     if(MAPS.has(key)){
-      const texture=textures[key],image=await decode(data,texture);
+      const texture=textures[key];
+      let image;
+      if(packed){
+        if(data&&canAstc()){
+          try{image=await decode(data,texture,readKtx2);}catch(e){warn(e);}
+        }
+        if(closed)return;
+        if(!image)data=await fallback(key);
+      }
+      if(!image)image=await decode(data,texture);
       if(closed){image.close?.();return;}
       installImage(texture,data,image);
-      if(id===key)drafts.delete(key);else drafts.add(key);
+      if(id.startsWith('low_'))drafts.add(key);else drafts.delete(key);
       if(painted&&(key==='dermis'||key==='pores'||key==='mineral'||key==='koi'||(room&&scenery(room).includes(key)))){
         render.queueTexture?.(texture);
       }
@@ -276,4 +305,4 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
       if(!closed&&!preview&&target===v)await stage(v);
     }};
 }
-module.exports={createPool};
+module.exports={createPool,mapFile};

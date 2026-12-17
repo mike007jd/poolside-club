@@ -119,17 +119,8 @@ async function gear(id,built){
 const lod={wave:[224,224],bay:[1600,400],finish:[128,128],loggia:[512,512],dermis:[192,384],pores:[128,128],palazzo:[448,448],light_sunset:[1024,1024]};
 // These temporary maps share the first swim download with the stroke sounds.
 const lodQuality={loggia:84,dermis:82,palazzo:80,light_sunset:65,bay:84};
-// 发行尺寸按物体在手机画面里离镜头最近时有多大来定：高清档 3D 画面约 1412×653、竖向视角 67°，
-// 目标是最近时约 1 个贴图像素对 1 个屏幕像素，顶层 mip 从来用不到的就缩小。不在表里的按原尺寸下发。
-// 天空、远山、窗外景这类全景和墙面图集本来就被拉伸，保持原样；烘焙光照降到 1024 仍留 1.5 像素图块间隙（烘焙时 2048 上留 3 像素）。
-const SHIP={
-  // dermis：腿用这张皮肤图，特写用扫描手自己的图。
-  wave:[512,512],dermis:[512,1024],bay:[2048,512],grove:[2048,512],
-  loggia:[1024,1024],court:[1024,1024],vault:[1024,1024],pores:[256,256],
-  spruce:[256,256],sprig:[192,288],fern:[256,85],canopy:[256,256],acer:[256,256],koi:[256,128],
-  cabins:[384,288],strata:[512,512],plaster:[512,512],seafan:[512,461],gneiss:[512,512],
-  mineral:[512,512],headstone:[512,512],whale:[512,277],pinna:[1024,342]
-};
+// 3D 贴图的发行尺寸、ASTC 块和半尺寸兜底都在 tools/tex.json，由共用贴图脚本离线生成（见 AGENTS.md）。
+// 这里只管界面卡片、手部底色和首次下水的低清草图。
 // 逐张搜出的最低质量（tools/squeeze.cjs 生成，和无损缩放后的图比结构相似度不低于阈值）。
 // 在表里的 webp 母版也在构建时重新编码；不在表里的原样下发。
 const QUALITY=require('./texture-quality.json');
@@ -147,13 +138,13 @@ function encoder(key,quality){
 const sourceFile=key=>{const src='assets/'+key;return fs.existsSync(src+'.png')?src+'.png':src+'.webp';};
 // Ship options for one texture at a given quality (squeeze.cjs searches over this).
 function shipOptions(key,quality=QUALITY[key]??(key in NEAR?NEAR[key]:baseQuality(key))){
-  return encoder(key,quality).concat(SHIP[key]?['-resize',...SHIP[key].map(String)]:[]);
+  return encoder(key,quality);
 }
-// Re-encode a .webp master at build time only when it has a ship size or a searched quality.
-const ships=key=>key in SHIP||key in QUALITY;
+// Re-encode a .webp master at build time only when it has a searched quality.
+const ships=key=>key in QUALITY;
 function texture(key,small=false){
   // Keep the one-texel gutters around the lightmap charts even for the first frame.
   const options=small?encoder(key,key in NEAR?NEAR[key]:lodQuality[key]||baseQuality(key)).concat('-resize',...lod[key].map(String)):shipOptions(key);
   return fs.readFileSync(webp(sourceFile(key),options,key));
 }
-module.exports={scene,hands,gear,texture,lod,lobbyTile,setCacheDir,shipOptions,baseQuality,sourceFile,ships,SHIP,QUALITY,NEAR};
+module.exports={scene,hands,gear,texture,lod,lobbyTile,setCacheDir,shipOptions,baseQuality,sourceFile,ships,QUALITY,NEAR};

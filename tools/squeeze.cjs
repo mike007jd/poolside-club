@@ -144,12 +144,12 @@ async function master(key,source,options,base){
 
 async function main(){
   const keys=fs.readdirSync('assets').filter(f=>/\.(png|webp)$/.test(f)).map(f=>f.replace(/\.\w+$/,''))
-    .filter(k=>!SKIES.has(k)&&!k.startsWith('light_')&&(!only.length||only.includes(k)));
+    .filter(k=>!SKIES.has(k)&&!k.startsWith('light_')&&!fs.existsSync('assets/astc/'+k+'.ktx2')&&(!only.length||only.includes(k)));
   const old=fs.existsSync(TABLE)?JSON.parse(fs.readFileSync(TABLE,'utf8')):{};
   const table=only.length?{...old}:{};
   for(const key of only)delete table[key];
   const jobs=keys.map(async key=>{
-    const source=pack.sourceFile(key),near=key in pack.NEAR,size=pack.SHIP[key]||null;
+    const source=pack.sourceFile(key),near=key in pack.NEAR,size=null;
     // The quality main shipped with before any searched value.
     const prior=near?pack.NEAR[key]:pack.baseQuality(key),options=q=>pack.shipOptions(key,q);
     const resized=source.endsWith('.png')||!!size;

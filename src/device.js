@@ -4,17 +4,18 @@
 // Keep program layouts, vertex bindings and texture units across passes.
 const {frustum}=require('./visibility.js');
 const {dropImage}=require('./bitmap.js');
+const {context}=require('./context.js');
 function createDevice(T,canvas){
   // Only the final fullscreen triangle goes to the canvas. Scene depth
   // belongs to the offscreen passes, never to the presentation surface.
-  const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false,powerPreference:'high-performance'});
+  const gl=context(canvas);
   if(!gl)throw Error('需要 WebGL 2');
   const programs=new Map(),geometries=new Map(),images=new Map(),targets=new Map();
   const linking=new Set();
   const bound=[],view=frustum(),center=new T.Vector3();
   const frameData=new Float32Array(28);
   const environment=[],transientDepth=[gl.DEPTH_ATTACHMENT];
-  let current,active,depth,write,blend,fbo,w,h,aniso,maxAniso,parallel,multi,fallback,vertexArray;
+  let current,active,depth,write,blend,fbo,w,h,aniso,maxAniso,parallel,multi,astc,fallback,vertexArray;
   function reset(){
     current=null;depth=write=blend=fbo=null;active=-1;w=h=0;
     vertexArray=null;
@@ -33,6 +34,8 @@ function createDevice(T,canvas){
     maxAniso=aniso?gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT):1;
     parallel=gl.getExtension('KHR_parallel_shader_compile');
     multi=gl.getExtension('WEBGL_multi_draw');
+    // Compressed formats are usable only after their extension is enabled on this context.
+    astc=gl.getExtension('WEBGL_compressed_texture_astc');
     fallback=gl.createTexture();
     bind(0,fallback);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
@@ -72,22 +75,26 @@ function createDevice(T,canvas){
   function allocate(tex,unit){
     const t=gl.TEXTURE_2D,image=tex.image,handle=gl.createTexture();
     bind(unit,handle);
-    const format=tex.format===T.RedFormat?gl.RED:tex.format===T.RGFormat?gl.RG:gl.RGBA;
-    const storage=tex.format===T.DepthFormat?gl.DEPTH_COMPONENT16:format===gl.RED?gl.R8:format===gl.RG?gl.RG8:gl.RGBA8;
-    const levels=tex.generateMipmaps?1+Math.floor(Math.log2(Math.max(image.width,image.height))):1;
+    // ASTC from ktx2.js carries its own mip chain. One- and two-channel maps
+    // were encoded with the other channels zeroed, so they read the same.
+    const packed=image.mipmaps;
+    const format=packed?image.internalFormat:tex.format===T.RedFormat?gl.RED:tex.format===T.RGFormat?gl.RG:gl.RGBA;
+    const storage=packed?format:tex.format===T.DepthFormat?gl.DEPTH_COMPONENT16:format===gl.RED?gl.R8:format===gl.RG?gl.RG8:gl.RGBA8;
+    const levels=!tex.generateMipmaps?1:packed?packed.length:1+Math.floor(Math.log2(Math.max(image.width,image.height)));
     gl.texStorage2D(t,levels,storage,image.width,image.height);
     gl.texParameteri(t,gl.TEXTURE_WRAP_S,tex.wrapS===T.RepeatWrapping?gl.REPEAT:gl.CLAMP_TO_EDGE);
     gl.texParameteri(t,gl.TEXTURE_WRAP_T,tex.wrapT===T.RepeatWrapping?gl.REPEAT:gl.CLAMP_TO_EDGE);
     gl.texParameteri(t,gl.TEXTURE_MAG_FILTER,tex.magFilter===T.NearestFilter?gl.NEAREST:gl.LINEAR);
     gl.texParameteri(t,gl.TEXTURE_MIN_FILTER,tex.minFilter===T.NearestFilter?gl.NEAREST:levels>1?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
     if(aniso&&tex.anisotropy>1&&levels>1)gl.texParameterf(t,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(tex.anisotropy,maxAniso));
-    const imageGL={handle,format,levels,version:tex.isRenderTargetTexture?tex.version:-1};
+    const imageGL={handle,format,levels,packed:!!packed,version:tex.isRenderTargetTexture?tex.version:-1};
     return own(images,tex,imageGL,()=>forget(handle));
   }
   function sample(tex,unit){
     let rec=images.get(tex);
     if(!rec){
-      if(!tex.image){bind(unit,fallback);return;}
+      // A compressed picture without the extension would be an invalid upload.
+      if(!tex.image||(tex.image.mipmaps&&!astc)){bind(unit,fallback);return;}
       rec=allocate(tex,unit);
     }
     bind(unit,rec.handle);
@@ -96,6 +103,13 @@ function createDevice(T,canvas){
     const t=gl.TEXTURE_2D,image=tex.image;
     if(tex.isDataTexture){
       gl.texSubImage2D(t,0,0,0,image.width,image.height,rec.format,gl.UNSIGNED_BYTE,image.data);
+    }else if(rec.packed){
+      // Leaves were premultiplied and every map flipped (if needed) before encoding.
+      for(let i=0;i<rec.levels;i++){
+        const m=image.mipmaps[i];
+        gl.compressedTexSubImage2D(t,i,0,0,m.width,m.height,rec.format,m.data);
+      }
+      if(tex.asset)dropImage(tex);
     }else{
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,tex.flipY);
       // ImageBitmap already applies this during decoding. WebViews that
@@ -106,7 +120,7 @@ function createDevice(T,canvas){
       if(tex.flipY)gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
       if(tex.asset)dropImage(tex);
     }
-    if(rec.levels>1)gl.generateMipmap(t);
+    if(rec.levels>1&&!rec.packed)gl.generateMipmap(t);
     rec.version=tex.version;
   }
   function targetBuffer(rt){
@@ -435,6 +449,7 @@ function createDevice(T,canvas){
   }
   const api={domElement:canvas,setView,setRenderTarget,clear,discardDepth,copy,render,fullscreen,compile,
     needsUpload,uploadTexture,uploadGeometry,prepareTarget,dispose,reset,
+    get astc(){return !!astc;},
     get frame(){return frame;},
     beginFrame,setSize(x,y){canvas.width=x;canvas.height=y;w=h=0;}};
   reset();

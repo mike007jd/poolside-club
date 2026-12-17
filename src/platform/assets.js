@@ -44,6 +44,7 @@ function createAssets(manifest,{
   const bytes=key=>request(key,async r=>{const b=new Uint8Array(await r.arrayBuffer());return [b,b.byteLength];});
   return {
     url,
+    has:key=>!!manifest[key],
     close(){closed=true;for(const cancel of requests)cancel();requests.clear();},
     blob:key=>request(key,async r=>{const b=await r.blob();return [b,b.size];}),
     bytes,

@@ -65,6 +65,11 @@ async function main(){
   for(const name of fs.readdirSync('assets').sort()){
     const ext=path.extname(name),key=path.basename(name,ext);
     if(ext==='.glb')mesh(key,pack.scene(key),'场景模型');
+    else if((ext==='.png'||ext==='.webp')&&fs.existsSync('assets/astc/'+key+'.ktx2')){
+      // 3D 贴图：ASTC（KTX2）给支持的显卡，半尺寸 WebP 兜底，都由 tools/tex.json 离线生成。
+      emit(key,fs.readFileSync('assets/astc/'+key+'.ktx2'),'ktx2','贴图');
+      emit('half_'+key,fs.readFileSync('assets/astc/'+key+'.webp'),'webp','兜底贴图');
+    }
     else if(ext==='.png')emit(key,pack.texture(key),'webp','贴图');
     else if(ext==='.webp')emit(key,pack.ships(key)?pack.texture(key):fs.readFileSync('assets/'+name),'webp','贴图');
     else if(name==='ridges.bin')emit(key,fs.readFileSync('assets/'+name),'bin','地形');

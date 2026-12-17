@@ -2,6 +2,7 @@
 const {bufferSize}=require('./resolution.js');
 const {createDevice}=require('./device.js');
 const {decode,install,evict,restoreImage}=require('./bitmap.js');
+const {readKtx2}=require('./ktx2.js');
 const {billboards}=require('./billboards.js');
 const S=require('./shaders.js');
 const {COUNT}=require('./ripples.js');
@@ -26,7 +27,7 @@ const GALLERY_CAMERA={
   reef:{x:2.53,y:2.07,pitch:.096,yaw:-.66,span:17.5}
 };
 
-function makeRenderer(T,canvas,textures,loadWorld,bay){
+function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
   let renderer;
   try{renderer=createDevice(T,canvas);}
   catch(e){e.needsWebGL=true;throw e;}
@@ -669,7 +670,11 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
   }
   async function restore(){
     renderer.reset();
-    await Promise.all(pictures().map(restoreImage));
+    // A restored context may no longer expose ASTC. Replace even queued
+    // (not yet uploaded) compressed maps, but never the swimmer or gear.
+    const keys=new Map(Object.entries(textures).map(([key,t])=>[t,key]));
+    await Promise.all(pictures().map(t=>restoreImage(t,readKtx2,
+      !renderer.astc&&keys.has(t)?()=>fallback(keys.get(t)):null)));
     // Render targets have lost their contents, including the static venue shadow.
     revision=-1;venue=null;solarNight=-1;invalidate();
   }
