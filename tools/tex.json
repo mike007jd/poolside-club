@@ -1,0 +1,39 @@
+{
+  "name": "poolside-club",
+  "root": "..",
+  "out": "assets/astc",
+  "report": "tex-report",
+  "cache": "../out/tex-cache",
+  "screen": { "height": 653, "fov": 67 },
+  "budget": { "packageMB": 4, "gpuMB": 40 },
+  "defaults": { "srgb": false },
+  "assets": [
+    { "src": "assets/wave.png", "kind": "data", "size": 512 },
+    { "src": "assets/pores.png", "kind": "data", "size": 256 },
+    { "src": "assets/dermis.png", "kind": "color", "size": 1024 },
+    { "src": "assets/finish.png", "kind": "data", "size": 384, "channels": "rg" },
+    { "src": "assets/spruce.webp", "kind": "data", "size": 256, "channels": "rg" },
+    { "src": "assets/summits.webp", "kind": "sky", "channels": "r", "size": 3840 },
+    { "src": "assets/{seafan,whale}.webp", "kind": "data", "channels": "r", "size": 512 },
+    { "src": "assets/light_rain.webp", "kind": "light", "channels": "rg", "mips": false, "size": 1024 },
+    { "src": "assets/light_{sunset,baths,station,aurora,canyon,reef}.webp", "kind": "light", "channels": "r", "mips": false, "size": 1024 },
+
+    { "src": "assets/{loggia,court,vault}.png", "kind": "light", "mips": false, "size": 1024 },
+
+    { "src": "assets/{bay,grove}.png", "kind": "sky", "size": 2048 },
+    { "src": "assets/tradecloud.webp", "kind": "sky", "mips": false, "size": 1728 },
+    { "src": "assets/{lido,pelagic}.webp", "kind": "sky", "size": 1536 },
+
+    { "src": "assets/{marble_01,teak_veneer}.png", "kind": "color", "size": 512 },
+    { "src": "assets/{strata,gneiss,mineral,headstone,plaster}.webp", "kind": "color", "size": 512 },
+    { "src": "assets/{palazzo,inkstone}.webp", "kind": "color", "size": 1008 },
+    { "src": "assets/cabins.webp", "kind": "color", "size": 384 },
+    { "src": "assets/koi.webp", "kind": "color", "size": 256 },
+    { "src": "assets/{islets,yachts}.webp", "kind": "color", "straight": true, "size": 1792 },
+
+    { "src": "assets/{acer,canopy}.webp", "kind": "color", "premultiply": true, "blocks": ["8x8", "6x6", "5x5", "4x4"], "size": 256 },
+    { "src": "assets/fern.webp", "kind": "color", "premultiply": true, "blocks": ["8x8", "6x6", "5x5", "4x4"], "size": 256 },
+    { "src": "assets/sprig.webp", "kind": "color", "premultiply": true, "blocks": ["8x8", "6x6", "5x5", "4x4"], "size": 288 },
+    { "src": "assets/pinna.webp", "kind": "color", "premultiply": true, "blocks": ["8x8", "6x6", "5x5", "4x4"], "size": 1024 }
+  ]
+}

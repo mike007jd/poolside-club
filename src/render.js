@@ -2,6 +2,7 @@
 const {bufferSize}=require('./resolution.js');
 const {createDevice}=require('./device.js');
 const {decode,install,evict,restoreImage}=require('./bitmap.js');
+const {readKtx2}=require('./ktx2.js');
 const {billboards}=require('./billboards.js');
 const S=require('./shaders.js');
 const {COUNT}=require('./ripples.js');
@@ -669,7 +670,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay){
   }
   async function restore(){
     renderer.reset();
-    await Promise.all(pictures().map(restoreImage));
+    await Promise.all(pictures().map(t=>restoreImage(t,readKtx2)));
     // Render targets have lost their contents, including the static venue shadow.
     revision=-1;venue=null;solarNight=-1;invalidate();
   }

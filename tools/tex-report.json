@@ -1,0 +1,2451 @@
+{
+ "totals": {
+  "pkgBefore": 0,
+  "pkgAfter": 5116719,
+  "pkgFirst": 5116719,
+  "fbPkg": 890773,
+  "gpuBefore": 0,
+  "gpuAfter": 5583118.411851851,
+  "over": [
+   "first-package textures 4.88 MB > budget 4 MB"
+  ]
+ },
+ "textures": [
+  {
+   "name": "wave",
+   "src": "assets/wave.png",
+   "kind": "data",
+   "gpu": "astc",
+   "srcW": 1024,
+   "srcH": 1024,
+   "size": {
+    "long": 512,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "wave.ktx2",
+     "params": "astc 6x6",
+     "m": {
+      "ssim": 0.9888998387124182,
+      "worst": 0.983894147048521,
+      "full": 0.97045211186772,
+      "fullWorst": 0.9581513109678779,
+      "chroma": 1,
+      "chromaWorst": 1,
+      "psnr": 37.22902208426552
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 155344.59259259258,
+     "role": "main",
+     "pkg": 156344,
+     "sha": "01266420771381bf"
+    },
+    {
+     "file": "wave.webp",
+     "params": "webp q90 (half size)",
+     "m": {
+      "ssim": 0.9826416598160455,
+      "worst": 0.9763537472465195,
+      "full": 0.9026763932903732,
+      "fullWorst": 0.892972964773679,
+      "chroma": 1,
+      "chromaWorst": 1,
+      "psnr": 28.313139559030915
+     },
+     "ok": true,
+     "w": 256,
+     "h": 256,
+     "gpu": 349525.3333333333,
+     "role": "fallback",
+     "pkg": 20324,
+     "sha": "c2273d38eac65538"
+    }
+   ],
+   "srcSha": "f1dd06dd6dff3c44",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "pores",
+   "src": "assets/pores.png",
+   "kind": "data",
+   "gpu": "astc",
+   "srcW": 512,
+   "srcH": 512,
+   "size": {
+    "long": 256,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "pores.ktx2",
+     "params": "astc 4x4",
+     "m": {
+      "ssim": 0.9661617944876014,
+      "worst": 0.9562276673348353,
+      "full": 0.9501053782198063,
+      "fullWorst": 0.9373621974009179,
+      "chroma": 1,
+      "chromaWorst": 1,
+      "psnr": 31.54158623658833
+     },
+     "ok": false,
+     "warn": "no block size passed; shipped 4x4",
+     "w": 256,
+     "h": 256,
+     "gpu": 87381.33333333333,
+     "role": "main",
+     "pkg": 80747,
+     "sha": "36ee826ff71a8268"
+    },
+    {
+     "file": "pores.webp",
+     "params": "webp q90 (half size)",
+     "m": {
+      "ssim": 0.9160636054271624,
+      "worst": 0.9092222026530786,
+      "full": 0.5555326757068036,
+      "fullWorst": 0.5439994387476926,
+      "chroma": 1,
+      "chromaWorst": 1,
+      "psnr": 24.767799439334265
+     },
+     "ok": true,
+     "w": 128,
+     "h": 128,
+     "gpu": 87381.33333333333,
+     "role": "fallback",
+     "pkg": 7743,
+     "sha": "5e00e72674431b4d"
+    }
+   ],
+   "srcSha": "4be13a3fb091b322",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "dermis",
+   "src": "assets/dermis.png",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 1024,
+   "srcH": 2048,
+   "size": {
+    "long": 1024,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "dermis.ktx2",
+     "params": "astc 8x8",
+     "m": {
+      "ssim": 0.9800937007665886,
+      "worst": 0.9543660928821733,
+      "full": 0.9445880674933328,
+      "fullWorst": 0.9067241439446249,
+      "chroma": 0.9672223026480405,
+      "chromaWorst": 0.957427955252098,
+      "psnr": 38.301947818779716
+     },
+     "ok": true,
+     "w": 512,
+     "h": 1024,
+     "gpu": 174762.66666666666,
+     "role": "main",
+     "pkg": 169758,
+     "sha": "5d72e8eba5e23299"
+    },
+    {
+     "file": "dermis.webp",
+     "params": "webp q86 (half size)",
+     "m": {
+      "ssim": 0.9921475069770821,
+      "worst": 0.9887924599201919,
+      "full": 0.9636234430966086,
+      "fullWorst": 0.9441823549351641,
+      "chroma": 0.9707573625790564,
+      "chromaWorst": 0.9603813432633072,
+      "psnr": 39.00137174229652
+     },
+     "ok": true,
+     "w": 256,
+     "h": 512,
+     "gpu": 699050.6666666666,
+     "role": "fallback",
+     "pkg": 32270,
+     "sha": "3dde4704d3effb34"
+    }
+   ],
+   "srcSha": "023bfb668c64283b",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "finish",
+   "src": "assets/finish.png",
+   "kind": "data",
+   "gpu": "astc",
+   "srcW": 384,
+   "srcH": 384,
+   "size": {
+    "long": 384,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "finish.ktx2",
+     "params": "astc 6x6",
+     "m": {
+      "ssim": 0.9881801662655612,
+      "worst": 0.979886864364025,
+      "full": 0.9684493275970361,
+      "fullWorst": 0.9604582939805443,
+      "chroma": 1,
+      "chromaWorst": 1,
+      "psnr": 41.745623971578794
+     },
+     "ok": true,
+     "w": 384,
+     "h": 384,
+     "gpu": 87381.33333333333,
+     "role": "main",
+     "pkg": 73000,
+     "sha": "ded6b3a597759768"
+    },
+    {
+     "file": "finish.webp",
+     "params": "webp q90 (half size)",
+     "m": {
+      "ssim": 0.9206381195917839,
+      "worst": 0.9110585654629068,
+      "full": 0.868495086090447,
+      "fullWorst": 0.8364067917118251,
+      "chroma": 1,
+      "chromaWorst": 1,
+      "psnr": 36.92626755245531
+     },
+     "ok": true,
+     "w": 192,
+     "h": 192,
+     "gpu": 196608,
+     "role": "fallback",
+     "pkg": 6341,
+     "sha": "0bde8b3f5296f025"
+    }
+   ],
+   "srcSha": "641daebad648fa64",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "spruce",
+   "src": "assets/spruce.webp",
+   "kind": "data",
+   "gpu": "astc",
+   "srcW": 1024,
+   "srcH": 1024,
+   "size": {
+    "long": 256,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "spruce.ktx2",
+     "params": "astc 6x6",
+     "m": {
+      "ssim": 0.9920698816256761,
+      "worst": 0.978160560249459,
+      "full": 0.9786773338641616,
+      "fullWorst": 0.9500834117336896,
+      "chroma": 1,
+      "chromaWorst": 1,
+      "psnr": 32.78238335481188
+     },
+     "ok": true,
+     "w": 256,
+     "h": 256,
+     "gpu": 38836.148148148146,
+     "role": "main",
+     "pkg": 18274,
+     "sha": "1b8969d45f9770d5"
+    },
+    {
+     "file": "spruce.webp",
+     "params": "webp q90 (half size)",
+     "m": {
+      "ssim": 0.7396126271969264,
+      "worst": 0.6799438247592996,
+      "full": 0.7042241275713669,
+      "fullWorst": 0.6199532363732155,
+      "chroma": 1,
+      "chromaWorst": 1,
+      "psnr": 27.619426827238915
+     },
+     "ok": true,
+     "w": 128,
+     "h": 128,
+     "gpu": 87381.33333333333,
+     "role": "fallback",
+     "pkg": 6127,
+     "sha": "4a1d19e6e96857e4"
+    }
+   ],
+   "srcSha": "bfd308e4b5279cf9",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "summits",
+   "src": "assets/summits.webp",
+   "kind": "sky",
+   "gpu": "astc",
+   "srcW": 3840,
+   "srcH": 512,
+   "size": {
+    "long": 3840,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "summits.ktx2",
+     "params": "astc 12x12",
+     "m": {
+      "ssim": 0.9921859760094779,
+      "worst": 0.9696922091060803,
+      "full": 0.9788403014983568,
+      "fullWorst": 0.9082646207102536,
+      "chroma": 0.9887335601264068,
+      "chromaWorst": 0.9697897809991044,
+      "psnr": 41.84477570417321
+     },
+     "ok": true,
+     "w": 3840,
+     "h": 512,
+     "gpu": 291271.11111111107,
+     "role": "main",
+     "pkg": 238530,
+     "sha": "66ce40d99d681f1e"
+    },
+    {
+     "file": "summits.webp",
+     "params": "webp q68 (half size)",
+     "m": {
+      "ssim": 0.9783990732662988,
+      "worst": 0.96571942550567,
+      "full": 0.9453438513755038,
+      "fullWorst": 0.9203931742583774,
+      "chroma": 0.9999974612207807,
+      "chromaWorst": 0.9999900361521238,
+      "psnr": 36.26800082582737
+     },
+     "ok": true,
+     "w": 1920,
+     "h": 256,
+     "gpu": 2621440,
+     "role": "fallback",
+     "pkg": 46827,
+     "sha": "4a94c5782c9e5efe"
+    }
+   ],
+   "srcSha": "ee290c04a75b8a58",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "seafan",
+   "src": "assets/seafan.webp",
+   "kind": "data",
+   "gpu": "astc",
+   "srcW": 640,
+   "srcH": 576,
+   "size": {
+    "long": 512,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "seafan.ktx2",
+     "params": "astc 10x10",
+     "m": {
+      "ssim": 0.9955110046954243,
+      "worst": 0.9886459538857796,
+      "full": 0.9858789452769752,
+      "fullWorst": 0.9654341683015136,
+      "chroma": 1,
+      "chromaWorst": 1,
+      "psnr": 27.005264559883322
+     },
+     "ok": true,
+     "w": 512,
+     "h": 460,
+     "gpu": 50244.26666666667,
+     "role": "main",
+     "pkg": 21134,
+     "sha": "227d0d500cf03e51"
+    },
+    {
+     "file": "seafan.webp",
+     "params": "webp q57 (half size)",
+     "m": {
+      "ssim": 0.9966940221082444,
+      "worst": 0.9721090526888054,
+      "full": 0.9916311250113077,
+      "fullWorst": 0.9546191545729091,
+      "chroma": 1,
+      "chromaWorst": 1,
+      "psnr": 34.07266285896482
+     },
+     "ok": true,
+     "w": 256,
+     "h": 232,
+     "gpu": 316757.3333333333,
+     "role": "fallback",
+     "pkg": 10891,
+     "sha": "bf6e4e3e9ba4b223"
+    }
+   ],
+   "srcSha": "b9de2f59b3e6a96f",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "whale",
+   "src": "assets/whale.webp",
+   "kind": "data",
+   "gpu": "astc",
+   "srcW": 768,
+   "srcH": 416,
+   "size": {
+    "long": 512,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "whale.ktx2",
+     "params": "astc 8x8",
+     "m": {
+      "ssim": 0.9948330064492641,
+      "worst": 0.99236942070666,
+      "full": 0.9737636591182743,
+      "fullWorst": 0.9619131353109206,
+      "chroma": 1,
+      "chromaWorst": 1,
+      "psnr": 35.641674382156175
+     },
+     "ok": true,
+     "w": 512,
+     "h": 276,
+     "gpu": 47104,
+     "role": "main",
+     "pkg": 44271,
+     "sha": "62c1b4dd3c5b1ef5"
+    },
+    {
+     "file": "whale.webp",
+     "params": "webp q76 (half size)",
+     "m": {
+      "ssim": 0.9943683044979308,
+      "worst": 0.9917619841336638,
+      "full": 0.9708871197261248,
+      "fullWorst": 0.9520001975153044,
+      "chroma": 1,
+      "chromaWorst": 1,
+      "psnr": 34.86115070152924
+     },
+     "ok": true,
+     "w": 256,
+     "h": 140,
+     "gpu": 191146.66666666666,
+     "role": "fallback",
+     "pkg": 7021,
+     "sha": "7d1c1dc49b9f4eb9"
+    }
+   ],
+   "srcSha": "822a575fb245b22b",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "light_rain",
+   "src": "assets/light_rain.webp",
+   "kind": "light",
+   "gpu": "astc",
+   "srcW": 1024,
+   "srcH": 1024,
+   "size": {
+    "long": 1024,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "light_rain.ktx2",
+     "params": "astc 10x10, no mips",
+     "m": {
+      "ssim": 0.9915081234935536,
+      "worst": 0.9744889248457629,
+      "full": 0.9771209378272547,
+      "fullWorst": 0.9327472092938031,
+      "chroma": 0.9942495337675173,
+      "chromaWorst": 0.985218245044208,
+      "psnr": 36.99003377539972
+     },
+     "ok": true,
+     "w": 1024,
+     "h": 1024,
+     "gpu": 167772.16,
+     "role": "main",
+     "pkg": 97681,
+     "sha": "f353e30c16f47590"
+    },
+    {
+     "file": "light_rain.webp",
+     "params": "webp q90 (half size)",
+     "m": {
+      "ssim": 0.9796921869670978,
+      "worst": 0.936204639610838,
+      "full": 0.9664525896240489,
+      "fullWorst": 0.9189040813807502,
+      "chroma": 0.995232418113934,
+      "chromaWorst": 0.9921686816672594,
+      "psnr": 33.77622007934259
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 1048576,
+     "role": "fallback",
+     "pkg": 80145,
+     "sha": "3a91f362b62aa7cb"
+    }
+   ],
+   "srcSha": "d7f5ab117d0ba797",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "light_aurora",
+   "src": "assets/light_aurora.webp",
+   "kind": "light",
+   "gpu": "astc",
+   "srcW": 640,
+   "srcH": 640,
+   "size": {
+    "long": 640,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "light_aurora.ktx2",
+     "params": "astc 12x12, no mips",
+     "m": {
+      "ssim": 0.9935383295818604,
+      "worst": 0.9794064343664258,
+      "full": 0.9814265735007411,
+      "fullWorst": 0.942002989072372,
+      "chroma": 0.9945339959563473,
+      "chromaWorst": 0.9846714989233335,
+      "psnr": 37.573325209199865
+     },
+     "ok": true,
+     "w": 640,
+     "h": 640,
+     "gpu": 45511.11111111111,
+     "role": "main",
+     "pkg": 22509,
+     "sha": "2e53abb80459d20e"
+    },
+    {
+     "file": "light_aurora.webp",
+     "params": "webp q55 (half size)",
+     "m": {
+      "ssim": 0.9892240585303097,
+      "worst": 0.9699112163867534,
+      "full": 0.9717209928447997,
+      "fullWorst": 0.9316392495882563,
+      "chroma": 0.9999819872546013,
+      "chromaWorst": 0.9999681341335728,
+      "psnr": 35.04626950938529
+     },
+     "ok": true,
+     "w": 320,
+     "h": 320,
+     "gpu": 409600,
+     "role": "fallback",
+     "pkg": 13401,
+     "sha": "f908a6c21ab46840"
+    }
+   ],
+   "srcSha": "e43092b1a816be1a",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "light_baths",
+   "src": "assets/light_baths.webp",
+   "kind": "light",
+   "gpu": "astc",
+   "srcW": 1024,
+   "srcH": 1024,
+   "size": {
+    "long": 1024,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "light_baths.ktx2",
+     "params": "astc 12x12, no mips",
+     "m": {
+      "ssim": 0.9945726192533291,
+      "worst": 0.9811611864435716,
+      "full": 0.9825772679646156,
+      "fullWorst": 0.9468076867901499,
+      "chroma": 0.9953581197893592,
+      "chromaWorst": 0.9847658154308305,
+      "psnr": 39.19962033086111
+     },
+     "ok": true,
+     "w": 1024,
+     "h": 1024,
+     "gpu": 116508.44444444444,
+     "role": "main",
+     "pkg": 53250,
+     "sha": "c849e29a8808f1e6"
+    },
+    {
+     "file": "light_baths.webp",
+     "params": "webp q55 (half size)",
+     "m": {
+      "ssim": 0.9975187536658121,
+      "worst": 0.9915323960158179,
+      "full": 0.9871985992910061,
+      "fullWorst": 0.9499387970213882,
+      "chroma": 0.9999858610158339,
+      "chromaWorst": 0.9999722448807493,
+      "psnr": 35.43467213120423
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 1048576,
+     "role": "fallback",
+     "pkg": 24556,
+     "sha": "3cdc5861daf48d6c"
+    }
+   ],
+   "srcSha": "4226e267bb6715ea",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "light_canyon",
+   "src": "assets/light_canyon.webp",
+   "kind": "light",
+   "gpu": "astc",
+   "srcW": 768,
+   "srcH": 768,
+   "size": {
+    "long": 768,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "light_canyon.ktx2",
+     "params": "astc 12x12, no mips",
+     "m": {
+      "ssim": 0.9954382539023703,
+      "worst": 0.9851314675653695,
+      "full": 0.9859272556717364,
+      "fullWorst": 0.9501943166170281,
+      "chroma": 0.9962109458187894,
+      "chromaWorst": 0.9894540635137776,
+      "psnr": 40.47813213052123
+     },
+     "ok": true,
+     "w": 768,
+     "h": 768,
+     "gpu": 65536,
+     "role": "main",
+     "pkg": 29247,
+     "sha": "aa51ec6c20d464cc"
+    },
+    {
+     "file": "light_canyon.webp",
+     "params": "webp q55 (half size)",
+     "m": {
+      "ssim": 0.9978198405230778,
+      "worst": 0.9923262273366272,
+      "full": 0.9912999840448716,
+      "fullWorst": 0.9656035921136219,
+      "chroma": 0.9999819875043254,
+      "chromaWorst": 0.9999650897439973,
+      "psnr": 35.54094831818703
+     },
+     "ok": true,
+     "w": 384,
+     "h": 384,
+     "gpu": 589824,
+     "role": "fallback",
+     "pkg": 13456,
+     "sha": "0dd2c73664491bf8"
+    }
+   ],
+   "srcSha": "65e6a8f7f6d0b61d",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "light_reef",
+   "src": "assets/light_reef.webp",
+   "kind": "light",
+   "gpu": "astc",
+   "srcW": 640,
+   "srcH": 640,
+   "size": {
+    "long": 640,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "light_reef.ktx2",
+     "params": "astc 12x12, no mips",
+     "m": {
+      "ssim": 0.9933590750390238,
+      "worst": 0.981008347109034,
+      "full": 0.9794855671452803,
+      "fullWorst": 0.9381155952938116,
+      "chroma": 0.9947316923215537,
+      "chromaWorst": 0.9879489066268512,
+      "psnr": 38.61244287107118
+     },
+     "ok": true,
+     "w": 640,
+     "h": 640,
+     "gpu": 45511.11111111111,
+     "role": "main",
+     "pkg": 24860,
+     "sha": "178d4f8894783993"
+    },
+    {
+     "file": "light_reef.webp",
+     "params": "webp q55 (half size)",
+     "m": {
+      "ssim": 0.9960265974459056,
+      "worst": 0.9805448237717759,
+      "full": 0.9797139773192349,
+      "fullWorst": 0.9319076952527554,
+      "chroma": 0.9999822724327156,
+      "chromaWorst": 0.9999750213773594,
+      "psnr": 34.502306565881995
+     },
+     "ok": true,
+     "w": 320,
+     "h": 320,
+     "gpu": 409600,
+     "role": "fallback",
+     "pkg": 13083,
+     "sha": "e11dba20a7b73c36"
+    }
+   ],
+   "srcSha": "df4f134d225bbaba",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "light_station",
+   "src": "assets/light_station.webp",
+   "kind": "light",
+   "gpu": "astc",
+   "srcW": 768,
+   "srcH": 768,
+   "size": {
+    "long": 768,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "light_station.ktx2",
+     "params": "astc 12x12, no mips",
+     "m": {
+      "ssim": 0.9923175813322198,
+      "worst": 0.9793216351190795,
+      "full": 0.9767266396756767,
+      "fullWorst": 0.946171851819965,
+      "chroma": 0.9934371321086585,
+      "chromaWorst": 0.9855127370553178,
+      "psnr": 36.97207297914757
+     },
+     "ok": true,
+     "w": 768,
+     "h": 768,
+     "gpu": 65536,
+     "role": "main",
+     "pkg": 35513,
+     "sha": "da74e6e992f35a5f"
+    },
+    {
+     "file": "light_station.webp",
+     "params": "webp q55 (half size)",
+     "m": {
+      "ssim": 0.9985194925015664,
+      "worst": 0.9962102171745908,
+      "full": 0.9921244144200804,
+      "fullWorst": 0.9594921982827108,
+      "chroma": 0.9999819431871043,
+      "chromaWorst": 0.9999685455223034,
+      "psnr": 34.320334224902986
+     },
+     "ok": true,
+     "w": 384,
+     "h": 384,
+     "gpu": 589824,
+     "role": "fallback",
+     "pkg": 22432,
+     "sha": "1d7dedecc510d051"
+    }
+   ],
+   "srcSha": "03a211d973cac6b3",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "light_sunset",
+   "src": "assets/light_sunset.webp",
+   "kind": "light",
+   "gpu": "astc",
+   "srcW": 1024,
+   "srcH": 1024,
+   "size": {
+    "long": 1024,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "light_sunset.ktx2",
+     "params": "astc 12x12, no mips",
+     "m": {
+      "ssim": 0.9946307537500206,
+      "worst": 0.9807598661556194,
+      "full": 0.9846708450946445,
+      "fullWorst": 0.9334806885523026,
+      "chroma": 0.994920078840467,
+      "chromaWorst": 0.9882231579018841,
+      "psnr": 38.668059549221425
+     },
+     "ok": true,
+     "w": 1024,
+     "h": 1024,
+     "gpu": 116508.44444444444,
+     "role": "main",
+     "pkg": 57940,
+     "sha": "0e0dc3a5d8ebe359"
+    },
+    {
+     "file": "light_sunset.webp",
+     "params": "webp q55 (half size)",
+     "m": {
+      "ssim": 0.994829466582497,
+      "worst": 0.9841144003151967,
+      "full": 0.9890421910180557,
+      "fullWorst": 0.9653973754416327,
+      "chroma": 0.9999679530827026,
+      "chromaWorst": 0.9999239835258978,
+      "psnr": 35.33394714939205
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 1048576,
+     "role": "fallback",
+     "pkg": 28524,
+     "sha": "e09db56031dbe6ae"
+    }
+   ],
+   "srcSha": "19d31f32f16627ae",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "court",
+   "src": "assets/court.png",
+   "kind": "light",
+   "gpu": "astc",
+   "srcW": 2048,
+   "srcH": 2048,
+   "size": {
+    "long": 1024,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "court.ktx2",
+     "params": "astc 12x12, no mips",
+     "m": {
+      "ssim": 0.9929740759748702,
+      "worst": 0.9814100414462134,
+      "full": 0.979754040044796,
+      "fullWorst": 0.9543091338637836,
+      "chroma": 0.9914821471248071,
+      "chromaWorst": 0.9775986497440348,
+      "psnr": 37.07794027114882
+     },
+     "ok": true,
+     "w": 1024,
+     "h": 1024,
+     "gpu": 116508.44444444444,
+     "role": "main",
+     "pkg": 71655,
+     "sha": "b335a332286d3c73"
+    },
+    {
+     "file": "court.webp",
+     "params": "webp q69 (half size)",
+     "m": {
+      "ssim": 0.9861142527690722,
+      "worst": 0.9516241607174122,
+      "full": 0.9593117649426569,
+      "fullWorst": 0.9231401188319595,
+      "chroma": 0.9736763354680795,
+      "chromaWorst": 0.9623059466920774,
+      "psnr": 38.297487781473535
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 1048576,
+     "role": "fallback",
+     "pkg": 22478,
+     "sha": "6908d4f9afbc61db"
+    }
+   ],
+   "srcSha": "14919db8ba4567b6",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "loggia",
+   "src": "assets/loggia.png",
+   "kind": "light",
+   "gpu": "astc",
+   "srcW": 2048,
+   "srcH": 2048,
+   "size": {
+    "long": 1024,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "loggia.ktx2",
+     "params": "astc 10x10, no mips",
+     "m": {
+      "ssim": 0.9944637457299382,
+      "worst": 0.9869090228774451,
+      "full": 0.98531581106501,
+      "fullWorst": 0.9534555048536729,
+      "chroma": 0.9918085461923779,
+      "chromaWorst": 0.9774856824525032,
+      "psnr": 36.57060628113744
+     },
+     "ok": true,
+     "w": 1024,
+     "h": 1024,
+     "gpu": 167772.16,
+     "role": "main",
+     "pkg": 105353,
+     "sha": "ea71571a4140a93a"
+    },
+    {
+     "file": "loggia.webp",
+     "params": "webp q62 (half size)",
+     "m": {
+      "ssim": 0.98327811013563,
+      "worst": 0.9515978498729911,
+      "full": 0.9559180690324084,
+      "fullWorst": 0.9268786565988069,
+      "chroma": 0.9708613987077245,
+      "chromaWorst": 0.9603889621972957,
+      "psnr": 36.91275364460895
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 1048576,
+     "role": "fallback",
+     "pkg": 24818,
+     "sha": "108a9028266ece1c"
+    }
+   ],
+   "srcSha": "b358ec02f40c0c3f",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "vault",
+   "src": "assets/vault.png",
+   "kind": "light",
+   "gpu": "astc",
+   "srcW": 2048,
+   "srcH": 2048,
+   "size": {
+    "long": 1024,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "vault.ktx2",
+     "params": "astc 8x8, no mips",
+     "m": {
+      "ssim": 0.9980695419216344,
+      "worst": 0.9933902782732706,
+      "full": 0.9924150212823039,
+      "fullWorst": 0.9817582810954633,
+      "chroma": 0.9926707565783168,
+      "chromaWorst": 0.978310072546708,
+      "psnr": 37.158712551130094
+     },
+     "ok": true,
+     "w": 1024,
+     "h": 1024,
+     "gpu": 262144,
+     "role": "main",
+     "pkg": 167873,
+     "sha": "4f29f3745d6ec245"
+    },
+    {
+     "file": "vault.webp",
+     "params": "webp q61 (half size)",
+     "m": {
+      "ssim": 0.992507735238912,
+      "worst": 0.979179114527011,
+      "full": 0.9718170073377499,
+      "fullWorst": 0.9298236732594102,
+      "chroma": 0.9703784748494948,
+      "chromaWorst": 0.95648329935148,
+      "psnr": 36.31725017399718
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 1048576,
+     "role": "fallback",
+     "pkg": 30648,
+     "sha": "545e3da6f116de18"
+    }
+   ],
+   "srcSha": "bc2f4b9abdb9c296",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "bay",
+   "src": "assets/bay.png",
+   "kind": "sky",
+   "gpu": "astc",
+   "srcW": 4096,
+   "srcH": 1024,
+   "size": {
+    "long": 2048,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "bay.ktx2",
+     "params": "astc 12x12",
+     "m": {
+      "ssim": 0.9966227164718773,
+      "worst": 0.9905530493651703,
+      "full": 0.9948929196686738,
+      "fullWorst": 0.9812869248307095,
+      "chroma": 0.9971351668457317,
+      "chromaWorst": 0.9885577515419017,
+      "psnr": 49.83670685671039
+     },
+     "ok": true,
+     "w": 2048,
+     "h": 512,
+     "gpu": 155344.59259259258,
+     "role": "main",
+     "pkg": 88382,
+     "sha": "cbdfeac52ce36c7d"
+    },
+    {
+     "file": "bay.webp",
+     "params": "webp q55 (half size)",
+     "m": {
+      "ssim": 0.9926579140340152,
+      "worst": 0.9824701991254855,
+      "full": 0.9877248300387199,
+      "fullWorst": 0.9579250680026677,
+      "chroma": 0.989908991018947,
+      "chromaWorst": 0.9737923138896619,
+      "psnr": 44.90258065495298
+     },
+     "ok": true,
+     "w": 1024,
+     "h": 256,
+     "gpu": 1398101.3333333333,
+     "role": "fallback",
+     "pkg": 2739,
+     "sha": "eeb9a72c21e5388e"
+    }
+   ],
+   "srcSha": "1318e13dc7116db1",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "grove",
+   "src": "assets/grove.png",
+   "kind": "sky",
+   "gpu": "astc",
+   "srcW": 4096,
+   "srcH": 1024,
+   "size": {
+    "long": 2048,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "grove.ktx2",
+     "params": "astc 10x10",
+     "m": {
+      "ssim": 0.9989480245965684,
+      "worst": 0.97584606302847,
+      "full": 0.9967735756391393,
+      "fullWorst": 0.9108677871824249,
+      "chroma": 0.9978296663306387,
+      "chromaWorst": 0.9684361832878424,
+      "psnr": 42.115730706221505
+     },
+     "ok": true,
+     "w": 2048,
+     "h": 512,
+     "gpu": 223696.21333333332,
+     "role": "main",
+     "pkg": 15780,
+     "sha": "802f38124aca2d4f"
+    },
+    {
+     "file": "grove.webp",
+     "params": "webp q55 (half size)",
+     "m": {
+      "ssim": 0.9985656261498759,
+      "worst": 0.9810951075776312,
+      "full": 0.9965378132344346,
+      "fullWorst": 0.9628265300008738,
+      "chroma": 0.9944545395323009,
+      "chromaWorst": 0.9670768573880927,
+      "psnr": 45.35611096527067
+     },
+     "ok": true,
+     "w": 1024,
+     "h": 256,
+     "gpu": 1398101.3333333333,
+     "role": "fallback",
+     "pkg": 2027,
+     "sha": "ffb785e00a979d79"
+    }
+   ],
+   "srcSha": "fbc969ec2a3b744b",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "tradecloud",
+   "src": "assets/tradecloud.webp",
+   "kind": "sky",
+   "gpu": "astc",
+   "srcW": 1728,
+   "srcH": 576,
+   "size": {
+    "long": 1728,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "tradecloud.ktx2",
+     "params": "astc 12x12, no mips",
+     "m": {
+      "ssim": 0.9925135826713635,
+      "worst": 0.9781314307284196,
+      "full": 0.9863841655864879,
+      "fullWorst": 0.9574961633522695,
+      "chroma": 0.9917992130755051,
+      "chromaWorst": 0.9779870168315683,
+      "psnr": 42.57781798710396
+     },
+     "ok": true,
+     "w": 1728,
+     "h": 576,
+     "gpu": 110592,
+     "role": "main",
+     "pkg": 83210,
+     "sha": "9995fc27266a67b5"
+    },
+    {
+     "file": "tradecloud.webp",
+     "params": "webp q55 (half size)",
+     "m": {
+      "ssim": 0.9862213515815229,
+      "worst": 0.969598711259824,
+      "full": 0.970489850231891,
+      "fullWorst": 0.9133251468602219,
+      "chroma": 0.9787865668107031,
+      "chromaWorst": 0.9401083713454341,
+      "psnr": 39.22367708951207
+     },
+     "ok": true,
+     "w": 864,
+     "h": 288,
+     "gpu": 995328,
+     "role": "fallback",
+     "pkg": 10665,
+     "sha": "6d87733d111fa6e7"
+    }
+   ],
+   "srcSha": "11900a743070e187",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "lido",
+   "src": "assets/lido.webp",
+   "kind": "sky",
+   "gpu": "astc",
+   "srcW": 1536,
+   "srcH": 512,
+   "size": {
+    "long": 1536,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "lido.ktx2",
+     "params": "astc 10x10",
+     "m": {
+      "ssim": 0.9924208040915088,
+      "worst": 0.9760961389238318,
+      "full": 0.9807142875212939,
+      "fullWorst": 0.9187564960469785,
+      "chroma": 0.9833381219295522,
+      "chromaWorst": 0.9341594776486328,
+      "psnr": 38.082467493122195
+     },
+     "ok": true,
+     "w": 1536,
+     "h": 512,
+     "gpu": 167772.15999999997,
+     "role": "main",
+     "pkg": 137400,
+     "sha": "ee35e493994b608c"
+    },
+    {
+     "file": "lido.webp",
+     "params": "webp q67 (half size)",
+     "m": {
+      "ssim": 0.9851815600265098,
+      "worst": 0.9689853832552768,
+      "full": 0.9626103744352245,
+      "fullWorst": 0.8834413122961163,
+      "chroma": 0.9735120453982142,
+      "chromaWorst": 0.9339247391379891,
+      "psnr": 38.18516707907654
+     },
+     "ok": true,
+     "w": 768,
+     "h": 256,
+     "gpu": 1048576,
+     "role": "fallback",
+     "pkg": 10893,
+     "sha": "c10cfc99158cd0bb"
+    }
+   ],
+   "srcSha": "9a3d36120f09d8ee",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "pelagic",
+   "src": "assets/pelagic.webp",
+   "kind": "sky",
+   "gpu": "astc",
+   "srcW": 1280,
+   "srcH": 427,
+   "size": {
+    "long": 1280,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "pelagic.ktx2",
+     "params": "astc 6x6",
+     "m": {
+      "ssim": 0.9953505384103892,
+      "worst": 0.9788271769061748,
+      "full": 0.9842072224572345,
+      "fullWorst": 0.9363391468452824,
+      "chroma": 0.9857054330961004,
+      "chromaWorst": 0.9474336831024511,
+      "psnr": 37.060138239917094
+     },
+     "ok": true,
+     "w": 1280,
+     "h": 428,
+     "gpu": 324645.9259259259,
+     "role": "main",
+     "pkg": 310609,
+     "sha": "ce7ab905f694a1ad"
+    },
+    {
+     "file": "pelagic.webp",
+     "params": "webp q79 (half size)",
+     "m": {
+      "ssim": 0.9917096440125011,
+      "worst": 0.9849804708181008,
+      "full": 0.9722363728179617,
+      "fullWorst": 0.954540085417628,
+      "chroma": 0.970201013530249,
+      "chromaWorst": 0.9632062880861769,
+      "psnr": 36.026070211074995
+     },
+     "ok": true,
+     "w": 640,
+     "h": 216,
+     "gpu": 737280,
+     "role": "fallback",
+     "pkg": 31588,
+     "sha": "c1626102213cb672"
+    }
+   ],
+   "srcSha": "422cf3228bb5a3b0",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "marble_01",
+   "src": "assets/marble_01.png",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 512,
+   "srcH": 512,
+   "size": {
+    "long": 512,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "marble_01.ktx2",
+     "params": "astc 12x12",
+     "m": {
+      "ssim": 0.991530347280433,
+      "worst": 0.9704627905813668,
+      "full": 0.9849377403651345,
+      "fullWorst": 0.9698522720834968,
+      "chroma": 0.9895731897586204,
+      "chromaWorst": 0.986802871001492,
+      "psnr": 47.13184416318629
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 38836.148148148146,
+     "role": "main",
+     "pkg": 33281,
+     "sha": "71553d2df62fbff9"
+    },
+    {
+     "file": "marble_01.webp",
+     "params": "webp q76 (half size)",
+     "m": {
+      "ssim": 0.9860302811471685,
+      "worst": 0.9821454587400751,
+      "full": 0.9747138665430253,
+      "fullWorst": 0.9667933962825259,
+      "chroma": 0.970523140091236,
+      "chromaWorst": 0.9685127324755909,
+      "psnr": 45.2722334017476
+     },
+     "ok": true,
+     "w": 256,
+     "h": 256,
+     "gpu": 349525.3333333333,
+     "role": "fallback",
+     "pkg": 935,
+     "sha": "89d4178f4780cbe5"
+    }
+   ],
+   "srcSha": "ee9613935362b799",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "teak_veneer",
+   "src": "assets/teak_veneer.png",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 512,
+   "srcH": 512,
+   "size": {
+    "long": 512,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "teak_veneer.ktx2",
+     "params": "astc 12x12",
+     "m": {
+      "ssim": 0.9846825648203762,
+      "worst": 0.9751125727805376,
+      "full": 0.9744630204711385,
+      "fullWorst": 0.9610257305361696,
+      "chroma": 0.9882336271141691,
+      "chromaWorst": 0.983294422744324,
+      "psnr": 45.38510604472637
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 38836.148148148146,
+     "role": "main",
+     "pkg": 35532,
+     "sha": "1887fc618b86c05d"
+    },
+    {
+     "file": "teak_veneer.webp",
+     "params": "webp q81 (half size)",
+     "m": {
+      "ssim": 0.9787989864140946,
+      "worst": 0.9742926184972509,
+      "full": 0.9546808531530898,
+      "fullWorst": 0.9427333378649436,
+      "chroma": 0.9714375597640997,
+      "chromaWorst": 0.966152141418368,
+      "psnr": 43.13490654188151
+     },
+     "ok": true,
+     "w": 256,
+     "h": 256,
+     "gpu": 349525.3333333333,
+     "role": "fallback",
+     "pkg": 2329,
+     "sha": "ebcbc17f605b51d8"
+    }
+   ],
+   "srcSha": "178cb5bc56ad4d30",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "gneiss",
+   "src": "assets/gneiss.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 640,
+   "srcH": 640,
+   "size": {
+    "long": 512,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "gneiss.ktx2",
+     "params": "astc 5x5",
+     "m": {
+      "ssim": 0.9780469647254758,
+      "worst": 0.9680317828428779,
+      "full": 0.934218222403443,
+      "fullWorst": 0.9130568727648067,
+      "chroma": 0.9787360451770208,
+      "chromaWorst": 0.9715231303771148,
+      "psnr": 35.3230263010689
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 223696.21333333332,
+     "role": "main",
+     "pkg": 225218,
+     "sha": "e0265b2f0359d9ec"
+    },
+    {
+     "file": "gneiss.webp",
+     "params": "webp q84 (half size)",
+     "m": {
+      "ssim": 0.9849126996717724,
+      "worst": 0.982350380354467,
+      "full": 0.952272856505977,
+      "fullWorst": 0.9426195024545106,
+      "chroma": 0.9717297146756576,
+      "chromaWorst": 0.9698721807684728,
+      "psnr": 36.51037301576577
+     },
+     "ok": true,
+     "w": 256,
+     "h": 256,
+     "gpu": 349525.3333333333,
+     "role": "fallback",
+     "pkg": 23518,
+     "sha": "e05a4cd58ea157ee"
+    }
+   ],
+   "srcSha": "3b95402c55f3fe16",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "headstone",
+   "src": "assets/headstone.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 768,
+   "srcH": 768,
+   "size": {
+    "long": 512,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "headstone.ktx2",
+     "params": "astc 5x5",
+     "m": {
+      "ssim": 0.9984039234414167,
+      "worst": 0.9977957992060204,
+      "full": 0.9941679711511745,
+      "fullWorst": 0.9921534963328656,
+      "chroma": 0.9638606161445807,
+      "chromaWorst": 0.9600595687253931,
+      "psnr": 39.4600067566903
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 223696.21333333332,
+     "role": "main",
+     "pkg": 216753,
+     "sha": "10c7790b7de32990"
+    },
+    {
+     "file": "headstone.webp",
+     "params": "webp q87 (half size)",
+     "m": {
+      "ssim": 0.9983802259723324,
+      "worst": 0.9979038009331528,
+      "full": 0.9944094975808175,
+      "fullWorst": 0.993602743223256,
+      "chroma": 0.9716014025797194,
+      "chromaWorst": 0.9706458893970552,
+      "psnr": 39.90372425632769
+     },
+     "ok": true,
+     "w": 256,
+     "h": 256,
+     "gpu": 349525.3333333333,
+     "role": "fallback",
+     "pkg": 31608,
+     "sha": "c86886cbeac38879"
+    }
+   ],
+   "srcSha": "bdbd92e6083ec81a",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "mineral",
+   "src": "assets/mineral.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 640,
+   "srcH": 640,
+   "size": {
+    "long": 512,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "mineral.ktx2",
+     "params": "astc 6x6",
+     "m": {
+      "ssim": 0.9846894680823276,
+      "worst": 0.965310182633577,
+      "full": 0.9491110788633631,
+      "fullWorst": 0.9170880458366446,
+      "chroma": 0.9809170120620309,
+      "chromaWorst": 0.9718799422345937,
+      "psnr": 33.60119331828802
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 155344.59259259258,
+     "role": "main",
+     "pkg": 157186,
+     "sha": "cde7279223648571"
+    },
+    {
+     "file": "mineral.webp",
+     "params": "webp q63 (half size)",
+     "m": {
+      "ssim": 0.9844290831890687,
+      "worst": 0.973129366031503,
+      "full": 0.9516735663609422,
+      "fullWorst": 0.9318609667616303,
+      "chroma": 0.970685243674917,
+      "chromaWorst": 0.9670081793953461,
+      "psnr": 32.17962932170868
+     },
+     "ok": true,
+     "w": 256,
+     "h": 256,
+     "gpu": 349525.3333333333,
+     "role": "fallback",
+     "pkg": 18878,
+     "sha": "4f3c51d4382b6f94"
+    }
+   ],
+   "srcSha": "03b2478649155f5e",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "plaster",
+   "src": "assets/plaster.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 704,
+   "srcH": 704,
+   "size": {
+    "long": 512,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "plaster.ktx2",
+     "params": "astc 8x8",
+     "m": {
+      "ssim": 0.9846745602235873,
+      "worst": 0.9698688170686954,
+      "full": 0.940402409152375,
+      "fullWorst": 0.909718054297264,
+      "chroma": 0.9642633997614367,
+      "chromaWorst": 0.9532592499276177,
+      "psnr": 34.5318196837234
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 87381.33333333333,
+     "role": "main",
+     "pkg": 85154,
+     "sha": "aa6240fa9e1287af"
+    },
+    {
+     "file": "plaster.webp",
+     "params": "webp q85 (half size)",
+     "m": {
+      "ssim": 0.9920143355210992,
+      "worst": 0.9861685164986985,
+      "full": 0.968002321218134,
+      "fullWorst": 0.9515910870348215,
+      "chroma": 0.9718082055046747,
+      "chromaWorst": 0.9700393166512674,
+      "psnr": 37.594731569753776
+     },
+     "ok": true,
+     "w": 256,
+     "h": 256,
+     "gpu": 349525.3333333333,
+     "role": "fallback",
+     "pkg": 20200,
+     "sha": "8904c497f6fb8d35"
+    }
+   ],
+   "srcSha": "78f8c9752bd34a84",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "strata",
+   "src": "assets/strata.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 832,
+   "srcH": 832,
+   "size": {
+    "long": 512,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "strata.ktx2",
+     "params": "astc 5x5",
+     "m": {
+      "ssim": 0.9813428105869063,
+      "worst": 0.971673730885661,
+      "full": 0.9453778688880496,
+      "fullWorst": 0.9187092161844613,
+      "chroma": 0.9852663435518949,
+      "chromaWorst": 0.9808675054179826,
+      "psnr": 36.522051958717235
+     },
+     "ok": true,
+     "w": 512,
+     "h": 512,
+     "gpu": 223696.21333333332,
+     "role": "main",
+     "pkg": 225704,
+     "sha": "138931f9d8ca46bc"
+    },
+    {
+     "file": "strata.webp",
+     "params": "webp q78 (half size)",
+     "m": {
+      "ssim": 0.9791436534510761,
+      "worst": 0.9758206805080567,
+      "full": 0.9330503118122748,
+      "fullWorst": 0.9220311461244173,
+      "chroma": 0.970636465818687,
+      "chromaWorst": 0.9673625897377873,
+      "psnr": 35.41080355706074
+     },
+     "ok": true,
+     "w": 256,
+     "h": 256,
+     "gpu": 349525.3333333333,
+     "role": "fallback",
+     "pkg": 17740,
+     "sha": "d1c505605f397bd9"
+    }
+   ],
+   "srcSha": "c5dbe6cd0fcc8c61",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "inkstone",
+   "src": "assets/inkstone.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 960,
+   "srcH": 960,
+   "size": {
+    "long": 960,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "inkstone.ktx2",
+     "params": "astc 8x8",
+     "m": {
+      "ssim": 0.9904151519590945,
+      "worst": 0.9805148295743407,
+      "full": 0.9698767394368949,
+      "fullWorst": 0.9498901636727404,
+      "chroma": 0.979490946823455,
+      "chromaWorst": 0.9523113980904573,
+      "psnr": 37.50152904649494
+     },
+     "ok": true,
+     "w": 960,
+     "h": 960,
+     "gpu": 307200,
+     "role": "main",
+     "pkg": 300162,
+     "sha": "ec997e7d2da25409"
+    },
+    {
+     "file": "inkstone.webp",
+     "params": "webp q78 (half size)",
+     "m": {
+      "ssim": 0.9839874490338111,
+      "worst": 0.9696849821279993,
+      "full": 0.9400183098584732,
+      "fullWorst": 0.9078003507428679,
+      "chroma": 0.9706490140204063,
+      "chromaWorst": 0.9565976511002047,
+      "psnr": 35.80955516564245
+     },
+     "ok": true,
+     "w": 480,
+     "h": 480,
+     "gpu": 1228800,
+     "role": "fallback",
+     "pkg": 35745,
+     "sha": "7f94e4228fbb553c"
+    }
+   ],
+   "srcSha": "d62c9871317946c9",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "palazzo",
+   "src": "assets/palazzo.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 1008,
+   "srcH": 1008,
+   "size": {
+    "long": 1008,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "palazzo.ktx2",
+     "params": "astc 8x8",
+     "m": {
+      "ssim": 0.9916411368393363,
+      "worst": 0.9815562171791387,
+      "full": 0.9735565093159803,
+      "fullWorst": 0.9456623614015404,
+      "chroma": 0.9742240205427264,
+      "chromaWorst": 0.9365871531105834,
+      "psnr": 35.157018832279256
+     },
+     "ok": true,
+     "w": 1008,
+     "h": 1008,
+     "gpu": 338688,
+     "role": "main",
+     "pkg": 329355,
+     "sha": "75c10112c0bad248"
+    },
+    {
+     "file": "palazzo.webp",
+     "params": "webp q83 (half size)",
+     "m": {
+      "ssim": 0.9938822625251166,
+      "worst": 0.9880933072614063,
+      "full": 0.9769508047824979,
+      "fullWorst": 0.957778504627983,
+      "chroma": 0.9708764125533342,
+      "chromaWorst": 0.9541227236801745,
+      "psnr": 38.382906624878956
+     },
+     "ok": true,
+     "w": 504,
+     "h": 504,
+     "gpu": 1354752,
+     "role": "fallback",
+     "pkg": 61700,
+     "sha": "32ad04f58dc3fa98"
+    }
+   ],
+   "srcSha": "9eedcc8f3187db36",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "cabins",
+   "src": "assets/cabins.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 640,
+   "srcH": 480,
+   "size": {
+    "long": 384,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "cabins.ktx2",
+     "params": "astc 10x10",
+     "m": {
+      "ssim": 0.9852952448989896,
+      "worst": 0.9757669339515294,
+      "full": 0.9532759686868252,
+      "fullWorst": 0.9283727386078455,
+      "chroma": 0.9673282898068443,
+      "chromaWorst": 0.9605524663216634,
+      "psnr": 34.05125877307547
+     },
+     "ok": true,
+     "w": 384,
+     "h": 288,
+     "gpu": 23592.96,
+     "role": "main",
+     "pkg": 24452,
+     "sha": "b8f83a0764c90d3e"
+    },
+    {
+     "file": "cabins.webp",
+     "params": "webp q77 (half size)",
+     "m": {
+      "ssim": 0.9909619110257075,
+      "worst": 0.9865526713753789,
+      "full": 0.9658290069329142,
+      "fullWorst": 0.9614351030409409,
+      "chroma": 0.9712125340403523,
+      "chromaWorst": 0.9707891895284841,
+      "psnr": 35.99826326674451
+     },
+     "ok": true,
+     "w": 192,
+     "h": 144,
+     "gpu": 147456,
+     "role": "fallback",
+     "pkg": 5033,
+     "sha": "262c915c7fa0c0da"
+    }
+   ],
+   "srcSha": "d17a21cf91d2bc8f",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "koi",
+   "src": "assets/koi.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 512,
+   "srcH": 256,
+   "size": {
+    "long": 256,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "koi.ktx2",
+     "params": "astc 6x6",
+     "m": {
+      "ssim": 0.9898108643100861,
+      "worst": 0.9815294585081145,
+      "full": 0.9644995793297726,
+      "fullWorst": 0.9495001482228261,
+      "chroma": 0.9621656168965428,
+      "chromaWorst": 0.9584764418977454,
+      "psnr": 36.76657499540139
+     },
+     "ok": true,
+     "w": 256,
+     "h": 128,
+     "gpu": 19418.074074074073,
+     "role": "main",
+     "pkg": 20541,
+     "sha": "0c02b66044d2fd2c"
+    },
+    {
+     "file": "koi.webp",
+     "params": "webp q85 (half size)",
+     "m": {
+      "ssim": 0.9950224559742307,
+      "worst": 0.9947288197778874,
+      "full": 0.9745569055829609,
+      "fullWorst": 0.9738563821220575,
+      "chroma": 0.9700453722834945,
+      "chromaWorst": 0.9700453722834945,
+      "psnr": 38.49882377494985
+     },
+     "ok": true,
+     "w": 128,
+     "h": 64,
+     "gpu": 43690.666666666664,
+     "role": "fallback",
+     "pkg": 2719,
+     "sha": "69aa9c3f61111b37"
+    }
+   ],
+   "srcSha": "ae14045ec895f6bb",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "islets",
+   "src": "assets/islets.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 1792,
+   "srcH": 768,
+   "size": {
+    "long": 1792,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "islets.ktx2",
+     "params": "astc 8x8",
+     "m": {
+      "ssim": 0.9931456029942707,
+      "worst": 0.974443312867378,
+      "full": 0.9756315859297735,
+      "fullWorst": 0.9155713922271211,
+      "chroma": 0.9683263169540124,
+      "chromaWorst": 0.9078464443835218,
+      "psnr": 32.69162239437895,
+      "alpha": {
+       "flips": 0.000007266090029761904,
+       "rms": 1.29628769690789
+      }
+     },
+     "ok": true,
+     "w": 1792,
+     "h": 768,
+     "gpu": 458752,
+     "role": "main",
+     "pkg": 261312,
+     "sha": "5c10d97da6068f37"
+    },
+    {
+     "file": "islets.webp",
+     "params": "webp q74 (half size)",
+     "m": {
+      "ssim": 0.9937425805333351,
+      "worst": 0.9783391845276203,
+      "full": 0.9853652346673134,
+      "fullWorst": 0.9676416551787617,
+      "chroma": 0.9705112852154825,
+      "chromaWorst": 0.9549546557484382,
+      "psnr": 35.52913955897739,
+      "alpha": {
+       "flips": 0,
+       "rms": 0
+      }
+     },
+     "ok": true,
+     "w": 896,
+     "h": 384,
+     "gpu": 1835008,
+     "role": "fallback",
+     "pkg": 72897,
+     "sha": "90b70d7dc3960f0e"
+    }
+   ],
+   "srcSha": "285de4acd5cd7381",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "yachts",
+   "src": "assets/yachts.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 512,
+   "srcH": 320,
+   "size": {
+    "long": 512,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "yachts.ktx2",
+     "params": "astc 6x6",
+     "m": {
+      "ssim": 0.9966262131279187,
+      "worst": 0.9908410713386727,
+      "full": 0.9866120591544607,
+      "fullWorst": 0.9578831167008741,
+      "chroma": 0.9734474003762951,
+      "chromaWorst": 0.9148284951501866,
+      "psnr": 36.61867477850825,
+      "alpha": {
+       "flips": 0.00198974609375,
+       "rms": 4.481613914791188
+      }
+     },
+     "ok": true,
+     "w": 512,
+     "h": 320,
+     "gpu": 97090.37037037036,
+     "role": "main",
+     "pkg": 52188,
+     "sha": "79cb8dcfbe4a99c0"
+    },
+    {
+     "file": "yachts.webp",
+     "params": "webp q70 (half size)",
+     "m": {
+      "ssim": 0.9971065849080356,
+      "worst": 0.993195013008635,
+      "full": 0.9924153097988725,
+      "fullWorst": 0.9815756341566712,
+      "chroma": 0.9704018345885016,
+      "chromaWorst": 0.9312037124748614,
+      "psnr": 39.95047706484465,
+      "alpha": {
+       "flips": 0,
+       "rms": 0
+      }
+     },
+     "ok": true,
+     "w": 256,
+     "h": 160,
+     "gpu": 218453.3333333333,
+     "role": "fallback",
+     "pkg": 13627,
+     "sha": "64ea55016c7d5906"
+    }
+   ],
+   "srcSha": "7c495d98da53a2e6",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "acer",
+   "src": "assets/acer.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 544,
+   "srcH": 544,
+   "size": {
+    "long": 256,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "acer.ktx2",
+     "params": "astc 6x6",
+     "m": {
+      "ssim": 0.9989955887648481,
+      "worst": 0.9978004137595922,
+      "full": 0.9954233658866661,
+      "fullWorst": 0.9897723366421689,
+      "chroma": 0.9874435133291151,
+      "chromaWorst": 0.984220911713894,
+      "psnr": 40.43827705443137,
+      "alpha": {
+       "flips": 0.003631591796875,
+       "rms": 4.3929945229770375
+      }
+     },
+     "ok": true,
+     "w": 256,
+     "h": 256,
+     "gpu": 38836.148148148146,
+     "role": "main",
+     "pkg": 17878,
+     "sha": "208bf1235d627d9d"
+    },
+    {
+     "file": "acer.webp",
+     "params": "webp q90 (half size)",
+     "m": {
+      "ssim": 0.4298380578912852,
+      "worst": 0.38765000903013036,
+      "full": 0.9991910125348324,
+      "fullWorst": 0.9989256339720968,
+      "chroma": 0.8625528724603639,
+      "chromaWorst": 0.8625528724603639,
+      "psnr": 46.53028200321386,
+      "alpha": {
+       "flips": 0,
+       "rms": 0
+      }
+     },
+     "ok": true,
+     "w": 128,
+     "h": 128,
+     "gpu": 87381.33333333333,
+     "role": "fallback",
+     "pkg": 12993,
+     "sha": "577c7eac7a697229"
+    }
+   ],
+   "srcSha": "e68461effa820e63",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "canopy",
+   "src": "assets/canopy.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 480,
+   "srcH": 480,
+   "size": {
+    "long": 256,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "canopy.ktx2",
+     "params": "astc 8x8",
+     "m": {
+      "ssim": 0.9945043018425374,
+      "worst": 0.9899601670239998,
+      "full": 0.97846861080013,
+      "fullWorst": 0.9620748320496436,
+      "chroma": 0.9789426937928155,
+      "chromaWorst": 0.9722743995656334,
+      "psnr": 37.59762350143926,
+      "alpha": {
+       "flips": 0.0022125244140625,
+       "rms": 5.133371354659991
+      }
+     },
+     "ok": true,
+     "w": 256,
+     "h": 256,
+     "gpu": 21845.333333333332,
+     "role": "main",
+     "pkg": 13224,
+     "sha": "b90cdcc01ea6e67f"
+    },
+    {
+     "file": "canopy.webp",
+     "params": "webp q90 (half size)",
+     "m": {
+      "ssim": 0.5216550875717676,
+      "worst": 0.4475219958827297,
+      "full": 0.9928331568375193,
+      "fullWorst": 0.9884049045571314,
+      "chroma": 0.9060990333736682,
+      "chromaWorst": 0.9060990333736682,
+      "psnr": 44.710703623723916,
+      "alpha": {
+       "flips": 0,
+       "rms": 0
+      }
+     },
+     "ok": true,
+     "w": 128,
+     "h": 128,
+     "gpu": 87381.33333333333,
+     "role": "fallback",
+     "pkg": 9509,
+     "sha": "f1adadbb34042975"
+    }
+   ],
+   "srcSha": "6e323ed0b80350ba",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "fern",
+   "src": "assets/fern.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 560,
+   "srcH": 187,
+   "size": {
+    "long": 256,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "fern.ktx2",
+     "params": "astc 6x6",
+     "m": {
+      "ssim": 0.997805731314153,
+      "worst": 0.9968655253336003,
+      "full": 0.9948945888169883,
+      "fullWorst": 0.9924027323256559,
+      "chroma": 0.9649666698357018,
+      "chromaWorst": 0.9599211989792646,
+      "psnr": 36.40728569037056,
+      "alpha": {
+       "flips": 0.005022321428571429,
+       "rms": 6.094928915265776
+      }
+     },
+     "ok": true,
+     "w": 256,
+     "h": 84,
+     "gpu": 12743.11111111111,
+     "role": "main",
+     "pkg": 7889,
+     "sha": "74d3a65039d26f74"
+    },
+    {
+     "file": "fern.webp",
+     "params": "webp q90 (half size)",
+     "m": {
+      "ssim": 0.9989817166720723,
+      "worst": 0.9989176066610588,
+      "full": 0.9989817166720723,
+      "fullWorst": 0.9989176066610588,
+      "chroma": 0.9290751292514761,
+      "chromaWorst": 0.918273728767092,
+      "psnr": 43.46115086992732,
+      "alpha": {
+       "flips": 0,
+       "rms": 0
+      }
+     },
+     "ok": true,
+     "w": 128,
+     "h": 44,
+     "gpu": 30037.333333333332,
+     "role": "fallback",
+     "pkg": 5933,
+     "sha": "35de4fd8328e6d74"
+    }
+   ],
+   "srcSha": "7b14300fa62cda99",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "sprig",
+   "src": "assets/sprig.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 384,
+   "srcH": 576,
+   "size": {
+    "long": 288,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "sprig.ktx2",
+     "params": "astc 4x4",
+     "m": {
+      "ssim": 0.9988783752399423,
+      "worst": 0.9967774753362331,
+      "full": 0.9961013414584269,
+      "fullWorst": 0.9899670564083785,
+      "chroma": 0.9844539102465407,
+      "chromaWorst": 0.981008564586506,
+      "psnr": 41.387302181620655,
+      "alpha": {
+       "flips": 0.002152054398148148,
+       "rms": 3.142212435095457
+      }
+     },
+     "ok": true,
+     "w": 192,
+     "h": 288,
+     "gpu": 73728,
+     "role": "main",
+     "pkg": 41473,
+     "sha": "c2425964faae0627"
+    },
+    {
+     "file": "sprig.webp",
+     "params": "webp q90 (half size)",
+     "m": {
+      "ssim": 0.6615983455141381,
+      "worst": 0.2891927679860504,
+      "full": 0.9979037729337624,
+      "fullWorst": 0.9964381724028865,
+      "chroma": 0.9204392626050429,
+      "chromaWorst": 0.9204392626050429,
+      "psnr": 44.555609690120086,
+      "alpha": {
+       "flips": 0,
+       "rms": 0
+      }
+     },
+     "ok": true,
+     "w": 96,
+     "h": 144,
+     "gpu": 73728,
+     "role": "fallback",
+     "pkg": 12419,
+     "sha": "4b2d75e283065d89"
+    }
+   ],
+   "srcSha": "0e8edba62bc559c0",
+   "first": true,
+   "before": null
+  },
+  {
+   "name": "pinna",
+   "src": "assets/pinna.webp",
+   "kind": "color",
+   "gpu": "astc",
+   "srcW": 1376,
+   "srcH": 459,
+   "size": {
+    "long": 1024,
+    "why": "size set in config"
+   },
+   "albedo": null,
+   "outputs": [
+    {
+     "file": "pinna.ktx2",
+     "params": "astc 8x8",
+     "m": {
+      "ssim": 0.9939384713877203,
+      "worst": 0.9821322870227284,
+      "full": 0.9758309555378192,
+      "fullWorst": 0.9339893108458441,
+      "chroma": 0.9730704092883179,
+      "chromaWorst": 0.9301543161675505,
+      "psnr": 34.56179634845006,
+      "alpha": {
+       "flips": 0.005422794117647059,
+       "rms": 6.825002230459127
+      }
+     },
+     "ok": true,
+     "w": 1024,
+     "h": 340,
+     "gpu": 116053.33333333333,
+     "role": "main",
+     "pkg": 75324,
+     "sha": "619aa51801849d78"
+    },
+    {
+     "file": "pinna.webp",
+     "params": "webp q90 (half size)",
+     "m": {
+      "ssim": 0.6069822507061327,
+      "worst": 0.37158080398788274,
+      "full": 0.9977396292663422,
+      "fullWorst": 0.9939079270093553,
+      "chroma": 0.9075190434381282,
+      "chromaWorst": 0.85400442451602,
+      "psnr": 44.51188687632646,
+      "alpha": {
+       "flips": 0,
+       "rms": 0
+      }
+     },
+     "ok": true,
+     "w": 512,
+     "h": 172,
+     "gpu": 469674.6666666666,
+     "role": "fallback",
+     "pkg": 73993,
+     "sha": "7ea2a9eefad48e84"
+    }
+   ],
+   "srcSha": "8e71da89443ccd69",
+   "first": true,
+   "before": null
+  }
+ ],
+ "errors": []
+}

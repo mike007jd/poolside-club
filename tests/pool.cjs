@@ -116,7 +116,7 @@ module.exports=async function verify(){
       return key;
     }
     const ledger={};
-    const view=createPool({club:{hand:'female',ledger},assets:{blob:data,mesh:data,bytes:data},install(){}});
+    const view=createPool({club:{hand:'female',ledger},assets:{blob:data,mesh:data,bytes:data,has:()=>false},install(){}});
     if(mode==='entry'){
       const room=view.open(BAY),entry=view.prepare(BAY,false,true);
       const read=view.progress(BAY,true),initial=read();

@@ -1999,6 +1999,7 @@ async function testAssets(){
   };
   const assets=createAssets(manifest,{fetch,base:'x/',wait:async()=>{}});
   assert(assets.url('wave')==='x/assets/wave.1.webp'&&(await assets.blob('wave')).size===3);
+  assert(assets.has('wave')&&!assets.has('half_wave'));
   script=['throw','404'];
   const mesh=await assets.mesh('hull');
   assert(mesh.bytes.length===4&&mesh.start===4&&asked.slice(-3).every(u=>u==='x/assets/hull.2.bin'));
@@ -2636,15 +2637,8 @@ async function testStreams(){
   const cwd=process.cwd();process.chdir(__dirname);
   const ds=globalThis.DecompressionStream;
   try{
-    // 渐变天空不参与降质；WebP 天空和分块光照直接下发母版。
-    for(const key of ['bay','grove']){
-      const options=pack.shipOptions(key);
-      assert.strictEqual(options[options.indexOf('-q')+1],'86');
-    }
-    for(const file of fs.readdirSync('assets')){
-      const key=path.parse(file).name;
-      if(key==='tradecloud'||key.startsWith('light_'))assert(!pack.ships(key),key+' must ship unchanged');
-    }
+    // 3D 贴图由 tools/tex.json 出 ASTC 和兜底，构建不再转码它们。
+    for(const file of fs.readdirSync('assets/astc'))assert(!pack.ships(path.parse(file).name),file+' 由 tools/tex.json 下发');
     for(const name of ['sunset','rain','baths']){
       const packed=pack.scene(name),file=fs.readFileSync('assets/'+name+'.glb');
       assert(Buffer.from(await unpack(packed)).equals(file));
@@ -2780,6 +2774,75 @@ async function testStreams(){
   }finally{globalThis.DecompressionStream=ds;process.chdir(cwd);}
 }
 // A venue's resources arrive while the player keeps tapping, switches away, or loses the network.
+// 3D 贴图：ASTC（KTX2）加半尺寸 WebP 兜底，由共用贴图脚本按 tools/tex.json 离线生成。
+async function testCompressedTextures(){
+  const fs=require('fs'),{createHash}=require('crypto'),{readKtx2}=require('./src/ktx2.js');
+  const cwd=process.cwd();process.chdir(__dirname);
+  try{
+    const sha=b=>createHash('sha256').update(b).digest('hex').slice(0,16);
+    const report=require('./tools/tex-report.json').textures,names=new Set(report.map(t=>t.name));
+    // Every 3D map has both copies. Cards are interface images and stay WebP.
+    for(const f of fs.readdirSync('assets')){
+      const m=f.match(/^(.+)\.(png|webp)$/);
+      if(m&&!m[1].startsWith('card_'))assert(names.has(m[1]),m[1]+' 不在 tools/tex.json 里');
+    }
+    const flat=new Set(['tradecloud','loggia','court','vault']);
+    for(const t of report){
+      assert.equal(sha(fs.readFileSync(t.src)),t.srcSha,t.name+' 的母版改了：用共用贴图脚本重跑 tex.mjs tools/tex.json');
+      for(const o of t.outputs)assert.equal(sha(fs.readFileSync('assets/astc/'+o.file)),o.sha,o.file+' 和报告里的不是同一份');
+      const k=readKtx2(new Uint8Array(fs.readFileSync('assets/astc/'+t.name+'.ktx2')));
+      // Chart gutters and the cloud strip are sampled at level zero only.
+      const levels=flat.has(t.name)||t.name.startsWith('light_')?1:1+Math.floor(Math.log2(Math.max(k.width,k.height)));
+      assert.equal(k.mipmaps.length,levels,t.name+' mip 级数');
+    }
+    const sample=new Uint8Array(fs.readFileSync('assets/astc/acer.ktx2'));
+    const srgb=sample.slice();srgb[12]++;
+    assert.throws(()=>readKtx2(srgb),/vkFormat/);
+    assert.throws(()=>readKtx2(sample.subarray(0,sample.length-16)),/长度/);
+  }finally{process.chdir(cwd);}
+  // Which file each map loads: the draft, then ASTC; without ASTC only the half-size WebP.
+  const {mapFile}=require('./src/platform/pool.js');
+  assert.deepStrictEqual(mapFile('bay',{full:false,twin:true,astc:true}),{id:'low_bay',packed:false});
+  assert.deepStrictEqual(mapFile('bay',{full:true,twin:true,astc:true}),{id:'bay',packed:true});
+  assert.deepStrictEqual(mapFile('acer',{full:false,twin:true,astc:true}),{id:'acer',packed:true});
+  assert.deepStrictEqual(mapFile('bay',{full:false,twin:true,astc:false}),{id:'half_bay',packed:false});
+  assert.deepStrictEqual(mapFile('acer',{full:true,twin:false,astc:true}),{id:'acer',packed:false});
+  // The device stores the file's own levels and never regenerates them.
+  const {createDevice}=require('./src/device.js');
+  function fakeGL(astc){
+    const calls=[];
+    const gl=new Proxy({},{get(_,name){
+      if(typeof name!=='string')return undefined;
+      if(/^[A-Z0-9_]+$/.test(name))return name;
+      if(name==='getExtension')return ext=>ext==='WEBGL_compressed_texture_astc'?(astc?{}:null):null;
+      if(name==='getParameter')return ()=>1;
+      if(name==='isContextLost')return ()=>false;
+      return (...a)=>{calls.push([name,...a]);return {};};
+    }});
+    return {gl,calls};
+  }
+  const k=readKtx2(new Uint8Array(require('fs').readFileSync(__dirname+'/assets/astc/acer.ktx2')));
+  for(const astc of [true,false]){
+    const {gl,calls}=fakeGL(astc),device=createDevice(T,{getContext:()=>gl});
+    const tex=new T.Texture();tex.image=k;tex.asset=new Uint8Array(1);tex.flipY=false;tex.needsUpdate=true;
+    calls.length=0;device.uploadTexture(tex);
+    const storage=calls.find(c=>c[0]==='texStorage2D'),levels=calls.filter(c=>c[0]==='compressedTexSubImage2D');
+    if(!astc){assert(!storage&&!levels.length&&tex.image,'no ASTC: bind the blank texture, keep the picture');continue;}
+    assert.deepStrictEqual(storage.slice(2),[k.mipmaps.length,k.internalFormat,k.width,k.height]);
+    assert.deepStrictEqual(levels.map(c=>[c[2],c[5],c[6],c[8].length]),k.mipmaps.map((m,i)=>[i,m.width,m.height,m.data.length]));
+    assert(!calls.some(c=>c[0]==='generateMipmap'||c[0]==='texSubImage2D'));
+    assert.equal(tex.image,null,'the parsed levels are dropped after upload; the bytes stay for a lost context');
+    const flat=new T.Texture();flat.image=k;flat.generateMipmaps=false;flat.needsUpdate=true;
+    calls.length=0;device.uploadTexture(flat);
+    assert.equal(calls.find(c=>c[0]==='texStorage2D')[2],1);
+    assert.equal(calls.filter(c=>c[0]==='compressedTexSubImage2D').length,1);
+  }
+  // Context restore parses the kept bytes again with the engine's reader.
+  const {restoreImage}=require('./src/bitmap.js');
+  const lost=new T.Texture();lost.asset=new Uint8Array(require('fs').readFileSync(__dirname+'/assets/astc/fern.ktx2'));
+  await restoreImage(lost,readKtx2);
+  assert(lost.image.mipmaps.length>1&&lost.flipY===false);
+}
 async function testLoading(){
   const c=clock();
   function setup(screens){
@@ -2986,7 +3049,7 @@ async function run(){
   require('./tests/season.cjs')(visit);
   await require('./tests/feedback.cjs')(visit);
   await testSwimmer();await testClubFlow();await testSettlement();await testCalendarRules();await testAchievementRules();await testEconomy();await testTrials();
-  await testBundle();testModel();await testApp();testHudDriver();await testScreens();await testLoading();await testStreams();
+  await testBundle();testModel();await testApp();testHudDriver();await testScreens();await testLoading();await testStreams();await testCompressedTextures();
   await require('./tests/competition.cjs')();
   await require('./tests/social.cjs')(visit);
   await require('./tests/archive.cjs')(visit);
@@ -3060,7 +3123,7 @@ async function run(){
     }
   }
   await testClockBack();await testAdHost();testTapHost();testTapPlayer();await testAssets();
-  console.log('Verified meta layer, view models, controller flows, HUD driver, interface screens on real data, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless venue meshes, compact hand attributes and GPU rig');
+  console.log('Verified meta layer, view models, controller flows, HUD driver, interface screens on real data, ad placement isolation, bundle resolution, ad hosts, TapTap host, asset loader, deferred entry, lossless venue meshes, compact hand attributes, ASTC textures with WebP fallback and GPU rig');
   finished=true;
 }
 // A promise that never settles would otherwise let Node exit 0 halfway through.

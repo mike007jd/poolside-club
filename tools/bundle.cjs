@@ -114,7 +114,7 @@ async function worldScript({minify=true}={}){
   return script(`module.exports={T:PoolThree,...require('./render.js'),
     createMotion:require('./game-core.js').createMotion,
     hud:{...require('./app/hud.js'),...require('./ui/screens/hud.js'),...require('./ui/screens/race-hud.js')},
-    ...require('./world.js'),...require('./unpack.js'),...require('./platform/poster.js')};`,{globalName:'PoolWorld',minify});
+    ...require('./world.js'),...require('./unpack.js'),...require('./ktx2.js'),...require('./platform/poster.js')};`,{globalName:'PoolWorld',minify});
 }
 async function bundle({config={},assets={},playtest=false,dev=false,minify=true}={}){
   const [game,shell,css]=await Promise.all([script(entry(config,playtest,dev),{minify,globalName:dev?undefined:'PoolClub'}),
