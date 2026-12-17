@@ -15,26 +15,24 @@ const pack=require('./pack.cjs');
 const ROOT=path.join(__dirname,'..');
 process.chdir(ROOT);
 const TABLE=path.join(__dirname,'texture-quality.json');
-const args=process.argv.slice(2),report=args.includes('--report'),sweep=args.includes('--sweep');
+const args=process.argv.slice(2),sweep=args.includes('--sweep'),report=sweep||args.includes('--report');
 const only=args.filter(a=>!a.startsWith('--'));
 const work=fs.mkdtempSync(path.join(os.tmpdir(),'squeeze-'));
 
 // Channels the shaders read. R8: one channel uploaded; RG8: two; RGB data: luminance×AO and normal XY.
-const R8=new Set(['summits','seafan','whale','light_sunset','light_baths','light_station','light_aurora','light_canyon','light_reef']);
-const RG8=new Set(['spruce','finish','light_rain']);
+const R8=new Set(['summits','seafan','whale']);
+const RG8=new Set(['spruce','finish']);
 const DATA=new Set(['strata','gneiss','mineral','headstone','wave','pores']);
 // Lightmap charts keep 1-texel gutters at native size; the skies keep their deliberately high quality.
-const SKIP=new Set(['bay','grove','light_sunset','light_baths','light_station','light_aurora','light_canyon','light_reef','light_rain']);
-// Distortion allowed relative to today's encode (1−SSIM ratio), plus a little slack near SSIM 1.
-const RATIO={luma:1.5,data:1.5,chroma:1.5},SLACK={mean:.003,low:.01};
+const SKIES=new Set(['bay','grove','tradecloud']);
 const floorQ=key=>/^hand-|^dermis$|^loggia$|^court$|^vault$/.test(key)?75:70;
 // Re-encoding an already lossy master that ships at its own size: absolute floor against its decode.
-const FLOOR={luma:{mean:.985,low:.93},chroma:{mean:.975,low:.9},data:{mean:.985,low:.93}};
+const FLOOR={luma:{mean:.985,low:.93},chroma:{mean:.985,low:.9},data:{mean:.985,low:.93}};
 // cwebp's near_lossless only changes every 20 levels (one more bit of quantisation each step).
 const nearLevels=base=>[80,60,40,20,0].filter(l=>Math.floor(l/20)<Math.floor(base/20));
 
 function run(cmd,argv){
-  return new Promise((resolve,reject)=>execFile(cmd,argv,{maxBuffer:1<<28},(err,stdout)=>err?reject(err):resolve(stdout)));
+  return new Promise((resolve,reject)=>execFile(cmd,argv,{encoding:'buffer',maxBuffer:1<<28},(err,stdout)=>err?reject(err):resolve(stdout)));
 }
 let active=0;const queue=[];
 function limit(fn){
@@ -44,9 +42,7 @@ function limit(fn){
   });
 }
 async function decode(file){
-  const pam=file+'.pam';
-  await limit(()=>run('dwebp',['-quiet','-pam',file,'-o',pam]));
-  const buf=fs.readFileSync(pam);fs.rmSync(pam);
+  const buf=await limit(()=>run('dwebp',['-quiet','-pam',file,'-o','-']));
   const end=buf.indexOf('ENDHDR\n')+7,head=buf.subarray(0,end).toString();
   const w=+/WIDTH (\d+)/.exec(head)[1],h=+/HEIGHT (\d+)/.exec(head)[1],d=+/DEPTH (\d+)/.exec(head)[1];
   return {w,h,d,px:buf.subarray(end)};
@@ -91,8 +87,8 @@ function score(key,ref,img){
   for(let i=0;i<A.length;i++)out[A[i][0]]={kind:A[i][1],...ssim(A[i][2],B[i][2],ref.w,ref.h)};
   return out;
 }
-const close=(s,ref)=>Object.entries(s).every(([c,{kind,mean,low}])=>
-  1-mean<=RATIO[kind]*(1-ref[c].mean)+SLACK.mean&&1-low<=RATIO[kind]*(1-ref[c].low)+SLACK.low);
+const close=(s,ref)=>Object.entries(s).every(([c,{mean,low}])=>
+  1-mean<=1.5*(1-ref[c].mean)&&1-low<=1.5*(1-ref[c].low));
 const faithful=s=>Object.values(s).every(({kind,mean,low})=>mean>=FLOOR[kind].mean&&low>=FLOOR[kind].low);
 const fmt=s=>Object.entries(s).map(([c,{mean,low}])=>c+' '+mean.toFixed(4)+'/'+low.toFixed(3)).join(' ');
 
@@ -148,16 +144,16 @@ async function master(key,source,options,base){
 
 async function main(){
   const keys=fs.readdirSync('assets').filter(f=>/\.(png|webp)$/.test(f)).map(f=>f.replace(/\.\w+$/,''))
-    .filter(k=>!SKIP.has(k)&&(!only.length||only.includes(k)));
+    .filter(k=>!SKIES.has(k)&&!k.startsWith('light_')&&(!only.length||only.includes(k)));
   const old=fs.existsSync(TABLE)?JSON.parse(fs.readFileSync(TABLE,'utf8')):{};
   const table=only.length?{...old}:{};
+  for(const key of only)delete table[key];
   const jobs=keys.map(async key=>{
     const source=pack.sourceFile(key),near=key in pack.NEAR,size=pack.SHIP[key]||null;
     // The quality main shipped with before any searched value.
     const prior=near?pack.NEAR[key]:pack.baseQuality(key),options=q=>pack.shipOptions(key,q);
     const resized=source.endsWith('.png')||!!size;
     const best=resized?await search(key,source,options,size,prior,near):await master(key,source,options,prior);
-    delete table[key];
     if(best&&(best.q!==prior||!resized))table[key]=best.q;
     console.log(key.padEnd(14),resized?'':'(webp 母版)',best?'q'+prior+'→'+best.q+' '+best.bytes+'B':'保持原样');
   });
@@ -168,7 +164,6 @@ async function main(){
     fs.writeFileSync(src,built.image);
     const options=q=>['-sharp_yuv','-m','6','-q',String(q),'-resize','1024','1024'];
     const key='hand-'+type,best=await search(key,src,options,[1024,1024],83,false);
-    delete table[key];
     if(best.q!==83)table[key]=best.q;
     console.log(key.padEnd(14),'q83→'+best.q+' '+best.bytes+'B');
   }
