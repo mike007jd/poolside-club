@@ -2636,6 +2636,15 @@ async function testStreams(){
   const cwd=process.cwd();process.chdir(__dirname);
   const ds=globalThis.DecompressionStream;
   try{
+    // 渐变天空不参与降质；WebP 天空和分块光照直接下发母版。
+    for(const key of ['bay','grove']){
+      const options=pack.shipOptions(key);
+      assert.strictEqual(options[options.indexOf('-q')+1],'86');
+    }
+    for(const file of fs.readdirSync('assets')){
+      const key=path.parse(file).name;
+      if(key==='tradecloud'||key.startsWith('light_'))assert(!pack.ships(key),key+' must ship unchanged');
+    }
     for(const name of ['sunset','rain','baths']){
       const packed=pack.scene(name),file=fs.readFileSync('assets/'+name+'.glb');
       assert(Buffer.from(await unpack(packed)).equals(file));

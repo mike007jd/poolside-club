@@ -33,7 +33,8 @@ function scene(key){
   return mesh(data,len+28,layout);
 }
 // 手模：art/hands/<手型>.glb（Tripo 生成的写实手加前臂）经 art/scan.cjs 转成游戏的属性表，底色贴图压成 webp 放在文件头部。
-const ALBEDO=['-sharp_yuv','-m','6','-q','83','-resize','1280','1280'];
+// 底色 1024：游泳时手离镜头 0.25–0.42 米、试戴特写 0.42 米，手机高清档（约 1412×653）上约 1 个贴图像素对 1 个屏幕像素。
+const ALBEDO=type=>['-sharp_yuv','-m','6','-q',String(QUALITY['hand-'+type]||83),'-resize','1024','1024'];
 let cacheDir='out/texture-cache';
 function setCacheDir(dir){cacheDir=dir;}
 function webp(source,options,name){
@@ -66,7 +67,7 @@ const handGrid={position:20,normal:12,anatomy:16,bakeUV:14,atlas:16};
 // raw：不转码（npm test 用，保持纯 Node）——原图原样带上，均色与配平留默认值；网格与正式构建逐字节相同。
 async function hands(type,raw=false){
   const scan=require('../art/scan.cjs'),built=await scan.build(type),hand=scan.emit(built);
-  const image=raw?built.image:fs.readFileSync(webp(built.image,ALBEDO,'hand-'+type));
+  const image=raw?built.image:fs.readFileSync(webp(built.image,ALBEDO(type),'hand-'+type));
   const tone=[.5,.5,.5],mean=[0,0,0];
   let tint=[1,1,1];
   if(!raw){
@@ -118,21 +119,41 @@ async function gear(id,built){
 const lod={wave:[224,224],bay:[1600,400],finish:[128,128],loggia:[512,512],dermis:[192,384],pores:[128,128],palazzo:[448,448],light_sunset:[1024,1024]};
 // These temporary maps share the first swim download with the stroke sounds.
 const lodQuality={loggia:84,dermis:82,palazzo:80,light_sunset:65,bay:84};
-function texture(key,small=false){
-  // Do not subsample RGB channels which encode different physical quantities.
-  const draft=small&&lodQuality[key];
-  const quality=draft||(key==='bay'||key==='grove'?86:['dermis','loggia','court','vault'].includes(key)?82:84);
-  const options=key==='pores'?['-near_lossless','45','-m','6']:
-    key==='wave'||key==='finish'?['-near_lossless','60','-m','6']:
-    ['-sharp_yuv','-m','6','-q',String(quality)];
-  if(small)options.push('-resize',...lod[key].map(String));
-  // The legs use this chart. Close-ups use the scanned hands' own maps.
-  else if(key==='wave')options.push('-resize','640','640');
-  else if(key==='dermis')options.push('-resize','512','1024');
-  else if(key==='bay'||key==='grove')options.push('-resize','2048','512');
-  else if(['loggia','court','vault'].includes(key))options.push('-resize','1280','1280');
-  // Keep the one-texel gutters around the lightmap charts even for the first frame.
-  const src='assets/'+key;
-  return fs.readFileSync(webp(fs.existsSync(src+'.png')?src+'.png':src+'.webp',options,key));
+// 发行尺寸按物体在手机画面里离镜头最近时有多大来定：高清档 3D 画面约 1412×653、竖向视角 67°，
+// 目标是最近时约 1 个贴图像素对 1 个屏幕像素，顶层 mip 从来用不到的就缩小。不在表里的按原尺寸下发。
+// 天空、远山、窗外景这类全景和墙面图集本来就被拉伸，保持原样；烘焙光照降到 1024 仍留 1.5 像素图块间隙（烘焙时 2048 上留 3 像素）。
+const SHIP={
+  // dermis：腿用这张皮肤图，特写用扫描手自己的图。
+  wave:[512,512],dermis:[512,1024],bay:[2048,512],grove:[2048,512],
+  loggia:[1024,1024],court:[1024,1024],vault:[1024,1024],pores:[256,256],
+  spruce:[256,256],sprig:[192,288],fern:[256,85],canopy:[256,256],acer:[256,256],koi:[256,128],
+  cabins:[384,288],strata:[512,512],plaster:[512,512],seafan:[512,461],gneiss:[512,512],
+  mineral:[512,512],headstone:[512,512],whale:[512,277],pinna:[1024,342]
+};
+// 逐张搜出的最低质量（tools/squeeze.cjs 生成，和无损缩放后的图比结构相似度不低于阈值）。
+// 在表里的 webp 母版也在构建时重新编码；不在表里的原样下发。
+const QUALITY=require('./texture-quality.json');
+// Do not subsample RGB channels which encode different physical quantities.
+const NEAR={pores:45,wave:60,finish:60};
+// RGB under transparent texels feeds the mip chain of these straight-alpha cutouts.
+const EXACT=new Set(['islets','yachts']);
+const baseQuality=key=>key==='bay'||key==='grove'?86:['dermis','loggia','court','vault'].includes(key)?82:84;
+function encoder(key,quality){
+  if(key in NEAR)return ['-near_lossless',String(quality),'-m','6'];
+  const options=['-sharp_yuv','-m','6','-q',String(quality)];
+  if(EXACT.has(key))options.push('-exact');
+  return options;
 }
-module.exports={scene,hands,gear,texture,lod,lobbyTile,setCacheDir};
+const sourceFile=key=>{const src='assets/'+key;return fs.existsSync(src+'.png')?src+'.png':src+'.webp';};
+// Ship options for one texture at a given quality (squeeze.cjs searches over this).
+function shipOptions(key,quality=QUALITY[key]??(key in NEAR?NEAR[key]:baseQuality(key))){
+  return encoder(key,quality).concat(SHIP[key]?['-resize',...SHIP[key].map(String)]:[]);
+}
+// Re-encode a .webp master at build time only when it has a ship size or a searched quality.
+const ships=key=>key in SHIP||key in QUALITY;
+function texture(key,small=false){
+  // Keep the one-texel gutters around the lightmap charts even for the first frame.
+  const options=small?encoder(key,key in NEAR?NEAR[key]:lodQuality[key]||baseQuality(key)).concat('-resize',...lod[key].map(String)):shipOptions(key);
+  return fs.readFileSync(webp(sourceFile(key),options,key));
+}
+module.exports={scene,hands,gear,texture,lod,lobbyTile,setCacheDir,shipOptions,baseQuality,sourceFile,ships,SHIP,QUALITY,NEAR};

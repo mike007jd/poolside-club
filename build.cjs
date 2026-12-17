@@ -66,7 +66,7 @@ async function main(){
     const ext=path.extname(name),key=path.basename(name,ext);
     if(ext==='.glb')mesh(key,pack.scene(key),'场景模型');
     else if(ext==='.png')emit(key,pack.texture(key),'webp','贴图');
-    else if(ext==='.webp')emit(key,fs.readFileSync('assets/'+name),'webp','贴图');
+    else if(ext==='.webp')emit(key,pack.ships(key)?pack.texture(key):fs.readFileSync('assets/'+name),'webp','贴图');
     else if(name==='ridges.bin')emit(key,fs.readFileSync('assets/'+name),'bin','地形');
     else if(ext==='.mp3')emit(key,fs.readFileSync('assets/'+name),'mp3','音频');
   }
