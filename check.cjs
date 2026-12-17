@@ -2773,7 +2773,6 @@ async function testStreams(){
     }
   }finally{globalThis.DecompressionStream=ds;process.chdir(cwd);}
 }
-// A venue's resources arrive while the player keeps tapping, switches away, or loses the network.
 // 3D 贴图：ASTC（KTX2）加半尺寸 WebP 兜底，由共用贴图脚本按 tools/tex.json 离线生成。
 async function testCompressedTextures(){
   const fs=require('fs'),{createHash}=require('crypto'),{readKtx2}=require('./src/ktx2.js');
@@ -2796,6 +2795,10 @@ async function testCompressedTextures(){
       assert.equal(k.mipmaps.length,levels,t.name+' mip 级数');
     }
     const sample=new Uint8Array(fs.readFileSync('assets/astc/acer.ktx2'));
+    const empty=sample.slice();empty.fill(0,20,24);
+    assert.throws(()=>readKtx2(empty),/尺寸/);
+    const array=sample.slice();array[32]=1;
+    assert.throws(()=>readKtx2(array),/vkFormat/);
     const srgb=sample.slice();srgb[12]++;
     assert.throws(()=>readKtx2(srgb),/vkFormat/);
     assert.throws(()=>readKtx2(sample.subarray(0,sample.length-16)),/长度/);
@@ -2843,6 +2846,7 @@ async function testCompressedTextures(){
   await restoreImage(lost,readKtx2);
   assert(lost.image.mipmaps.length>1&&lost.flipY===false);
 }
+// A venue's resources arrive while the player keeps tapping, switches away, or loses the network.
 async function testLoading(){
   const c=clock();
   function setup(screens){

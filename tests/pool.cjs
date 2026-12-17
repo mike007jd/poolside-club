@@ -48,6 +48,7 @@ async function restoring(){
   const {js}=await script("module.exports=require('./bitmap.js');",{globalName:'bitmap'});
   const pending=[],closed=[],coverage=[];
   const {install,dropImage,restoreImage,evict}=vm.runInNewContext(js+';bitmap',{
+    Uint8Array,
     createImageBitmap:(source,options)=>new Promise(done=>{
       coverage.push(options.premultiplyAlpha);
       pending.push(()=>done(image(source)));
@@ -74,6 +75,15 @@ async function restoring(){
   assert.equal(tex.asset,null);
   assert.deepEqual(closed,['low','low','full','full','full']);
   assert.deepEqual(coverage,['none','premultiply','premultiply']);
+  // The new GPU cannot sample even a queued, not-yet-uploaded ASTC image.
+  install(tex,new Uint8Array(4),{mipmaps:[]});
+  const switched=restoreImage(tex,null,async()=>'half');
+  await new Promise(r=>setImmediate(r));pending.shift()();await switched;
+  assert.equal(tex.asset,'half');assert.equal(tex.image.source,'half');
+  install(tex,new Uint8Array(4),{mipmaps:[]});
+  const late=restoreImage(tex,null,async()=>'half');
+  evict(tex);await new Promise(r=>setImmediate(r));pending.shift()();await late;
+  assert.equal(tex.asset,null);assert.equal(tex.image,null);assert.equal(closed.at(-1),'half');
 }
 
 // Real pool loader with an isolated browser surface. No GPU or network needed.
@@ -81,7 +91,7 @@ module.exports=async function verify(){
   cancelCompile();
   await restoring();
   const {js}=await script("module.exports=require('./platform/pool.js');",{globalName:'pool'});
-  for(const mode of ['world','hands','crossing','late','mineral','entry','cancel']){
+  for(const mode of ['world','hands','crossing','late','mineral','entry','cancel','packed']){
     const calls={},marks=[],disposed=[],frames=[],planned=[];
     let textures,release,world;
     const gear=new Set();
@@ -103,12 +113,13 @@ module.exports=async function verify(){
     };
     const win={PoolWorld:mode==='world'?undefined:runtime};
     const {createPool}=vm.runInNewContext(js+';pool',{
-      console:mode==='mineral'?{warn(){}}:console,window:win,setTimeout,clearTimeout,URLSearchParams,performance:{mark:name=>marks.push(name)},
+      Uint8Array,console:mode==='mineral'||mode==='packed'?{warn(){}}:console,window:win,setTimeout,clearTimeout,URLSearchParams,performance:{mark:name=>marks.push(name)},
       document:{createElement:()=>({remove(){}}),head:{appendChild:s=>s.onerror()}},
       createImageBitmap:async key=>({key,close(){disposed.push(key);}})
     });
     async function data(key){
       calls[key]=(calls[key]||0)+1;
+      if(mode==='packed'&&key==='yachts')throw Error('missing KTX2');
       if(mode==='hands'&&key==='hands_female'&&calls[key]===1)throw Error('interrupted');
       if(mode==='mineral'&&(key==='mineral'||key==='bay')&&calls[key]===1)throw Error('offline');
       if((mode==='crossing'||mode==='entry')&&key==='low_loggia')await pending;
@@ -116,7 +127,21 @@ module.exports=async function verify(){
       return key;
     }
     const ledger={};
-    const view=createPool({club:{hand:'female',ledger},assets:{blob:data,mesh:data,bytes:data,has:()=>false},install(){}});
+    let astc=true;
+    const screen={getContext:()=>({getExtension:()=>astc})};
+    const bytes=async key=>Object.assign(new Uint8Array(4),{key:await data(key)});
+    const view=createPool({screen,club:{hand:'female',ledger},assets:{blob:data,mesh:data,bytes,has:()=>mode==='packed'},install(){}});
+    if(mode==='packed'){
+      runtime.readKtx2=({key})=>{if(key==='marble_01')throw Error('invalid KTX2');return {key};};
+      await view.open(BAY);
+      assert.equal(textures.yachts.asset,'half_yachts');
+      assert.equal(textures.marble_01.asset,'half_marble_01');
+      assert.equal(textures.wave.asset,'low_wave');
+      await view.warm();assert.equal(textures.wave.asset.key,'wave');
+      astc=false;await view.prepare(GARDEN,false);
+      assert.equal(textures.acer.asset,'half_acer');assert.equal(calls.acer,undefined);
+      view.destroy();continue;
+    }
     if(mode==='entry'){
       const room=view.open(BAY),entry=view.prepare(BAY,false,true);
       const read=view.progress(BAY,true),initial=read();

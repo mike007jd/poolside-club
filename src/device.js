@@ -4,10 +4,11 @@
 // Keep program layouts, vertex bindings and texture units across passes.
 const {frustum}=require('./visibility.js');
 const {dropImage}=require('./bitmap.js');
+const {context}=require('./context.js');
 function createDevice(T,canvas){
   // Only the final fullscreen triangle goes to the canvas. Scene depth
   // belongs to the offscreen passes, never to the presentation surface.
-  const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false,powerPreference:'high-performance'});
+  const gl=context(canvas);
   if(!gl)throw Error('需要 WebGL 2');
   const programs=new Map(),geometries=new Map(),images=new Map(),targets=new Map();
   const linking=new Set();
@@ -448,6 +449,7 @@ function createDevice(T,canvas){
   }
   const api={domElement:canvas,setView,setRenderTarget,clear,discardDepth,copy,render,fullscreen,compile,
     needsUpload,uploadTexture,uploadGeometry,prepareTarget,dispose,reset,
+    get astc(){return !!astc;},
     get frame(){return frame;},
     beginFrame,setSize(x,y){canvas.width=x;canvas.height=y;w=h=0;}};
   reset();
