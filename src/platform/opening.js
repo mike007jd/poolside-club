@@ -63,9 +63,41 @@ function opening({club,world,defaults,bay,playtest,version=''}){
       if(canWarm()&&!(navigator.connection?.downlink>0&&navigator.connection.downlink<5))await fetchWorld();
     }catch(_){/* On demand the player gets the normal retry screen. */}
   }
-  function probeCloud(){
-    if(probed||connected||pending||playtest||!archive)return;
+  function recoverOrProbe(){
+    if(probed||connected||pending||playtest)return;
     probed=true;
+    const earlyRead=window.poolMirrorRead;
+    if(!earlyRead?.promise){probeCloud();return;}
+    let done=false;
+    const next=reply=>{
+      if(done)return;done=true;clearTimeout(timer);
+      if(connected||pending)return;
+      if(reply?.ok&&typeof reply.data==='string'){
+        let saved;
+        try{saved=JSON.parse(reply.data);}catch(_){saved=null;}
+        if(saved?.v===4&&(saved.hand==='male'||saved.hand==='female')){
+          const raw=JSON.stringify(saved);
+          try{window.localStorage.setItem('poolside.club.v1',raw);}catch(_){}
+          try{window.tap?.setStorageSync?.('poolside.club.v1',raw);}catch(_){}
+          const trip=pending={action:['mirror-restore'],since:performance.now()};
+          ui.show('pop',UI.renderBusy({text:'正在恢复本机进度…'}));
+          fetchClub().then(start=>{
+            if(pending!==trip||connected)return;
+            trip.start=start;resume();
+          },()=>{
+            if(pending!==trip||connected)return;
+            pending=null;ui.show('pop',null);
+          });
+          return;
+        }
+      }
+      probeCloud();
+    };
+    const timer=setTimeout(()=>next(null),2000);
+    Promise.resolve(earlyRead.promise).then(next,()=>next(null));
+  }
+  function probeCloud(){
+    if(connected||pending||playtest||!archive)return;
     let mgr;
     try{mgr=window.tap?.getCloudSaveManager?.();}catch(_){return;}
     if(!mgr?.getArchiveList)return;
@@ -93,7 +125,7 @@ function opening({club,world,defaults,bay,playtest,version=''}){
     const ms=reportInteractive(!playtest);
     if(window.requestIdleCallback)window.requestIdleCallback(warm,{timeout:800});
     else setTimeout(warm,100);
-    probeCloud();
+    recoverOrProbe();
     analytics.event('game_cover',{cover_ms:ms,returning:false,screen:'new',video:typeof window.tap?.createRewardedVideoAd==='function'});
   }
   function enter(action){

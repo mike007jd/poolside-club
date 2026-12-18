@@ -52,17 +52,24 @@ function opening(key,fileName,version,avatars,defaults,places,venues,club){
   if(!preview){
     try{saved=parse(localStorage.getItem(key));}catch(_){}
     if(!saved||saved.v!==version){
-      let alt=null;
+      let alt=null,fs;
       try{alt=parse(window.tap?.getStorageSync?.(key));}catch(_){}
-      if(!alt||alt.v!==version){
-        try{
-          const base=window.tap?.env?.USER_DATA_PATH;
-          if(base)alt=parse(window.tap.getFileSystemManager?.()?.readFileSync?.(base+'/'+fileName,'utf8'));
-        }catch(_){}
+      const base=window.tap?.env?.USER_DATA_PATH;
+      if(base)try{fs=window.tap.getFileSystemManager?.();}catch(_){}
+      if((!alt||alt.v!==version)&&fs?.readFileSync){
+        try{alt=parse(fs.readFileSync(base+'/'+fileName,'utf8'));}catch(_){}
       }
       if(alt&&alt.v===version){
         saved=alt;
         try{localStorage.setItem(key,JSON.stringify(alt));}catch(_){}
+      }else if(base&&fs?.readFile&&!fs.writeFileSync){
+        const t0=Date.now(),fp=base+'/'+fileName;
+        window.poolMirrorRead={t0,promise:new Promise(r=>{
+          try{fs.readFile({filePath:fp,encoding:'utf8',
+            success:x=>r(x&&typeof x.data==='string'?{ok:true,data:x.data}:{ok:false,error:{}}),
+            fail:e=>r({ok:false,error:e})});}
+          catch(e){r({ok:false,error:e});}
+        })};
       }
     }
   }

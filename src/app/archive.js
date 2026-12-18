@@ -21,7 +21,7 @@ function archivePanel({cloud,club,top,open,close,pop,refresh,say,record=()=>{}})
       result.data.settings.scale=club.ledger.scale;
       result.data.settings.fps=club.ledger.fps;
       result.data.settings.analytics=club.settings.analytics;
-      const restarted=!!cloud.restart(result.data);
+      const restarted=!!(await cloud.restart(result.data));
       record('archive',{action:'download',ok:restarted});
       if(!restarted)say('无法写入本机，原进度已保留','warn');
     }else{

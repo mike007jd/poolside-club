@@ -65,11 +65,32 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     blocked:()=>off||lost||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets,window,early?.context||lazyContext(window));
-  const device=deviceStore(window,playtest,err=>emitError('storage','quota',false,err));
+  let uiReady=null,storageWarned=false,newerNotified='';
+  const device=deviceStore(window,playtest,err=>{
+    emitError('storage','quota',false,err);
+    if(!storageWarned&&device.storageLost&&uiReady){
+      storageWarned=true;
+      uiReady.toast('这台设备存不上档，退出后进度可能不保留',{ic:'settings'});
+    }
+  });
+  if(!preview)await device.hydrate();
   const club=createClub({openedAt:early?.openedAt,load:device.load,save:device.save,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
   analytics.setEnabled(report&&club.settings.analytics!==false);
-  const archive=preview||playtest?null:createArchive(window.tap,device,{event:analytics.event});
-  const backup=()=>{if(!off&&!preview&&archive&&!club.active&&club.hand)archive.autoBackup(club.archive());};
+  let sessionStore;
+  try{sessionStore=window.sessionStorage;}catch(_){sessionStore={getItem(){throw Error();},setItem(){throw Error();}};}
+  const onRemoteNewer=entry=>{
+    if(!entry?.fileId||newerNotified===entry.fileId)return;
+    newerNotified=entry.fileId;
+    uiReady?.toast('云端有更高进度（Lv.'+entry.level+'），可在设置→云存档取回',{ic:'settings'});
+  };
+  const archive=preview||playtest?null:createArchive(window.tap,device,{event:analytics.event,session:sessionStore,onRemoteNewer});
+  const backup=()=>{if(!off&&!preview&&archive&&!club.active&&club.hand)archive.scheduleBackup(()=>club.archive());};
+  const flushExit=()=>{
+    if(off||preview)return;
+    club.flush();
+    device.flushMirror?.();
+    if(!club.active&&club.hand)archive?.flushBackup?.(()=>club.archive());
+  };
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
   const game=createStage(sound,club);
   game.s.keyboard=keyboardDefault(window);
@@ -116,6 +137,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(game.s.stage!=='swim')keys.clear();
   }
   const ui=early?.ui||UI.createUI(root,action,observeOffers);
+  uiReady=ui;
   const opening=early?.connect(action,observeOffers);
   const sceneStart=opening?.since||0;
   if(opening?.pending?.[0]==='first-swim'&&opening.since)swimStartAt=opening.since;
@@ -384,11 +406,12 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     clearStall();clearTimeout(restoreTimer);clearTimeout(adWait);clearTimeout(revealTimer);
     window.cancelAnimationFrame(raf);window.cancelAnimationFrame(revealRaf);for(const f of listeners)f();
     observeOffers?.dispose();analytics.flush();analytics.close();
+    archive?.dispose?.();device.close?.();
     game.cancel();club.flush();assets.close();sound.dispose();render.destroy();
     root.remove();probe.remove();screen.remove();welcome.remove();
   }
   document.body.appendChild(probe);
-  listen(window,'pagehide',e=>{sendHide('pagehide');if(!e.persisted)destroy();});
+  listen(window,'pagehide',e=>{flushExit();sendHide('pagehide');if(!e.persisted)destroy();});
   // A WebView may evict its WebGL context behind a video or when switching apps.
   // Keep the visit, the running race and the original admission in memory.
   function stalled(){
@@ -471,18 +494,25 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(hidden()){sendHide(reason);returning=true;checkDayAt=0;clearStall();}
     else{hideSent=false;armStall();}
     syncPause();
-    if(hidden()&&!ads.busy)backup();
+    if(!hidden()&&!club.active&&club.hand)archive?.checkRemote?.(()=>club.archive());
     interactive();
   }
-  listen(document,'visibilitychange',()=>visibility('visibility'));
+  listen(document,'visibilitychange',()=>{if(document.hidden)flushExit();visibility('visibility');});
   listen(window,'resize',interactive);
   if(!preview){
     const invited=competition.invitations(app.invited);
     if(opening?.invitation)invited(opening.invitation);
     listeners.push(listenApp(window.tap,invited,away=>{hostHidden=away;visibility('host_hide');}));
+    try{
+      if(typeof window.tap?.onHide==='function'){
+        window.tap.onHide(flushExit);
+        listeners.push(()=>{try{window.tap?.offHide?.(flushExit);}catch(_){}});
+      }
+    }catch(_){}
   }
   const autoRestorePending=opening?.pending?.[0]==='auto-restore';
-  if(openingScreen==='new'&&opening?.pending&&!autoRestorePending&&!hidden())app.act(...opening.pending);
+  const mirrorRestorePending=opening?.pending?.[0]==='mirror-restore';
+  if(openingScreen==='new'&&opening?.pending&&!autoRestorePending&&!mirrorRestorePending&&!hidden())app.act(...opening.pending);
   if(openingScreen==='new'&&!preview&&!playtest&&archive&&(autoRestorePending||!opening?.pending)){
     let restorePop=null;
     if(autoRestorePending){

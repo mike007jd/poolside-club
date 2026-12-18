@@ -149,6 +149,117 @@ async function autoCloud(){
   assert(!rBad.ok&&restarts.length===1);
   assert(events3.some(([n,p])=>n==='archive'&&p.action==='auto_restore'&&p.ok===false));
 }
+async function asyncMirrorAndGuards(){
+  const ls=new Map(),files=new Map(),events=[],order=[];
+  const key=storageKey(false),filePath='tapfile://usr/'+saveFileName(false);
+  const lv4={v:VERSION,hand:'male',level:{xp:1500,claimed:1},stats:{all:{meters:814.734,seconds:543.62,visits:4}},coins:88,shop:{owned:{deep_weave:1,nail_nude:1}}};
+  const lv4Next={...lv4,coins:99};
+  // 1. Async-only FileSystemManager: hydrate recovers wiped localStorage.
+  files.set(filePath,JSON.stringify(lv4));
+  let writeCount=0,holdWrite=null,reloadCount=0;
+  const fsAsync={
+    readFile({filePath:p,success,fail}){
+      setImmediate(()=>{
+        if(files.has(p))success({data:files.get(p)});
+        else fail({errno:1300002,errMsg:'no such file or directory'});
+      });
+    },
+    writeFile({filePath:p,data,success,fail}){
+      writeCount++;
+      const finish=()=>{files.set(p,data);order.push('write:'+writeCount);success({});};
+      if(holdWrite)holdWrite=finish;
+      else setImmediate(finish);
+    }
+  };
+  const win={
+    localStorage:{
+      getItem:k=>ls.has(k)?ls.get(k):null,
+      setItem:(k,v)=>{ls.set(k,String(v));},
+      removeItem:k=>{ls.delete(k);}
+    },
+    tap:{env:{USER_DATA_PATH:'tapfile://usr'},getFileSystemManager:()=>fsAsync},
+    location:{reload(){order.push('reload');reloadCount++;}},
+    console:{warn(){}}
+  };
+  const d=deviceStore(win,false);
+  assert.equal(await d.hydrate(),true);
+  assert.equal(d.load().coins,88);
+  assert.equal(JSON.parse(ls.get(key)).coins,88,'hydrate heals wiped localStorage');
+  // 2. Single-flight async write queue + flushMirror waits for in-flight write & queued update.
+  holdWrite=true;
+  assert(d.save(lv4));
+  const flushing1=d.flushMirror();
+  const inFlight=holdWrite;
+  holdWrite=null;
+  assert(d.save({...lv4,coins:91}));
+  inFlight();
+  await flushing1;
+  assert.equal(JSON.parse(files.get(filePath)).coins,91,'again-queued write lands before flush resolves');
+  // 3. restart() waits for async writeFile callback BEFORE calling location.reload().
+  order.length=0;
+  holdWrite=true;
+  const restarting=d.restart(lv4Next);
+  await new Promise(r=>setImmediate(r));
+  assert.equal(reloadCount,0,'must NOT reload before async mirror write completes');
+  assert.equal(d.save({...lv4Next,coins:1}),false,'sealed immediately before reload');
+  const finishRestartWrite=holdWrite;holdWrite=null;
+  finishRestartWrite();
+  assert.equal(await restarting,true);
+  assert.equal(reloadCount,1);
+  assert(order.indexOf('reload')>0&&order[order.length-1]==='reload');
+  d.close();
+
+  // 4. Non-1300002 readFile error must NOT allow mirror writes to clobber untouched file.
+  const untouched=new Map([[filePath,'PRESERVED']]);
+  let errWriteCalls=0;
+  const dErr=deviceStore({
+    localStorage:{getItem:()=>null,setItem(){throw Error('blocked');},removeItem(){}},
+    tap:{env:{USER_DATA_PATH:'tapfile://usr'},getFileSystemManager:()=>({
+      readFile({fail}){setImmediate(()=>fail({errno:1300005,errMsg:'io error'}));},
+      writeFile(){errWriteCalls++;}
+    })},
+    location:{reload(){}},console:{warn(){}}
+  },false);
+  assert.equal(await dErr.hydrate(),false);
+  assert.equal(dErr.save(lv4),false);
+  assert.equal(dErr.storageLost,true,'all local backends failed -> storageLost=true');
+  assert.equal(errWriteCalls,0,'must not overwrite mirror after transient read error');
+  assert.equal(untouched.get(filePath),'PRESERVED');
+  dErr.close();
+
+  // 5. sessionStorage infinite-reload guard on autoRestore.
+  const b=bridge(),restarts=[];
+  const seedClient=createArchive(b.tap,{restart:()=>true});
+  const club=createClub({load:()=>lv4});
+  const seeded=await seedClient.upload(null,club.archive());
+  assert(seeded.ok);
+  const sess=new Map();
+  const sessionStore={getItem:k=>sess.has(k)?sess.get(k):null,setItem:(k,v)=>{sess.set(k,String(v));}};
+  const c1=createArchive(b.tap,{restart:d=>{restarts.push(d);return true;}},{event:(n,p)=>events.push([n,p]),session:sessionStore});
+  const r1=await c1.autoRestore();
+  assert(r1.ok&&restarts.length===1);
+  assert.equal(sess.get('poolside.pulled'),seeded.entry.fileId);
+  const r2=await c1.autoRestore();
+  assert(!r2.ok&&r2.blocked===true&&restarts.length===1,'blocks repeat auto-reload of same fileId');
+  const cThrow=createArchive(b.tap,{restart:()=>{throw Error('must not reload');}},{session:{getItem(){throw Error();},setItem(){throw Error();}}});
+  const r3=await cThrow.autoRestore();
+  assert(!r3.ok&&r3.blocked===true,'blocks auto-reload when sessionStorage is unreadable');
+
+  // 6. onRemoteNewer + checkRemote + flushBackup.
+  const newerSeen=[];
+  const lowClub=createClub({load:()=>({v:VERSION,hand:'male',stats:{all:{meters:10,seconds:8,visits:1}},coins:2,tickets:2})});
+  const cNew=createArchive(b.tap,{restart:()=>true},{onRemoteNewer:e=>newerSeen.push(e)});
+  const checked=await cNew.checkRemote(()=>lowClub.archive());
+  assert(checked.ok&&newerSeen.length===1&&newerSeen[0].fileId===seeded.entry.fileId);
+  cNew.dispose();
+  // scheduleBackup / flushBackup uploads pending change immediately on exit flush.
+  const b2=bridge(),c2=createArchive(b2.tap,{restart:()=>true});
+  c2.scheduleBackup(()=>club.archive());
+  c2.flushBackup(()=>club.archive());
+  await new Promise(r=>setTimeout(r,30));
+  assert.equal(b2.log.made,1,'flushBackup runs deferred upload immediately');
+  c2.dispose();
+}
 function bridge(){
   const files=new Map(),saves=[{name:'other'}];
   const log={made:0,read:0,downloads:0,opened:0};
@@ -188,6 +299,7 @@ module.exports=async function archive(visit){
   device();
   multiSourceDevice();
   await autoCloud();
+  await asyncMirrorAndGuards();
   assert(!createArchive({},{}));
   const {log,tap,api,fs,saves,files}=bridge();
   const c=createClub({load:()=>({v:VERSION,hand:'male',stats:{all:{meters:814.734,seconds:543.62,visits:4}},coins:83,tickets:4})});
