@@ -50,7 +50,7 @@ export function renderSettings(d){
   const links=(d.links||[]).map(x=>`<button class="tap slink" data-act="link" data-arg="${esc(x.id)}">${esc(x.name)}</button>`).join('');
   return el(board({
     cls:'settings',title:'设置',tools:d.teach?btn('重看教学',{act:'teach',kind:'plain',size:'sm',ic:'stroke'}):'',
-    body:`<div class="slist scroll" data-key="settings">${quality}${fps}${scale}${sound('music','配乐','music',d.music)}${sound('ambient','水声与音效','sound',d.ambient)}${d.canVibrate?toggle('vibrate','震动','vibrate',d.vibrate):''}${toggle('calm','舒缓镜头','camera',d.calm)}${toggle('zen','休闲游隐藏读数','eye',d.zen)}${toggle('quiet','免打扰 · 关闭活动提醒','gift',d.quiet)}</div>
+    body:`<div class="slist scroll" data-key="settings">${quality}${fps}${scale}${sound('music','配乐','music',d.music)}${sound('ambient','水声与音效','sound',d.ambient)}${d.canVibrate?toggle('vibrate','震动','vibrate',d.vibrate):''}${toggle('calm','舒缓镜头','camera',d.calm)}${toggle('zen','休闲游隐藏读数','eye',d.zen)}${toggle('quiet','免打扰 · 关闭活动提醒','gift',d.quiet)}${toggle('analytics','匿名体验统计','podium',d.analytics)}</div>
 ${id||links?`<div class="sfoot">${id?`<span class="sfoot-id n">${id}</span>`:''}${links}</div>`:''}`
   }));
 }

@@ -27,7 +27,7 @@ function createBar({s,club,open,close,top,ad,buzz,record,say,sound,refresh,paint
       submit?.();
       p.order=club.order(face);p.miss='';
       if(s.ambient)sound.play?.('serve',.8);
-      record('club',{action:'drink',recipe:p.order.id,perfect:result.perfect});
+      record('club',{action:'drink',recipe:p.order.id,perfect:!!result.perfect,coins:Math.floor(result.coins||0)});
       buzz(result.perfect?'medium':'light');
     }else{
       p.miss=portion>target?'倒多了一点，早些松手':'还差一点，等液面再升高些';

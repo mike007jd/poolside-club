@@ -19,6 +19,9 @@ function errorCode(err){
   const code=Number(err?.errCode||err?.errno);
   return Number.isSafeInteger(code)?code:0;
 }
+function clock(){
+  return typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
+}
 // 审核、停用及无填充不是素材尚未就绪，无需立刻重复请求。
 const terminalTapError=code=>code>=1004&&code<=1008;
 function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=()=>{},own=()=>false}){
@@ -32,7 +35,7 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
     return null;
   }
 
-  // TapTap 广告组件是单例（多次 create 返回同一实例），onClose/onError 只注册一次，
+  // TapTap 广告组件是单例（多次 create 返回同一实例），onClose/onError/onLoad 只注册一次，
   // 回调交给当前请求 slot.req。已弹出的视频超时或点回兜底会释放槽位并令旧请求失效，
   // 避免宿主漏发 onClose 导致整局广告锁死；迟到的旧 onClose 不会错误发奖或污染下一次播放。
   let tapSlot;
@@ -52,10 +55,14 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
       const r=s.req;
       if(r)r.error(err);
     });
+    if(typeof s.ad.onLoad==='function')s.ad.onLoad(()=>{
+      const r=s.req;
+      if(r)r.loaded?.();
+    });
     tapSlot=s;
     return s;
   }
-  function tapShow({finish,arm,settled,shown,cleanup}){
+  function tapShow({finish,arm,settled,loaded,shown,cleanup}){
     const s=slot(),ad=s.ad;
     if(s.req)return finish(false);
     const token=++s.gen;
@@ -83,6 +90,7 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
       finish(ok,reason==='error'&&code===1004?'no_fill':reason,code);
     }
     let inShow=false,retrying=false,showErr=null,deferredErr=null;
+    req.loaded=()=>{if(active()&&!settled())loaded(retrying);};
     req.close=res=>{
       if(!active()||settled()){detach(true);return;}
       release(req.shown&&res?.isEnded===true,'incomplete',null,true);
@@ -112,6 +120,7 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
         retrying=true;showErr=err;
         await ad.load();
         if(settled()||blocked())return release(false,'interrupted');
+        loaded(true);
         await ad.show();
       }
       // 首次 show() 超时后允许重试。若旧视频此时才弹出，单例的关闭事件没有请求编号，
@@ -138,8 +147,22 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
     if(busy||!via||closed()||blocked())return false;
     if(via==='tap'&&tapSlot?.host===win.tap&&tapSlot.req)return false;
     lastFailure='';busy=true;changed();
-    const mark=(step,code=0)=>{if(via==='tap')try{event('ad',{placement,step,code});}catch(_){} };
-    mark('request');
+    const startAt=clock();
+    const latency=()=>Math.max(0,Math.round(clock()-startAt));
+    const emit=(name,props)=>{if(!interstitial)try{event(name,props);}catch(_){}};
+    let loadMarked=false,wasShown=false;
+    const markLoaded=(retried=false)=>{
+      if(loadMarked)return;
+      loadMarked=true;
+      emit('ad_loaded',{placement,latency_ms:latency(),retried:!!retried});
+    };
+    const markShown=()=>{
+      if(wasShown)return;
+      if(!loadMarked)markLoaded(false);
+      wasShown=true;
+      emit('ad_shown',{placement,latency_ms:latency()});
+    };
+    emit('ad_request',{placement,via});
     return new Promise(resolve=>{
       let done=false,timer=0,onDone=null;
       function finish(ok,reason='error',code=0){
@@ -148,7 +171,9 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
         if(onDone){const fn=onDone;onDone=null;fn();}
         const paid=!!ok&&!closed();
         lastFailure=paid?'':closed()?'interrupted':reason;
-        mark(paid?'complete':lastFailure,code);
+        if(paid)emit('ad_finished',{placement,latency_ms:latency()});
+        else if(lastFailure==='incomplete')emit('ad_skipped',{placement,err_code:code||0,latency_ms:latency()});
+        else emit('ad_failed',{placement,reason:lastFailure||'error',err_code:code||0,shown:wasShown,latency_ms:latency()});
         changed();resolve(paid);
       }
       const arm=(ms,expire=()=>finish(false,'timeout'))=>{win.clearTimeout(timer);timer=win.setTimeout(expire,ms);};
@@ -159,10 +184,13 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
           arm(BRIDGE_MS);
           const run=interstitial?
             host.showInterstitial({placement,onClose:()=>finish(true),onError:cancel}):
-            host.showRewarded({placement,onRewarded:()=>finish(true),onClose:()=>finish(false,'incomplete'),onError:cancel});
-          if(run&&typeof run.catch==='function')run.catch(cancel);
+            host.showRewarded({placement,
+              onRewarded:()=>{markShown();finish(true);},
+              onClose:()=>{markShown();finish(false,'incomplete');},
+              onError:()=>finish(false,'error')});
+          if(run&&typeof run.catch==='function')run.catch(()=>finish(false,'error'));
         }else if(via==='tap'){
-          tapShow({finish,arm,settled:()=>done,shown:()=>mark('shown'),cleanup:fn=>{onDone=fn;}});
+          tapShow({finish,arm,settled:()=>done,loaded:markLoaded,shown:markShown,cleanup:fn=>{onDone=fn;}});
         }else if(interstitial){
           arm(BREAK_START_MS);
           win.adBreak({type:'next',name:placement,
@@ -178,7 +206,8 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
               if(done||started)return;
               if(blocked()){finish(false);return;}
               started=true;arm(PLAY_MS);
-              try{showAd();}catch(_){finish(false);}
+              markLoaded(false);
+              try{showAd();markShown();}catch(_){finish(false);}
             },
             adDismissed(){dismissed=true;},
             adViewed(){viewed=true;},

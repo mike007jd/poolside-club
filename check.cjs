@@ -1741,7 +1741,7 @@ async function testAdHost(){
   {
     const evs=[],ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad)});
     const log=[];
-    const ads=createAds({win,event:(k,d)=>evs.push([k,d.step]),changed:()=>log.push(ads.busy),own:el=>el==='game'});
+    const ads=createAds({win,event:k=>evs.push(k),changed:()=>log.push(ads.busy),own:el=>el==='game'});
     const run=ads.show('tickets');await settle();
     win.advance(PLAY_MS-1);assert(ads.busy);win.advance(1);
     assert(await run===false&&!ads.busy&&ads.ready()&&win.listening('pointerdown')===0);
@@ -1752,7 +1752,7 @@ async function testAdHost(){
     assert.strictEqual(await next,true);
     assert(ads.ready()&&!ads.busy);
     // A late onClose({isEnded:true}) arriving after PLAY_MS timeout (while idle) must not double-pay.
-    const completes=()=>evs.filter(e=>e[0]==='ad'&&e[1]==='complete').length;
+    const completes=()=>evs.filter(e=>e==='ad_finished').length;
     assert.strictEqual(completes(),1);
     const timed=ads.show('tickets');await settle();
     win.advance(PLAY_MS);assert.strictEqual(await timed,false);assert(ads.ready());
@@ -2140,7 +2140,7 @@ function testModel(){
   assert(a.tabs[0].badge>0&&a.tabs[0].badge===ads.badges().achievements&&model.lobby(ads,{now:c.now()}).badges.achievements===a.tabs[0].badge);
   // Sound is on or off; the five-step slider shows the two ends.
   bare.setSetting('music',false);
-  assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,zen:false,quiet:false,canVibrate:false,quality:'auto',fps:60,scale:100,scales:require('./src/platform/quality.js').SCALES,qualities:require('./src/platform/quality.js').QUALITIES,version:'',playerId:''});
+  assert.deepStrictEqual(model.settings(bare),{music:0,ambient:100,vibrate:false,calm:false,zen:false,quiet:false,analytics:true,canVibrate:false,quality:'auto',fps:60,scale:100,scales:require('./src/platform/quality.js').SCALES,qualities:require('./src/platform/quality.js').QUALITIES,version:'',playerId:''});
   assert(model.settings(bare,{canVibrate:true}).vibrate);
   assert.deepStrictEqual(model.rewards(ads,{coins:5,xp:7,tickets:1,item:'coral_cord'}).map(x=>x.kind),['coin','ticket','xp','gear']);
   for(const why of ['unavailable','preview','busy','active','cap','cooldown','full','vip','signed','none','invalid'])assert(model.adReason(why));

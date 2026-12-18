@@ -57,7 +57,7 @@ function normalize(raw,defaultScale=100){
     hand:o.hand&&presets.hand(o.hand)===o.hand?o.hand:'',
     // '' until the player picks an avatar: 'host' is the account's own picture, anything else a preset id.
     avatar:o.avatar==='host'||faces.find(o.avatar)?o.avatar:'',
-    settings:{quiet:!!set.quiet,music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,zen:!!set.zen,breast:!!set.breast,
+    settings:{quiet:!!set.quiet,music:set.music!==false,ambient:set.ambient!==false,calm:!!set.calm,zen:!!set.zen,breast:!!set.breast,analytics:set.analytics!==false,
       scale:validScale(set.scale)?set.scale:defaultScale,
       vibrate:set.vibrate!==false,quality:validQuality(set.quality)?set.quality:'auto',
       // Before the frame selector, an explicit eco choice also meant 30 fps.

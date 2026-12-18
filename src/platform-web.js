@@ -23,7 +23,12 @@ const {vibrate,canVibrate,createPlayer}=require('./platform/tap.js');
 const {audioBank}=require('./platform/sound.js');
 const {lazyContext}=require('./platform/audio-context.js');
 
-async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemplate,world,panels,UI,early,report=false}={}){
+function cleanErr(err){
+  const raw=typeof err==='string'?err:err?.message||err?.reason?.message||String(err||'');
+  return raw.replace(/[\r\n\t]+/g,' ').trim().slice(0,80);
+}
+
+async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemplate,world,panels,UI,early,report=false,version=''}={}){
   const welcome=document.getElementById('launch'),screen=document.createElement('canvas');
   screen.id='drift';
   screen.setAttribute('aria-label','晴湾泳社，横屏左右滑动选馆。入水后左右轻点或双手下划，也可按 A、D 划水，W 蹬壁，Esc 暂停。');
@@ -31,14 +36,38 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const root=early?.ui.root||document.createElement('div');
   root.id='ui';
   // own：广告弹出后玩家又点到了游戏自己的画面（画布或界面），见 platform/ads.js 的兜底。
-  const analytics=early?.analytics||createAnalytics(window.tap,report);
-  let lost=false,lostStalled=false,recovery,stall=0,restoreTimer=0,hostHidden=false,returning=false,contextEpoch=0;
+  const analytics=early?.analytics||createAnalytics({
+    tap:window.tap,enabled:report,version,playtest,storage:preview?null:undefined,win:window
+  });
+  let lost=false,lostStalled=false,lostAt=0,recovery,stall=0,restoreTimer=0,hostHidden=false,returning=false,contextEpoch=0,hideSent=false;
   const hidden=()=>hostHidden||document.hidden;
+  const seenRuntimeErrors=new Set();
+  function currentStage(){return game?.s?.stage||openingScreen;}
+  function currentScreen(){
+    if(app?.view?.pop)return app.view.pop.replace(/^render/,'').toLowerCase();
+    if(app?.view?.panel)return app.view.panel;
+    if(app?.view?.base)return app.view.base;
+    return openingScreen;
+  }
+  function emitError(source,reason,fatal,err,venue='',stage=''){
+    const err_msg=cleanErr(err);
+    if(source==='runtime'||source==='promise'){
+      const key=source+'|'+err_msg;
+      if(seenRuntimeErrors.size>=5||seenRuntimeErrors.has(key))return;
+      seenRuntimeErrors.add(key);
+    }
+    analytics.event('game_error',{
+      source,reason,venue:venue||game?.s?.venue?.id||'',stage:stage||currentStage(),fatal:!!fatal,
+      ...(err_msg?{err_msg}:{})
+    });
+  }
   const ads=createAds({win:window,event:analytics.event,
     blocked:()=>off||lost||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
-  const sound=audioBank(assets,window,early?.context||lazyContext(window)),device=deviceStore(window,playtest);
+  const sound=audioBank(assets,window,early?.context||lazyContext(window));
+  const device=deviceStore(window,playtest,err=>emitError('storage','quota',false,err));
   const club=createClub({openedAt:early?.openedAt,load:device.load,save:device.save,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
+  analytics.setEnabled(report&&club.settings.analytics!==false);
   const archive=preview||playtest?null:createArchive(window.tap,device);
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
   const game=createStage(sound,club);
@@ -52,18 +81,30 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   let appliedScale=club.ledger.scale;
   let raf=0,last=0,off=false,paused=false,revealed=false;
   const suspended=()=>paused||hidden();
-  const observeOffers=analytics.offers(root,()=>suspended()||club.videoWait()>0);
+  const observeOffers=analytics.offers(root,()=>suspended()||club.videoWait()>0,currentScreen);
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
   const player=createPlayer(window,()=>{if(app)app.refresh();});
-  const library=panelLoader(panels,screens,()=>{if(!off)app.refresh();});
+  let panelFailed=false;
+  const library=panelLoader(panels,screens,()=>{
+    if(off)return;
+    if(library()==='failed'&&!panelFailed){panelFailed=true;emitError('panels','network',false,'panels_load_failed');}
+    else if(library()!=='failed')panelFailed=false;
+    app.refresh();
+  });
+  let swimStartAt=0;
   function action(act,arg,element,trusted){
     if(off||hidden())return;
+    analytics.markActive();
     if(lost){
-      if(act==='restart-graphics'&&!club.busy)window.location.reload();
+      if(act==='restart-graphics'&&!club.busy){
+        analytics.event('webgl_context_lost',{phase:'restart',stage:currentStage(),venue:game.s.venue.id,in_ad:!!ads.busy,epoch:contextEpoch});
+        window.location.reload();
+      }
       return;
     }
     if(trusted&&!visible&&!game.s.portrait){painted=true;interactive();}
-    if(act==='retry-panels'){library(true);app.refresh();return;}
+    if(act==='retry-panels'){emitError('panels','retry',false,'retry_panels');library(true);app.refresh();return;}
+    if(!swimStartAt&&(act==='join'||act==='resume'||act==='first-swim'||act==='race'))swimStartAt=performance.now();
     if(act==='profile'&&!preview&&!club.busy&&!game.s.portrait){
       const spot=element&&(element.querySelector('.pcard-av')||element);
       if(spot&&player.request(spot.getBoundingClientRect())){ui.toast('再点一下头像，使用 TapTap 的头像和昵称');return;}
@@ -75,12 +116,18 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   }
   const ui=early?.ui||UI.createUI(root,action,observeOffers);
   const opening=early?.connect(action,observeOffers);
+  const sceneStart=opening?.since||0;
+  if(opening?.pending?.[0]==='first-swim'&&opening.since)swimStartAt=opening.since;
   const assetUrl=prefix=>id=>{try{return assets.url(prefix+id);}catch(_){return '';}};
-  const competition=createCompetitionHost(window,{leaderboards,shareTemplate});
+  const competition=createCompetitionHost(window,{leaderboards,shareTemplate,event:analytics.event});
   const photos=preview?null:createPhotos(window,playtest);
   const app=createApp({club,game,ui,screens,view:render,sound,host:{
     choice:early?.choice,firstArrival:()=>early&&!revealed?(opening.since??performance.now()):undefined,
     library,event:analytics.event,photos,archive,shortcuts:preview?null:shortcuts(window),
+    version,setAnalytics:on=>analytics.setEnabled(report&&!!on),
+    elapsedSeconds:()=>analytics.sessionSeconds,
+    menuReported:openingScreen!=='new',
+    gameStartSent:!!early?.gameStartSent,
     renderSize(){
       const {quality,fps,scale}=club.ledger;
       const b=quality===budget.mode?budget:createBudget(quality,fps,window.navigator);
@@ -95,6 +142,11 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   if(!preview)player.start();
   const listeners=[];
   function listen(o,e,f){o.addEventListener(e,f,{passive:false});listeners.push(()=>o.removeEventListener(e,f));}
+  const onRuntimeError=e=>{if(!off)emitError('runtime','uncaught',false,e?.error||e?.message||'error');};
+  const onRejection=e=>{if(!off)emitError('promise','uncaught',false,e?.reason||'rejection');};
+  window.addEventListener('error',onRuntimeError);
+  window.addEventListener('unhandledrejection',onRejection);
+  listeners.push(()=>{window.removeEventListener('error',onRuntimeError);window.removeEventListener('unhandledrejection',onRejection);});
   // 宿主右上角的菜单胶囊（TapTap）：界面据此让位。安全区从 env() 读，不在 TapTap 里得到 null，界面按没有胶囊排。
   const probe=document.createElement('div');
   probe.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 0';
@@ -102,10 +154,28 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     const cs=window.getComputedStyle(probe);
     ui.setCapsule(readCapsule(window,{top:parseFloat(cs.paddingTop)||0,right:parseFloat(cs.paddingRight)||0}));
   }
-  let entered=false,warming=false,checkDayAt=0,video=ads.ready();
+  let entered=false,warming=false,checkDayAt=0,video=ads.ready(),worldStartAt=performance.now();
   function milestone(stage){
     performance.mark('pool:'+stage);
     analytics.event('load',{stage,ms:Math.round(performance.now())});
+  }
+  function sendHide(reason){
+    if(hideSent)return;
+    hideSent=true;
+    const sess=club.session();
+    analytics.event('game_hide',{
+      screen:currentScreen(),
+      stage:currentStage(),
+      venue:game.s.venue.id,
+      lesson:club.lesson,
+      level:club.level().level,
+      visits:Math.floor(club.read('all.visits')||0),
+      total_metres:Math.floor(club.read('all.meters')||0),
+      session_metres:Math.floor(sess?.meters||0),
+      engaged_seconds:analytics.engagedSeconds,
+      reason,
+      in_ad:!!ads.busy
+    });
   }
   // A retry can produce the first frame long after the initial open() failed.
   // A failed hand preload can likewise recover on actual entry.
@@ -118,7 +188,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
       // under the player's finger. Let the pool and hands load first.
       for(const {id} of VENUES)root.style.setProperty('--photo-'+id,'url("'+assets.url('thumb_'+id)+'")');
       library();
-    },e=>{warming=false;if(!off)console.warn(e);});
+    },e=>{warming=false;if(!off){emitError('warm','network',false,e);console.warn(e);}});
   }
   let revealRaf=0,revealTimer=0;
   function finishReveal(){
@@ -137,7 +207,9 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(!render.draw(game.s))return;
     if(!revealed){
       revealed=true;screen.style.opacity='';
-      milestone('world');
+      performance.mark('pool:world');
+      const launch_ms=Math.round(performance.now());
+      analytics.event('game_live',{stage:'world',launch_ms,scene_ms:Math.max(0,Math.round(launch_ms-(sceneStart||worldStartAt))),venue:game.s.venue.id});
       if(preview){welcome.remove();warm();if(game.s.ambient)sound.warmStart();}
       else{
         welcome.style.opacity='0';welcome.style.pointerEvents='none';
@@ -145,7 +217,11 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
       }
     }
     if(!entered&&game.s.stage==='swim'){
-      entered=true;milestone('swim');warm();
+      entered=true;
+      performance.mark('pool:swim');
+      const launch_ms=Math.round(performance.now());
+      analytics.event('game_live',{stage:'swim',launch_ms,scene_ms:Math.max(0,Math.round(launch_ms-(swimStartAt||sceneStart||worldStartAt))),venue:game.s.venue.id});
+      warm();
     }
     return true;
   }
@@ -166,7 +242,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     syncPause();
   }
   function checkDay(){
-    analytics.calendar(club.dayIndex,returning?'resume':'continuous');
+    analytics.checkDay(returning?'resume':'continuous');
     returning=false;
   }
   function tick(ms){
@@ -192,7 +268,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
       // Cancelling a direct race in another venue can expose the gallery
       // before its own scenery has ever been requested.
       if(openingScreen==='new'&&game.s.stage==='gallery'&&!app.view.pop){
-        render.prepare(game.s.venue,false)?.catch(()=>{if(!off)ui.toast('场馆载入中断，入水时将重试');});
+        render.prepare(game.s.venue,false)?.catch(e=>{if(!off){emitError('open_world','network',false,e,game.s.venue.id);ui.toast('场馆载入中断，入水时将重试');}});
       }
     }
     const {quality,fps,scale}=club.ledger;
@@ -249,6 +325,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   function dispatch(e){
     if(off||paused)return;
     const kind=e.type.slice(7);
+    if(kind==='down'||kind==='up'||(kind==='move'&&(e.pointerType!=='mouse'||(e.buttons&1))))analytics.markActive();
     if(kind==='down'){
       if(e.button!==0)return;
       if(e.pointerType)game.s.keyboard=e.pointerType==='mouse';
@@ -284,11 +361,12 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   }
   for(const kind of ['down','up','move','cancel'])listen(window,'pointer'+kind,dispatch);
   // WebKit may admit playback on touchend but reject the earlier pointerdown.
-  const touchEnd=()=>{if(!off&&!paused)sound.unlock();};
+  const touchEnd=()=>{if(!off&&!paused){analytics.markActive();sound.unlock();}};
   window.addEventListener('touchend',touchEnd,{passive:true});
   listeners.push(()=>window.removeEventListener('touchend',touchEnd));
   function key(e){
     if(off||paused||!keys.key(e))return;
+    analytics.markActive();
     if(e.cancelable)e.preventDefault();
     if(e.type==='keydown'&&!e.repeat){
       if(!interacted){interacted=true;milestone('firstInput');}
@@ -309,12 +387,13 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     root.remove();probe.remove();screen.remove();welcome.remove();
   }
   document.body.appendChild(probe);
-  listen(window,'pagehide',e=>{if(!e.persisted)destroy();});
+  listen(window,'pagehide',e=>{sendHide('pagehide');if(!e.persisted)destroy();});
   // A WebView may evict its WebGL context behind a video or when switching apps.
   // Keep the visit, the running race and the original admission in memory.
   function stalled(){
     if(!lost||off)return;
     stall=0;lostStalled=true;
+    analytics.event('webgl_context_lost',{phase:'stalled',stage:currentStage(),venue:game.s.venue.id,in_ad:!!ads.busy,epoch:contextEpoch});
     recovery?.remove();
     recovery=UI.renderLoadFail({title:'泳池画面中断',act:'restart-graphics',ok:'重新打开',
       text:game.s.race?'可以继续等待。重新打开会结束这次挑战，已游里程保留。':'可以继续等待，或重新打开恢复进度。'});
@@ -330,6 +409,8 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     e.preventDefault();
     if(off)return;
     contextEpoch++;clearTimeout(restoreTimer);
+    lostAt=performance.now();
+    analytics.event('webgl_context_lost',{phase:'lost',stage:currentStage(),venue:game.s.venue.id,in_ad:!!ads.busy,epoch:contextEpoch});
     if(lost){render.renderer?.releaseGPU();return;}
     lost=true;lostStalled=false;syncPause();
     render.renderer?.releaseGPU();
@@ -349,8 +430,10 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
         if(off||epoch!==contextEpoch)return;
         clearStall();
         lost=false;lostStalled=false;paint();
+        analytics.event('webgl_context_restored',{ok:true,downtime_ms:Math.max(0,Math.round(performance.now()-lostAt)),astc:!!render.renderer?.astc,epoch});
       }catch(e){
         if(off||epoch!==contextEpoch)return;
+        analytics.event('webgl_context_restored',{ok:false,downtime_ms:Math.max(0,Math.round(performance.now()-lostAt)),astc:!!render.renderer?.astc,epoch});
         clearStall();lost=true;console.warn(e);stalled();return;
       }
       recovery?.remove();recovery=null;
@@ -358,7 +441,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     });
   });
   const initial=game.s.venue;
-  if(preview)await render.open(initial);
+  if(preview){worldStartAt=performance.now();await render.open(initial);}
   if(off)return;
   screen.style.opacity='0';
   welcome.after(screen);
@@ -375,21 +458,25 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(!painted||visible||off||lost||hidden()||game.s.portrait)return;
     visible=true;
     const costTime=reportInteractive(report);
-    analytics.start(club.dayIndex,{screen:openingScreen,ms:costTime,video:ads.ready()});
+    if(openingScreen==='new'){
+      analytics.event('game_cover',{cover_ms:costTime,returning:false,screen:'new',video:ads.ready()});
+    }else{
+      analytics.event('game_menu',{menu_ms:costTime,returning:true,screen:openingScreen,video:ads.ready()});
+    }
     observeOffers?.();
   }
   // A host overlay and the browser can hide and restore in either order.
-  function visibility(){
-    if(hidden()){returning=true;checkDayAt=0;clearStall();}
-    else armStall();
+  function visibility(reason='visibility'){
+    if(hidden()){sendHide(reason);returning=true;checkDayAt=0;clearStall();}
+    else{hideSent=false;armStall();}
     syncPause();interactive();
   }
-  listen(document,'visibilitychange',visibility);
+  listen(document,'visibilitychange',()=>visibility('visibility'));
   listen(window,'resize',interactive);
   if(!preview){
     const invited=competition.invitations(app.invited);
     if(opening?.invitation)invited(opening.invitation);
-    listeners.push(listenApp(window.tap,invited,away=>{hostHidden=away;visibility();}));
+    listeners.push(listenApp(window.tap,invited,away=>{hostHidden=away;visibility('host_hide');}));
   }
   if(openingScreen==='new'&&opening?.pending&&!hidden())app.act(...opening.pending);
   if(opening)opening.since=undefined;
@@ -399,12 +486,14 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   if(!preview&&(openingScreen!=='new'||!report&&!playtest)){
     if(openingScreen!=='new')library();
     try{
+      worldStartAt=performance.now();
       await render.open(initial);
       if(off)return;
       paint();
     }catch(e){
       if(off)return;
       console.warn(e);
+      emitError('open_world',e?.needsWebGL?'webgl2':'network',!!e?.needsWebGL,e,initial.id);
       if(e.needsWebGL){destroy();window.launchError('需要 WebGL 2，轻点重新打开');return;}
       else if(!app.view.loading&&!app.view.pop)ui.toast('场馆载入中断，入水时将重试');
     }
@@ -421,8 +510,16 @@ function boot(config){
   const venue=VENUES.find(v=>v.id===id),preview=venue?venue.id:false;
   if(venue)document.title=venue.name+' · 独立预览 · 晴湾泳社';
   const assets=createAssets(config.assets||{});
-  return mount(assets,preview,{...config,report:!!config.report&&!preview}).catch(function(error){
+  const report=!!config.report&&!preview;
+  return mount(assets,preview,{...config,report}).catch(function(error){
     console.error(error);
+    if(report){
+      try{
+        const a=config.early?.analytics||createAnalytics({tap:window.tap,enabled:true,version:config.version||'',playtest:!!config.playtest,win:window});
+        const err_msg=cleanErr(error);
+        a.event('game_error',{source:'boot',reason:error?.needsWebGL?'webgl2':'network',venue:venue?.id||'',stage:'boot',fatal:true,...(err_msg?{err_msg}:{})});
+      }catch(_){}
+    }
     window.launchError(error.needsWebGL?'需要 WebGL 2，轻点重新打开':'场馆载入失败，轻点重试');
   });
 }

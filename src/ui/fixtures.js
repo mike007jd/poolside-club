@@ -146,7 +146,7 @@ export const pause={
 // music / ambient 是音量 0–100，但只有开和关两态（界面画成开关）；canVibrate 设备支不支持震动；
 // version / playerId 为空不写；links 可选（模型现在不给）
 export const settings={
-  music:100,ambient:100,calm:false,zen:false,quiet:false,teach:true,
+  music:100,ambient:100,calm:false,zen:false,quiet:false,analytics:true,teach:true,
   vibrate:true,canVibrate:true,
   fps:60,scale:100,scales:M.settings(mock).scales,renderSize:'1226 × 481',quality:'auto',qualities:M.settings(mock).qualities,
   version:'0.6.0',playerId:'SW-204815',

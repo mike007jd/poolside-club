@@ -2,6 +2,12 @@
 // A coach follows the real swim. Faster players can skip ahead by performing a
 // later gesture. The race clock, the automatic turn and the pause key stay live.
 const {kick}=require('../swim-state.js');
+function advance(s,c,next,meta){
+  const prev=c.lesson;
+  if(prev===next)return;
+  c.setLesson(next);
+  if(c.lesson!==prev)s.onLesson?.(prev,c.lesson,meta);
+}
 function lesson(s,c){
   if(c.preview||c.lesson==='done'||c.ledger.zen&&!s.race||s.race?.done||s.race?.id==='daily'||s.reef)return '';
   const start=s.lessonStart,lengths=s.lengths-(start?.lengths||0),distance=s.distance-(start?.distance||0);
@@ -16,7 +22,7 @@ function lesson(s,c){
     return s.scull?'again':'link';
   }
   if(lengths){
-    c.setLesson('shore');
+    advance(s,c,'shore',c.lesson!=='turn'?{skipped_ahead:true}:undefined);
     return s.race?'':'pause';
   }
   if(!s.venue.loop&&s.advance>s.venue.length-3.5)return s.speed<.3?'continue':'wall';
@@ -26,9 +32,12 @@ function lesson(s,c){
     return 'hold';
   }
   const left=s.arms[0].serial>(start?.serial[0]||0),right=s.arms[1].serial>(start?.serial[1]||0);
-  if(c.lesson==='tap'&&left&&right)c.setLesson('pull');
-  if(c.lesson==='pull'&&s.arms.some(a=>a.drag>=.58))c.setLesson('pair');
-  if(s.pace.duoAt>(start?.time??-1)||distance>=10)c.setLesson('turn');
+  if(c.lesson==='tap'&&left&&right)advance(s,c,'pull');
+  if(c.lesson==='pull'&&s.arms.some(a=>a.drag>=.58))advance(s,c,'pair');
+  if(s.pace.duoAt>(start?.time??-1)||distance>=10){
+    const jumped=c.lesson==='tap'||c.lesson==='pull';
+    advance(s,c,'turn',jumped?{skipped_ahead:true}:undefined);
+  }
   switch(c.lesson){
     case 'tap':return left?'right':right?'left':'alternate';
     case 'pull':return 'pull';

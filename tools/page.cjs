@@ -79,10 +79,10 @@ function opening(key,version,avatars,defaults,places,venues,club){
     document.body.appendChild(retry);
   };
 }
-function page({title,playtest,assets,css,opening:menu,js,club,world,defaults}){
+function page({title,playtest,version='',assets,css,opening:menu,js,club,world,defaults}){
   const setup=[storageKey(playtest),VERSION,AVATARS.map(a=>a.id),BY_HAND,VENUES.map(v=>assets['tile_'+v.id].url),VENUES.map(v=>v.id),club];
   const bay={venue:VENUES[0].name,photo:assets.card_sunset_0?.url};
-  const start=club?'PoolShell.opening('+JSON.stringify({club,world,defaults,bay,playtest})+');':js;
+  const start=club?'PoolShell.opening('+JSON.stringify({club,world,defaults,bay,playtest,version})+');':js;
   // One navigation request carries the functioning menus. Nothing in this page depends on Three.
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">

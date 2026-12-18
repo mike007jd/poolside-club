@@ -1,71 +1,262 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {createAnalytics}=require('../src/platform/analytics.js');
+const {createAnalytics,dateInt,THRESHOLDS,MAX_PENDING}=require('../src/platform/analytics.js');
 const {createAds}=require('../src/platform/ads.js');
+const {dayOf}=require('../src/meta/calendar.js');
+const {validate}=require('../tools/tap-events.cjs');
 const {fresh}=require('../tools/economy.cjs');
 const next=()=>new Promise(resolve=>setImmediate(resolve));
+const bjTime=(y,m,d,h=12,min=0)=>Date.UTC(y,m-1,d,h,min)-8*3600000;
+
+function memStore(seed={}){
+  const map=new Map(Object.entries(seed).map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)]));
+  return {
+    map,
+    getItem:k=>map.has(k)?map.get(k):null,
+    setItem:(k,v)=>{map.set(k,String(v));},
+    removeItem:k=>{map.delete(k);}
+  };
+}
+
 async function verify(){
-  const logged=[],initial={screen:'lobby',ms:302,video:true};
-  let ack,reads=0;
-  const tap={getTapDBDataAnalysisManager(){
-    reads++;
-    return {initialize({success}){ack=success;},logEvent({eventName,properties}){logged.push([eventName,properties]);}};
-  }};
-  createAnalytics(tap,false).start(0,initial);assert.equal(reads,0);
-  createAnalytics({},true).start(0,initial);
-  createAnalytics({getTapDBDataAnalysisManager(){throw Error('unsupported');}},true).start(0,initial);
-  const p=createAnalytics(tap,true);p.event('enter',{mode:'sprint'});p.start(1,initial);
-  p.start(1,initial);assert.equal(reads,1);assert(!logged.length);ack();ack();
-  assert.deepEqual(logged,[['pool_open',{...initial,cohort_day:1}],['pool_enter',{mode:'sprint',cohort_day:1}]]);
-  // Promise-only TapDB initialize (resolving without invoking success callback) still flushes queued events.
+  // 1. Beijing calendar dateInt boundary checks (23:55 vs 00:05 Beijing time).
+  assert.equal(dateInt(dayOf(bjTime(2026,12,18,23,55))),20261218);
+  assert.equal(dateInt(dayOf(bjTime(2026,12,19,0,5))),20261219);
+
+  // 2. Opt-out & PC H5 / unsupported host silent degradation.
+  let reads=0,initOpts=null,ack=null,rej=null;
+  const logged=[];
+  const makeTap=()=>({
+    getTapDBDataAnalysisManager(){
+      reads++;
+      return {
+        initialize(opts){initOpts=opts;ack=opts.success;rej=opts.fail;},
+        logEvent({eventName,properties}){logged.push([eventName,properties]);}
+      };
+    }
+  });
+  // enabled=false never touches TapDB.
+  createAnalytics({tap:makeTap(),enabled:false,storage:memStore()});
+  assert.equal(reads,0);
+  // Saved settings.analytics === false in poolside.club.v1 prevents initialize() before boot.
+  const optOutStore=memStore({'poolside.club.v1':{v:4,settings:{analytics:false}}});
+  const optedOut=createAnalytics({tap:makeTap(),enabled:true,storage:optOutStore,version:'1.0.0'});
+  assert.equal(reads,0);
+  optedOut.event('game_cover',{cover_ms:100,returning:false,screen:'new',video:true});
+  assert.equal(logged.length,0);
+  // Re-enabling at runtime initializes TapDB cleanly.
+  optedOut.setEnabled(true);
+  assert.equal(reads,1);
+  assert.equal(initOpts.channel,'taptap_h5');
+  assert.equal(initOpts.gameVersion,'1.0.0');
+  ack();
+  assert.equal(logged.length,1);
+  assert.equal(logged[0][0],'game_day');
+  // Missing / PC H5 / throwing TapDB degrades silently with zero errors.
+  for(const badTap of [undefined,{},{getTapDBDataAnalysisManager(){throw Error('pc h5');}},
+    {getTapDBDataAnalysisManager:()=>({initialize(){throw Error('boom');},logEvent(){}})}]){
+    const a=createAnalytics({tap:badTap,enabled:true,storage:memStore(),version:'1.0.0'});
+    a.markActive();a.tick(.5,true);a.event('game_cover',{cover_ms:50,returning:false,screen:'new',video:false});a.checkDay('resume');a.close();
+  }
+
+  // 3. Callback + Promise initialize, once-guarded, FIFO pre-init queue (max 64) & strict sanitization.
+  logged.length=0;reads=0;
+  let clockMs=bjTime(2026,12,19,10,0);
+  const st1=memStore();
+  const a=createAnalytics({tap:makeTap(),enabled:true,version:'1.0.0',storage:st1,now:()=>clockMs});
+  assert.equal(reads,1);
+  assert.equal(initOpts.channel,'taptap_h5');
+  assert.equal(initOpts.gameVersion,'1.0.0');
+  assert.equal(logged.length,0,'events queue until initialize succeeds');
+  // Queue 1 sanitized event + 70 more (64 pre-init buffer + game_day emitted on onSuccess).
+  a.event('enter',{
+    venue:'sunset',mode:'free',style:'crawl',seek:false,goal:'none',level:1,
+    nested:{a:1},arr:[1,2],undef:undefined,nil:null,badNaN:NaN,badInf:Infinity,badNeg:-Infinity,
+    fn:()=>{},tapdb_taptap_id:'spoofed'
+  });
+  for(let i=0;i<70;i++)a.event('load',{stage:'s'+i,ms:i});
+  ack();ack(); // second ack is a no-op
+  assert.equal(logged.length,1+MAX_PENDING,'emits game_day + 64 FIFO buffered events');
+  assert.equal(logged[0][0],'game_day');
+  assert.equal(logged[1][0],'pool_enter');
+  assert.equal(logged[2][0],'pool_load');
+  assert.equal(logged[2][1].ms,0);
+  assert.equal(logged[64][1].ms,62,'drops 65th+ buffered caller events in FIFO order');
+  // Verify sanitization + common properties on pool_enter.
+  const enterProps=logged[1][1];
+  assert.deepEqual(enterProps,{
+    venue:'sunset',mode:'free',style:'crawl',seek:false,goal:'none',level:1,
+    cohort_day:20261219,return_day:0,session_index:1,seconds_in_session:0
+  });
+  assert(!('tapdb_taptap_id' in enterProps));
+  validate(logged[0][0],logged[0][1]);
+  validate(logged[1][0],logged[1][1]);
+  validate(logged[2][0],logged[2][1]);
+
+  // Promise-only initialize (resolving without calling success callback).
   const promLogged=[];
-  const promTap={getTapDBDataAnalysisManager:()=>({initialize:()=>Promise.resolve(),logEvent({eventName,properties}){promLogged.push([eventName,properties]);}})};
-  const prom=createAnalytics(promTap,true);prom.start(0,initial);await next();
-  assert.equal(promLogged.length,1);assert.equal(promLogged[0][0],'pool_open');
-  p.tick(.1,false);p.tick(.7,true);p.tick(180,false);p.flush();p.flush();
-  assert.deepEqual(logged[2],['pool_play',{active_ms:800,swim_ms:700,cohort_day:1}]);
-  p.tick(.6,true);p.calendar(2,'continuous');p.calendar(2,'resume');
-  assert.deepEqual(logged[3],['pool_play',{active_ms:600,swim_ms:600,cohort_day:1}]);
-  assert.deepEqual(logged[4],['pool_calendar',{source:'continuous',cohort_day:2}]);
-  p.close();p.event('start');assert.equal(logged.length,5);
-  const held=createAnalytics(tap,true);
-  held.start(2,initial);held.calendar(4,'resume');held.event('load',{stage:'swim',ms:3021});ack();
-  assert.deepEqual(logged.slice(-3).map(([name,p])=>[name,p.cohort_day]),[['pool_open',2],['pool_calendar',4],['pool_load',4]]);
-  // No IntersectionObserver on this host. A fast tap still counts one impression and one selection.
+  const promTap={getTapDBDataAnalysisManager:()=>({
+    initialize(opts){assert.equal(opts.channel,'taptap_h5');assert.equal(opts.gameVersion,'1.0.0');return Promise.resolve();},
+    logEvent({eventName,properties}){promLogged.push([eventName,properties]);}
+  })};
+  const prom=createAnalytics({tap:promTap,enabled:true,version:'1.0.0',storage:memStore(),now:()=>clockMs});
+  prom.event('game_cover',{cover_ms:210,returning:false,screen:'new',video:true});
+  await next();
+  assert.deepEqual(promLogged.map(x=>x[0]),['game_day','game_cover']);
+  for(const [n,p] of promLogged)validate(n,p);
+
+  // Async initialize failure on D1 degrades silently, drops buffer, and MUST NOT persist lastGameDay/dayOneSent.
+  const d0Day=dayOf(bjTime(2026,12,18,12,0));
+  const retryStore=memStore({'poolside.club.v1':{v:4,house:{firstDay:d0Day}}});
+  const d1Clock=bjTime(2026,12,19,10,0);
+  let asyncFail;
+  const failTap={getTapDBDataAnalysisManager:()=>({
+    initialize({fail}){asyncFail=fail;},
+    logEvent(){throw Error('must not log');}
+  })};
+  const initFail=createAnalytics({tap:failTap,enabled:true,version:'1.0.0',storage:retryStore,now:()=>d1Clock});
+  initFail.event('game_cover',{cover_ms:100,returning:false,screen:'new',video:false});
+  asyncFail({errno:1003,errMsg:'unsupported'});
+  // Next session on the same D1 succeeds -> game_day and game_day_one MUST still emit!
+  const recoveredLogged=[];
+  let recAck;
+  const recTap={getTapDBDataAnalysisManager:()=>({
+    initialize({success}){recAck=success;},
+    logEvent({eventName,properties}){recoveredLogged.push([eventName,properties]);}
+  })};
+  createAnalytics({tap:recTap,enabled:true,version:'1.0.0',storage:retryStore,now:()=>d1Clock});
+  recAck();
+  assert.deepEqual(recoveredLogged.map(x=>x[0]),['game_day','game_day_one'],'D1 markers survive prior async init failure');
+  for(const [n,p] of recoveredLogged)validate(n,p);
+
+  // 4. Runtime setEnabled(false) during starting clears pending & skips game_day until setEnabled(true).
+  const toggleLogged=[];
+  let toggleAck;
+  const toggleTap={getTapDBDataAnalysisManager:()=>({
+    initialize({success}){toggleAck=success;},
+    logEvent({eventName,properties}){toggleLogged.push([eventName,properties]);}
+  })};
+  const tog=createAnalytics({tap:toggleTap,enabled:true,version:'1.0.0',storage:memStore(),now:()=>clockMs});
+  tog.event('game_cover',{cover_ms:100,returning:false,screen:'new',video:true});
+  tog.setEnabled(false);
+  toggleAck();
+  assert.equal(toggleLogged.length,0,'disabling clears pending queue before flush');
+  tog.event('game_menu',{menu_ms:120,returning:true,screen:'lobby',video:true});
+  assert.equal(toggleLogged.length,0);
+  tog.setEnabled(true);
+  tog.event('game_menu',{menu_ms:125,returning:true,screen:'lobby',video:true});
+  assert.deepEqual(toggleLogged.map(x=>x[0]),['game_day','game_menu']);
+  for(const [n,p] of toggleLogged)validate(n,p);
+
+  // 5. Active-only game_engaged thresholds (30, 90, 180, 300, 600, 900, 1800) with 20s idle cutoff.
+  logged.length=0;
+  clockMs=bjTime(2026,12,19,14,0);
+  const eng=createAnalytics({tap:makeTap(),enabled:true,version:'1.0.0',storage:memStore(),now:()=>clockMs});
+  ack();
+  logged.length=0;
+  // Without markActive(), ticks accumulate nothing.
+  for(let i=0;i<40;i++){clockMs+=1000;eng.tick(1,false);}
+  assert.equal(eng.engagedSeconds,0);
+  assert.equal(logged.length,0);
+  // Active ticks within 20s window hit 30s threshold.
+  eng.markActive();
+  for(let i=0;i<20;i++){clockMs+=1000;eng.tick(1,true);}
+  assert.equal(eng.engagedSeconds,20);
+  // Idle for 25s (exceeds 20s window) -> pauses accumulation.
+  clockMs+=25000;
+  eng.tick(1,true);
+  assert.equal(eng.engagedSeconds,20);
+  assert.equal(logged.length,0);
+  // Resume activity and push through all 7 thresholds up to 1800s.
+  for(let s=0;s<1790;s++){
+    if(s%15===0)eng.markActive();
+    clockMs+=1000;
+    eng.tick(1,s%2===0);
+  }
+  const engaged=logged.filter(([n])=>n==='game_engaged');
+  assert.deepEqual(engaged.map(([,p])=>p.threshold_s),THRESHOLDS);
+  assert.equal(eng.engagedSeconds,1810);
+  for(const [n,p] of engaged)validate(n,p);
+
+  // 6. Live v4 save firstDay migration + Beijing-day game_day + one-time game_day_one + session_index.
+  logged.length=0;
+  const installDay=dayOf(bjTime(2026,12,15,9,0));
+  const liveStore=memStore({'poolside.club.v1':{v:4,house:{firstDay:installDay},openedAt:bjTime(2026,12,15,9,0)}});
+  // First session after upgrade on D1 (2026-12-16): seeds firstDay from live v4 save!
+  clockMs=bjTime(2026,12,16,8,30);
+  const s1=createAnalytics({tap:makeTap(),enabled:true,version:'1.0.0',storage:liveStore,now:()=>clockMs});
+  ack();
+  assert.deepEqual(logged.map(x=>x[0]),['game_day','game_day_one']);
+  assert.equal(logged[0][1].cohort_day,20261215);
+  assert.equal(logged[0][1].return_day,1);
+  assert.equal(logged[0][1].session_index,1);
+  assert.equal(logged[0][1].is_first_day,false);
+  assert.equal(logged[1][1].source,'launch');
+  for(const [n,p] of logged)validate(n,p);
+  // Second session same Beijing day (D1): session_index increments to 2, neither game_day nor game_day_one duplicates.
+  logged.length=0;
+  clockMs=bjTime(2026,12,16,21,0);
+  const s2=createAnalytics({tap:makeTap(),enabled:true,version:'1.0.0',storage:liveStore,now:()=>clockMs});
+  ack();
+  assert.equal(logged.length,0);
+  clockMs+=5000;
+  s2.event('game_menu',{menu_ms:150,returning:true,screen:'lobby',video:true});
+  assert.equal(logged[0][1].session_index,2);
+  assert.equal(logged[0][1].seconds_in_session,5);
+  assert.equal(logged[0][1].cohort_day,20261215);
+  assert.equal(logged[0][1].return_day,1);
+  // Cross midnight into D2 (2026-12-17) during session: game_day fires once, game_day_one does NOT re-fire.
+  logged.length=0;
+  clockMs=bjTime(2026,12,17,0,1);
+  s2.checkDay('continuous');
+  s2.checkDay('resume');
+  assert.deepEqual(logged.map(x=>x[0]),['game_day']);
+  assert.equal(logged[0][1].return_day,2);
+  assert.equal(logged[0][1].source,'continuous');
+  validate(logged[0][0],logged[0][1]);
+  s2.close();
+  s2.event('game_menu',{menu_ms:100,returning:true,screen:'lobby',video:true});
+  assert.equal(logged.length,1);
+
+  // 7. offers() exposure & click fallback emits ad_offer without leaking internal arg.
+  logged.length=0;
   let suspended=false;
-  const offers=held.offers({querySelectorAll:()=>[]},()=>suspended);
+  const held=createAnalytics({tap:makeTap(),enabled:true,version:'1.0.0',storage:memStore(),now:()=>clockMs});
+  ack();
+  logged.length=0;
+  const offers=held.offers({querySelectorAll:()=>[]},()=>suspended,()=>'lobby');
   offers.select('tickets');offers.select('tickets');
   suspended=true;offers.select('free_chest');
   offers();suspended=false;offers.select('tickets');offers.dispose();
-  assert.deepEqual(logged.filter(([name])=>name==='pool_ad').map(([,p])=>[p.placement,p.step]),
-    ['offer','select','offer','select'].map(step=>['tickets',step]));
+  assert.deepEqual(logged.map(([n,p])=>[n,p.placement,p.screen]),[['ad_offer','tickets','lobby'],['ad_offer','tickets','lobby']]);
   const rack=[{dataset:{placement:'service_goal',arg:'goal:today:1'}}];
-  const grants=held.offers({querySelectorAll:()=>rack},()=>false);
+  const grants=held.offers({querySelectorAll:()=>rack},()=>false,()=>'business');
   const beforeOffers=logged.length;
   for(const goal of [1,1,3,3]){
-    const data=rack[0].dataset;
-    data.arg='goal:today:'+goal;
-    grants();grants.select(data.placement,data.arg);
+    rack[0].dataset.arg='goal:today:'+goal;
+    grants();grants.select(rack[0].dataset.placement,rack[0].dataset.arg);
   }
   grants.dispose();
-  assert.deepEqual(logged.slice(beforeOffers).map(([,p])=>p.step),['offer','select','offer','select']);
+  assert.equal(logged.length-beforeOffers,2);
   assert(!JSON.stringify(logged).includes('goal:today'));
-  const {validate}=require('../tools/tap-events.cjs');
-  for(const [name,props] of logged)validate(name.slice(5),props);
-  assert.throws(()=>validate('enter',{goal:true}));
-  const calendar=fresh();
-  assert.equal(calendar.club.dayIndex,0);
-  calendar.wait(86400);assert.equal(calendar.club.dayIndex,1);
-  calendar.wait(86400*3);assert.equal(calendar.club.dayIndex,4);
+  for(const [n,p] of logged)validate(n,p);
 
-  let action='empty',closed,failed,loaded=0;
-  const ad={onClose(cb){closed=cb;},onError(cb){failed=cb;},
-    async show(){if(action==='empty')throw {errno:'1004'};if(action==='hang')return new Promise(()=>{});},
-    async load(){loaded++;}
+  // 8. Full createAds rewarded funnel: no_fill, onError, retry load + skip, cached show + finish, bridge route.
+  let action='empty',closed,failed,onLoaded,loaded=0;
+  const ad={
+    onClose(cb){closed=cb;},
+    onError(cb){failed=cb;},
+    onLoad(cb){onLoaded=cb;},
+    async show(){
+      if(action==='empty')throw {errno:'1004'};
+      if(action==='hang')return new Promise(()=>{});
+      if(action==='retry'){action='ok';throw {errno:1000};}
+    },
+    async load(){loaded++;onLoaded?.();}
   };
-  const events=[],win={setTimeout,clearTimeout,addEventListener(){},removeEventListener(){},
+  const adEvents=[],win={setTimeout,clearTimeout,addEventListener(){},removeEventListener(){},
     tap:{createRewardedVideoAd(o){assert.deepEqual(o,{orientation:'landscape'});return ad;}}};
-  const host=createAds({win,event:(name,d)=>{assert.equal(name,'ad');events.push(d);}});
+  const host=createAds({win,event:(name,d)=>{validate(name,d);adEvents.push([name,d]);}});
   const w=fresh({ads:true});
   w.host.showAd=host.show;w.host.adFailure=host.failure;
   const c=w.club;c.admit('sunset');c.track('distance',{meters:52});c.leave();
@@ -74,15 +265,40 @@ async function verify(){
   action='hang';
   let result=c.watch('free_chest');await next();
   failed({errCode:1004,errno:-1,errMsg:'private note'});assert.equal((await result).reason,'no_fill');
-  action='ok';
+  action='retry';
   result=c.watch('free_chest');await next();closed({isEnded:false});assert.equal((await result).reason,'incomplete');
+  assert.equal(loaded,1);
   assert.equal(c.coins,before);
+  action='ok';
   result=c.watch('free_chest');await next();closed({isEnded:true});closed({isEnded:true});
   assert((await result).ok&&c.coins>before);
   assert.equal(c.wallet().vipAds,1);
-  assert.deepEqual(events.map(d=>d.step),['request','no_fill','request','no_fill','request','shown','incomplete','request','shown','complete']);
-  assert(!JSON.stringify(events).includes('private'));
-  console.log('Verified optional TapDB analytics, foreground play time, cohort day, ad failures and single payouts');
+  assert.deepEqual(adEvents.map(([n])=>n),[
+    'ad_request','ad_failed',
+    'ad_request','ad_failed',
+    'ad_request','ad_loaded','ad_shown','ad_skipped',
+    'ad_request','ad_loaded','ad_shown','ad_finished'
+  ]);
+  assert.equal(adEvents[1][1].reason,'no_fill');
+  assert.equal(adEvents[1][1].err_code,1004);
+  assert.equal(adEvents[1][1].shown,false);
+  assert.equal(adEvents[5][1].retried,true);
+  assert.equal(adEvents[7][1].err_code,0);
+  assert.equal(adEvents[9][1].retried,false);
+  assert(!JSON.stringify(adEvents).includes('private'));
+
+  // Non-Tap bridge route also emits full rewarded ad funnel.
+  const bridgeEvents=[];
+  const bridgeHost=createAds({
+    win:{setTimeout,clearTimeout,addEventListener(){},removeEventListener(){},
+      PoolsideAds:{showRewarded({onRewarded}){onRewarded();}}},
+    event:(name,d)=>{validate(name,d);bridgeEvents.push([name,d]);}
+  });
+  assert.equal(await bridgeHost.show('tickets'),true);
+  assert.deepEqual(bridgeEvents.map(([n])=>n),['ad_request','ad_loaded','ad_shown','ad_finished']);
+  assert.equal(bridgeEvents[0][1].via,'bridge');
+
+  console.log('Verified TapDB analytics, 64-event FIFO queue, sanitization, Beijing cohort/day markers, active engagement, runtime opt-out and full ad funnel');
 }
 module.exports=verify;
 if(require.main===module)verify().catch(e=>{console.error(e);process.exitCode=1;});

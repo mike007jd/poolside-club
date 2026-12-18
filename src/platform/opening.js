@@ -14,19 +14,37 @@ function script(url,name){
   let task;
   return ()=>task??=loadScript(url,name).catch(e=>{task=null;throw e;});
 }
-function opening({club,world,defaults,bay,playtest}){
+function cleanErr(err){
+  const raw=typeof err==='string'?err:err?.message||String(err||'');
+  return raw.replace(/[\r\n\t]+/g,' ').trim().slice(0,80);
+}
+function opening({club,world,defaults,bay,playtest,version=''}){
   const fetchClub=script(club,'PoolClub'),fetchWorld=script(world,'PoolWorld');
   if(!window.poolFirstVisit){
-    fetchClub().then(start=>start(),()=>window.launchError('泳社载入失败，轻点重试'));
+    fetchClub().then(start=>start(),err=>{
+      const preview=!!new URLSearchParams(window.location.search).get('venue');
+      if(!preview&&!playtest){
+        const a=createAnalytics({tap:window.tap,enabled:true,version,playtest,win:window});
+        const msg=cleanErr(err);
+        a.event('game_error',{source:'opening_club',reason:'network',venue:'',stage:'boot',fatal:true,...(msg?{err_msg:msg}:{})});
+      }
+      window.launchError('泳社载入失败，轻点重试');
+    });
     return;
   }
   const root=document.createElement('div');
   root.id='ui';
   const choice={selected:'female',nail:''};
   const keyboard=keyboardDefault(window),archive=!playtest&&canArchive(window.tap);
-  const analytics=createAnalytics(window.tap,!playtest);
-  let pending,firstInput,connected=false,painted=false,reported=false,away=false,invitation;
+  const analytics=createAnalytics({tap:window.tap,enabled:!playtest,version,playtest,win:window});
+  let pending,firstInput,connected=false,painted=false,reported=false,away=false,invitation,hideSent=false;
   const blocked=()=>away||document.hidden||innerHeight>=innerWidth;
+  function sendHide(reason){
+    if(connected||hideSent)return;
+    hideSent=true;
+    analytics.event('game_hide',{screen:'new',stage:'cover',venue:'',lesson:'tap',level:1,visits:0,
+      total_metres:0,session_metres:0,engaged_seconds:analytics.engagedSeconds,reason,in_ad:false});
+  }
   function draw(){
     const data=defaults[choice.selected];
     ui.show('panel',UI.renderSwimmer({...data,keyboard,archive,nail:choice.nail||data.nail}));
@@ -51,29 +69,40 @@ function opening({club,world,defaults,bay,playtest}){
     const ms=reportInteractive(!playtest);
     if(window.requestIdleCallback)window.requestIdleCallback(warm,{timeout:800});
     else setTimeout(warm,100);
-    analytics.start(0,{screen:'new',ms,video:typeof window.tap?.createRewardedVideoAd==='function'});
+    analytics.event('game_cover',{cover_ms:ms,returning:false,screen:'new',video:typeof window.tap?.createRewardedVideoAd==='function'});
   }
   function enter(action){
     const trip=pending={action,since:performance.now()};
     const venue=action?.[0]==='first-swim'||action?.[0]==='confirm-swimmer';
+    if(!early.gameStartSent&&venue){
+      early.gameStartSent=true;
+      analytics.event('game_start',{enter_ms:Math.round(trip.since),
+        entry:action[0]==='first-swim'?'first_swim':'confirm_swimmer',
+        venue:'sunset',mode:action[0]==='first-swim'?'sprint':'free',returning:false});
+    }
     ui.show('pop',UI.renderLoading(venue?{...bay,firstAt:trip.since,phase:'正在打开泳社'}:{text:'正在打开'}));
     const task=fetchClub();
     if(venue)fetchWorld().catch(()=>{});
     task.then(start=>{
       if(pending!==trip||connected)return;
       trip.start=start;resume();
-    },()=>{
+    },err=>{
       if(pending!==trip||connected)return;
+      const msg=cleanErr(err);
+      analytics.event('game_error',{source:'opening_club',reason:'network',venue:venue?'sunset':'',stage:'cover',fatal:false,...(msg?{err_msg:msg}:{})});
       ui.show('pop',UI.renderLoadFail({title:'泳社载入中断',text:'请检查网络后重试。',cancel:'返回'}));
     });
   }
   function resume(){
-    if(connected||blocked())return;
+    if(connected)return;
+    if(blocked())return;
+    hideSent=false;
     if(pending?.start)pending.start(early);
     else interactive();
   }
   function choose(act,arg,element,trusted){
     if(blocked())return;
+    analytics.markActive();
     firstInput??=performance.now();
     if(!pending){
       // A real click on the visible selector proves readiness even if a
@@ -84,7 +113,10 @@ function opening({club,world,defaults,bay,playtest}){
     }
     if(pending){
       if(act==='cancel-load'||act==='cancel'){pending=null;ui.show('pop',null);interactive();}
-      else if(act==='retry')enter(pending.action);
+      else if(act==='retry'){
+        analytics.event('game_error',{source:'opening_club',reason:'retry',venue:pending.action?.[0]==='first-swim'?'sunset':'',stage:'cover',fatal:false,err_msg:'retry'});
+        enter(pending.action);
+      }
       return;
     }
     if(act==='pick')choice.selected=arg;
@@ -109,11 +141,17 @@ function opening({club,world,defaults,bay,playtest}){
     ui.setCapsule(readCapsule(window,safe));
     resume();
   }
-  const early={choice,ui,analytics,fetchWorld,openedAt:Date.now(),connect(handler,offers){
+  const onVis=()=>{if(document.hidden)sendHide('visibility');else resume();};
+  const onPageHide=()=>{sendHide('pagehide');};
+  const onActive=()=>{if(!connected&&!blocked())analytics.markActive();};
+  const early={choice,ui,analytics,fetchWorld,openedAt:Date.now(),gameStartSent:false,connect(handler,offers){
     connected=true;unlisten();
     probe?.remove();probe=null;
     window.removeEventListener('resize',layout);
-    document.removeEventListener('visibilitychange',resume);
+    document.removeEventListener('visibilitychange',onVis);
+    window.removeEventListener('pagehide',onPageHide);
+    window.removeEventListener('pointerdown',onActive);
+    window.removeEventListener('keydown',onActive);
     emit=handler;changed=offers;
     ui.show('pop',null);
     return {firstInput,pending:pending?.action,since:pending?.since,reported,invitation};
@@ -122,12 +160,19 @@ function opening({club,world,defaults,bay,playtest}){
   if(probe)document.body.appendChild(probe);
   layout();draw();
   window.addEventListener('resize',layout);
-  document.addEventListener('visibilitychange',resume);
+  document.addEventListener('visibilitychange',onVis);
+  window.addEventListener('pagehide',onPageHide);
+  window.addEventListener('pointerdown',onActive,{passive:true});
+  window.addEventListener('keydown',onActive,{passive:true});
   const unlisten=listenApp(window.tap,res=>{
     if(!res?.query?.sceneParam)return;
     invitation=res;
     if(!pending)enter(null);
-  },hidden=>{away=hidden;resume();});
+  },hidden=>{
+    away=hidden;
+    if(hidden)sendHide('host_hide');
+    else resume();
+  });
   afterPaint().then(()=>{painted=true;interactive();});
 }
 module.exports={UI,opening};

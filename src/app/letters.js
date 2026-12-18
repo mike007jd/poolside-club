@@ -23,7 +23,7 @@ function letterPanel({club,top,open,close,join,record,image,claimOrDouble}){
     },
     gift(){
       const l=page(top().face).letter;
-      if(l?.due)claimOrDouble('来自'+l.name+'的回礼',{coins:l.coins},'letter_double',{face:l.face},()=>club.claimLetter(l.face));
+      if(l?.due)claimOrDouble('来自'+l.name+'的回礼',{coins:l.coins},'letter_double',{face:l.face},()=>club.claimLetter(l.face),undefined,{source:'letter',id:l.face,count:1});
     }
   };
   return {enter,actions,screen:p=>['renderLetters',page(p.face)]};

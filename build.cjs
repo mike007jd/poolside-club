@@ -26,6 +26,7 @@ const ZIP_WARN=25000000,ZIP_TARGET=30000000; // 项目按十进制 MB 控制发�
 
 const {tapConfig}=require('./tools/taptap.cjs');
 const {page}=require('./tools/page.cjs');
+const gameVersion=require('./package.json').version||'1.0.0';
 
 async function main(){
   let outMounted=false;
@@ -98,7 +99,7 @@ async function main(){
   const worldBody='/*!\n'+fs.readFileSync('libs/LICENSE','utf8')+'*/\n'+packShaders(source);
   const world=hashed(worldBody,'world','js');
   write(world,worldBody,'脚本');
-  const out=await bundle({assets:manifest,config:{world,panels,report:release,...tap},playtest,dev});
+  const out=await bundle({assets:manifest,config:{world,panels,report:release,version:gameVersion,...tap},playtest,dev});
   const problems=release?forbidden(out.js):[];
   if(problems.length)throw Error('发行脚本含不该有的内容：\n'+problems.join('\n'));
   // 界面图片：CSS 的 url(img/…) 相对 ui/ui.*.css，JS 里 import 的图片也落在同一位置。
@@ -109,7 +110,7 @@ async function main(){
   const title=playtest?'晴湾泳社 · 试玩':dev?'晴湾泳社 · 开发':'晴湾泳社';
   const club=dev?null:hashed(out.js,'club','js');
   if(club)write(club,out.js,'脚本');
-  const html=page({title,playtest,assets:manifest,club,world,...out});
+  const html=page({title,playtest,version:gameVersion,assets:manifest,club,world,...out});
   write('index.html',html,'index.html');
 
   // 再查一遍写出的全部文本文件。

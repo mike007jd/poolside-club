@@ -25,7 +25,7 @@ function request(start){
     }catch(_){finish(null);}
   });
 }
-function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
+function createCompetitionHost(win,{leaderboards={},shareTemplate='',event=()=>{}}={}){
   let manager=null;
   function get(){
     if(!manager)try{manager=win.tap?.getLeaderboardManager?.();}catch(_){/* unsupported host */}
@@ -126,13 +126,18 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate=''}={}){
       if(!items.length)continue;
       const scores=items.map(({leaderboardId,score})=>({leaderboardId,score}));
       const res=await call('submitScores',{scores});
-      if(!Array.isArray(res?.results))continue;
+      if(!Array.isArray(res?.results)){
+        for(const item of items)try{event('leaderboard_submit',{board:item.id,score:item.score,ok:false});}catch(_){}
+        continue;
+      }
       for(const item of items){
         const raw=res.results.find(r=>r?.leaderboardId===item.leaderboardId)?.scoreResult?.rawScore;
         const time=BOARDS.find(b=>b.id===item.id).time;
         // The server returns the best after this submission. A worse value is
         // not confirmation of our record and must remain eligible for a retry.
-        if(!validScore(raw)||(time?raw>item.score:raw<item.score))continue;
+        const ok=validScore(raw)&&!(time?raw>item.score:raw<item.score);
+        try{event('leaderboard_submit',{board:item.id,score:item.score,ok});}catch(_){}
+        if(!ok)continue;
         sent.set(item.id,{period:item.period,score:raw});count++;
       }
     }

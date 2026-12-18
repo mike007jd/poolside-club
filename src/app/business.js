@@ -101,7 +101,10 @@ function operations({club,open,close,top,ad,say,buzz,chime,record,ranking,submit
     const done=r=>{
       if(!r)return say('这档奖励已领取','warn');
       if(!paid)chime();
-      log(kind,{sponsored:paid,coins:r.coins});
+      const fields={sponsored:paid,coins:r.coins};
+      if(kind==='goal'&&arg.goal)fields.goal_tier=arg.goal;
+      if(kind==='opening'&&r.items?.[0])fields.item=r.items[0];
+      log(kind,fields);
       const b=club.business();
       if(!b.ready&&!b.target?.ready&&b.available)p.tab='orders';
       p.receipt={day:arg.day,text:'奖励到账  +'+r.coins+' 金币'};

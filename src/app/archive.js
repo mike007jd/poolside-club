@@ -1,6 +1,6 @@
 'use strict';
 // A comparison screen first. Never replace either copy from a background task.
-function archivePanel({cloud,club,top,open,close,pop,refresh,say}){
+function archivePanel({cloud,club,top,open,close,pop,refresh,say,record=()=>{}}){
   function links(other=[]){
     if(!cloud||club.active)return other;
     return [{id:'archive',name:'云存档'},...other];
@@ -12,17 +12,21 @@ function archivePanel({cloud,club,top,open,close,pop,refresh,say}){
     if(top()!==p||club.active)return;
     p.pending='';
     if(!result.ok){
+      if(kind==='upload'||kind==='download')record('archive',{action:kind,ok:false});
       if(result.refresh||kind==='read')p.error=result.message;
       else say(result.message,'warn');
     }else if(kind==='download'){
-      // Keep this device's drawing budget, and do not transfer the local photo library.
+      // Keep this device's drawing budget and analytics opt-out, and do not transfer the local photo library.
       result.data.settings.quality=club.ledger.quality;
       result.data.settings.scale=club.ledger.scale;
       result.data.settings.fps=club.ledger.fps;
-      if(!cloud.restart(result.data))say('无法写入本机，原进度已保留','warn');
+      result.data.settings.analytics=club.settings.analytics;
+      const restarted=!!cloud.restart(result.data);
+      record('archive',{action:'download',ok:restarted});
+      if(!restarted)say('无法写入本机，原进度已保留','warn');
     }else{
       p.remote=result.entry;
-      if(kind==='upload')say('已备份到 TapTap 云端','good','check');
+      if(kind==='upload'){record('archive',{action:'upload',ok:true});say('已备份到 TapTap 云端','good','check');}
     }
     refresh();
   }

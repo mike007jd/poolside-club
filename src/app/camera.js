@@ -7,7 +7,7 @@ const frame=()=>({yaw:0,pitch:0,zoom:1,hands:true});
 // Radians turned per screen height dragged, on either axis.
 const LOOK=1.43;
 
-function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
+function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh,record=()=>{}}){
   const album=host.photos;
   let finger=null;
   let shooting=false,exporting=false,removing=false;
@@ -41,11 +41,12 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
       let subject;
       const frame=view.capture(s,id=>{subject=FAUNA.find(f=>f.id===id);});
       const result=await album.save(frame,s.venue.id,subject?.id);
-      if(result?.full){say('相册已满，可在相册里删去旧照片','warn');return;}
-      if(!result){say('照片保存失败','warn');return;}
+      if(result?.full){record('camera',{action:'snap',venue:s.venue.id,subject:subject?.id||'',ok:false});say('相册已满，可在相册里删去旧照片','warn');return;}
+      if(!result){record('camera',{action:'snap',venue:s.venue.id,subject:subject?.id||'',ok:false});say('照片保存失败','warn');return;}
+      record('camera',{action:'snap',venue:s.venue.id,subject:subject?.id||'',ok:true});
       buzz('light');
       if(s.photo)say(result.temporary?'本次可查看，退出后不会保留':subject?'拍到'+subject.name+' · 已存入相册':'已存到游戏相册','good','camera');
-    }catch(_){say('照片保存失败','warn');}
+    }catch(_){record('camera',{action:'snap',venue:s.venue.id,subject:'',ok:false});say('照片保存失败','warn');}
     finally{shooting=false;refresh();}
   }
   const actions={
@@ -65,13 +66,13 @@ function cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh}){
       clean(){top().clean=!top().clean;},
       async export(){
         if(exporting||removing)return;
-        const key=top().key;
+        const key=top().key,item=album.list().find(p=>p.id===key);
         exporting=true;
         try{
           const saved=await album.exportPhoto(key);
-          if(saved===true)say('已导出照片','good','camera');
-          else if(saved===false)say('未能导出照片，点照片隐藏按钮后可截屏','warn');
-        }catch(_){say('未能导出照片，点照片隐藏按钮后可截屏','warn');}
+          if(saved===true){record('camera',{action:'export',venue:item?.venue||'',subject:item?.subject||'',ok:true});say('已导出照片','good','camera');}
+          else if(saved===false){record('camera',{action:'export',venue:item?.venue||'',subject:item?.subject||'',ok:false});say('未能导出照片，点照片隐藏按钮后可截屏','warn');}
+        }catch(_){record('camera',{action:'export',venue:item?.venue||'',subject:item?.subject||'',ok:false});say('未能导出照片，点照片隐藏按钮后可截屏','warn');}
         finally{exporting=false;}
       },
       remove(){

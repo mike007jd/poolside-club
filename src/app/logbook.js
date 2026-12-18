@@ -37,7 +37,7 @@ function journalPanel({club,open,close,top,scenic,host,claimOrDouble,refresh,rec
       const {row}=page();
       if(!row.due)return;
       const {day,goal}=row;
-      claimOrDouble('里程达标',{coins:row.coins},'distance_double',{day,goal},()=>club.claimGoal(day,goal));
+      claimOrDouble('里程达标',{coins:row.coins},'distance_double',{day,goal},()=>club.claimGoal(day,goal),undefined,{source:'log',id:day+':'+goal,count:1});
     },
     card(){
       const data=page();

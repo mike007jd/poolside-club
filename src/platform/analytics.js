@@ -1,62 +1,159 @@
 'use strict';
-// Only call the H5 host. No account id, names, photographs, device details or custom network requests.
-// All events are best-effort; missing, blocked or failed analytics never hold up a swim.
+// TapTap H5 TapDB analytics. Flat primitives only; no PII or custom network requests.
+// Missing, blocked, PC H5 or failed analytics degrade silently and never hold up gameplay.
+const {DAY,dayOf}=require('../meta/calendar.js');
 const ignore=()=>{};
-function createAnalytics(tap,enabled){
-  const off={start:ignore,event:ignore,calendar:ignore,tick:ignore,flush:ignore,close:ignore,offers:ignore};
-  if(!enabled||typeof tap?.getTapDBDataAnalysisManager!=='function')return off;
-  let state='waiting',manager,elapsed=0,water=0,day=0;
+const MAX_PENDING=64;
+const ACTIVE_WINDOW_MS=20000;
+const THRESHOLDS=[30,90,180,300,600,900,1800];
+const RESERVED='tapdb_taptap_id';
+const LEGACY=new Set([
+  'load','wait','enter','start','leave','business','voyage','invited','share_panel',
+  'board','rival','goal','checkin','island','letter','club','logbook','discover',
+  'task_goal','style','nature','fitting','wish','gear'
+]);
+
+const validDay=n=>Number.isSafeInteger(n)&&Math.abs(n)<1e8;
+function dateInt(day){
+  const iso=new Date(day*DAY).toISOString().slice(0,10);
+  return Number(iso.slice(0,4))*10000+Number(iso.slice(5,7))*100+Number(iso.slice(8,10));
+}
+function readJSON(storage,key){
+  try{const raw=storage.getItem(key);return raw?JSON.parse(raw):null;}catch(_){return null;}
+}
+function writeJSON(storage,key,value){
+  try{storage.setItem(key,JSON.stringify(value));}catch(_){}
+}
+function safeStorage(win){
+  try{return win?.localStorage||null;}catch(_){return null;}
+}
+const wireName=name=>LEGACY.has(name)?'pool_'+name:name;
+
+function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playtest=false,storage,win,now=Date.now,seedFirstDay=null}={}){
+  const st=storage!==undefined?storage:safeStorage(win);
+  const clubKey=playtest?'poolside.playtest.v1':'poolside.club.v1';
+  const storeKey=playtest?'poolside.playtest.analytics.v1':'poolside.analytics.v1';
+  const saved=st?readJSON(st,clubKey):null;
+  const persisted=st?readJSON(st,storeKey):null;
+  const savedAllowed=saved?.settings?.analytics!==false;
+  const sessionStart=now();
+  const initialDay=dayOf(sessionStart);
+  const firstDay=validDay(persisted?.firstDay)?persisted.firstDay
+    :validDay(seedFirstDay)?seedFirstDay
+    :validDay(saved?.house?.firstDay)?saved.house.firstDay
+    :Number.isFinite(saved?.openedAt)&&saved.openedAt>0?dayOf(saved.openedAt)
+    :initialDay;
+  const sessionIndex=(Number.isSafeInteger(persisted?.sessionIndex)&&persisted.sessionIndex>=0?persisted.sessionIndex:0)+1;
+  let lastGameDay=validDay(persisted?.lastGameDay)?persisted.lastGameDay:null;
+  let dayOneSent=!!persisted?.dayOneSent;
+  function persist(){
+    if(st)writeJSON(st,storeKey,{firstDay,sessionIndex,lastGameDay,dayOneSent});
+  }
+  persist();
+
+  let allow=!!enabled&&savedAllowed;
+  let state='idle',manager=null,launchChecked=false;
+  let lastActiveAt=-Infinity,engagedSec=0,nextThreshold=0;
   const pending=[];
-  function close(){state='off';pending.length=0;}
-  function send(params){
-    try{manager.logEvent({...params,success:ignore,fail:ignore})?.catch?.(ignore);}catch(_){}
+
+  function cleanProps(props){
+    const out={};
+    if(props&&typeof props==='object'&&!Array.isArray(props)){
+      for(const [k,v] of Object.entries(props)){
+        if(!k||k===RESERVED)continue;
+        const t=typeof v;
+        if(t==='string'||t==='boolean'||(t==='number'&&Number.isFinite(v)))out[k]=v;
+      }
+    }
+    const t=now();
+    out.cohort_day=dateInt(firstDay);
+    out.return_day=Math.max(0,dayOf(t)-firstDay);
+    out.session_index=sessionIndex;
+    out.seconds_in_session=Math.max(0,Math.floor((t-sessionStart)/1000));
+    return out;
+  }
+  function send(item){
+    try{manager.logEvent({...item,success:ignore,fail:ignore})?.catch?.(ignore);}catch(_){}
   }
   function event(name,properties={}){
-    if(state==='off')return;
-    const info={eventName:'pool_'+name,properties:{...properties,cohort_day:day}};
-    if(state==='ready')send(info);
-    else if(pending.length<24)pending.push(info);
+    if(!allow||state==='unavailable'||state==='closed'||!name||typeof name!=='string')return;
+    const item={eventName:wireName(name),properties:cleanProps(properties)};
+    if(state==='ready')send(item);
+    else if(pending.length<MAX_PENDING)pending.push(item);
   }
-  function start(cohort,props){
-    if(state!=='waiting')return;
-    day=cohort;state='starting';
-    for(const data of pending)data.properties.cohort_day=day;
-    pending.unshift({eventName:'pool_open',properties:{...props,cohort_day:day}});
-    const success=()=>{
-      if(state!=='starting')return;
-      state='ready';
-      for(const data of pending.splice(0))send(data);
+  function checkDay(source='continuous'){
+    if(!allow||state!=='ready')return;
+    const today=dayOf(now());
+    const returnDay=Math.max(0,today-firstDay);
+    let dirty=false;
+    if(lastGameDay==null||today>lastGameDay){
+      lastGameDay=today;dirty=true;
+      event('game_day',{source,is_first_day:returnDay===0});
+    }
+    if(returnDay===1&&!dayOneSent){
+      dayOneSent=true;dirty=true;
+      event('game_day_one',{source});
+    }
+    if(dirty)persist();
+  }
+  function init(){
+    if(!allow||state!=='idle')return;
+    if(typeof tap?.getTapDBDataAnalysisManager!=='function'){
+      state='unavailable';pending.length=0;return;
+    }
+    state='starting';
+    let settled=false;
+    const onSuccess=()=>{
+      if(settled||state!=='starting')return;
+      settled=true;state='ready';
+      if(!allow){pending.length=0;return;}
+      if(!launchChecked){launchChecked=true;checkDay('launch');}
+      for(const item of pending.splice(0))send(item);
+    };
+    const onFail=()=>{
+      if(settled||state!=='starting')return;
+      settled=true;state='unavailable';pending.length=0;
     };
     try{
       manager=tap.getTapDBDataAnalysisManager();
-      if(!manager?.initialize||!manager?.logEvent)return close();
-      manager.initialize({success,fail:close})?.then?.(success,close);
-    }catch(_){close();}
+      if(!manager||typeof manager.initialize!=='function'||typeof manager.logEvent!=='function'){onFail();return;}
+      const params={channel,success:onSuccess,fail:onFail};
+      if(version)params.gameVersion=String(version);
+      const ret=manager.initialize(params);
+      if(ret&&typeof ret.then==='function')ret.then(onSuccess,onFail);
+    }catch(_){onFail();}
   }
-  function flush(){
-    if(elapsed>=.5)event('play',{active_ms:Math.round(elapsed*1000),swim_ms:Math.round(water*1000)});
-    elapsed=water=0;
+  function setEnabled(next){
+    if(state==='closed')return;
+    allow=!!next;
+    if(!allow){pending.length=0;return;}
+    if(state==='idle')init();
+    else if(!launchChecked&&state==='ready'){
+      launchChecked=true;
+      checkDay('launch');
+    }
   }
-  // Keep an overnight swim distinct from coming back to a backgrounded WebView.
-  function calendar(next,source){
-    if(state==='waiting'||state==='off'||next<=day)return;
-    flush();day=next;
-    event('calendar',{source});
+  function markActive(){
+    lastActiveAt=now();
   }
   function tick(dt,swimming){
-    if(state==='off'||dt<=0||dt>1)return;
-    elapsed+=dt;
-    if(swimming)water+=dt;
-    if(elapsed>=60)flush();
+    if(!allow||state==='unavailable'||state==='closed'||dt<=0||dt>1)return;
+    if(now()-lastActiveAt>ACTIVE_WINDOW_MS)return;
+    engagedSec+=dt;
+    while(nextThreshold<THRESHOLDS.length&&engagedSec>=THRESHOLDS[nextThreshold]){
+      const threshold_s=THRESHOLDS[nextThreshold++];
+      event('game_engaged',{threshold_s,engaged_seconds:Math.floor(engagedSec),swimming:!!swimming});
+    }
+  }
+  function close(){
+    state='closed';allow=false;pending.length=0;
   }
   // A tap proves the offer was visible even before the transition timer fires.
-  // Retry requests count separately, but the same on-screen offer is selected only once.
-  function offers(root,suspended){
+  // Keep offer identity local so internal args never leave the client.
+  function offers(root,suspended,getScreen=()=>''){
     let observer,timer;
     const seen=new Map();
     const buttons=()=>root.querySelectorAll('[data-layer]:not([inert]) [data-placement]:not(:disabled)');
-    // An order, a facility and each unlocked milestone can share a placement.
-    // Keep the offer identity local. Only the placement name is reported.
     const key=(placement,arg='')=>placement+'|'+arg;
     const identity=button=>key(button.dataset.placement,button.dataset.arg);
     function retain(ids){
@@ -65,17 +162,17 @@ function createAnalytics(tap,enabled){
     function expose(placement,token){
       if(seen.has(token))return;
       seen.set(token,false);
-      event('ad',{placement,step:'offer',code:0});
+      const screen=typeof getScreen==='function'?getScreen():'';
+      event('ad_offer',screen?{placement,screen}:{placement});
     }
     function select(placement,arg){
       const token=key(placement,arg);
-      if(!placement||state==='off'||suspended()||seen.get(token))return;
+      if(!placement||!allow||state==='unavailable'||state==='closed'||suspended()||seen.get(token))return;
       expose(placement,token);
       seen.set(token,true);
-      event('ad',{placement,step:'select',code:0});
     }
     function measure(){
-      if(state==='off'||!root.isConnected||suspended())return;
+      if(!allow||state==='unavailable'||state==='closed'||!root.isConnected||suspended())return;
       const current=new Map();
       for(const button of buttons()){
         const r=button.getBoundingClientRect();
@@ -95,9 +192,14 @@ function createAnalytics(tap,enabled){
       queue();
     };
     try{observer=new IntersectionObserver(queue,{threshold:[.9,1]});}catch(_){/* Measure on panel changes. */}
-    // A caller may tear down the game while an animation is still pending.
     return Object.assign(changed,{select,dispose(){observer?.disconnect();clearTimeout(timer);}});
   }
-  return {event,start,calendar,tick,flush,close,offers};
+  if(allow)init();
+  return {
+    init,event,setEnabled,markActive,tick,checkDay,flush:ignore,close,offers,
+    get enabled(){return allow;},
+    get engagedSeconds(){return Math.floor(engagedSec);},
+    get sessionSeconds(){return Math.max(0,Math.floor((now()-sessionStart)/1000));}
+  };
 }
-module.exports={createAnalytics};
+module.exports={createAnalytics,dateInt,ACTIVE_WINDOW_MS,THRESHOLDS,MAX_PENDING};

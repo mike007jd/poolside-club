@@ -25,7 +25,7 @@ function slots(rows){
 
 // The list is rebuilt from the original ledgers on every action. No second inventory,
 // no saved claim queue. Actions requiring a choice (seats, routes, spending) stay manual.
-function rewardsDesk({club:c,open,close,ad,top,say,record,view,chime,buzz,scenic,go}){
+function rewardsDesk({club:c,open,close,ad,top,say,record,view,chime,buzz,scenic,go,onShoreDone,onDaySettle}){
   function list(){
     const rows=[],day=c.today;
     function add(id,name,icon,base,take,placement,arg={},extra,link){
@@ -97,9 +97,17 @@ function rewardsDesk({club:c,open,close,ad,top,say,record,view,chime,buzz,scenic
       miles:c.milestones(),photo:scenic(c.logbook().today.venue)}];
   }
   function paid(result,sponsored=false){
-    if(result.day&&!result.extra)record('checkin',{stamp:result.day,double:sponsored});
+    if(result.day){
+      record('checkin',{stamp:result.day,double:!!sponsored,extra:!!result.extra,island_unlocked:!!result.island});
+      if(result.island)record('venue_unlock',{venue:'reef',source:'signin',level:c.level().level});
+    }
     if(result.unlocked)view.invalidate?.();
     return Array.isArray(result)?M.sumRewards(result.map(a=>a.reward)):result.reward||result;
+  }
+  function logClaim(source,id,reward,double,count=1){
+    if(!reward)return;
+    record('reward_claim',{source,id:String(id||''),coins:Math.floor(reward.coins||0),xp:Math.floor(reward.xp||0),
+      tickets:Math.floor(reward.tickets||0),double:!!double,count});
   }
   function receipt(items){
     if(!items.length)return;
@@ -113,17 +121,31 @@ function rewardsDesk({club:c,open,close,ad,top,say,record,view,chime,buzz,scenic
   function take(token,sponsored){
     const row=list().find(r=>r.data.token===token);
     if(!row)return say('奖励已更新，请重新选择');
+    const rowId=token.split(':').slice(1).join(':');
     if(sponsored){
-      if(row.data.video)ad(row.data.video,row.arg,r=>receipt([paid(r,true)]));
+      if(row.data.video)ad(row.data.video,row.arg,r=>{
+        const got=paid(r,true);
+        if(row.data.source!=='ticket'&&row.data.source!=='coins'){
+          logClaim(row.data.source,rowId,got,true,1);
+          if(row.data.source==='cash'||row.data.source==='sign')onDaySettle?.();
+        }
+        receipt([got]);
+      });
       return;
     }
     if(row.run)return row.run();
     const result=row.take?.();
-    if(result)receipt([paid(result)]);
+    if(result){
+      const got=paid(result,false);
+      logClaim(row.data.source,rowId,got,false,1);
+      if(row.data.source==='cash'||row.data.source==='sign')onDaySettle?.();
+      receipt([got]);
+    }
   }
   function all(token){
     if(+token!==c.today)return say('今天的奖励已更新');
     const results=[];
+    let settledDay=false;
     // Taking a daily task may open a chest, an achievement or another service award.
     // Only iterate while the ledger actually yields new prizes.
     for(;;){
@@ -131,14 +153,21 @@ function rewardsDesk({club:c,open,close,ad,top,say,record,view,chime,buzz,scenic
       const previous=results.length;
       for(const row of free){
         const result=row.take();
-        if(result)results.push(paid(result));
+        if(result){
+          if(row.data.source==='cash'||row.data.source==='sign')settledDay=true;
+          results.push(paid(result,false));
+        }
       }
       if(previous===results.length)break;
     }
-    if(results.length)receipt(results);
+    if(results.length){
+      logClaim('all',String(c.today),M.sumRewards(results),false,results.length);
+      if(settledDay)onDaySettle?.();
+      receipt(results);
+    }
   }
   function enter(focus){
-    if(c.lesson==='shore')c.setLesson('done');
+    if(c.lesson==='shore'){c.setLesson('done');onShoreDone?.();}
     if(focus==='sign'&&c.signin().canSign)open('checkin');
     else open('rewards',{focus:Object.prototype.hasOwnProperty.call(SOURCES,focus)?focus:''});
   }

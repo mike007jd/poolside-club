@@ -47,6 +47,57 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const scenic=id=>host.card?.(id+'_0')||thumb(id);
   const network=host.competition,shortcuts=host.shortcuts;
   const record=host.event||(()=>{});
+  const perfNow=()=>typeof performance!=='undefined'&&performance.now?Math.round(performance.now()):0;
+  const elapsed=()=>Math.max(0,Math.round(host.elapsedSeconds?.()??0));
+  const shortErr=e=>String(e?.message||e||'').replace(/\s+/g,' ').trim().slice(0,80);
+  const startedNew=!club.hand&&!club.active;
+  const isMenuReported=()=>typeof host.menuReported==='function'?!!host.menuReported():!!host.menuReported;
+  let menuSent=false,gameStartSent=!!host.gameStartSent,lessonReplay=false;
+  let firstStrokeSent=club.read('all.strokes')>0;
+  const sentMilestones=new Set();
+  if(club.read('all.turns')>0)sentMilestones.add('first_turn');
+  if(club.read('all.lengths')>0)sentMilestones.add('first_lap');
+  if(club.read('all.kicks')>0)sentMilestones.add('first_wall_kick');
+  if(club.read('all.notes')>0)sentMilestones.add('first_note');
+  if(club.read('all.sightings')>0)sentMilestones.add('first_sighting');
+  if(club.read('all.visits')>1||(club.read('all.visits')===1&&!club.active))sentMilestones.add('first_swim_finish');
+  if(club.read('all.visits')>0&&club.lesson==='done')sentMilestones.add('first_duo');
+  if(club.read('signin.total')>0)sentMilestones.add('first_day_settle');
+  function emitMenu(){
+    if(preview||!startedNew||menuSent||isMenuReported())return;
+    menuSent=true;
+    record('game_menu',{menu_ms:perfNow(),returning:false,screen:'lobby',video:M.adsOn(club)});
+  }
+  function emitStart(entry,venueId='',mode='free'){
+    if(preview||gameStartSent)return;
+    gameStartSent=true;
+    record('game_start',{enter_ms:perfNow(),entry,venue:venueId||'',mode:mode||'free',returning:!startedNew});
+  }
+  function emitError(source,reason,venueId,stage,fatal,err){
+    record('game_error',{source,reason,venue:venueId||'',stage:stage||'',fatal:!!fatal,err_msg:shortErr(err)});
+  }
+  function emitMilestone(name,venueId=s.venue.id,metres=Math.floor(club.read('all.meters'))){
+    if(preview||sentMilestones.has(name))return;
+    sentMilestones.add(name);
+    record('milestone',{milestone:name,venue:venueId||'',level:club.level().level,metres:Math.max(0,Math.floor(metres||0)),elapsed_s:elapsed()});
+  }
+  function checkSwimMilestones(){
+    if(preview)return;
+    if(!sentMilestones.has('first_turn')&&club.read('all.turns')>=1)emitMilestone('first_turn');
+    if(!sentMilestones.has('first_lap')&&club.read('all.lengths')>=1)emitMilestone('first_lap');
+    if(!sentMilestones.has('first_wall_kick')&&(club.read('all.kicks')>=1||s.entry?.tap))emitMilestone('first_wall_kick');
+    if(!sentMilestones.has('first_duo')&&s.pace.duoAt>=0)emitMilestone('first_duo');
+    if(!sentMilestones.has('first_note')&&club.read('all.notes')>=1)emitMilestone('first_note');
+    if(!sentMilestones.has('first_sighting')&&club.read('all.sightings')>=1)emitMilestone('first_sighting');
+  }
+  const LESSON_META={pull:['tap_done',1],pair:['pull_done',2],turn:['pair_done',3],shore:['turn_done',4]};
+  s.onLesson=(from,to,meta)=>{
+    const info=LESSON_META[to];
+    if(!info)return;
+    const props={step:info[0],step_index:info[1],elapsed_s:elapsed(),venue:s.venue.id,mode:s.race?.id||'free',is_replay:lessonReplay};
+    if(meta?.skipped_ahead)props.skipped_ahead=true;
+    record('tutorial_step',props);
+  };
   let waitingStroke=false,focus=null;
   let day=club.today,lastFinish=null,invitation=null;
   let quietUntil=now()+1200,arrival=true;
@@ -112,14 +163,15 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     shown.base=key;lobbySeconds=seconds;
     lobbyNode=screens.renderLobby(d);
     ui.show('base',lobbyNode);
+    emitMenu();
   }
   const top=()=>panels[panels.length-1];
   const close=()=>{panels.pop();};
-  const camera=cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh});
+  const camera=cameraPanels({s,host,view,open,close,top,pop,ready,say,buzz,refresh,record});
   const nature=naturePanel({s,host,view,club,audio:game.audio,open,close,top,image,goFromClub,record,say,refresh});
   const logbook=journalPanel({club,open,close,top,scenic,host,claimOrDouble,refresh,record});
   const letters=letterPanel({club,top,open,close,join,record,image,claimOrDouble});
-  const archive=archivePanel({cloud:host.archive,club,top,open,close,pop,refresh,say});
+  const archive=archivePanel({cloud:host.archive,club,top,open,close,pop,refresh,say,record});
   const fitting=createFitting({s,club,view,top,open,close,ready,record,motion:screens.motion});
   const submit=()=>network?.submit?.(club.standings(),club.today);
   const desk=operations({club,open,close,top,ad,say,buzz,chime,record,ranking,submit,scenic,now,race:startRace,
@@ -128,7 +180,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const trips=expeditions({club,scenic,open,close,desk,ad,join,say,record,buzz});
   const bar=createBar({s,club,open,close,top,ad,buzz,say,sound,refresh,record,submit,
     paint:(...args)=>nodes.panel&&screens.updatePour?.(nodes.panel,...args)});
-  const rewards=rewardsDesk({club,open,close,ad,top,say,record,view,chime,buzz,scenic,go:{
+  const rewards=rewardsDesk({club,open,close,ad,top,say,record,view,chime,buzz,scenic,
+    onShoreDone(){record('tutorial_step',{step:'shore_done',step_index:5,elapsed_s:elapsed(),is_replay:lessonReplay});lessonReplay=false;},
+    onDaySettle(){emitMilestone('first_day_settle',s.venue.id);},
+    go:{
     orders:()=>desk.enter('rewards'),voyage:trips.enter,serve:face=>PANEL.club.serve(face),
     mix:bar.serve,mail:letters.enter,nature:nature.enter,shop:()=>open('shop')
   }});
@@ -137,8 +192,12 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(base==='lobby'&&(!p||p.id==='events'&&p.event===id||p.id==='podium'&&p.result.mode===id))refresh();
   });
   function claimSeason(){
+    const name=club.season().name||'season';
     const r=club.claimSeason();
-    if(r)granted('赛季完赛礼',r);
+    if(r){
+      record('reward_claim',{source:'season',id:name,coins:Math.floor(r.coins||0),xp:Math.floor(r.xp||0),tickets:Math.floor(r.tickets||0),double:false,count:1});
+      granted('赛季完赛礼',r);
+    }
   }
   const PANELS={
     rewards:rewards.screen,
@@ -238,6 +297,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(preview||base!=='lobby'||pops.length||panels.some(p=>['result','podium','report','rank','events'].includes(p.id))||club.level().claimable<=0)return;
     const list=club.claimLevel();
     if(!list.length)return;
+    const firstLv=list[0].level,topLv=list[list.length-1].level,sum=M.sumRewards(list.map(x=>x.reward));
+    record('level_up',{level:topLv,from_level:firstLv-1,coins:Math.floor(sum.coins||0),tickets:Math.floor(sum.tickets||0)});
+    for(const v of club.venues())if(!v.signedOpen&&v.unlockLevel>=firstLv&&v.unlockLevel<=topLv){
+      record('venue_unlock',{venue:v.id,source:'level',level:v.unlockLevel});
+    }
     chime(.84,'personal');buzz('medium');
     const level=M.levelPop(club,list,scenic);
     pop('renderReward',level,{ok(){},
@@ -280,17 +344,29 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
 
   // ——— 广告 ———
   // 所有看广告的入口都走这里：先问 club.offer，不可用就说明原因，绝不发奖；只有 watch 明确成功才执行 done。
+  function adPayout(out){
+    if(!out)return {coins:0,tickets:0};
+    if(Array.isArray(out)){
+      const s=M.sumRewards(out.map(x=>x?.reward||x));
+      return {coins:Math.floor(s.coins||0),tickets:Math.floor(s.tickets||0)};
+    }
+    const r=out.reward||out;
+    return {coins:Math.floor(r.coins||0),tickets:Math.floor(r.tickets||0)};
+  }
   async function ad(id,arg,done){
     const why=club.offer(id,arg);
     if(why){say(M.adReason(why),'warn');return false;}
     const wait=club.videoWait();
     if(wait){say('视频奖励还有 '+wait+' 秒开放，稍后点选领取');return false;}
+    const wasVip=club.vip;
     const r=await club.watch(id,arg);
     if(!r.ok){
       say(r.reason==='incomplete'?'视频未完成，奖励未发放':r.reason==='timeout'?'视频超时，稍后可重试':'暂时没有视频，请稍后再试','warn');
       settle();return false;
     }
-    record('ad',{placement:id,step:'reward',code:0});
+    const payout=adPayout(r.reward),wallet=club.wallet();
+    record('ad_reward',{placement:id,coins:payout.coins,tickets:payout.tickets,vip_ads:wallet.vipAds});
+    if(!wasVip&&club.vip)record('vip_unlock',{vip_ads:wallet.vipAds,level:club.level().level});
     chime(.84,r.reward?.coins?'coins':'award');
     done(r.reward);settle();
     return true;
@@ -326,7 +402,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const token=++serial,list=steps.slice();
     endLoading('replaced');retry=null;
     function failed(reason='error',error){
+      const stage=what.split(':')[0],venueId=steps[0]?.[0]?.id||s.venue.id||'';
+      const errReason=error?.needsWebGL?'webgl2':reason==='timeout'?'timeout':'network';
       endLoading(reason);
+      emitError('ready',errReason,venueId,stage,!!error?.needsWebGL,error||reason);
       if(error?.needsWebGL){
         pop('renderLoadFail',{title:'无法开启 3D 画面',text:'游戏需要 WebGL 2。请尝试重新打开游戏，或更新系统和浏览器。',act:'cancel',ok:'返回'},
           {cancel:cancelPreparation});
@@ -337,7 +416,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(host.suspended&&host.suspended()){retry=again;refresh();return;}
       const text=what.startsWith('fitting:')||what==='camera'?'资源没有取到，检查网络后再试一次。':'场馆没有取到，检查网络后再试一次。';
       pop('renderLoadFail',{title:'载入失败',text,ok:'重试',cancel:'取消',act:'retry'},
-        {retry:again,cancel:cancelPreparation});
+        {retry(){emitError('ready','retry',venueId,stage,false,'');again();},cancel:cancelPreparation});
       refresh();
     }
     (function next(){
@@ -401,7 +480,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const event=course(id,club.today);
     if(event)join(event.venue,id,'',target);
   }
-  function join(id,event='',seek='',target,letter=''){
+  function join(id,event='',seek='',target,letter='',onAdmit){
     const v=findVenue(id)||findVenue(selected),state=club.entry(v.id,event,letter);
     if(s.stage!=='gallery'||state==='elsewhere'||state==='busy'||state==='unknown')return;
     selected=v.id;
@@ -416,6 +495,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(s.venue!==v)game.show(v);
       // 扣券在这里：资源备好之后、入水之前。
       if(!club.admit(v.id,event,letter,seek?null:focus)){say(event?'赛道已更新，请重新入水':'现在进不了这个馆','warn');return;}
+      const firstSwim=club.read('all.visits')===0;
       focus=null;lastFinish=null;snapshot();
       panels=[];base='hud';shown.base='';hud?.reset();
       game.dive();s.seek=seek;buzz('medium');
@@ -424,8 +504,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         s.race.featured=club.season().event===s.race.id;
       }
       waitingStroke=true;
+      emitStart(event?'race':'join',v.id,event||'free');
+      onAdmit?.();
       if(letter)record('letter',{guest:letter,action:'accept'});
-      record('enter',{venue:v.id,mode:event||'free',style:s.scull?'breast':'crawl',seek:!!seek,goal:s.race?.target?(s.race.target.tier?'medal':s.race.target.rank?'rank':'invite'):'none',level:club.level().level});
+      record('enter',{venue:v.id,mode:event||'free',style:s.scull?'breast':'crawl',seek:!!seek,goal:s.race?.target?(s.race.target.tier?'medal':s.race.target.rank?'rank':'invite'):'none',level:club.level().level,resumed:false,first_swim:firstSwim});
     });
   }
   function resume(){
@@ -435,11 +517,15 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(!before)snapshot();
       panels=[];base='hud';
       game.dive();
+      emitStart('resume',s.venue.id,s.race?.id||'free');
+      record('enter',{venue:s.venue.id,mode:s.race?.id||'free',style:s.scull?'breast':'crawl',seek:!!s.seek,goal:s.race?.target?(s.race.target.tier?'medal':s.race.target.rank?'rank':'invite'):'none',level:club.level().level,resumed:true,first_swim:club.read('all.visits')===0});
     });
   }
   function pause(){
     if(s.race?.done||!game.pause())return;
     club.flush();
+    const visit=club.session();
+    record('swim_pause',{venue:s.venue.id,mode:s.race?.id||'free',metres:Math.floor(visit?.meters||0),seconds:Math.floor(visit?.seconds||0)});
     if(!preview&&!s.race&&s.distance>=1)submit();
     open('pause');
   }
@@ -455,11 +541,19 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(r?.voyage)record('voyage',{action:'land',venue:r.venue,finished:r.voyage.done,count:r.voyage.stamps,metres:Math.floor(r.meters)});
     if(r?.started){
       arrival=true;
-      if(club.lesson!=='done'&&r.meters>=25)club.setLesson('shore');
+      if(club.lesson!=='done'&&club.lesson!=='shore'&&r.meters>=25){
+        const jumped=club.lesson!=='turn';
+        club.setLesson('shore');
+        record('tutorial_step',{step:'turn_done',step_index:4,elapsed_s:elapsed(),venue:v.id,mode:r.mode||'free',is_replay:lessonReplay,...(jumped?{skipped_ahead:true}:{})});
+      }
     }
     waitingStroke=false;
-    if(r)record('leave',{venue:v.id,mode:r.mode||'free',metres:Math.floor(r.meters),seconds:Math.floor(r.seconds),
-      strokes:r.strokes,finished:!!r.event?.valid,medal:r.event?.tier||0,personal_best:!!r.event?.record});
+    if(r){
+      record('leave',{venue:v.id,mode:r.mode||'free',metres:Math.floor(r.meters),seconds:Math.floor(r.seconds),
+        strokes:r.strokes,finished:!!r.event?.valid,medal:r.event?.tier||0,personal_best:!!r.event?.record,
+        abandoned_race:!!r.mode&&!r.event,coins:Math.floor(r.coins||0)});
+      if(r.meters>=1)emitMilestone('first_swim_finish',v.id,Math.floor(r.meters));
+    }
     if(r?.letter)record('letter',{guest:r.letter,action:r.delivered?'finish':'leave'});
     game.show(v);
     selected=v.id;base='lobby';panels=[];hud?.reset();shown.base='';
@@ -523,6 +617,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const ok=off?club.unequip(off):club.equip(id);
     if(ok){
       const i=ITEMS[id];
+      record('gear',{action:'equip',item:id,slot:off||i?.slot||''});
       const msg=off==='watch'?'已摘下手表':off==='nail'?'已卸下美甲':(i?.slot==='nail'?'已涂上 ':'已佩戴 ')+(i?i.name:'本色');
       say(msg,'good','check');
     }
@@ -570,19 +665,25 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   // 能看广告把金币翻倍的领取（成就、每周任务、活跃宝箱；小额的不问，见 ads.js 的 min）。双倍是发奖本身：要在领取之前问。
   // due 是不看广告会到手的奖励，claim() 照常领并返回到手的；of 把看完广告的返回值换成到手的奖励。
-  function claimOrDouble(title,due,id,arg,claim,of=r=>r){
+  function claimOrDouble(title,due,id,arg,claim,of=r=>r,meta=null){
     const claimDay=club.today,calendar=DAILY_CLAIMS[id];
     function stale(){
       if(!calendar||claimDay===club.today)return false;
       say(calendar,'warn');return true;
     }
-    const take=()=>{if(stale())return;const r=claim();if(r)granted(title,r);};
+    function logClaim(r,double){
+      if(!meta||!r)return;
+      record('reward_claim',{source:meta.source,id:String(meta.id||''),coins:Math.floor(r.coins||0),
+        xp:Math.floor(r.xp||0),tickets:Math.floor(r.tickets||0),double:!!double,count:meta.count||1});
+      meta.onClaim?.(r,double);
+    }
+    const take=()=>{if(stale())return;const r=claim();if(r){logClaim(r,false);granted(title,r);}};
     if(club.offer(id,arg)){take();return;}
     const q=pop('renderReward',{...M.rewardPop(club,title,due,{canDouble:true,doubleText:'金币双倍'}),placement:id},{
       ok:take,
       double(){
         if(stale())return;
-        ad(id,arg,r=>{dismissPop(q);if(r)granted(title+' · 金币双倍',of(r));});return false;
+        ad(id,arg,r=>{dismissPop(q);if(r){const out=of(r);logClaim(out,true);granted(title+' · 金币双倍',out);}});return false;
       }
     });
     if(q&&calendar)q.calendar=true;
@@ -590,7 +691,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function claimAchievement(id){
     const a=club.achievements().find(x=>x.id===id);
     if(!a||!a.claimable)return;
-    claimOrDouble(a.name,a.due,'achievement_double',{id},()=>{const c=club.claimAchievement(id);return c&&c.reward;},c=>c.reward);
+    claimOrDouble(a.name,a.due,'achievement_double',{id},()=>{const c=club.claimAchievement(id);return c&&c.reward;},c=>c.reward,{source:'achievement',id,count:1});
   }
   function topup(kind){
     const d=M.topup(club,kind);
@@ -680,12 +781,22 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         ad('swim_boost',{},r=>say('接下来 '+r.meters+' 米，里程金币 ×'+r.boost,'good','coin'));
       }
     },
-    hud:{pause,find:waterOffer,'skip-lesson'(){club.setLesson('done');}}
+    hud:{pause,find:waterOffer,'skip-lesson'(){
+      const from=club.lesson;
+      club.setLesson('done');
+      if(from!=='done')record('tutorial_step',{step:'skipped',step_index:99,from_step:from,elapsed_s:elapsed(),venue:s.venue.id,is_replay:lessonReplay});
+      lessonReplay=false;
+    }}
   };
   function signed(result,double){
     if(!result)return;
-    if(result.extra){granted('签到加赠',result.reward);return;}
-    record('checkin',{stamp:result.day,double});
+    if(result.extra){
+      record('checkin',{stamp:result.day,double:true,extra:true,island_unlocked:false});
+      granted('签到加赠',result.reward);return;
+    }
+    record('checkin',{stamp:result.day,double:!!double,extra:false,island_unlocked:!!result.island});
+    if(result.island)record('venue_unlock',{venue:'reef',source:'signin',level:club.level().level});
+    emitMilestone('first_day_settle',s.venue.id);
     const title='第 '+result.day+' 天签到'+(double?(result.reward.tickets?' · 金币和泳券双倍':' · 金币双倍'):'');
     const reward=result.reward;
     if(!result.island||!reward.items.includes('sea_glass')){granted(title,reward);return;}
@@ -719,6 +830,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         state.code=String(arg||'').trim();
         if(!state.code){state.error='请输入兑换码';return false;}
         const res=club.redeem(state.code);
+        record('redeem',{batch:res.batch!=null?String(res.batch):'',ok:!!res.ok,reason:res.ok?'':String(res.reason||'invalid')});
         if(!res.ok){
           state.error=res.reason==='used'?'这类兑换码已经领过了':'兑换码无效，请核对后重试';
           return false;
@@ -732,6 +844,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(id==='archive'){archive.enter();return;}
     if(!shortcuts)return;
     const panel=top(),message=await shortcuts.open(id);
+    const ok=id==='review'?message==='':!shortcuts.desktop&&!/不支持|没有添加|暂时无法/.test(message);
+    record('shortcut',{id,ok});
     if(top()===panel){if(message)say(message);refresh();}
   }
   const PANEL={
@@ -756,7 +870,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         const guest=club.serve(face);
         if(!guest){say('接待状态已更新','warn');return;}
         submit();
-        record('club',{action:'serve'});
+        record('club',{action:'serve',guest:face,coins:Math.floor(guest.coins||0)});
         chime();buzz('light');say(guest.name+'  +'+guest.coins+' 金币'+(guest.writing?' · 明日来信':''),'good','coin');
       },
       upgrade(id,receipt){
@@ -768,18 +882,20 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
           cancel(){},
           'upgrade-now'(){
             if(!club.upgrade(id,f.cost)){say('设施状态已更新','warn');return;}
-            record('club',{action:'upgrade',facility:id});
+            record('club',{action:'upgrade',facility:id,level:f.level+1,coins:f.cost});
             chime(.78,'award');buzz('medium');say(f.next,'good','check');
           }
         });
       },
       collect(){
         const cash=club.clubhouse().cash;
-        if(cash)claimOrDouble('咖啡吧营收',{coins:cash},'house_double',{},club.withdraw);
+        if(cash)claimOrDouble('咖啡吧营收',{coins:cash},'house_double',{},club.withdraw,undefined,
+          {source:'cash',id:'cafe',count:1,onClaim:r=>{record('club',{action:'collect',coins:Math.floor(r.coins||0)});emitMilestone('first_day_settle',s.venue.id);}});
       },
-      fish(id){if(club.decorate('fish',+id))say(+id?'自由游时陪你游':'已切换为独游','good');},
+      fish(id){if(club.decorate('fish',+id)){record('club',{action:'fish',count:+id});say(+id?'自由游时陪你游':'已切换为独游','good');}},
       night(){
         if(club.decorate('night',!club.ledger.night)){
+          record('club',{action:'night',count:club.ledger.night?1:0});
           say(club.ledger.night?'落日湾已亮起夜灯':'落日湾已切回黄昏','good');
           view.invalidate?.();
         }
@@ -852,7 +968,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         const p=top();
         if(p.opening||!network?.open)return;
         p.opening=true;
-        network.open(p.tab).then(ok=>{p.opening=false;if(!ok)say('暂时无法打开完整榜单','warn');},()=>{p.opening=false;});
+        network.open(p.tab).then(ok=>{p.opening=false;record('report_action',{action:'full_board',mode:p.tab,ok:!!ok});if(!ok)say('暂时无法打开完整榜单','warn');},()=>{p.opening=false;record('report_action',{action:'full_board',mode:p.tab,ok:false});});
       },
       compete(id){
         const tab=top();
@@ -888,14 +1004,16 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         let saved=false;
         try{saved=await host.saveReport(p.data);}catch(_){}
         p.saving=false;
+        record('report_action',{action:'save',mode:p.data.id,ok:saved===true});
         if(top()===p){
           if(saved!==null)say(saved?(p.data.id==='log'?'已导出泳历卡':p.data.id==='nature'?'已导出纪念卡':'已导出战报'):'未能保存，可以截屏留念',saved?'good':'warn');
           refresh();
         }
       },
       copy(){
-        if(!network?.copy){say('可截屏保存');return;}
-        network.copy(top().data.message).then(ok=>say(ok?'已复制':'可截屏保存'));
+        const mode=top().data?.id||'';
+        if(!network?.copy){record('report_action',{action:'copy',mode,ok:false});say('可截屏保存');return;}
+        network.copy(top().data.message).then(ok=>{record('report_action',{action:'copy',mode,ok:!!ok});say(ok?'已复制':'可截屏保存');});
       },
       invite(){
         const p=top(),{id:mode,value,day}=p.data;
@@ -935,7 +1053,9 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       close,link:openShortcut,
       teach(){
         if(preview)return;
+        lessonReplay=true;
         club.setLesson('tap');
+        record('tutorial_step',{step:'replayed',step_index:100,elapsed_s:elapsed(),is_replay:true});
         if(club.ledger.zen)club.setSetting('zen',false);
         hud?.reset();close();
         if(s.stage==='paused'&&!s.reef&&s.race?.id!=='daily'){
@@ -953,9 +1073,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         club.setSetting(key,+level>0);game.audio();
       },
       toggle(arg){
-        if(!['calm','vibrate','zen','quiet'].includes(arg))return;
+        if(!['calm','vibrate','zen','quiet','analytics'].includes(arg))return;
         if(arg==='zen')hud?.reset();
         club.setSetting(arg,!club.settings[arg]);
+        if(arg==='analytics')host.setAnalytics?.(club.settings.analytics);
         if(arg==='vibrate')buzz('medium');
       }
     },
@@ -998,7 +1119,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
           cancel(){},
           'buy-now'(){
             if(!club.buy(i.id,i.price)){say('价格或余额有变化，请重新确认','warn');return;}
-            record('gear',{slot:i.slot,rarity:i.rarity,wish:i.wished});chime(.8,'award');buzz('light');
+            record('gear',{action:'buy',item:i.id,slot:i.slot,rarity:i.rarity,wish:!!i.wished,coins:i.price,discounted:!!i.was});chime(.8,'award');buzz('light');
             const p=top();if(p)(p.owner||p).selected=i.id;
             gearPop(i.id);
           }
@@ -1016,7 +1137,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         if(!list.length)return;
         const title='领取 '+list.length+' 项成就';
         claimOrDouble(title,M.sumRewards(list.map(a=>a.due)),'achievement_double',{all:true},
-          ()=>M.sumRewards(club.claimAchievements().map(x=>x.reward)),got=>M.sumRewards(got.map(x=>x.reward)));
+          ()=>M.sumRewards(club.claimAchievements().map(x=>x.reward)),got=>M.sumRewards(got.map(x=>x.reward)),{source:'achievement',id:'all',count:list.length});
       }
     },
     tasks:{
@@ -1026,13 +1147,13 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         if(syncDay())return say('今日任务已刷新，请重新选择','warn');
         const [kind,slot]=String(arg).split(':'),t=(club.tasks()[kind]||[])[+slot];
         if(!t||!t.done||t.claimed)return;
-        claimOrDouble('任务奖励',t.reward,'task_double',{kind,slot:+slot},()=>club.claimTask(kind,+slot));
+        claimOrDouble('任务奖励',t.reward,'task_double',{kind,slot:+slot},()=>club.claimTask(kind,+slot),undefined,{source:kind,id:t.id,count:1});
       },
       'claim-node'(arg){
         if(syncDay())return say('今日任务已刷新，请重新选择','warn');
         const c=club.tasks().chests.find(x=>x.at===+arg);
         if(!c||!c.open||c.claimed)return;
-        claimOrDouble('活跃宝箱',c.reward,'task_double',{at:+arg},()=>club.claimChest(+arg));
+        claimOrDouble('活跃宝箱',c.reward,'task_double',{at:+arg},()=>club.claimChest(+arg),undefined,{source:'chest',id:String(c.at),count:1});
       },
       swap(arg){
         if(syncDay())return say('今日任务已刷新，请重新选择','warn');
@@ -1076,26 +1197,30 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       'first-swim'(){
         const p=top();
         if(!p.first)return;
-        if(!confirmSwimmer(p,p.selected))return;
         const event=invitation?.event||'sprint',target=invitation?.target;
+        emitStart('first_swim',course(event,club.today)?.venue||s.venue.id,event);
+        if(!confirmSwimmer(p,p.selected,'first_swim'))return;
         if(!invitation?.board)invitation=null;
         startRace(event,target);
       },
       'confirm-swimmer'(arg){
         const p=top(),id=arg||p.selected;
         // Cancelling a gallery transition returns to the original selection.
-        if(p.first)ready('venue:'+s.venue.id,[[s.venue,false]],()=>{
-          if(top()===p)confirmSwimmer(p,id);
-        });
-        else confirmSwimmer(p,id);
+        if(p.first){
+          emitStart('confirm_swimmer',s.venue.id,'free');
+          ready('venue:'+s.venue.id,[[s.venue,false]],()=>{
+            if(top()===p)confirmSwimmer(p,id,'confirm_swimmer');
+          });
+        }else confirmSwimmer(p,id,'confirm_swimmer');
       }
     }
   };
-  function confirmSwimmer(p,id){
+  function confirmSwimmer(p,id,actionName='confirm_swimmer'){
     // Setting the hand can grant a starter nail. Apply the explicit choice last.
     if(!club.setHand(id))return false;
     if(p.nail===M.BARE)club.unequip('nail');
     else if(p.nail)club.equip(p.nail);
+    if(p.first)record('tutorial_step',{step:'swimmer_confirm',step_index:0,elapsed_s:elapsed(),hand:id,action:actionName,is_replay:false});
     close();
     return true;
   }
@@ -1172,13 +1297,15 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(s.stage==='swim'&&base==='hud'&&!s.portrait){
       if(waitingStroke&&s.mode!=='idle'){
         waitingStroke=false;
-        record('start',{venue:s.venue.id,mode:s.race?.id||'free'});
+        const firstEver=!firstStrokeSent;firstStrokeSent=true;
+        record('start',{venue:s.venue.id,mode:s.race?.id||'free',first_ever:firstEver});
       }
       if(s.race?.done){
         if(lastFinish==null)lastFinish=s.clock;
         if(s.clock-lastFinish>=.65){leave();settle();return;}
       }
       display().frame(s);
+      checkSwimMilestones();
     }
     else if(!club.busy){
       if(top()?.id==='bar')bar.frame();
