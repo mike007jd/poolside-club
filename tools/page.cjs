@@ -44,11 +44,28 @@ function stylesheet(css,assets={}){
 
 // Start the first screen's photographs while the page itself is arriving. No remote URLs
 // from a save are trusted here. Full-size images stay on the screens that need them.
-function opening(key,version,avatars,defaults,places,venues,club){
+function opening(key,fileName,version,avatars,defaults,places,venues,club){
   let saved;
   const venue=new URLSearchParams(location.search).get('venue');
   const preview=venues.includes(venue);
-  if(!preview)try{saved=JSON.parse(localStorage.getItem(key));}catch(_){}
+  const parse=r=>{try{const o=typeof r==='string'?JSON.parse(r):r;return o&&typeof o==='object'&&!Array.isArray(o)?o:null;}catch(_){return null;}};
+  if(!preview){
+    try{saved=parse(localStorage.getItem(key));}catch(_){}
+    if(!saved||saved.v!==version){
+      let alt=null;
+      try{alt=parse(window.tap?.getStorageSync?.(key));}catch(_){}
+      if(!alt||alt.v!==version){
+        try{
+          const base=window.tap?.env?.USER_DATA_PATH;
+          if(base)alt=parse(window.tap.getFileSystemManager?.()?.readFileSync?.(base+'/'+fileName,'utf8'));
+        }catch(_){}
+      }
+      if(alt&&alt.v===version){
+        saved=alt;
+        try{localStorage.setItem(key,JSON.stringify(alt));}catch(_){}
+      }
+    }
+  }
   window.poolFirstVisit=!preview&&!saved;
   if(club&&!window.poolFirstVisit){
     const link=document.createElement('link');
@@ -80,7 +97,8 @@ function opening(key,version,avatars,defaults,places,venues,club){
   };
 }
 function page({title,playtest,version='',assets,css,opening:menu,js,club,world,defaults}){
-  const setup=[storageKey(playtest),VERSION,AVATARS.map(a=>a.id),BY_HAND,VENUES.map(v=>assets['tile_'+v.id].url),VENUES.map(v=>v.id),club];
+  const fileName=(playtest?'poolside_playtest_v':'poolside_club_v')+VERSION+'.json';
+  const setup=[storageKey(playtest),fileName,VERSION,AVATARS.map(a=>a.id),BY_HAND,VENUES.map(v=>assets['tile_'+v.id].url),VENUES.map(v=>v.id),club];
   const bay={venue:VENUES[0].name,photo:assets.card_sunset_0?.url};
   const start=club?'PoolShell.opening('+JSON.stringify({club,world,defaults,bay,playtest,version})+');':js;
   // One navigation request carries the functioning menus. Nothing in this page depends on Three.

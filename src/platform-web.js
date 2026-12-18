@@ -68,7 +68,8 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const device=deviceStore(window,playtest,err=>emitError('storage','quota',false,err));
   const club=createClub({openedAt:early?.openedAt,load:device.load,save:device.save,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
   analytics.setEnabled(report&&club.settings.analytics!==false);
-  const archive=preview||playtest?null:createArchive(window.tap,device);
+  const archive=preview||playtest?null:createArchive(window.tap,device,{event:analytics.event});
+  const backup=()=>{if(!off&&!preview&&archive&&!club.active&&club.hand)archive.autoBackup(club.archive());};
   const openingScreen=club.active?'resume':club.hand?'lobby':'new';
   const game=createStage(sound,club);
   game.s.keyboard=keyboardDefault(window);
@@ -123,7 +124,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const photos=preview?null:createPhotos(window,playtest);
   const app=createApp({club,game,ui,screens,view:render,sound,host:{
     choice:early?.choice,firstArrival:()=>early&&!revealed?(opening.since??performance.now()):undefined,
-    library,event:analytics.event,photos,archive,shortcuts:preview?null:shortcuts(window),
+    library,event:analytics.event,photos,archive,backup,shortcuts:preview?null:shortcuts(window),
     version,setAnalytics:on=>analytics.setEnabled(report&&!!on),
     elapsedSeconds:()=>analytics.sessionSeconds,
     menuReported:openingScreen!=='new',
@@ -469,7 +470,9 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   function visibility(reason='visibility'){
     if(hidden()){sendHide(reason);returning=true;checkDayAt=0;clearStall();}
     else{hideSent=false;armStall();}
-    syncPause();interactive();
+    syncPause();
+    if(hidden()&&!ads.busy)backup();
+    interactive();
   }
   listen(document,'visibilitychange',()=>visibility('visibility'));
   listen(window,'resize',interactive);
@@ -478,7 +481,20 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(opening?.invitation)invited(opening.invitation);
     listeners.push(listenApp(window.tap,invited,away=>{hostHidden=away;visibility('host_hide');}));
   }
-  if(openingScreen==='new'&&opening?.pending&&!hidden())app.act(...opening.pending);
+  const autoRestorePending=opening?.pending?.[0]==='auto-restore';
+  if(openingScreen==='new'&&opening?.pending&&!autoRestorePending&&!hidden())app.act(...opening.pending);
+  if(openingScreen==='new'&&!preview&&!playtest&&archive&&(autoRestorePending||!opening?.pending)){
+    let restorePop=null;
+    if(autoRestorePending){
+      restorePop=UI.renderBusy({text:'正在恢复云端进度…'});
+      root.appendChild(restorePop);
+    }
+    archive.autoRestore({
+      quality:club.ledger.quality,scale:club.ledger.scale,fps:club.ledger.fps,analytics:club.settings.analytics
+    }).then(r=>{
+      if(!r?.ok){restorePop?.remove();restorePop=null;}
+    },()=>{restorePop?.remove();restorePop=null;});
+  }
   if(opening)opening.since=undefined;
   if(!visible)afterPaint().then(()=>{painted=true;interactive();});
   await nextFrame();await nextFrame();

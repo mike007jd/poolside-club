@@ -4,7 +4,7 @@
 const {canArchive,isTapHost,keyboardDefault,readCapsule}=require('./environment.js');
 const {lazyContext,resumeContext}=require('./audio-context.js');
 const {loadScript}=require('./scripts.js');
-const {listenApp}=require('./native.js');
+const {listenApp,request}=require('./native.js');
 const {afterPaint,reportInteractive}=require('./launch.js');
 const {createAnalytics}=require('./analytics.js');
 const UI=require('../ui/shell.js');
@@ -37,7 +37,7 @@ function opening({club,world,defaults,bay,playtest,version=''}){
   const choice={selected:'female',nail:''};
   const keyboard=keyboardDefault(window),archive=!playtest&&canArchive(window.tap);
   const analytics=createAnalytics({tap:window.tap,enabled:!playtest,version,playtest,win:window});
-  let pending,firstInput,connected=false,painted=false,reported=false,away=false,invitation,hideSent=false;
+  let pending,firstInput,connected=false,painted=false,reported=false,away=false,invitation,hideSent=false,probed=false;
   const blocked=()=>away||document.hidden||innerHeight>=innerWidth;
   function sendHide(reason){
     if(connected||hideSent)return;
@@ -63,12 +63,37 @@ function opening({club,world,defaults,bay,playtest,version=''}){
       if(canWarm()&&!(navigator.connection?.downlink>0&&navigator.connection.downlink<5))await fetchWorld();
     }catch(_){/* On demand the player gets the normal retry screen. */}
   }
+  function probeCloud(){
+    if(probed||connected||pending||playtest||!archive)return;
+    probed=true;
+    let mgr;
+    try{mgr=window.tap?.getCloudSaveManager?.();}catch(_){return;}
+    if(!mgr?.getArchiveList)return;
+    request(mgr,'getArchiveList',{},6000).then(r=>{
+      if(connected||pending||!r.ok||!Array.isArray(r.data?.saves))return;
+      const files=r.data.saves.filter(a=>a?.name==='poolside_club_v4');
+      if(files.length!==1)return;
+      let info;
+      try{info=JSON.parse(files[0].extra);}catch(_){return;}
+      if(!(info?.level>1||info?.metres>0))return;
+      const trip=pending={action:['auto-restore'],since:performance.now()};
+      ui.show('pop',UI.renderBusy({text:'正在恢复云端进度…'}));
+      fetchClub().then(start=>{
+        if(pending!==trip||connected)return;
+        trip.start=start;resume();
+      },()=>{
+        if(pending!==trip||connected)return;
+        pending=null;ui.show('pop',null);
+      });
+    }).catch(()=>{});
+  }
   function interactive(){
     if(connected||!painted||reported||blocked()||pending)return;
     reported=true;
     const ms=reportInteractive(!playtest);
     if(window.requestIdleCallback)window.requestIdleCallback(warm,{timeout:800});
     else setTimeout(warm,100);
+    probeCloud();
     analytics.event('game_cover',{cover_ms:ms,returning:false,screen:'new',video:typeof window.tap?.createRewardedVideoAd==='function'});
   }
   function enter(action){

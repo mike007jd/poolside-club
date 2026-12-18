@@ -24,17 +24,48 @@ function readJSON(storage,key){
 function writeJSON(storage,key,value){
   try{storage.setItem(key,JSON.stringify(value));}catch(_){}
 }
+function readTapJSON(tap,key){
+  if(typeof tap?.getStorageSync!=='function')return null;
+  try{
+    const raw=tap.getStorageSync(key);
+    if(!raw)return null;
+    const parsed=typeof raw==='string'?JSON.parse(raw):raw;
+    return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:null;
+  }catch(_){return null;}
+}
+function writeTapJSON(tap,key,value){
+  if(typeof tap?.setStorageSync!=='function')return;
+  try{tap.setStorageSync(key,JSON.stringify(value));}catch(_){}
+}
+function mergePersisted(a,b){
+  if(!a)return b||null;
+  if(!b)return a;
+  const firsts=[a.firstDay,b.firstDay].filter(validDay);
+  const lastDays=[a.lastGameDay,b.lastGameDay].filter(validDay);
+  const sessions=[a.sessionIndex,b.sessionIndex].filter(n=>Number.isSafeInteger(n)&&n>=0);
+  return {
+    firstDay:firsts.length?Math.min(...firsts):null,
+    sessionIndex:sessions.length?Math.max(...sessions):0,
+    lastGameDay:lastDays.length?Math.max(...lastDays):null,
+    dayOneSent:!!a.dayOneSent||!!b.dayOneSent
+  };
+}
 function safeStorage(win){
   try{return win?.localStorage||null;}catch(_){return null;}
 }
 const wireName=name=>LEGACY.has(name)?'pool_'+name:name;
 
 function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playtest=false,storage,win,now=Date.now,seedFirstDay=null}={}){
+  const useTapStore=storage===undefined&&tap;
   const st=storage!==undefined?storage:safeStorage(win);
   const clubKey=playtest?'poolside.playtest.v1':'poolside.club.v1';
   const storeKey=playtest?'poolside.playtest.analytics.v1':'poolside.analytics.v1';
-  const saved=st?readJSON(st,clubKey):null;
-  const persisted=st?readJSON(st,storeKey):null;
+  const savedLS=st?readJSON(st,clubKey):null;
+  const savedTap=useTapStore?readTapJSON(tap,clubKey):null;
+  const saved=savedLS?.v===4?savedLS:savedTap?.v===4?savedTap:(savedLS||savedTap);
+  const persistedLS=st?readJSON(st,storeKey):null;
+  const persistedTap=useTapStore?readTapJSON(tap,storeKey):null;
+  const persisted=mergePersisted(persistedLS,persistedTap);
   const savedAllowed=saved?.settings?.analytics!==false;
   const sessionStart=now();
   const initialDay=dayOf(sessionStart);
@@ -47,7 +78,9 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
   let lastGameDay=validDay(persisted?.lastGameDay)?persisted.lastGameDay:null;
   let dayOneSent=!!persisted?.dayOneSent;
   function persist(){
-    if(st)writeJSON(st,storeKey,{firstDay,sessionIndex,lastGameDay,dayOneSent});
+    const payload={firstDay,sessionIndex,lastGameDay,dayOneSent};
+    if(st)writeJSON(st,storeKey,payload);
+    if(useTapStore)writeTapJSON(tap,storeKey,payload);
   }
   persist();
 

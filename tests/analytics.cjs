@@ -298,6 +298,39 @@ async function verify(){
   assert.deepEqual(bridgeEvents.map(([n])=>n),['ad_request','ad_loaded','ad_shown','ad_finished']);
   assert.equal(bridgeEvents[0][1].via,'bridge');
 
+  // 9. Dual-storage persistence of poolside.analytics.v1 via tap.setStorageSync / getStorageSync.
+  const lsDual=new Map(),tsDual=new Map(),dualLogged=[];
+  let dualAck;
+  const dualWin={
+    localStorage:{
+      getItem:k=>lsDual.has(k)?lsDual.get(k):null,
+      setItem:(k,v)=>{lsDual.set(k,String(v));},
+      removeItem:k=>{lsDual.delete(k);}
+    }
+  };
+  const dualTap={
+    getStorageSync:k=>tsDual.has(k)?tsDual.get(k):'',
+    setStorageSync:(k,v)=>{tsDual.set(k,String(v));},
+    getTapDBDataAnalysisManager:()=>({
+      initialize({success}){dualAck=success;},
+      logEvent({eventName,properties}){dualLogged.push([eventName,properties]);}
+    })
+  };
+  const d0=bjTime(2026,12,15,10,0);
+  createAnalytics({tap:dualTap,enabled:true,version:'1.0.1',win:dualWin,now:()=>d0});
+  dualAck();
+  assert(lsDual.has('poolside.analytics.v1')&&tsDual.has('poolside.analytics.v1'),'mirrors analytics state to tap storage');
+  // Wipe localStorage completely -> recovers firstDay, sessionIndex, and dayOneSent from tap storage!
+  lsDual.clear();
+  dualLogged.length=0;
+  const d1=bjTime(2026,12,16,10,0);
+  createAnalytics({tap:dualTap,enabled:true,version:'1.0.1',win:dualWin,now:()=>d1});
+  dualAck();
+  assert.deepEqual(dualLogged.map(x=>x[0]),['game_day','game_day_one']);
+  assert.equal(dualLogged[0][1].cohort_day,20261215,'cohort_day survives localStorage wipe');
+  assert.equal(dualLogged[0][1].return_day,1);
+  assert.equal(dualLogged[0][1].session_index,2,'session_index survives localStorage wipe');
+
   console.log('Verified TapDB analytics, 64-event FIFO queue, sanitization, Beijing cohort/day markers, active engagement, runtime opt-out and full ad funnel');
 }
 module.exports=verify;

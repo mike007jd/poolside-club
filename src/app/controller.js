@@ -311,6 +311,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         record('discover',{source:'level',venue:level.venue.id});
       }
     });
+    host.backup?.();
   }
   // 还没选过手型：进了大厅、面前没有别的面板和弹窗时才请玩家选。结算和升级奖励排在它前面，一样一样来。
   function firstRun(){
@@ -571,6 +572,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(r?.meters>=1)submit();
     if(r?.event?.valid)places.reset(r.mode);
     before=null;
+    if(r?.started)host.backup?.();
     // 游满三分钟的离馆插屏：先把大厅和结算画出来再播，播完再刷新，结算上的「翻倍」这时才可用。
     if(r&&r.interstitial){settle();club.watch('leave_break').then(settle);}
   }
@@ -797,6 +799,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     record('checkin',{stamp:result.day,double:!!double,extra:false,island_unlocked:!!result.island});
     if(result.island)record('venue_unlock',{venue:'reef',source:'signin',level:club.level().level});
     emitMilestone('first_day_settle',s.venue.id);
+    host.backup?.();
     const title='第 '+result.day+' 天签到'+(double?(result.reward.tickets?' · 金币和泳券双倍':' · 金币双倍'):'');
     const reward=result.reward;
     if(!result.island||!reward.items.includes('sea_glass')){granted(title,reward);return;}
@@ -836,6 +839,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
           return false;
         }
         granted('兑换奖励',res.reward);
+        host.backup?.();
       }
     });
   }
@@ -884,6 +888,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
             if(!club.upgrade(id,f.cost)){say('设施状态已更新','warn');return;}
             record('club',{action:'upgrade',facility:id,level:f.level+1,coins:f.cost});
             chime(.78,'award');buzz('medium');say(f.next,'good','check');
+            host.backup?.();
           }
         });
       },
@@ -1122,6 +1127,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
             record('gear',{action:'buy',item:i.id,slot:i.slot,rarity:i.rarity,wish:!!i.wished,coins:i.price,discounted:!!i.was});chime(.8,'award');buzz('light');
             const p=top();if(p)(p.owner||p).selected=i.id;
             gearPop(i.id);
+            host.backup?.();
           }
         });
       },

@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {createArchive,deviceStore}=require('../src/platform/archive.js');
+const {createArchive,deviceStore,saveFileName,hasProgress,isRemoteNewer}=require('../src/platform/archive.js');
 const {createClub}=require('../src/meta/index.js');
 const {VERSION,storageKey}=require('../src/meta/profile.js');
 
@@ -36,6 +36,118 @@ function device(){
   fail=false;assert(d.restart({coins:72}));
   assert.equal(d.save({coins:46}),false);assert.equal(d.load().coins,72);
   assert.equal(called,1);
+}
+function multiSourceDevice(){
+  const ls=new Map(),ts=new Map(),files=new Map();
+  let lsQuota=false,reloads=0;
+  const key=storageKey(false),filePath='tapfile://usr/'+saveFileName(false);
+  const win={
+    localStorage:{
+      getItem:k=>ls.has(k)?ls.get(k):null,
+      setItem:(k,v)=>{if(lsQuota)throw Error('quota');ls.set(k,String(v));},
+      removeItem:k=>{ls.delete(k);}
+    },
+    tap:{
+      env:{USER_DATA_PATH:'tapfile://usr'},
+      getStorageSync:k=>ts.has(k)?ts.get(k):'',
+      setStorageSync:(k,v)=>{ts.set(k,v);},
+      removeStorageSync:k=>{ts.delete(k);},
+      getFileSystemManager:()=>({
+        readFileSync:(p)=>{if(!files.has(p))throw Error('ENOENT');return files.get(p);},
+        writeFileSync:(p,d)=>{files.set(p,String(d));},
+        unlinkSync:(p)=>{files.delete(p);}
+      })
+    },
+    location:{reload(){reloads++;}},
+    console:{warn(){}}
+  };
+  const d=deviceStore(win,false);
+  const lv5={v:VERSION,hand:'female',level:{xp:3000,claimed:1},stats:{all:{meters:800,visits:5,seconds:600}},coins:120,shop:{owned:{band1:1}}};
+  const lv1={v:VERSION,hand:'female',level:{xp:0,claimed:1},stats:{all:{meters:0,visits:0,seconds:0}},coins:0,shop:{owned:{}}};
+  // Writes to all 3 backends.
+  assert(d.save(lv5));
+  assert(ls.has(key)&&ts.has(key)&&files.has(filePath));
+  // localStorage quota failure still succeeds via tap storage & persistent file.
+  lsQuota=true;
+  const lv5More={...lv5,coins:135};
+  assert(d.save(lv5More)&&d.ok);
+  lsQuota=false;
+  // Wiping localStorage self-heals from tap storage / persistent file.
+  ls.clear();
+  const recovered=d.load();
+  assert.equal(recovered.coins,135);
+  assert(d.hadSave&&ls.has(key));
+  // Local Lv.1 fresh save NEVER beats TapTap storage Lv.5.
+  ls.set(key,JSON.stringify(lv1));
+  ts.set(key,JSON.stringify(lv5More));
+  files.delete(filePath);
+  const best=d.load();
+  assert.equal(best.level.xp,3000);
+  assert.equal(JSON.parse(ls.get(key)).level.xp,3000,'inferior localStorage gets healed');
+  assert(files.has(filePath),'missing persistent file gets healed');
+  // Persistent file alone also heals wiped localStorage + tap storage.
+  ls.clear();ts.clear();
+  const fromFile=d.load();
+  assert.equal(fromFile.stats.all.meters,800);
+  assert(ls.has(key)&&ts.has(key));
+  // restart writes all 3 and rolls back all 3 on reload failure.
+  win.location.reload=()=>{throw Error('no reload');};
+  assert.equal(d.restart(lv1),false);
+  assert.equal(JSON.parse(ls.get(key)).level.xp,3000);
+  assert.equal(JSON.parse(ts.get(key)).level.xp,3000);
+  assert.equal(JSON.parse(files.get(filePath)).level.xp,3000);
+  assert.equal(reloads,0);
+}
+async function autoCloud(){
+  const b=bridge(),events=[],restarts=[];
+  const client=createArchive(b.tap,{restart:d=>{restarts.push(d);return true;}},{event:(n,p)=>events.push([n,p])});
+  // Empty Lv.1 save is skipped by autoBackup.
+  const emptyClub=createClub({load:()=>({v:VERSION,hand:'female'})});
+  assert.equal(hasProgress(emptyClub.archive().data),false);
+  const skipEmpty=await client.autoBackup(emptyClub.archive());
+  assert(skipEmpty.skipped&&b.log.made===0);
+  // Real progress backs up automatically.
+  const highClub=createClub({load:()=>({v:VERSION,hand:'female',level:{xp:2000,claimed:1},stats:{all:{meters:814.734,seconds:543.62,visits:3}},coins:90,tickets:3})});
+  const snap=highClub.archive();
+  assert(hasProgress(snap.data));
+  const up1=await client.autoBackup(snap);
+  assert(up1.ok&&b.log.made===1&&events.some(([n,p])=>n==='archive'&&p.action==='auto_upload'&&p.ok===true));
+  // Identical hash skips even if cooldown elapsed.
+  const b2=bridge(),events2=[];
+  const cl2=createArchive(b2.tap,{restart:d=>{restarts.push(d);return true;}},{event:(n,p)=>events2.push([n,p])});
+  const up2=await cl2.autoBackup(snap);
+  assert(up2.ok&&b2.log.made===1);
+  const dup=await cl2.autoBackup(snap);
+  assert(dup.skipped&&b2.log.made===1);
+  // Anti-downgrade: lower-level/lower-metre save NEVER overwrites higher cloud save.
+  const b3=bridge(),events3=[];
+  const cl3=createArchive(b3.tap,{restart:d=>{restarts.push(d);return true;}},{event:(n,p)=>events3.push([n,p])});
+  const seedHigh=await cl3.upload(null,snap);
+  assert(seedHigh.ok);
+  const b3Fresh=createArchive(b3.tap,{restart:d=>{restarts.push(d);return true;}},{event:(n,p)=>events3.push([n,p])});
+  const lowClub=createClub({load:()=>({v:VERSION,hand:'male',stats:{all:{meters:12,seconds:10,visits:1}},coins:5,tickets:2})});
+  assert(isRemoteNewer(lowClub.archive().info,seedHigh.entry));
+  const refused=await b3Fresh.autoBackup(lowClub.archive());
+  assert(refused.skipped&&refused.reason==='remote_newer'&&b3.log.made===1);
+  assert(!events3.some(([n,p])=>n==='archive'&&p.action==='auto_upload'));
+  // autoRestore restores valid cloud save preserving device-local settings.
+  const rOk=await b3Fresh.autoRestore({quality:'low',scale:80,fps:30,analytics:false});
+  assert(rOk.ok&&restarts.length===1);
+  assert.equal(restarts[0].stats.all.meters,814.734);
+  assert.equal(restarts[0].settings.quality,'low');
+  assert.equal(restarts[0].settings.scale,80);
+  assert.equal(restarts[0].settings.fps,30);
+  assert.equal(restarts[0].settings.analytics,false);
+  assert(events3.some(([n,p])=>n==='archive'&&p.action==='auto_restore'&&p.ok===true));
+  // autoRestore no-ops cleanly on empty cloud or tampered checksum.
+  const emptyCloud=createArchive(bridge().tap,{restart:()=>{throw Error('must not restart');}});
+  const rEmpty=await emptyCloud.autoRestore();
+  assert(!rEmpty.ok&&rEmpty.empty===true);
+  const bad=JSON.parse(b3.log.data);
+  bad.data.coins+=999;b3.log.data=JSON.stringify(bad);
+  const rBad=await b3Fresh.autoRestore();
+  assert(!rBad.ok&&restarts.length===1);
+  assert(events3.some(([n,p])=>n==='archive'&&p.action==='auto_restore'&&p.ok===false));
 }
 function bridge(){
   const files=new Map(),saves=[{name:'other'}];
@@ -74,6 +186,8 @@ function bridge(){
 }
 module.exports=async function archive(visit){
   device();
+  multiSourceDevice();
+  await autoCloud();
   assert(!createArchive({},{}));
   const {log,tap,api,fs,saves,files}=bridge();
   const c=createClub({load:()=>({v:VERSION,hand:'male',stats:{all:{meters:814.734,seconds:543.62,visits:4}},coins:83,tickets:4})});
