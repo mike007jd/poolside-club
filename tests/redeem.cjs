@@ -16,7 +16,7 @@ module.exports=function testRedeem(visit){
     {batch:2,tickets:5,salt:42},
     {batch:3,item:'coral_cord',salt:999},
     {batch:4,coins:350,tickets:3,salt:65535},
-    {batch:1023,coins:10000,salt:12345}
+    {batch:5,coins:500,tickets:10,salt:12345}
   ];
   for(const spec of samples){
     const code=Redeem.encode(spec);
@@ -28,9 +28,11 @@ module.exports=function testRedeem(visit){
     if(spec.coins)assert.equal(decoded.reward.coins,spec.coins);
     if(spec.tickets)assert.equal(decoded.reward.tickets,spec.tickets);
     if(spec.item)assert.equal(decoded.reward.item,spec.item);
-    // Lowercase, spaces, and missing hyphens normalize cleanly.
+    // Lowercase, spaces, underscores, full-width chars, and missing hyphens normalize cleanly.
     const loose=code.toLowerCase().replace(/-/g,' ');
     assert.deepEqual(Redeem.decode('  '+loose+'  '),decoded);
+    const wide=code.replace(/-/g,'_').replace(/[0-9A-Z]/g,ch=>String.fromCharCode(ch.charCodeAt(0)+0xFEE0));
+    assert.deepEqual(Redeem.decode('\u3000'+wide+'\u3000'),decoded);
     // Flipping any character invalidates the MAC.
     const raw=code.replace(/-/g,'');
     for(let i=0;i<raw.length;i++){
@@ -40,6 +42,15 @@ module.exports=function testRedeem(visit){
     }
   }
   for(const bad of ['','ABCD','0000-0000-0000','OOOO-1111-IIII','2222-2222-2222'])assert.equal(Redeem.decode(bad),null);
+  // Unwhitelisted batches are rejected unless explicitly allowed offline; oversized coin packs are blocked.
+  const inactive=Redeem.encode({batch:99,coins:200,salt:1});
+  assert.equal(Redeem.decode(inactive),null,'unwhitelisted batch must fail client decode');
+  assert.equal(Redeem.decode(inactive,{allowInactive:true}).batch,99);
+  assert.throws(()=>Redeem.encode({batch:1,coins:600,salt:0}));
+  // SHA-256 hash-based public promo code verification without plaintext in client.
+  const promoHash=Redeem.sha256Hex('POOL2026');
+  const promo=Redeem.decode('pool 2026',{promos:{[promoHash]:{batch:31,reward:{coins:80}}}});
+  assert(promo&&promo.public&&promo.batch===31&&promo.reward.coins===80);
 
   // 2. Batch generation yields unique TapTap-ready codes.
   const batchCodes=Redeem.generateBatch({batch:7,coins:150,tickets:2},2000,19);

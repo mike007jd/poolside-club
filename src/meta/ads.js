@@ -1,7 +1,7 @@
 'use strict';
-// Ad placements with daily caps and cooldowns, plus VIP progress from completed rewarded ads.
+// Ad placements with daily caps, anti-misclick cooldowns, and honorary supporter milestone tracking.
 // Context rules (for example "needs an unlocked venue") live in the facade.
-// No video pays experience, adds visits, changes a race result or buys a leaderboard score.
+// Keep anti-replay/duplicate-callback integrity; rewarded video never alters a race result or injects fake scores.
 // The facade checks each placement against its context before offering it.
 const {obj,int,num}=require('./profile.js');
 const VIP_ADS=15;
@@ -11,8 +11,8 @@ const PLACEMENTS=[
   ['opening_gift','rewarded',1,0,{prize:'opening'}],
   ['service_goal','rewarded',8,0,{prize:'goal'}],
   ['wish_fund','rewarded',5,0,{cap:260,metres:50}], // 每 50 米争取一次心愿补贴
-  ['shop_gap','rewarded',3,0,{cap:140}], // 购买时一次能补齐才出现，和游泳赚取的补贴分开
-  ['build_fund','rewarded',3,0,{cap:240}], // 仅在扩建预算不足时补差
+  ['shop_gap','rewarded',8,0,{cap:140}], // 购买缺口补贴（大额缺口支持分次补齐）
+  ['build_fund','rewarded',8,0,{cap:240}], // 扩建缺口补贴（大额缺口支持分次补齐）
   ['voyage','rewarded',2,0,{pass:'voyage'}], // 每天另有一站凭订单免费进，和试游券分开
   ['distance_double','rewarded',1,0,{double:'distance'}], // 达成个人里程目标后，泳历奖励双倍
   ['letter_double','rewarded',1,0,{double:'letter'}], // 完成泳友邀约后，回信礼金双倍
@@ -24,10 +24,10 @@ const PLACEMENTS=[
   ['swim_find','rewarded',8,45,{coins:60,first:8,interval:50,span:14}], // 休闲游沿途发现
   ['swim_sponsor','rewarded',10,0,{min:40,cap:300,metres:10}], // 离馆赞助 40–300 金币
   ['swim_boost','rewarded',6,0,{boost:2,meters:1000}], // 接下来 1,000 米里程金币 ×2，可跨馆
-  ['free_chest','rewarded',7,600,{coins:[100,140]}], // 免费宝箱：随机金币
+  ['free_chest','rewarded',7,15,{coins:[100,140]}], // 免费宝箱：随机金币（15 秒防连点）
   ['signin_double','rewarded',1,0,{double:'signin'}], // 签到金币与泳券双倍（经验、腕饰不翻倍）
-  ['task_double','rewarded',6,0,{double:'task',min:20}], // 任务与活跃宝箱金币双倍（20 枚起，经验不翻倍）
-  ['achievement_double','rewarded',6,0,{double:'achievement',min:20}], // 成就奖励金币双倍（一次领取 20 枚起，可一键全领，经验不翻倍）
+  ['task_double','rewarded',6,0,{double:'task',min:5}], // 任务与活跃宝箱金币双倍（5 枚起，经验不翻倍）
+  ['achievement_double','rewarded',6,0,{double:'achievement',min:5}], // 成就奖励金币双倍（一次领取 5 枚起，可一键全领，经验不翻倍）
   ['shop_discount','rewarded',1,0,{discount:.8}], // 今天在商店买的下一件八折
   ['task_swap','rewarded',1,0,{swap:'daily'}], // 更换一条今日任务
   ['venue_trial','rewarded',3,0,{pass:'venue'}], // 未解锁场馆试游一次
@@ -61,7 +61,7 @@ function createAds(state){
     if(wait(id,now))return 'cooldown';
     return null;
   }
-  // Count a completed ad. Returns true when this completion grants VIP.
+  // Count a completed ad. Returns true when this completion reaches the honorary milestone.
   function record(id,now){
     state.used[id]=(state.used[id]||0)+1;state.last[id]=now;
     if(PLACEMENT[id].type!=='rewarded')return false;

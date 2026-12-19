@@ -123,10 +123,24 @@ function createClub(host={},preview=false){
     let changed=false;
     // Only forwards: a device clock set back keeps the day it had, with its ad counts, sign-in and tasks.
     // (Setting it forwards cannot be told from waiting without a server.)
-    if(d.week==null||week>d.week){d.week=week;stats.resetWeek();tasks.rollWeek(week);competition.nextWeek();counter.nextWeek();changed=true;}
+    const keys=[];
+    if(d.week==null||week>d.week){
+      if(d.week!=null){
+        for(const t of tasks.list().weekly)if(t.done&&!t.claimed){const c=tasks.claim('weekly',t.slot);if(c)applyReward(c.reward,1,1,keys);}
+      }
+      d.week=week;stats.resetWeek();tasks.rollWeek(week);competition.nextWeek();counter.nextWeek();changed=true;
+    }
     if(d.day==null||today>d.day){
+      if(d.day!=null){
+        for(const t of tasks.list().daily)if(t.done&&!t.claimed){const c=tasks.claim('daily',t.slot);if(c)applyReward(c.reward,1,1,keys);}
+        for(const ch of tasks.list().chests)if(ch.open&&!ch.claimed){const r=tasks.claimChest(ch.at);if(r)applyReward(r,1,1,keys);}
+        const bi=counter.info(d.day);
+        if(bi.ready){const r=counter.prize('opening',bi,d.day,true);if(r)applyReward(r,1,1,keys);}
+        if(bi.target?.ready){const r=counter.prize('goal',{day:d.day,goal:bi.target.goal},d.day,true);if(r)applyReward(r,1,1,keys);}
+      }
       journal.next(d.day,today);
-      house.nextDay(today);
+      const oldCash=house.nextDay(today);
+      if(d.day!=null&&oldCash>0)d.coins+=oldCash;
       counter.nextDay();trips.nextDay();
       d.day=today;d.milestones={};stats.resetDay();ads.rollDay();tasks.rollDay(today);competition.nextDay();
       // If a paused unstarted visit is waiting for a ticket refund and today's refill already covers it,
@@ -135,6 +149,7 @@ function createClub(host={},preview=false){
       if(d.tickets<TICKET_CAP)d.tickets=TICKET_CAP;
       changed=true;
     }
+    if(keys.length)settle(keys);
     if(changed)profile.touch();
     return changed;
   }
@@ -218,7 +233,7 @@ function createClub(host={},preview=false){
     if(event)return course(event,d.day)?.venue===id?'ok':'unknown';
     if(d.passes[id]||trips.held(id))return 'ok';
     if(!unlocked(id))return 'locked';
-    return ads.vip||d.tickets>0?'ok':'tickets';
+    return d.tickets>0?'ok':'tickets';
   }
   function entry(id,event='',letter=''){
     roll();
@@ -227,7 +242,7 @@ function createClub(host={},preview=false){
   function admit(id,event='',letter='',focus=null){
     if(entry(id,event,letter)!=='ok')return false;
     race=event?competition.start(event,d.day):null;
-    const paid=preview||race||letter?'':trips.held(id)?'voyage':d.passes[id]?'pass':ads.vip?'':'ticket';
+    const paid=preview||race||letter?'':trips.held(id)?'voyage':d.passes[id]?'pass':'ticket';
     if(paid==='pass')delete d.passes[id];
     if(paid==='ticket')d.tickets--;
     d.active=id;settlement=null;
@@ -247,7 +262,7 @@ function createClub(host={},preview=false){
       continuous:stats.continuous,trial:d.trial&&d.trial.item};
   }
   // A valid free race can always get a player back into the water at zero tickets.
-  const refillByRace=()=>!preview&&!ads.vip&&!d.tickets;
+  const refillByRace=()=>!preview&&!d.tickets;
   function leave(){
     if(!d.active||pending)return null;
     const s=session();
@@ -282,7 +297,7 @@ function createClub(host={},preview=false){
         if(offer('swim_sponsor'))settlement.sponsor=0;
       }
     }
-    settlement.interstitial=!s.event&&!offer('leave_break');
+    settlement.interstitial=!s.event&&!videoWait()&&!offer('leave_break');
     save();return {...settlement};
   }
 
@@ -604,12 +619,7 @@ function createClub(host={},preview=false){
     const cost=id==='build_fund'?house.facilities().find(f=>f.id===item)?.cost:priceOf(item);
     const gap=cost-d.coins;
     if(!(gap>0))return 0;
-    if(id==='shop_gap')return gap<=p.reward.cap?gap:0;
-    if(w){
-      if(wholeMetres()<(p.daily-ads.left(id)+1)*p.reward.metres)return 0;
-      // A partial subsidy stays attached to a wish. An exact one can finish any purchase.
-      if(gap>p.reward.cap&&d.shop.wish!==item)return 0;
-    }
+    if(w&&wholeMetres()<(p.daily-ads.left(id)+1)*p.reward.metres)return 0;
     return Math.min(gap,p.reward.cap);
   }
   const wholeMetres=()=>Math.floor(read('day.meters')+1e-7);
@@ -656,14 +666,14 @@ function createClub(host={},preview=false){
   }
   // Distance windows follow the visit across pauses and reloads. Each can pay only once.
   function findAt(){
-    if(!d.active||d.visit.event||d.settings.zen||d.settings.quiet)return 0;
+    if(!d.active||d.visit.event)return 0;
     const {first,interval,span}=D.PLACEMENT.swim_find.reward;
     const delta=stats.get('session','meters')+1e-7-first;
     return delta>=0&&delta%interval<span?1+Math.floor(delta/interval):0;
   }
   // A missed milestone remains on pause and on shore.
   function waterReward(paused=false){
-    if(!d.active||preview||d.visit.event||d.settings.zen||d.settings.quiet||(!paused&&videoWait()))return null;
+    if(!d.active||preview||d.visit.event)return null;
     roll();
     const distance=wholeMetres();
     for(const m of Milestones.STOPS){
@@ -686,7 +696,7 @@ function createClub(host={},preview=false){
     if(pending)return 'busy';
     if(id==='swim_find'){
       if(findAt()<=d.visit.found)return 'none';
-    }else if(d.active&&(d.visit.event||d.settings.zen||d.settings.quiet||!['swim_day','swim_boost'].includes(id)))return 'active';
+    }else if(d.active&&(d.visit.event||!['swim_day','swim_boost'].includes(id)))return 'active';
     const why=ads.check(id,now());
     if(why)return why;
     // Allow a first 25 m booking, even on a single short swim. These
@@ -709,7 +719,7 @@ function createClub(host={},preview=false){
         const x=(t[arg.kind]||[])[arg.slot];
         return !(x&&x.done&&!x.claimed)?'invalid':(x.reward.coins||0)>=min?null:'small';
       }
-      case 'tickets':return ads.vip?'vip':d.tickets>TICKET_CAP?'full':null;
+      case 'tickets':return d.tickets>TICKET_CAP?'full':null;
       case 'house_double':return d.house.cash?null:'none';
       case 'group_order':return arg.day===d.day&&house.extra(arg.face,CUPS)?null:'invalid';
       case 'distance_double':return journal.available(arg.day,arg.goal,d.day)?null:'invalid';
@@ -731,7 +741,7 @@ function createClub(host={},preview=false){
         return list.reduce((n,r)=>n+(payable(r).coins||0),0)>=D.PLACEMENT.achievement_double.reward.min?null:'small';
       }
       case 'leave_break':
-        return ads.vip?'vip':settlement&&settlement.seconds>=D.BREAK_AFTER?null:'short';
+        return settlement&&settlement.seconds>=D.BREAK_AFTER?null:'short';
     }
     return null;
   }
@@ -774,7 +784,7 @@ function createClub(host={},preview=false){
     }
     return null;
   }
-  // On TapTap the first minute is play-only. Preview the offers, but never queue a video.
+  // On TapTap the first minute delays forced interstitials; voluntary rewarded videos stay open.
   function videoWait(){
     const delay=host.firstVideoDelay;
     if(!d.openedAt||!delay)return 0;
@@ -789,14 +799,14 @@ function createClub(host={},preview=false){
     const why=offer(id,arg);
     if(why)return {ok:false,reason:why,reward:null};
     const type=D.PLACEMENT[id].type;
-    if(videoWait())return {ok:false,reason:'opening',reward:null};
+    if(type==='interstitial'&&videoWait())return {ok:false,reason:'opening',reward:null};
     pending=true;
     let rolled=false;
     try{
       if(await host.showAd(id,type)!==true)return {ok:false,reason:host.adFailure?.()||'incomplete',reward:null};
       const end=now(),endDay=dayOf(end),beforeTickets=d.tickets;
       const out=reward(id,arg,endDay);
-      if(ads.record(id,end))notify('vip',{});
+      if(ads.record(id,end)){grant({coins:200,tickets:3});notify('vip',{});}
       const gainedTickets=Math.max(0,d.tickets-beforeTickets);
       pending=false;
       if(roll(end)){
@@ -837,7 +847,7 @@ function createClub(host={},preview=false){
       case 'unlock':return '新场馆开放  ·  '+findVenue(n.venue).name;
       case 'task':return (n.kind==='daily'?'每日':'每周')+'任务完成  ·  可领取';
       case 'chest':return '活跃度 '+n.at+'  ·  宝箱可开启';
-      case 'vip':return 'VIP 达成  ·  永久免券';
+      case 'vip':return '泳社之友达成  ·  赠 200 金币与 3 泳券';
       case 'item':return (P.ITEMS[n.item].slot==='nail'?'获得美甲  ·  ':'获得腕饰  ·  ')+P.ITEMS[n.item].name;
     }
     return '';

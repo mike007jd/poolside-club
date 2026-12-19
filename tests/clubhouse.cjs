@@ -65,7 +65,11 @@ async function verify(){
   assert(saved.ledger.night&&saved.ledger.fish===2);
   seeded.wait(3*86400);
   assert.equal(saved.clubhouse().cash,160);
-  assert.equal(saved.withdraw().coins,160);
+  // Multi-day rollover auto-deposits prior unclaimed cash 1x so house_double never hoards across days.
+  const preAuto=saved.coins;
+  seeded.wait(86400);
+  assert.equal(saved.clubhouse().cash,0);
+  assert.equal(saved.coins,preAuto+160);
   assert(!saved.withdraw());
   console.log('Verified real visitor goals, investments, album gates, cash drawer, repeat visits and optional decor');
 }

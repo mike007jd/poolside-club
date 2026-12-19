@@ -44,10 +44,10 @@ function joinButton(d,v,t){
   if(v.state==='locked')return `<button class="tap join-btn join-off" data-act="locked" data-arg="${v.id}">${icon('lock')}<b class="join-cond">${esc(v.unlock)}</b></button>`;
   if(v.state==='trial')return `<button class="tap join-btn join-go" data-act="trial" data-placement="venue_trial" data-arg="${v.id}"><i class="adtag"></i><span class="join-col"><b class="join-main">视频试游</b><small>${esc(v.unlock)}</small></span></button>`;
   if(v.voyage)return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}"><b class="join-main">泳伴巡游</b><span class="join-cost">免券</span></button>`;
-  if(!d.vip&&d.wallet.tickets<d.ticketCost)return `<button class="tap join-btn join-go" data-act="topup" data-arg="ticket">${icon('ticket')}<span class="join-col"><b class="join-main">领泳券</b><small>${t.ticket?'完赛 +1 · 视频 +3':'免券参赛，完赛 +1'}</small></span></button>`;
+  if(d.wallet.tickets<d.ticketCost)return `<button class="tap join-btn join-go" data-act="topup" data-arg="ticket">${icon('ticket')}<span class="join-col"><b class="join-main">领泳券</b><small>${t.ticket?'完赛 +1 · 视频 +3':'免券参赛，完赛 +1'}</small></span></button>`;
   const style=d.breast?'蛙泳':'自由泳';
   const label=d.learn?`<span class="join-col"><b class="join-main">${style}</b><small>入水跟练</small></span>`:`<b class="join-main join-word">${style}</b>`;
-  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}">${label}<span class="join-cost n">${d.vip?'畅游':v.free?'试游':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
+  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}">${label}<span class="join-cost n">${v.free?'试游':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
 }
 
 // Single gift: show what the player will receive. Multiple sources get
@@ -93,7 +93,7 @@ export function renderLobby(d){
     <span class="pcard-info">${p.name?'<b class="pcard-name"></b>':''}
       <span class="pcard-row"><b class="pcard-lv n">Lv.${p.level}</b>${bar(p.xp,p.xpNext,{kind:'xp'})}</span></span>
   </button>
-  ${pill('coin',d.wallet.coins,{act:t.coin?'topup':''})}${d.vip?pill('ticket',0,{text:'畅游'}):pill('ticket',d.wallet.tickets,{act:t.ticket?'topup':''})}
+  ${pill('coin',d.wallet.coins,{act:t.coin?'topup':''})}${pill('ticket',d.wallet.tickets,{act:t.ticket?'topup':''})}
   ${d.business?`<button class="tap lob-day" data-act="business">${icon('shop')}<b>营业台</b>${badge(d.business.ready||d.business.waiting)}</button>`:''}
   ${d.banner?`<button class="tap lob-banner" data-act="banner" data-arg="${esc(d.banner.mail)}" aria-label="${esc(d.banner.text)}">${icon('letter')}${badge(true)}</button>`:''}
   ${d.feature?`<button class="tap lob-calendar" data-act="calendar">${icon('calendar')}赛程${icon('next')}</button>`:''}

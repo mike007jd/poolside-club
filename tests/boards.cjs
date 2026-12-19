@@ -128,5 +128,42 @@ module.exports=async function boards(visit){
   assert(!await client.submit(scores,day));
   assert(await client.submit(scores,day));
   assert.deepEqual(rounds,[['board-daily','board-sprint','board-lake'],['board-daily','board-sprint']]);
+  // Persistent outbox survives transport failure + reload, enforces 30s backoff, and caps view wait.
+  {
+    const box=new Map();
+    const storage={getItem:k=>box.has(k)?box.get(k):null,setItem:(k,v)=>box.set(k,String(v)),removeItem:k=>box.delete(k)};
+    let clockMs=Date.now(),submits=0,online=false,hung=false;
+    const outboxMgr={
+      submitScores({scores,callback}){
+        submits++;
+        if(hung)return; // never settles
+        if(!online)return callback.onFailure(-1,'offline');
+        callback.onSuccess({results:scores.map(({leaderboardId,score})=>({leaderboardId,scoreResult:{rawScore:score}}))});
+      },
+      loadLeaderboardScores({callback}){callback.onSuccess({scores:[]});},
+      loadCurrentPlayerLeaderboardScore({callback}){callback.onSuccess({});}
+    };
+    const outboxWin={tap:{getLeaderboardManager:()=>outboxMgr}};
+    const h1=createCompetitionHost(outboxWin,{leaderboards,storage,now:()=>clockMs,viewWaitMs:30});
+    assert.equal(await h1.submit({sprint:24500},day),false);
+    assert(box.has('poolside.boards.outbox.v1'),'failed transport write persists outbox');
+    assert.equal(submits,1);
+    // Backoff prevents immediate storm on same board.
+    assert.equal(await h1.submit({sprint:24500},day),false);
+    assert.equal(submits,1);
+    // After reload with online host, persisted outbox flushes even with empty current standings.
+    online=true;
+    const h2=createCompetitionHost(outboxWin,{leaderboards,storage,now:()=>clockMs,viewWaitMs:30});
+    assert.equal(await h2.submit({},day),true);
+    assert.equal(submits,2);
+    assert(!box.has('poolside.boards.outbox.v1'),'outbox clears once confirmed');
+    // viewWaitMs caps leaderboard open while upload hangs.
+    hung=true;
+    h2.submit({sprint:23900},day);
+    const t0=Date.now();
+    const res=await h2.load('sprint');
+    assert.equal(res.state,'online');
+    assert(Date.now()-t0<500,'viewWaitMs prevents hanging on slow upload');
+  }
   console.log('Verified public scope and current-player query on seven boards, off-page ranks, partial retry and native UI');
 };

@@ -152,7 +152,7 @@ export const settings={
   version:'0.6.0',playerId:'SW-204815',
   links:[{id:'privacy',name:'隐私政策'},{id:'support',name:'联系客服'}]
 };
-// 领奖演出。kind: 'reward' 普通获得 | 'gear' 获得腕饰或美甲 | 'levelup' 升级 | 'unlock' 新场馆开放 | 'vip' 永久畅游
+// 领奖演出。kind: 'reward' 普通获得 | 'gear' 获得腕饰或美甲 | 'levelup' 升级 {level,unlocks} | 'unlock' 新场馆 {venue:{name,thumb}} | 'vip' 泳社之友里程碑
 // canDouble 可选：现在能不能看广告双倍
 export const popReward={kind:'reward',title:'领取成功',rewards:[{kind:'coin',amount:120},{kind:'ticket',amount:1},{kind:'xp',amount:60}],canDouble:true};
 export const popChest={kind:'reward',title:'活跃宝箱',rewards:[{kind:'coin',amount:50}]};
@@ -161,7 +161,7 @@ export const popNail={kind:'gear',title:'获得美甲',gear:gearById('nail_merma
 export const popLevel={kind:'levelup',title:'泳社升级',level:6,from:5,rewards:[{kind:'coin',amount:30},{kind:'ticket',amount:2}],
   unlocks:['新场馆开放 · 悬海站'],venue:{id:'station',name:'悬海站',thumb:photo({id:'station_0'})}};
 export const popUnlock={kind:'unlock',title:'新场馆开放',venue:{id:'station',name:'悬海站',thumb:'venues/thumbs/station.webp'},rewards:[]};
-export const popVip={kind:'vip',title:'永久畅游',text:'以后入水不再用泳券',rewards:[]};
+export const popVip={kind:'vip',title:'泳社之友',text:'感谢支持 · 赠 200 金币与 3 泳券',rewards:[]};
 // 等待（广告加载中）
 export const busy={text:'广告加载中'};
 // 确认框。tone: 'normal' | 'danger'

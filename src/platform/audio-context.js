@@ -15,7 +15,7 @@ function resumeContext(context){
 function lazyContext(win){
   const Context=win.AudioContext||win.webkitAudioContext;
   if(!Context)return null;
-  let real=null,closed=false,failed=false,wantResume=false,scheduled=false,raf=0,timer=0,guard=0;
+  let real=null,closed=false,failed=false,wantResume=false,scheduled=false,raf=0,timer=0,guard=0,stateHandler=null;
   const waiters=[];
   function clear(){
     if(raf&&win.cancelAnimationFrame)win.cancelAnimationFrame(raf);
@@ -30,6 +30,7 @@ function lazyContext(win){
     if(!real){
       real=openContext(win);
       if(!real){failed=true;flush(null);return null;}
+      if(stateHandler!==null)try{real.onstatechange=stateHandler;}catch(_){}
       if(wantResume)resumeContext(real);
       flush(real);
     }
@@ -56,24 +57,14 @@ function lazyContext(win){
     get state(){return closed?'closed':real?real.state:'suspended';},
     get currentTime(){return real?real.currentTime:0;},
     get destination(){return real?real.destination:null;},
-    prepare(){schedule();},
-    resume(){
-      if(closed||failed)return Promise.resolve();
-      wantResume=true;
-      if(real)return real.resume();
-      schedule();
-      return wait().then(ctx=>ctx?ctx.resume():undefined);
-    },
-    decodeAudioData(buffer){
-      if(closed||failed)return Promise.reject(Error('AudioContext unavailable'));
-      if(real)return real.decodeAudioData(buffer);
-      return wait().then(ctx=>{
-        if(!ctx||closed)throw Error('AudioContext closed');
-        return ctx.decodeAudioData(buffer);
-      });
-    },
-    createBufferSource(){return (real||materialize()).createBufferSource();},
-    createGain(){return (real||materialize()).createGain();},
+    get onstatechange(){return real?real.onstatechange:stateHandler;},
+    set onstatechange(fn){stateHandler=fn||null;if(real)real.onstatechange=stateHandler;},
+    prepare:schedule,
+    resume(){if(closed||failed)return Promise.resolve();wantResume=true;if(real)return real.resume();schedule();return wait().then(c=>c?.resume());},
+    suspend(){wantResume=false;return real?.suspend?.()||Promise.resolve();},
+    decodeAudioData(b,o,n){if(real)return real.decodeAudioData(b,o,n);const t=closed||failed?Promise.reject(Error()):wait().then(c=>{if(!c||closed)throw Error();return c.decodeAudioData(b);});return o||n?void t.then(o,n):t;},
+    createBufferSource(){const c=real||materialize();if(!c)throw Error();return c.createBufferSource();},
+    createGain(){const c=real||materialize();if(!c)throw Error();return c.createGain();},
     close(){
       closed=true;clear();flush(null);
       if(real)return real.close();

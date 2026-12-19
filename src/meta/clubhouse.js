@@ -66,9 +66,11 @@ function createHouse(state,read){
   const occupied=()=>Object.keys(state.served).length;
   const returns=()=>read('day.meters')>=25-1e-7?INCOME[state.levels.cafe]+10*(occupied()+Object.keys(state.drinks).length):0;
   function nextDay(day){
-    state.cash+=returns();
+    const oldCash=state.cash;
+    state.cash=returns();
     state.served={};state.drinks={};
     if(state.firstDay==null)state.firstDay=day;
+    return oldCash;
   }
   function visitors(day){
     // One easy, one medium and one demanding request. The first swim always

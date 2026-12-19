@@ -1,5 +1,6 @@
 'use strict';
 const {storageKey,VERSION}=require('../meta/profile.js');
+const {levelOf}=require('../meta/level.js');
 const {hash}=require('../meta/calendar.js');
 const {request}=require('./native.js');
 const {canArchive}=require('./environment.js');
@@ -41,7 +42,12 @@ function hasProgress(d){
      (d.shop?.owned&&typeof d.shop.owned==='object'&&Object.keys(d.shop.owned).some(k=>!STARTERS.has(k))));
 }
 function isRemoteNewer(localInfo,remote){
-  return !!remote&&(localInfo.level<remote.level||localInfo.metres<remote.metres);
+  if(!remote)return false;
+  if(remote.future||(valid(remote.v)&&remote.v>VERSION))return true;
+  if(!localInfo)return true;
+  const lv=(Number(remote.level)||0)-(Number(localInfo.level)||0);
+  if(lv!==0)return lv>0;
+  return (Number(remote.metres)||0)>(Number(localInfo.metres)||0);
 }
 
 const MIRROR_SETTLE_MS=400;
@@ -383,12 +389,52 @@ function deviceStore(win,playtest,onError){
 const valid=n=>Number.isSafeInteger(n)&&n>=0;
 const byteLength=s=>typeof TextEncoder==='function'?new TextEncoder().encode(s).length:Buffer.byteLength(s);
 function knownError(message,refresh=true){return Object.assign(Error(message),{known:true,refresh});}
+const WRITER_KEY='poolside.cloud.writer';
+function readWriter(tap){
+  try{
+    const saved=tap?.getStorageSync?.(WRITER_KEY);
+    if(typeof saved==='string'&&/^[a-z0-9_]{6,32}$/i.test(saved))return saved;
+  }catch(_){}
+  const id='w_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8);
+  try{tap?.setStorageSync?.(WRITER_KEY,id);}catch(_){}
+  return id;
+}
 function details(a){
   if(!a?.uuid||!a.fileId||a.saveSize>SIZE_LIMIT)throw knownError('存档信息不完整');
+  const base={uuid:a.uuid,fileId:a.fileId,at:a.modifiedTime*1000||0};
+  const legacy=(r=0,w='',p=[])=>({...base,v:null,level:0,metres:0,coins:0,legacy:true,future:false,rev:r,writer:w,past:p});
   let info;
-  try{info=JSON.parse(a.extra);}catch(_){throw knownError('存档记录不完整');}
-  if(!valid(info?.level)||!info.level||!valid(info.metres)||!valid(info.coins))throw knownError('存档记录不完整');
-  return {uuid:a.uuid,fileId:a.fileId,at:a.modifiedTime*1000||0,level:info.level,metres:info.metres,coins:info.coins};
+  if(typeof a.extra!=='string'||!a.extra.trim())return legacy();
+  try{info=JSON.parse(a.extra);}catch(_){return legacy();}
+  if(!info||typeof info!=='object'||Array.isArray(info))return legacy();
+  const rev=valid(info.rev)?info.rev:0;
+  const writer=typeof info.writer==='string'?info.writer.slice(0,32):'';
+  const past=Array.isArray(info.past)?info.past.filter(x=>typeof x==='string'&&x).slice(0,16):[];
+  if(info.v!==undefined){
+    if(!valid(info.v))throw knownError('存档记录不完整');
+    if(info.v>VERSION){
+      return {...base,v:info.v,level:valid(info.level)?info.level:0,metres:valid(info.metres)?info.metres:0,
+        coins:valid(info.coins)?info.coins:0,legacy:false,future:true,rev,writer,past};
+    }
+  }
+  if(!valid(info.level)||!info.level||!valid(info.metres)||!valid(info.coins)){
+    if(info.v===undefined)return legacy(rev,writer,past);
+    throw knownError('存档记录不完整');
+  }
+  return {...base,v:info.v??VERSION,level:info.level,metres:info.metres,coins:info.coins,legacy:false,future:false,rev,writer,past};
+}
+function resolveSlots(files){
+  const parsed=[];
+  for(const item of files){
+    try{parsed.push(details(item));}catch(_){}
+  }
+  if(!parsed.length)throw knownError('存档信息不完整');
+  if(parsed.length===1)return parsed[0];
+  const ancestors=new Set();
+  for(const slot of parsed)for(const p of slot.past)ancestors.add(p);
+  const heads=parsed.filter(slot=>!ancestors.has(slot.fileId));
+  if(heads.length===1)return heads[0];
+  throw knownError('云端有冲突的存档',false);
 }
 const same=(a,b)=>a?.uuid===b?.uuid&&a?.fileId===b?.fileId;
 const problem=(message,refresh=false)=>({ok:false,message,refresh});
@@ -398,7 +444,8 @@ const conflict=()=>problem('云端进度已变化，请重新核对',true);
 // cooldown-gated auto-backup (never downgrading) and empty-device auto-restore.
 function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null}={}){
   if(!canArchive(tap))return null;
-  let manager,fs,busy=false,last=-Infinity,lastLooked=-Infinity,lastUploadedHash='';
+  const writer=readWriter(tap);
+  let manager,fs,busy=false,last=-Infinity,lastLooked=-Infinity,backoffUntil=0,lastUploadedHash='';
   let backupTimer=null,backupDue=0;
   function pulledBefore(fileId){
     if(!session)return false;
@@ -415,9 +462,8 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null}
         !fs?.writeFile||!fs.readFile||!fs.unlink)throw knownError('宿主版本不支持',false);
     const r=await request(manager,'getArchiveList');
     if(!r.ok||!Array.isArray(r.data?.saves))throw knownError('未取到云存档列表');
-    const files=r.data.saves.filter(a=>a.name===NAME);
-    if(files.length>1)throw knownError('云端有冲突的存档',false);
-    return files.length?details(files[0]):null;
+    const files=r.data.saves.filter(a=>a?.name===NAME);
+    return files.length?resolveSlots(files):null;
   }
   async function operation(work){
     if(busy)return problem('上一次操作还未结束');
@@ -432,28 +478,33 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null}
     finally{await request(fs,'unlink',{filePath},2000);}
   }
   async function performUpload(current,snapshot,payloadHash){
+    if(current?.future)return problem('云端存档版本较新，请先升级游戏',false);
     const {data,info}=snapshot;
     return temp(async filePath=>{
       // A checksum detects a damaged payload even if it can still be parsed as JSON.
       const json=JSON.stringify({name:NAME,data,checksum:payloadHash});
       if(byteLength(json)>SIZE_LIMIT)return problem('进度数据过大');
       if(!(await request(fs,'writeFile',{filePath,data:json,encoding:'utf8'})).ok)return problem('写入临时文件失败');
-      const archiveMetaData={name:NAME,summary:'Lv.'+info.level+' · '+info.metres+' m',extra:JSON.stringify(info),
+      const past=current?[current.fileId,...(current.past||[]).filter(id=>id!==current.fileId)].slice(0,16):[];
+      const extra={...info,v:VERSION,writer,rev:(current?.rev||0)+1,past};
+      const archiveMetaData={name:NAME,summary:'Lv.'+info.level+' · '+info.metres+' m',extra:JSON.stringify(extra),
         playtime:Math.floor(data.stats.all.seconds||0)};
       const params={archiveMetaData,archiveFilePath:filePath};
       if(current)params.archiveUUID=current.uuid;
       const result=await request(manager,current?'updateArchive':'createArchive',params,20000);
-      if(result.code===400001)return problem('每分钟可备份一次，请稍后再试');
+      if(result.code===400001){backoffUntil=Date.now()+AUTO_GAP_MS;return problem('每分钟可备份一次，请稍后再试');}
       if(result.code===400002)return problem('云端存档已变更，将在下次重新备份',true);
       if(!result.ok)return problem('未能确认备份，请刷新云端记录',true);
       const archived=await list();
       if(!archived||archived.uuid!==result.data?.uuid||archived.fileId!==result.data?.fileId)return conflict();
       last=Date.now();
+      backoffUntil=0;
       lastUploadedHash=payloadHash;
       return {ok:true,entry:archived};
     });
   }
   async function verifyDownload(current){
+    if(current?.future)return {ok:false,future:true,message:'云端存档版本较新，请先升级游戏',refresh:false};
     return temp(async filePath=>{
       const r=await request(manager,'getArchiveData',{archiveUUID:current.uuid,archiveFileId:current.fileId,
         targetFilePath:filePath},20000);
@@ -463,16 +514,29 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null}
       if(!file.ok||typeof file.data?.data!=='string'||byteLength(file.data.data)>SIZE_LIMIT)return problem('云端文件读取失败');
       const {name,data,checksum}=JSON.parse(file.data.data);
       const record=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
+      if(valid(data?.v)&&data.v>VERSION)return {ok:false,future:true,message:'云端存档版本较新，请先升级游戏',refresh:false};
       if(name!==NAME||data?.v!==VERSION||data.active||!['male','female'].includes(data.hand)||
           checksum!==hash(JSON.stringify(data))||![data.level,data.shop,data.house,data.ads,data.stats?.all,data.settings].every(record)||
-          Math.floor(data.stats.all.meters||0)!==current.metres||data.coins!==current.coins||!valid(data.tickets))
+          !valid(data.tickets)||(!current.legacy&&(Math.floor(data.stats.all.meters||0)!==current.metres||data.coins!==current.coins)))
         return problem('存档信息不符，本机进度已保留',true);
-      return {ok:true,data};
+      const metres=Math.floor(data.stats.all.meters||0);
+      const info={v:data.v,level:levelOf(Number(data.level?.xp)||0),metres,coins:valid(data.coins)?data.coins:0};
+      return {ok:true,data,info};
     });
+  }
+  async function judge(current){
+    if(!current)return {status:'empty',entry:null};
+    if(current.future)return {status:'future',entry:current};
+    if(!current.legacy)return {status:'known',entry:current};
+    const dl=await verifyDownload(current);
+    if(dl.future)return {status:'future',entry:{...current,future:true,legacy:false}};
+    if(!dl.ok)return {status:'invalid',entry:current,result:dl};
+    return {status:'known',entry:{...current,legacy:false,v:dl.info.v,metres:dl.info.metres,coins:dl.info.coins,level:dl.info.level},data:dl.data};
   }
   function upload(expected,snapshot){
     return operation(async()=>{
       const current=await list();
+      if(current?.future)return problem('云端存档版本较新，请先升级游戏',false);
       if(!same(expected,current))return conflict();
       const wait=Math.ceil((last+60000-Date.now())/1000);
       if(wait>0)return problem('请在 '+wait+' 秒后再备份');
@@ -482,7 +546,8 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null}
     });
   }
   function autoBackup(snapshot){
-    if(busy||Date.now()-last<AUTO_GAP_MS||snapshot?.data?.v!==VERSION||snapshot.data.active||!snapshot.data.hand||!hasProgress(snapshot.data))
+    const now=Date.now();
+    if(busy||now<backoffUntil||now-last<AUTO_GAP_MS||snapshot?.data?.v!==VERSION||snapshot.data.active||!snapshot.data.hand||!hasProgress(snapshot.data))
       return Promise.resolve({ok:false,skipped:true});
     let payloadHash;
     try{payloadHash=hash(JSON.stringify(snapshot.data));}catch(_){return Promise.resolve({ok:false,skipped:true});}
@@ -491,8 +556,16 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null}
       try{
         lastLooked=Date.now();
         const current=await list();
-        if(isRemoteNewer(snapshot.info,current)){
-          try{onRemoteNewer?.(current);}catch(_){}
+        const judged=await judge(current);
+        if(judged.status==='future'){
+          try{onRemoteNewer?.(judged.entry);}catch(_){}
+          return {ok:false,skipped:true,reason:'future_version'};
+        }
+        if(judged.status==='invalid'){
+          return {ok:false,skipped:true,reason:'unreadable_remote'};
+        }
+        if(judged.entry&&isRemoteNewer(snapshot.info,judged.entry)){
+          try{onRemoteNewer?.(judged.entry);}catch(_){}
           return {ok:false,skipped:true,reason:'remote_newer'};
         }
         const res=await performUpload(current,snapshot,payloadHash);
@@ -506,7 +579,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null}
   }
   function scheduleBackup(getSnapshot){
     if(typeof getSnapshot!=='function')return;
-    const wait=Math.max(CLOUD_SETTLE_MS,last+AUTO_GAP_MS-Date.now());
+    const wait=Math.max(CLOUD_SETTLE_MS,last+AUTO_GAP_MS-Date.now(),backoffUntil-Date.now());
     const target=Date.now()+wait;
     if(backupTimer&&backupDue<=target)return;
     if(backupTimer)clearTimeout(backupTimer);
@@ -517,7 +590,8 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null}
     },wait);
   }
   function flushBackup(getSnapshot){
-    if(!backupTimer&&Date.now()-last<AUTO_GAP_MS)return;
+    const now=Date.now();
+    if(!backupTimer&&(now-last<AUTO_GAP_MS||now<backoffUntil))return;
     if(backupTimer){clearTimeout(backupTimer);backupTimer=null;backupDue=0;}
     if(typeof getSnapshot==='function')autoBackup(getSnapshot());
   }
@@ -526,11 +600,13 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null}
     lastLooked=Date.now();
     return operation(async()=>{
       const current=await list();
+      const judged=await judge(current);
+      const entry=judged.entry||current;
       const snap=typeof getSnapshot==='function'?getSnapshot():null;
-      if(snap?.info&&isRemoteNewer(snap.info,current)){
-        try{onRemoteNewer?.(current);}catch(_){}
+      if(judged.status==='future'||(snap?.info&&entry&&isRemoteNewer(snap.info,entry))){
+        try{onRemoteNewer?.(entry);}catch(_){}
       }
-      return {ok:true,entry:current};
+      return {ok:true,entry};
     });
   }
   function dispose(){
@@ -547,13 +623,16 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null}
     return operation(async()=>{
       lastLooked=Date.now();
       const current=await list();
-      if(!current||(current.level<=1&&current.metres<=0))return {ok:false,empty:true};
+      if(!current)return {ok:false,empty:true};
+      if(current.future)return {ok:false,future:true,message:'云端存档版本较新，请先升级游戏'};
+      if(!current.legacy&&current.level<=1&&current.metres<=0)return {ok:false,empty:true};
       if(pulledBefore(current.fileId))return {ok:false,blocked:true};
       const dl=await verifyDownload(current);
       if(!dl.ok){
         event('archive',{action:'auto_restore',ok:false});
         return dl;
       }
+      if(current.legacy&&!hasProgress(dl.data))return {ok:false,empty:true};
       if(localSettings&&typeof localSettings==='object'){
         for(const k of ['quality','scale','fps','analytics']){
           if(localSettings[k]!==undefined)dl.data.settings[k]=localSettings[k];

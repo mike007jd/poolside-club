@@ -18,10 +18,10 @@ function clubhouse(club,p,thumb,image){
     checkin:signin.canSign&&h.visits>0&&signin.total<2,tab:p.tab||'guests',wallet,places,ready:!!book.unread||places.some(v=>v.ready),showVip:adsOn(club)||wallet.vipAds>0,
     coverName:cover?.name||'落日湾',photo:cover?.photo||thumb('sunset')};
 }
-// A locked venue may still open for one ad-paid visit. Passes and VIP skip the ticket.
+// A locked venue may still open for one ad-paid visit. Passes skip the ticket.
 function gate(club,v){
   const trial=v.entry==='locked'&&!club.offer('venue_trial',{venue:v.id});
-  return {trial,locked:v.entry==='locked'&&!trial,free:v.pass||club.vip,needTicket:v.entry==='tickets'};
+  return {trial,locked:v.entry==='locked'&&!trial,free:v.pass,needTicket:v.entry==='tickets'};
 }
 function postcards(club,p,image){
   const cards=club.album(),selected=cards.find(c=>c.id===p.card)||cards[0];

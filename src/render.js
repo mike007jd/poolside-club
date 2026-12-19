@@ -775,6 +775,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
     const frame=()=>{invalidate();draw(s);return renderer.domElement;};
     return mark&&s.photo&&s.reef&&reef?reef.portrait(s,frame,mark):frame();
   }
-  return {resize,draw,capture,lens:data.lens,prepareVenue,stageVenue,cancelStage,isReady,queueTexture,warmSwimmer,prepareReef,releaseReef,prepareSwimmer,prepareGear,releaseGear,setHand,setNail,setWear,invalidate,releaseGPU,restore,destroy};
+  return {resize,draw,capture,lens:data.lens,prepareVenue,stageVenue,cancelStage,isReady,queueTexture,warmSwimmer,prepareReef,releaseReef,prepareSwimmer,prepareGear,releaseGear,setHand,setNail,setWear,invalidate,releaseGPU,restore,destroy,
+    get astc(){return renderer.astc;},get renderer(){return renderer.renderer;}};
 }
 module.exports={makeRenderer};

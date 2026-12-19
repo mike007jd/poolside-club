@@ -38,7 +38,9 @@ module.exports=async function feedback(visit){
   t.press('pause');t.press('open','settings');t.press('toggle','quiet');t.press('volume','ambient:0');
   t.press('toggle','vibrate');t.press('close');t.press('resume');t.advance(2);
   sounds.length=buzz.length=0;pair();
-  assert(!sounds.length&&!buzz.length);assert(!more(27).goal&&!more(28).find);
+  assert(!sounds.length&&!buzz.length);
+  // quiet mode silences sounds/haptics/unsolicited banners, but never hides voluntary rewarded offers.
+  assert.equal(more(28).find?.id,'swim_day');
   assert.equal(c.session().duos,2);
   c.flush();assert.equal(createClub(w.host).session().duos,2);
   t.press('pause');t.press('leave');t.press('leave-now');

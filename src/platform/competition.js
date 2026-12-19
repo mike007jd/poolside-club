@@ -7,7 +7,31 @@ const {BOARDS,EVENTS,targetFor}=require('../race.js');
 const {dayOf,weekOf}=require('../meta/calendar.js');
 // TapTap submitScores accepts 1..5 items. All seven public boards display the top 100.
 const SUBMIT_LIMIT=5,DISPLAY_LIMIT=100;
+const BACKOFF_MS=30000,VIEW_WAIT_MS=2500;
+const OUTBOX_KEY='poolside.boards.outbox.v1';
 const validScore=n=>Number.isSafeInteger(n)&&n>0;
+function readOutbox(win,storage){
+  let raw=null;
+  if(storage)try{raw=storage.getItem(OUTBOX_KEY);}catch(_){}
+  if(!raw&&storage===undefined)try{raw=win?.localStorage?.getItem(OUTBOX_KEY);}catch(_){}
+  if(!raw&&storage===undefined)try{raw=win?.tap?.getStorageSync?.(OUTBOX_KEY);}catch(_){}
+  if(!raw)return {};
+  try{
+    const parsed=typeof raw==='string'?JSON.parse(raw):raw;
+    return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:{};
+  }catch(_){return {};}
+}
+function writeOutbox(win,storage,map){
+  const keys=Object.keys(map);
+  const raw=keys.length?JSON.stringify(map):'';
+  const apply=st=>{try{if(raw)st.setItem(OUTBOX_KEY,raw);else st.removeItem?.(OUTBOX_KEY);}catch(_){}};
+  if(storage){apply(storage);return;}
+  if(win?.localStorage)apply(win.localStorage);
+  try{
+    if(raw)win?.tap?.setStorageSync?.(OUTBOX_KEY,raw);
+    else win?.tap?.removeStorageSync?.(OUTBOX_KEY);
+  }catch(_){}
+}
 function scoreRow(s){
   if(!s||!validScore(s.score))return null;
   const user=s.user||{};
@@ -25,7 +49,7 @@ function request(start){
     }catch(_){finish(null);}
   });
 }
-function createCompetitionHost(win,{leaderboards={},shareTemplate='',event=()=>{}}={}){
+function createCompetitionHost(win,{leaderboards={},shareTemplate='',event=()=>{},storage,now=Date.now,viewWaitMs=VIEW_WAIT_MS}={}){
   let manager=null;
   function get(){
     if(!manager)try{manager=win.tap?.getLeaderboardManager?.();}catch(_){/* unsupported host */}
@@ -35,24 +59,32 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate='',event=()=>{
   const call=(method,params)=>request((onSuccess,onFailure)=>get()[method]({...params,callback:{onSuccess,onFailure}}));
   const query=id=>({leaderboardId:leaderboards[id],collection:'public'});
   const canOpen=id=>!!leaderboards[id]&&typeof get()?.openLeaderboard==='function';
+  function waitUploads(){
+    return new Promise(resolve=>{
+      let settled=false;
+      const done=()=>{if(!settled){settled=true;clearTimeout(timer);resolve();}};
+      const timer=setTimeout(done,Math.max(0,viewWaitMs));
+      Promise.resolve(uploads).then(done,done);
+    });
+  }
   // The public list may not include this player, even if they have a valid score.
   async function personal(id){
     if(!leaderboards[id]||typeof get()?.loadCurrentPlayerLeaderboardScore!=='function')return;
-    await uploads;
+    await waitUploads();
     return call('loadCurrentPlayerLeaderboardScore',query(id));
   }
   async function player(id){
     let result=await personal(id);
     // Hosts without the dedicated method return the account on the list itself.
     if(result===undefined&&available(id)){
-      await uploads;
+      await waitUploads();
       result=await call('loadLeaderboardScores',{...query(id),maxSize:1});
     }
     return result?{state:'online',me:scoreRow(result.currentUserScore||result.leaderboard?.score)}:{state:'error'};
   }
   async function load(id,near=false){
     if(!available(id))return {state:'local',rows:[]};
-    await uploads;
+    await waitUploads();
     const centered=typeof get().loadPlayerCenteredScores==='function';
     const leaders=()=>call('loadLeaderboardScores',{...query(id),maxSize:DISPLAY_LIMIT});
     const nearby=near&&centered;
@@ -83,8 +115,16 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate='',event=()=>{
   }
   // Send the best total, never an increment. All boards use best-value aggregation,
   // so timeout retries cannot double a distance. Forget acknowledged scores when periods change.
-  const sent=new Map();
+  const sent=new Map(),backoff=new Map();
+  const outbox=readOutbox(win,storage);
   let uploads=Promise.resolve(true),pending=null,inFlight=null;
+  function saveOutbox(){writeOutbox(win,storage,outbox);}
+  function queueOutbox(item){
+    const prev=outbox[item.id];
+    if(!prev||prev.period!==item.period||(item.time?item.score<prev.score:item.score>prev.score)){
+      outbox[item.id]={period:item.period,scope:item.scope,score:item.score,day:item.day};
+    }
+  }
   function submit(standings,day){
     if(!Object.keys(leaderboards).length||typeof get()?.submitScores!=='function')return Promise.resolve(false);
     // Retain the best of a burst of orders, even if the host hasn't acknowledged
@@ -106,46 +146,69 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate='',event=()=>{
     return uploads;
   }
   async function send(standings,day){
-    const today=dayOf(Date.now());
+    const ts=now(),today=dayOf(ts);
     const batch=[];
+    let outboxDirty=false;
     for(const {id,time,period:scope} of BOARDS){
-      const leaderboardId=leaderboards[id],score=standings[id];
+      const leaderboardId=leaderboards[id];
       const period=scope==='daily'?day:scope==='weekly'?weekOf(day):0;
-      if(scope==='daily'&&day!==today||scope==='weekly'&&period!==weekOf(today))continue;
+      const saved=outbox[id];
+      if(saved){
+        const expired=!validScore(saved.score)||(saved.scope==='daily'&&saved.period!==today)||(saved.scope==='weekly'&&saved.period!==weekOf(today));
+        if(expired){delete outbox[id];outboxDirty=true;}
+      }
+      const validCur=(scope==='daily'&&day!==today||scope==='weekly'&&period!==weekOf(today))?0:standings[id];
+      const queued=outbox[id];
+      let score=validScore(validCur)?validCur:0,usePeriod=period,useDay=day;
+      if(queued&&validScore(queued.score)&&(!score||queued.period===period&&(time?queued.score<score:queued.score>score))){
+        score=queued.score;usePeriod=queued.period;useDay=queued.day??day;
+      }
       if(!leaderboardId||!validScore(score))continue;
       const best=sent.get(id);
-      if(best?.period===period&&(time?score>=best.score:score<=best.score))continue;
-      batch.push({id,period,scope,leaderboardId,score});
+      if(best?.period===usePeriod&&(time?score>=best.score:score<=best.score)){
+        if(outbox[id]){delete outbox[id];outboxDirty=true;}
+        continue;
+      }
+      batch.push({id,time,period:usePeriod,scope,leaderboardId,score,day:useDay});
     }
+    if(outboxDirty)saveOutbox();
     if(!batch.length)return true;
-    let count=0;
-    for(let i=0;i<batch.length;i+=SUBMIT_LIMIT){
+    const ready=batch.filter(item=>(backoff.get(item.id)||0)<=ts);
+    let count=0,dirty=false;
+    for(let i=0;i<ready.length;i+=SUBMIT_LIMIT){
       // Recheck the clock between requests, including a timeout over midnight.
-      const current=dayOf(Date.now());
-      const items=batch.slice(i,i+SUBMIT_LIMIT).filter(x=>!x.period||x.period===(x.scope==='weekly'?weekOf(current):current));
+      const current=dayOf(now());
+      const items=ready.slice(i,i+SUBMIT_LIMIT).filter(x=>!x.period||x.period===(x.scope==='weekly'?weekOf(current):current));
       if(!items.length)continue;
       const scores=items.map(({leaderboardId,score})=>({leaderboardId,score}));
       const res=await call('submitScores',{scores});
       if(!Array.isArray(res?.results)){
-        for(const item of items)try{event('leaderboard_submit',{board:item.id,score:item.score,ok:false});}catch(_){}
+        const until=now()+BACKOFF_MS;
+        for(const item of items){
+          backoff.set(item.id,until);
+          queueOutbox(item);dirty=true;
+          try{event('leaderboard_submit',{board:item.id,score:item.score,ok:false});}catch(_){}
+        }
         continue;
       }
       for(const item of items){
         const raw=res.results.find(r=>r?.leaderboardId===item.leaderboardId)?.scoreResult?.rawScore;
-        const time=BOARDS.find(b=>b.id===item.id).time;
         // The server returns the best after this submission. A worse value is
         // not confirmation of our record and must remain eligible for a retry.
-        const ok=validScore(raw)&&!(time?raw>item.score:raw<item.score);
+        const ok=validScore(raw)&&!(item.time?raw>item.score:raw<item.score);
         try{event('leaderboard_submit',{board:item.id,score:item.score,ok});}catch(_){}
-        if(!ok)continue;
+        if(!ok){queueOutbox(item);dirty=true;continue;}
+        backoff.delete(item.id);
+        if(outbox[item.id]){delete outbox[item.id];dirty=true;}
         sent.set(item.id,{period:item.period,score:raw});count++;
       }
     }
+    if(dirty)saveOutbox();
     return count===batch.length;
   }
   async function open(id){
     if(!canOpen(id))return false;
-    await uploads;
+    await waitUploads();
     return !!await call('openLeaderboard',query(id));
   }
   const canInvite=!!shareTemplate&&typeof win.tap?.showShareboard==='function';

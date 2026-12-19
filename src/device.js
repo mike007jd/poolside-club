@@ -15,7 +15,7 @@ function createDevice(T,canvas){
   const bound=[],view=frustum(),center=new T.Vector3();
   const frameData=new Float32Array(28);
   const environment=[],transientDepth=[gl.DEPTH_ATTACHMENT];
-  let current,active,depth,write,blend,fbo,w,h,aniso,maxAniso,parallel,multi,astc,fallback,vertexArray;
+  let current,active,depth,write,blend,fbo,w,h,aniso,maxAniso,parallel,multi,astc,rendererName='',fallback,vertexArray;
   function reset(){
     current=null;depth=write=blend=fbo=null;active=-1;w=h=0;
     vertexArray=null;
@@ -36,6 +36,10 @@ function createDevice(T,canvas){
     multi=gl.getExtension('WEBGL_multi_draw');
     // Compressed formats are usable only after their extension is enabled on this context.
     astc=gl.getExtension('WEBGL_compressed_texture_astc');
+    try{
+      const debug=gl.getExtension('WEBGL_debug_renderer_info');
+      rendererName=debug?String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)||''):'';
+    }catch(_){rendererName='';}
     fallback=gl.createTexture();
     bind(0,fallback);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
@@ -450,6 +454,7 @@ function createDevice(T,canvas){
   const api={domElement:canvas,setView,setRenderTarget,clear,discardDepth,copy,render,fullscreen,compile,
     needsUpload,uploadTexture,uploadGeometry,prepareTarget,dispose,reset,
     get astc(){return !!astc;},
+    get renderer(){return rendererName;},
     get frame(){return frame;},
     beginFrame,setSize(x,y){canvas.width=x;canvas.height=y;w=h=0;}};
   reset();

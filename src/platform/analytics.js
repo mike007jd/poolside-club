@@ -7,6 +7,8 @@ const MAX_PENDING=64;
 const ACTIVE_WINDOW_MS=20000;
 const THRESHOLDS=[30,90,180,300,600,900,1800];
 const RESERVED='tapdb_taptap_id';
+const KEY_RE=/^[a-z][a-z0-9_]{0,63}$/;
+const CRITICAL=/^(?:game_(?:day|error|hide|start|cover|menu|live)|webgl_context_|ad_(?:finished|failed|skipped)|milestone)/;
 const LEGACY=new Set([
   'load','wait','enter','start','leave','business','voyage','invited','share_panel',
   'board','rival','goal','checkin','island','letter','club','logbook','discover',
@@ -77,14 +79,16 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
   const sessionIndex=(Number.isSafeInteger(persisted?.sessionIndex)&&persisted.sessionIndex>=0?persisted.sessionIndex:0)+1;
   let lastGameDay=validDay(persisted?.lastGameDay)?persisted.lastGameDay:null;
   let dayOneSent=!!persisted?.dayOneSent;
+  let allow=!!enabled&&savedAllowed;
+  let persistedOnce=false;
   function persist(){
+    persistedOnce=true;
     const payload={firstDay,sessionIndex,lastGameDay,dayOneSent};
     if(st)writeJSON(st,storeKey,payload);
     if(useTapStore)writeTapJSON(tap,storeKey,payload);
   }
-  persist();
+  if(allow)persist();
 
-  let allow=!!enabled&&savedAllowed;
   let state='idle',manager=null,launchChecked=false;
   let lastActiveAt=-Infinity,engagedSec=0,nextThreshold=0;
   const pending=[];
@@ -93,9 +97,11 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
     const out={};
     if(props&&typeof props==='object'&&!Array.isArray(props)){
       for(const [k,v] of Object.entries(props)){
-        if(!k||k===RESERVED)continue;
+        if(k===RESERVED||!KEY_RE.test(k))continue;
         const t=typeof v;
-        if(t==='string'||t==='boolean'||(t==='number'&&Number.isFinite(v)))out[k]=v;
+        if(t==='boolean')out[k]=v;
+        else if(t==='string')out[k]=v.slice(0,256);
+        else if(t==='number'&&Number.isFinite(v))out[k]=Object.is(v,-0)?0:v;
       }
     }
     const t=now();
@@ -110,9 +116,10 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
   }
   function event(name,properties={}){
     if(!allow||state==='unavailable'||state==='closed'||!name||typeof name!=='string')return;
-    const item={eventName:wireName(name),properties:cleanProps(properties)};
+    const w=wireName(name),item={eventName:w,properties:cleanProps(properties)};
     if(state==='ready')send(item);
     else if(pending.length<MAX_PENDING)pending.push(item);
+    else if(CRITICAL.test(w)){const i=pending.findIndex(x=>!CRITICAL.test(x.eventName));if(i>=0){pending.splice(i,1);pending.push(item);}}
   }
   function checkDay(source='continuous'){
     if(!allow||state!=='ready')return;
@@ -160,6 +167,7 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
     if(state==='closed')return;
     allow=!!next;
     if(!allow){pending.length=0;return;}
+    if(!persistedOnce)persist();
     if(state==='idle')init();
     else if(!launchChecked&&state==='ready'){
       launchChecked=true;

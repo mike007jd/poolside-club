@@ -43,6 +43,16 @@ function recommendation(){
   assert.equal(createBudget('auto',30,fast).limit,high.limit);
   const fallback=createBudget('auto',60);
   assert(fallback.limit>eco.limit&&fallback.limit<high.limit);
+  // GPU renderer tiering + evenlyPaced refresh-lock detection.
+  const {chooseTier,evenlyPaced}=require('../src/platform/quality.js');
+  assert.equal(chooseTier({renderer:'Google SwiftShader'}),3);
+  assert.equal(chooseTier({renderer:'Adreno (TM) 618'}),2);
+  assert.equal(chooseTier({renderer:'Apple M1 Max',deviceMemory:16,hardwareConcurrency:8}),0);
+  assert.equal(chooseTier({renderer:'Adreno (TM) 618',deviceMemory:16,hardwareConcurrency:8}),2,'RAM/cores never upgrade past GPU tier');
+  assert.equal(evenlyPaced([33,34,32,33,35,31,34,33,33]),true);
+  assert.equal(evenlyPaced([16,49,17,52,16,48,18,50,16]),false);
+  const tierBudget=createBudget('auto',60,{renderer:'Google SwiftShader',deviceMemory:16,hardwareConcurrency:16});
+  assert.equal(tierBudget.limit,eco.limit);
   for(const mode of ['auto','high','eco'])for(const fps of [30,60]){
     const b=createBudget(mode,fps),limit=b.limit;
     let time=0,hints=0;

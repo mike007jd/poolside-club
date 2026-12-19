@@ -357,8 +357,6 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   async function ad(id,arg,done){
     const why=club.offer(id,arg);
     if(why){say(M.adReason(why),'warn');return false;}
-    const wait=club.videoWait();
-    if(wait){say('视频奖励还有 '+wait+' 秒开放，稍后点选领取');return false;}
     const wasVip=club.vip;
     const r=await club.watch(id,arg);
     if(!r.ok){

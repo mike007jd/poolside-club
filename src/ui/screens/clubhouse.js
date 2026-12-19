@@ -34,7 +34,7 @@ function guests(d){
           ${!g.served?`<div class="guest-goal">${esc(g.task)} · ${num(g.value)}/${num(g.goal)} ${!g.ready?gain('coin',g.reward,'+'):''}</div>`:''}
         </div>${action}</div>`;
     }).join('')}</div>
-    <span class="house-note">${d.showVip?(d.wallet.vip?'会员畅游 · 入馆永久免券':'完整观看视频 '+d.wallet.vipAds+' / '+d.wallet.vipNeed+' 次，达成后永久免券'):'每次接待或调饮，明日营收再加 10 金币'}</span>
+    <span class="house-note">${d.showVip?(d.wallet.vip?'已获泳社之友徽章 · 感谢支持':'观看视频 '+d.wallet.vipAds+' / '+d.wallet.vipNeed+' 次，达成领 200 金币与 3 泳券'):'每次接待或调饮，明日营收再加 10 金币'}</span>
   </div>`;
 }
 function facilities(d){

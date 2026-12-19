@@ -10,7 +10,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {CATALOG,ITEMS}=require('../src/meta/shop.js');
-const {decode,generateBatch}=require('../src/meta/redeem.js');
+const {ACTIVE_CAMPAIGNS,MAX_COINS,MAX_TICKETS,decode,generateBatch}=require('../src/meta/redeem.js');
 
 function arg(name){
   const i=process.argv.indexOf('--'+name);
@@ -32,7 +32,7 @@ function describeReward(r){
 if(has('help')||process.argv.length<=2){
   console.log([
     '用法：',
-    '  生成 CSV：node tools/redeem-codes.cjs --batch <1-1023> [--coins N] [--tickets N] [--item ID] --count <N> --out <file.csv> [--seed N]',
+    '  生成 CSV：node tools/redeem-codes.cjs --batch <'+(Array.from(ACTIVE_CAMPAIGNS).join(','))+'> [--coins <10-'+MAX_COINS+'>] [--tickets <1-'+MAX_TICKETS+'>] [--item ID] --count <N> --out <file.csv> [--seed N]',
     '  校验码/CSV：node tools/redeem-codes.cjs --verify <code-or-csv>',
     '  查看外观列表：node tools/redeem-codes.cjs --list-items'
   ].join('\n'));
@@ -84,7 +84,8 @@ if(arg('tickets')!==undefined)spec.tickets=Number(arg('tickets'));
 if(arg('item')!==undefined)spec.item=arg('item');
 
 const codes=generateBatch(spec,count,seed);
-const sample=decode(codes[0]);
+const sample=decode(codes[0],{allowInactive:true});
+if(!ACTIVE_CAMPAIGNS.has(sample.batch))console.warn(`警告：批次 ${sample.batch} 不在客户端 ACTIVE_CAMPAIGNS 白名单内，玩家无法兑换`);
 const body=codes.join('\n')+'\n';
 if(outFile){
   fs.mkdirSync(path.dirname(path.resolve(outFile)),{recursive:true});

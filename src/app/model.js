@@ -93,16 +93,17 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     vip:w.vip,ticketCost:on.free?0:1,breast:club.ledger.breast,
     venues,selected:on.id,
     // 成就红点数的是可领的条目（一次领取会把同一条里攒下的各档一起领走），和成就面板页签上的数字一致。
-    badges:{checkin:!!b.signin,tasks:b.tasks+b.chests,achievements:b.achievements,rank:0,shop:club.wish()?.need===0,locker:0,club:club.houseReady(),settings:0},
+    badges:{checkin:!!b.signin||!!club.logbook?.().due,tasks:b.tasks+b.chests,achievements:b.achievements,rank:club.season?.().due>0?1:0,shop:club.wish()?.need===0,locker:0,club:club.houseReady(),settings:0},
     chest:chest(club,now),boost:boost(club),
     tickets:club.offer('tickets')?0:PLACEMENT.tickets.reward.tickets,
     business:{waiting:counter.available,ready:counter.ready||!!counter.target?.ready||counter.voyage},
     banner:mail?{text:mail.name+(mail.due?'的回礼':'来信了'),mail:mail.face}:null,
     // 「+」只在真有获取途径时才有意义：金币是免费宝箱，泳券是看广告补券。
-    topup:{coin:ads,ticket:ads&&!w.vip&&(w.tickets>0||!club.offer('tickets'))},
+    topup:topupButtons(club,w,ads),
     entries:{rank:true,club:true}
   };
 }
+const topupButtons=(club,w,ads)=>({coin:ads,ticket:ads&&(w.tickets>0||!club.offer('tickets'))});
 
 // 任务进度按任务自己的单位给：统计项按秒记，「游泳 60 分钟」的进度条和数字是 12/60 分钟，不是 720/3600。
 const TASK_UNIT={min:[60,'分钟'],s:[1,'秒']};
@@ -157,7 +158,7 @@ function achievementFx(club,n){
 function pause(s,club){
   const visit=club.session()||{meters:0,lengths:0,coins:0,seconds:0},v=s.venue;
   return {venue:{id:v.id,name:v.name,loop:v.loop},distance:Math.floor(visit.meters+1e-7),laps:visit.lengths,coins:visit.coins,
-    find:club.waterReward(true),boost:!s.race&&!club.ledger.zen&&!club.settings.quiet?boost(club):null,
+    find:club.waterReward(true),boost:!s.race?boost(club):null,
     seconds:visit.seconds,keyboard:s.keyboard,reef:s.reef,loop:s.venue.loop,guide:!!s.reef&&!s.race&&!club.preview,task:club.preview||s.race?null:hudTask(club,s.seek,visit.task),zen:club.ledger.zen,
     // 试游：这个馆还没解锁，是凭一次试游资格进来的。
     trial:visit.paid==='pass',race:s.race?.name||'',invite:club.invitation()?.name,breast:!!s.scull,canSwitch:!s.race&&!club.preview&&s.mode!=='turn',preview:!!club.preview};
@@ -221,7 +222,7 @@ function checkout(club,i,build=false){
   }
   for(const id of build?['build_fund']:['shop_gap','wish_fund']){
     const arg=club.fund(id,i.id);
-    if(arg?.amount===gap)return quote(id,'视频补齐','看完视频补 '+gap+' 金币',price,arg);
+    if(arg?.amount>0)return quote(id,arg.amount===gap?'视频补齐':'视频补贴','看完视频补 '+arg.amount+' 金币',price,arg);
   }
   const [lo,hi]=PLACEMENT.free_chest.reward.coins;
   if(gap<=lo&&!club.offer('free_chest'))return quote('free_chest','开箱补齐','看完视频开宝箱，领 '+lo+'–'+hi+' 金币');
@@ -238,7 +239,7 @@ function wardrobe(club,{mode='shop',slot='',selected=''}={}){
   const ids=slots.map(x=>x.id),ads=adsOn(club);
   return {mode,vip:w.vip,wallet:{coins:w.coins,tickets:w.tickets},slots,slot:ids.includes(slot)?slot:ids[0],
     items,selected,fund:mode==='shop'?funding(club,'wish_fund',club.wish()?.id):null,
-    earnCoins:!club.offer('free_chest'),topup:{coin:ads,ticket:ads&&!w.vip&&(w.tickets>0||!club.offer('tickets'))}};
+    earnCoins:!club.offer('free_chest'),topup:topupButtons(club,w,ads)};
 }
 
 // ——— 5. 成就 ———
@@ -388,7 +389,7 @@ function topup(club,kind){
   const offers=[];
   function add(id,reward,extra=''){
     const p=club.adStatus(id);
-    if(['unavailable','preview','vip'].includes(p.reason))return;
+    if(['unavailable','preview'].includes(p.reason))return;
     const state=!p.left?'out':p.reason==='cooldown'?'wait':p.reason==='full'?'full':p.reason?'off':'ready';
     offers.push({id,ad:true,reward,left:p.left,max:p.daily,state,disabled:state!=='ready',seconds:state==='wait'?p.wait:0,
       note:state==='wait'?clock(p.wait)+' 后可以再领':state==='full'?'泳券满了，用掉再来':state==='out'?'今天领完了，明天再来'

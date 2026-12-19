@@ -1,7 +1,7 @@
 'use strict';
 // Use one onShow listener. It can both return a hidden game to the foreground
 // and carry an invitation. Never register onHide without a working return path.
-function listenApp(tap,open,visibility){
+function listenApp(tap,open,visibility,onHide){
   let closed=false,hidden=false;
   function change(value){
     if(closed||hidden===value)return;
@@ -11,8 +11,15 @@ function listenApp(tap,open,visibility){
     if(closed)return;
     change(false);open(res);
   }
-  const hide=()=>change(true);
-  try{open(tap?.getLaunchOptionsSync?.());}catch(_){/* onShow can still supply the launch options. */}
+  const hide=()=>{
+    if(closed)return;
+    try{onHide?.();}catch(_){}
+    change(true);
+  };
+  let initial;
+  try{initial=tap?.getEnterOptionsSync?.();}catch(_){}
+  if(!initial)try{initial=tap?.getLaunchOptionsSync?.();}catch(_){}
+  try{open(initial);}catch(_){/* onShow can still supply the launch options. */}
   try{
     if(typeof tap?.onShow==='function'){
       tap.onShow(show);
@@ -28,7 +35,13 @@ function listenApp(tap,open,visibility){
 // TapTap bridges can be callback-only or provide a Promise as well. Settle on the first response.
 function request(api,method,params={},ms=10000){
   return new Promise(resolve=>{
-    const finish=(ok,data)=>{clearTimeout(timer);resolve({ok,data,code:data?.errno??data?.errCode??data?.code});};
+    let settled=false;
+    const finish=(ok,data)=>{
+      if(settled)return;
+      settled=true;
+      clearTimeout(timer);
+      resolve({ok,data,code:data?.errno??data?.errCode??data?.code});
+    };
     const timer=setTimeout(()=>finish(false),ms);
     const success=res=>finish(true,res),fail=err=>finish(false,err);
     try{api[method]({...params,success,fail})?.then?.(success,fail);}

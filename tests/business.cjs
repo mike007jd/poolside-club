@@ -121,7 +121,9 @@ async function videos(){
   w.wait(5);assert.equal(c.today,arg.day);
   finish(true);finish(true);
   const result=await pending;
-  assert(result.ok&&result.reward.size===1&&c.coins===coins+result.reward.coins);
+  // Auto-bank preserves the newly unlocked opening (30) + first goal (20) gifts when settlement crosses midnight.
+  assert(result.ok&&result.reward.size===1&&c.coins===coins+result.reward.coins+50);
+  assert.equal(c.business().stamps,1);
   assert.equal(c.today,arg.day+1);assert.equal(c.wallet().vipAds,1);
   assert.equal(c.adStatus('booking_sponsor').left,10);
   assert(!c.business().served&&!c.business().available&&!c.standings().turnover&&!c.standings().praise);
@@ -135,7 +137,7 @@ async function videos(){
   assert.equal(y.coins,110);assert(!y.fund('build_fund','desk'));
   assert(y.upgrade('desk',110));
   assert.equal(y.clubhouse().seats,2);
-  assert(!y.fund('wish_fund','moon_well'));assert(y.setWish('moon_well'));
+  assert.equal(y.fund('wish_fund','moon_well').amount,260);assert(y.setWish('moon_well'));
   const a=y.fund('wish_fund','moon_well');
   assert.equal(a.amount,260);assert((await y.watch('wish_fund',a)).ok);
   assert(!y.fund('wish_fund','moon_well'));earn(y,250);

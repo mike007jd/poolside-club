@@ -31,18 +31,19 @@ module.exports=async function testCheckout(visit){
     tap('buy','jade_ring');a.confirm();a.confirm();tap('buy-now');
     assert.deepEqual(calls,['shop_gap']);assert.equal(c.coins,40);
     await a.finish(false);assert.equal(c.coins,40);assert.equal(pop().placement,'shop_gap');
-    assert.equal(c.adStatus('shop_gap').left,3);
+    assert.equal(c.adStatus('shop_gap').left,8);
     a.confirm();await a.finish(true);
     assert.equal(pop().act,'buy-now');assert.equal(c.coins,180);assert(!item('jade_ring').owned);
-    assert.equal(c.adStatus('shop_gap').left,2);assert.equal(c.standings().turnover,0);
+    assert.equal(c.adStatus('shop_gap').left,7);assert.equal(c.standings().turnover,0);
     tap('cancel');assert.equal(a.reload().coins,180);assert(!item('jade_ring').owned);
     tap('buy','jade_ring');tap('buy-now');tap('buy-now');assert.equal(c.coins,0);assert(item('jade_ring').owned);
     assert(!c.fund('shop_gap','jade_ring'));assert.equal(calls.length,2);
   }
   {
     const a=fixture(39);
-    assert(!a.c.fund('shop_gap','jade_ring'));
-    assert(!checkout(a.c,a.item('jade_ring')));
+    // Multi-step partial top-up: shortfall (141) > cap (140) offers partial 140-coin subsidy instead of hiding.
+    assert.equal(a.c.fund('shop_gap','jade_ring').amount,140);
+    assert.equal(checkout(a.c,a.item('jade_ring')).label,'视频补贴');
     assert(!a.c.fund('shop_gap','corona'));
     assert(!a.c.fund('shop_gap','__proto__'));
     assert(!a.c.fund('shop_gap',['dive_basic']));
@@ -68,7 +69,8 @@ module.exports=async function testCheckout(visit){
     assert.equal(a.c.coins,110);assert.equal(a.c.clubhouse().seats,1);
     a.tap('upgrade-now');assert.equal(a.c.coins,0);assert.equal(a.c.clubhouse().seats,2);
     assert.equal(a.c.fund('build_fund','desk').amount,240);
-    assert(!checkout(a.c,a.c.clubhouse().facilities.find(f=>f.id==='desk'),true));
+    const desk=checkout(a.c,a.c.clubhouse().facilities.find(f=>f.id==='desk'),true);
+    assert.equal(desk.id,'build_fund');assert.equal(desk.label,'视频补贴');assert.equal(desk.arg.amount,240);
   }
   {
     const a=fixture(140,{data:{shop:{wish:'nail_red'}}});
@@ -78,10 +80,14 @@ module.exports=async function testCheckout(visit){
     a.tap('buy-now');assert(a.item('nail_red').owned&&!a.c.wish());
   }
   {
-    const a=fixture(120);assert(!checkout(a.c,a.item('tide_chain')));
-    assert(a.c.admit('sunset'));a.c.track('distance',{meters:50});a.c.leave();
-    const quote=checkout(a.c,a.item('tide_chain'));
-    assert.equal(quote.id,'wish_fund');assert.equal(quote.arg.amount,360-a.c.coins);assert(!a.c.wish());
+    const a=fixture(120);
+    const partial=checkout(a.c,a.item('tide_chain'));
+    assert.equal(partial.id,'shop_gap');assert.equal(partial.label,'视频补贴');assert.equal(partial.arg.amount,140);
+    const b=fixture(120,{data:{ads:{used:{shop_gap:PLACEMENT.shop_gap.daily}}}});
+    assert(!checkout(b.c,b.item('tide_chain')));
+    assert(b.c.admit('sunset'));b.c.track('distance',{meters:50});b.c.leave();
+    const quote=checkout(b.c,b.item('tide_chain'));
+    assert.equal(quote.id,'wish_fund');assert.equal(quote.arg.amount,360-b.c.coins);assert(!b.c.wish());
   }
   {
     const a=fixture(80,{data:{ads:{used:{shop_gap:PLACEMENT.shop_gap.daily}}}});
@@ -89,14 +95,15 @@ module.exports=async function testCheckout(visit){
     a.shop('jade_ring');a.tap('buy','jade_ring');a.confirm();await a.finish(true);
     assert.equal(a.c.coins,180);assert.equal(a.pop().act,'buy-now');
     assert.equal(a.c.adStatus('free_chest').reason,'cooldown');
-    const b=fixture(79,{data:{ads:{used:{shop_gap:3}}}});assert(!checkout(b.c,b.item('jade_ring')));
+    const b=fixture(79,{data:{ads:{used:{shop_gap:PLACEMENT.shop_gap.daily}}}});assert(!checkout(b.c,b.item('jade_ring')));
     const off=fixture(75,{ads:false});off.shop('jade_ring');off.tap('buy','jade_ring');
     assert(!off.pop()&&!off.calls.length&&!off.panel().items.some(i=>i.cover));
   }
   {
+    // Voluntary opt-in rewarded video is NOT blocked by firstVideoDelay (which gates forced interstitials only).
     const a=fixture(75,{wait:60000});a.shop('jade_ring');a.tap('buy','jade_ring');a.confirm();
-    assert(!a.calls.length&&a.pop());a.wait(60001);a.confirm();assert.equal(a.calls.length,1);
-    await a.finish(false);a.wait(86400000);a.confirm();assert.equal(a.calls.length,1);
+    assert.equal(a.calls.length,1);
+    await a.finish(false);a.confirm();assert.equal(a.calls.length,2);
   }
   {
     const a=fixture(80,{data:{discount:dayOf(Date.UTC(2026,11,14,14))}});

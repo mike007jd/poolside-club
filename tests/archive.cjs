@@ -259,6 +259,54 @@ async function asyncMirrorAndGuards(){
   await new Promise(r=>setTimeout(r,30));
   assert.equal(b2.log.made,1,'flushBackup runs deferred upload immediately');
   c2.dispose();
+  // 7. Lexicographic isRemoteNewer (transitive), future extra.v guard, legacy judge() probe, and multi-slot DAG resolution.
+  {
+    const a={level:2,metres:100,coins:5},b={level:1,metres:500,coins:99};
+    assert.equal(isRemoteNewer(a,b),false,'higher level beats lower level with more metres');
+    assert.equal(isRemoteNewer(b,a),true,'lower level loses to higher level with fewer metres');
+    assert.equal(isRemoteNewer({level:2,metres:100,coins:200},{level:2,metres:100,coins:50}),false,'same level/metres after spending coins is not older');
+    assert.equal(isRemoteNewer({level:9,metres:9999},{v:VERSION+1,level:1,metres:0}),true,'future schema always blocks overwrite');
+    // Future extra.v guard refuses autoBackup, upload, download, and autoRestore.
+    const bf=bridge(),noticed=[];
+    const futureSave={uuid:'future-slot',name:'poolside_club_v'+VERSION,fileId:'future-1',modifiedTime:2000,saveSize:100,
+      extra:JSON.stringify({v:VERSION+1,level:1,metres:0,coins:0})};
+    bf.saves.push(futureSave);
+    let fRestarts=0;
+    const cf=createArchive(bf.tap,{restart:()=>{fRestarts++;return true;}},{onRemoteNewer:e=>noticed.push(e)});
+    const fRead=await cf.read();
+    assert(fRead.ok&&fRead.entry.future===true);
+    const fAuto=await cf.autoBackup(club.archive());
+    assert(fAuto.skipped&&fAuto.reason==='future_version'&&bf.log.made===0&&noticed.length===1);
+    assert(!(await cf.upload(fRead.entry,club.archive())).ok&&bf.log.made===0);
+    assert(!(await cf.autoRestore()).ok&&fRestarts===0);
+    assert(!(await cf.download(fRead.entry)).ok);
+    cf.dispose();
+    // Legacy metadata-less slot triggers judge() download probe before autoBackup / autoRestore.
+    const bl=bridge();
+    const clSeed=createArchive(bl.tap,{restart:()=>true});
+    const highSeed=await clSeed.upload(null,club.archive());
+    assert(highSeed.ok);
+    bl.saves[1].extra=''; // Simulate legacy build without extra metadata.
+    let lRestarts=0;
+    const clProbe=createArchive(bl.tap,{restart:()=>{lRestarts++;return true;}});
+    const lowSnap=lowClub.archive();
+    const blockedLegacy=await clProbe.autoBackup(lowSnap);
+    assert(blockedLegacy.skipped&&blockedLegacy.reason==='remote_newer'&&bl.log.downloads===1&&bl.log.made===1);
+    const restoredLegacy=await clProbe.autoRestore();
+    assert(restoredLegacy.ok&&lRestarts===1&&bl.log.downloads===2);
+    clProbe.dispose();
+    // Writer-scoped DAG resolves linear ancestor -> head without throwing conflict.
+    const bd=bridge();
+    const childSlot={uuid:'head-uuid',name:'poolside_club_v'+VERSION,fileId:'head-2',modifiedTime:2000,saveSize:100,
+      extra:JSON.stringify({v:VERSION,level:3,metres:250,coins:50,writer:'w_a',rev:2,past:['old-1']})};
+    const oldSlot={uuid:'old-uuid',name:'poolside_club_v'+VERSION,fileId:'old-1',modifiedTime:1000,saveSize:100,
+      extra:JSON.stringify({v:VERSION,level:2,metres:100,coins:20,writer:'w_a',rev:1,past:[]})};
+    bd.saves.push(oldSlot,childSlot);
+    const cd=createArchive(bd.tap,{restart:()=>true});
+    const dagRead=await cd.read();
+    assert(dagRead.ok&&dagRead.entry.fileId==='head-2','DAG resolves single head from past[] ancestry');
+    cd.dispose();
+  }
 }
 function bridge(){
   const files=new Map(),saves=[{name:'other'}];

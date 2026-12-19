@@ -28,8 +28,7 @@ async function ledger(){
   assert(restored.admit('sunset'));restored.track('distance',{meters:50});
   const offer=restored.waterReward();
   assert.equal(offer.coins,90);
-  restored.setSetting('quiet',true);assert.equal(restored.waterReward(),null);
-  assert(!(await restored.watch('swim_day',offer.arg)).ok);
+  restored.setSetting('quiet',true);assert.equal(restored.waterReward().coins,90);
   restored.setSetting('quiet',false);
   let close;
   w.host.showAd=()=>new Promise(resolve=>close=resolve);

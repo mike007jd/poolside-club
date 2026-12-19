@@ -14,7 +14,7 @@ function rewardRow(r){
 
 export function renderRewards(d){
   const {metres,stops,day}=d.miles,w=d.wallet,next=stops.find(x=>!x.ready);
-  const status=d.showVip?(w.vip?'已解锁永久免券':'看完 '+w.vipAds+' / '+w.vipNeed+' 次视频永久免券'):'每天零点更新泳程奖励';
+  const status=d.showVip?(w.vip?'已获泳社之友徽章':'观看 '+w.vipAds+' / '+w.vipNeed+' 次视频领 200 金币与 3 泳券'):'每天零点更新泳程奖励';
   return el(board({cls:'rewards',title:'奖励中心',tools:wallet(w),body:`
     <aside class="reward-route${d.receipt?' with-receipt':''}" style="${scrim(d.photo,'linear-gradient(0deg,#04161cf7,#061b28c4 55%,#00162422)')}">
       ${d.receipt?`<span class="reward-receipt" role="status">${icon('check')}${esc(d.receipt)}</span>`: ''}

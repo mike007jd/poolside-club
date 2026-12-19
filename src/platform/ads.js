@@ -14,9 +14,12 @@ const BRIDGE_MS=180000;   // 桥：整条广告最多等这么久
 const BREAK_START_MS=10000;// adBreak：等到 beforeAd/beforeReward 的上限（不出广告也会回 adBreakDone）
 const PLAY_MS=180000;     // 广告开始播放后，宿主一直不回调时的兜底
 const TAP_LOAD_MS=20000;  // tap：show（含失败后 load 再 show）到真正弹出的上限
+const PLAYED_REJECT_MS=3000; // 首次 show() 挂起超过此时间后 reject，视为已播过不再重拉重播
+const TOUCH_GRACE_MS=3000;   // 广告弹出后忽略短暂边缘误触的宽限期
 
 function errorCode(err){
-  const code=Number(err?.errCode||err?.errno);
+  const raw=err?.errCode!==undefined&&err?.errCode!==null&&err?.errCode!==''?err.errCode:err?.errno;
+  const code=Number(raw);
   return Number.isSafeInteger(code)?code:0;
 }
 function clock(){
@@ -78,8 +81,19 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
       }
       if(req.clearStale){const clear=req.clearStale;req.clearStale=null;clear();}
     }
-    // 广告弹出后玩家又点到了游戏画面：广告已不在最上层，按没看完放开游戏并释放槽位。
-    const touch=e=>{if(req.shown&&own(e&&e.target))release(false,'interrupted');};
+    // 广告弹出超过宽限期且在前台连续点回游戏画面两次（防边缘单次穿透吃奖励）：按没看完放开并释放槽位。
+    let shownAt=0,lastEscapeTap=0;
+    const touch=e=>{
+      if(!req.shown||!e?.isTrusted||win.document?.hidden||!own(e.target))return;
+      const t=clock();
+      if(t-shownAt<=TOUCH_GRACE_MS)return;
+      if(lastEscapeTap&&t-lastEscapeTap>=250&&t-lastEscapeTap<=4000){
+        lastEscapeTap=0;
+        release(false,'interrupted');
+      }else if(!lastEscapeTap||t-lastEscapeTap>4000){
+        lastEscapeTap=t;
+      }
+    };
     cleanup(()=>{
       win.removeEventListener('pointerdown',touch,true);
       detach(false);
@@ -104,6 +118,7 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
     };
     arm(TAP_LOAD_MS,()=>{req.expired=true;release(false,'timeout');});
     (async()=>{
+      const showStart=clock();
       try{
         inShow=true;
         const first=ad.show();
@@ -116,7 +131,7 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
       }
       catch(err){
         inShow=false;
-        if(typeof ad.load!=='function'||settled()||blocked()||terminalTapError(errorCode(err)))return release(false,'error',err);
+        if(clock()-showStart>=PLAYED_REJECT_MS||typeof ad.load!=='function'||settled()||blocked()||terminalTapError(errorCode(err)))return release(false,'error',err);
         retrying=true;showErr=err;
         await ad.load();
         if(settled()||blocked())return release(false,'interrupted');
@@ -133,7 +148,7 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
         req.clearStale=()=>win.clearTimeout(staleTimer);
       }
       if(settled())return;
-      req.shown=true;s.unclosed=false;shown();
+      req.shown=true;shownAt=clock();lastEscapeTap=0;s.unclosed=false;shown();
       arm(PLAY_MS,()=>release(false,'timeout'));
       win.addEventListener('pointerdown',touch,true);
     })().catch(err=>release(false,'error',err));
@@ -226,4 +241,4 @@ function createAds({win,event=()=>{},blocked=()=>false,closed=()=>false,changed=
     cancel(){if(cancel)cancel();}
   };
 }
-module.exports={createAds,BRIDGE_MS,BREAK_START_MS,PLAY_MS,TAP_LOAD_MS};
+module.exports={createAds,BRIDGE_MS,BREAK_START_MS,PLAY_MS,TAP_LOAD_MS,PLAYED_REJECT_MS,TOUCH_GRACE_MS};

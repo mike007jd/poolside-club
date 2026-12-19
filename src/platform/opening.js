@@ -1,7 +1,7 @@
 'use strict';
 // The first-visit selector is an independent screen. No account, save, 3D or
 // club code is needed to pick a swimmer, change nails or start a transition.
-const {canArchive,isTapHost,keyboardDefault,readCapsule}=require('./environment.js');
+const {canArchive,isTapHost,keyboardDefault,readCapsule,readSafeArea,safeAreaProbe}=require('./environment.js');
 const {lazyContext,resumeContext}=require('./audio-context.js');
 const {loadScript}=require('./scripts.js');
 const {listenApp,request}=require('./native.js');
@@ -107,6 +107,7 @@ function opening({club,world,defaults,bay,playtest,version=''}){
       if(files.length!==1)return;
       let info;
       try{info=JSON.parse(files[0].extra);}catch(_){return;}
+      if(info?.v!=null&&(!Number.isSafeInteger(info.v)||info.v>4))return;
       if(!(info?.level>1||info?.metres>0))return;
       const trip=pending={action:['auto-restore'],since:performance.now()};
       ui.show('pop',UI.renderBusy({text:'正在恢复云端进度…'}));
@@ -183,32 +184,27 @@ function opening({club,world,defaults,bay,playtest,version=''}){
   }
   let emit=choose,changed;
   const ui=UI.createUI(root,(...args)=>emit(...args),()=>changed?.());
-  let probe=null;
-  if(isTapHost(window)){
-    probe=document.createElement('div');
-    probe.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 0';
-  }
+  let probe=null,ot=0;
+  if(isTapHost(window))probe=safeAreaProbe(document);
   function layout(){
     ui.portrait(innerHeight>=innerWidth);
-    let safe;
-    if(probe){
-      const cs=window.getComputedStyle(probe);
-      safe={top:parseFloat(cs.paddingTop)||0,right:parseFloat(cs.paddingRight)||0};
-    }
+    const safe=readSafeArea(window,probe);
+    ui.setSafeArea?.(safe);
     ui.setCapsule(readCapsule(window,safe));
     resume();
   }
-  const onVis=()=>{if(document.hidden)sendHide('visibility');else resume();};
-  const onPageHide=()=>{sendHide('pagehide');};
-  const onActive=()=>{if(!connected&&!blocked())analytics.markActive();};
+  const onOrient=()=>{clearTimeout(ot);ot=setTimeout(()=>{ot=0;connected||layout();},160);};
+  const onVis=()=>document.hidden?sendHide('visibility'):resume();
+  const onPageHide=()=>sendHide('pagehide');
+  const onActive=()=>!connected&&!blocked()&&analytics.markActive();
+  const winEv=(on,t,f,o)=>window[(on?'add':'remove')+'EventListener'](t,f,o);
+  const vvEv=on=>window.visualViewport?.[(on?'add':'remove')+'EventListener']('resize',layout);
   const early={choice,ui,analytics,fetchWorld,openedAt:Date.now(),gameStartSent:false,connect(handler,offers){
-    connected=true;unlisten();
+    connected=true;unlisten();clearTimeout(ot);
     probe?.remove();probe=null;
-    window.removeEventListener('resize',layout);
+    winEv(0,'resize',layout);winEv(0,'orientationchange',onOrient);vvEv(0);
     document.removeEventListener('visibilitychange',onVis);
-    window.removeEventListener('pagehide',onPageHide);
-    window.removeEventListener('pointerdown',onActive);
-    window.removeEventListener('keydown',onActive);
+    winEv(0,'pagehide',onPageHide);winEv(0,'pointerdown',onActive);winEv(0,'keydown',onActive);
     emit=handler;changed=offers;
     ui.show('pop',null);
     return {firstInput,pending:pending?.action,since:pending?.since,reported,invitation};
@@ -216,11 +212,9 @@ function opening({club,world,defaults,bay,playtest,version=''}){
   document.getElementById('launch').after(root);
   if(probe)document.body.appendChild(probe);
   layout();draw();
-  window.addEventListener('resize',layout);
+  winEv(1,'resize',layout);winEv(1,'orientationchange',onOrient);vvEv(1);
   document.addEventListener('visibilitychange',onVis);
-  window.addEventListener('pagehide',onPageHide);
-  window.addEventListener('pointerdown',onActive,{passive:true});
-  window.addEventListener('keydown',onActive,{passive:true});
+  winEv(1,'pagehide',onPageHide);winEv(1,'pointerdown',onActive,{passive:true});winEv(1,'keydown',onActive,{passive:true});
   const unlisten=listenApp(window.tap,res=>{
     if(!res?.query?.sceneParam)return;
     invitation=res;

@@ -88,27 +88,41 @@ async function offers(visit){
   saved=null;const c=createClub(host);
 
   assert.equal(c.videoWait(),60);
-  assert.equal((await c.watch('tickets')).reason,'opening');
+  // Voluntary opt-in rewarded ads work immediately during videoWait; only forced interstitials wait.
   assert(c.signIn());assert.equal(c.coins,30);
   now+=59000;
   const again=createClub(host);assert.equal(again.videoWait(),1);
-  assert.equal((await again.watch('signin_double')).reason,'opening');assert(!calls.length);
-  now+=1000;
+  assert(!again.offer('signin_double'));
   let request=again.watch('signin_double');done(true);assert((await request).ok);
+  assert.equal(calls.length,1);
   assert.equal(again.coins,60);assert.equal(again.signin().total,1);assert.equal(again.level().xp,20);
   assert.equal((await again.watch('signin_double')).reason,'cap');
+  {
+    const {VERSION}=require('../src/meta/profile.js');
+    let s2={v:VERSION,openedAt:now,stats:{all:{visits:5}}},n2=now;
+    const h2={now:()=>n2,load:()=>s2,save:x=>{s2=x;},firstVideoDelay:60000,showAd:()=>true};
+    const c2=createClub(h2);
+    assert(c2.admit('sunset'));c2.track('time',{dt:200,moving:true});
+    assert.equal(c2.leave().interstitial,false);
+    assert.equal((await c2.watch('leave_break')).reason,'opening');
+    n2+=60000;assert.equal(c2.videoWait(),0);
+    assert(c2.admit('sunset'));c2.track('time',{dt:200,moving:true});
+    assert.equal(c2.leave().interstitial,true);
+    assert((await c2.watch('leave_break')).ok);
+  }
+  now+=1000;assert.equal(again.videoWait(),0);
   again.setHand('female');
   const t=visit(again,{host});
   assert.equal(t.layer('base').d.tickets,3);
   t.press('tickets');done(true);await new Promise(setImmediate);t.ok();
+  assert.equal(calls.length,2);
   assert.equal(again.tickets,6);assert.equal(t.layer('base').d.tickets,0);
   t.press('join','sunset');t.stroke(.25);
-  assert(again.offer('swim_find'));assert.equal(again.offer('free_chest'),'active');
+  assert.equal(again.offer('swim_find'),'none');assert.equal(again.offer('free_chest'),'active');
   again.track('distance',{meters:8});t.advance(1);
   assert.equal(t.layer('base').d.find.coins,60);assert.equal(calls.length,2);
   t.press('pause');t.press('zen');t.advance(1);
-  assert.equal(t.layer('base').screen,'renderZen');assert(again.offer('swim_find'));
-  t.press('find','find:1');assert.equal(calls.length,2);
+  assert.equal(t.layer('base').screen,'renderZen');assert.equal(again.offer('swim_find'),null);
   t.press('pause');t.press('zen');t.advance(1);
   const before=again.coins,elapsed=t.s.time;
   t.press('find','find:1');t.press('find','find:1');t.advance(10);
@@ -120,12 +134,12 @@ async function offers(visit){
   assert.equal(again.coins,before+60);assert(t.s.time>elapsed);assert.equal(t.layer('base').d.find,null);
   now+=46000;
   const resumed=createClub(host);
-  assert(resumed.offer('swim_find'));resumed.track('distance',{meters:50});
-  assert(!resumed.offer('swim_find'));resumed.track('distance',{meters:15});
-  assert(resumed.offer('swim_find'));
+  assert.equal(resumed.offer('swim_find'),'none');resumed.track('distance',{meters:50});
+  assert.equal(resumed.offer('swim_find'),null);resumed.track('distance',{meters:15});
+  assert.equal(resumed.offer('swim_find'),'none');
   const r=resumed.leave();
   assert.equal(r.mileage,7);assert.equal(r.coins,67);assert.equal(r.sponsor,40);
-  assert(resumed.admit('sunset','sprint'));resumed.track('distance',{meters:9});assert(resumed.offer('swim_find'));
+  assert(resumed.admit('sunset','sprint'));resumed.track('distance',{meters:9});assert.equal(resumed.offer('swim_find'),'none');
 }
 module.exports=async visit=>{
   fingers();

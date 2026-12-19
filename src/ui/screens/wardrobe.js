@@ -95,7 +95,7 @@ ${g.desc?`<p class="gd-desc">${esc(g.desc)}</p>`:''}
 <div class="gd-foot">${actions(g,none,d)}</div></aside>`:'<aside class="gdetail gd-empty"><p class="gd-note">这里还是空的</p></aside>';
   const boardNode=el(board({
     cls:'wardrobe',title:'商店',
-    tools:wallet(w,d.topup,d.vip),
+    tools:wallet(w,d.topup),
     body:`<nav class="vtabs">${tabs}</nav><div class="ggrid scroll" data-key="${slot?.id||''}">${grid}</div>${detail}`
   }));
   if(g?.wished)queueMicrotask(()=>{

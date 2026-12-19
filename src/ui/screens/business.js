@@ -94,7 +94,7 @@ export function renderBusiness(d){
   const tabs=[['orders','接单',d.available>0],['gifts','营业礼',d.ready||d.target?.ready],['wish','心愿',d.wish?.need===0]];
   const ads=d.sponsor||d.extra||d.match||d.fund||d.focus?.trial;
   const foot=d.voyage?`<button class="tap" data-act="voyages">${icon('drop')} 今日免券巡游 ${icon('next')}</button>`:
-    ads&&!d.wallet.vip?`<span>看完 ${d.wallet.vipAds} / ${d.wallet.vipNeed} 次视频永久免券 · 加赠不计榜</span>`:
+    ads&&!d.wallet.vip?`<span>支持 ${d.wallet.vipAds} / ${d.wallet.vipNeed} 次领 200 金币与 3 泳券 · 加赠不计榜</span>`:
     `<span>每日零点更新客流和营业额</span>`;
   const tools=`<span class="htabs">${tabs.map(([id,label,due])=>`<button class="tap htab${d.tab===id?' on':''}" data-act="tab" data-arg="${id}">${label}${badge(!!due)}</button>`).join('')}</span>`;
   const body=`<div class="day-wrap">${scoreboard(d)}

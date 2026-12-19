@@ -156,6 +156,10 @@ export function createUI(root,emit=()=>{},changed){
       ['w','h','t'].forEach(k=>v?st.setProperty('--cap-'+k,v[k]+'px'):st.removeProperty('--cap-'+k));
       v?st.setProperty('--cap-right',v.r+'px'):st.removeProperty('--cap-right');
     },
+    setSafeArea(s){
+      const st=root.style;
+      s&&['top','right','bottom','left'].forEach(k=>s[k]>0?st.setProperty('--s'+k[0],s[k]+'px'):st.removeProperty('--s'+k[0]));
+    },
     /**
      * 把某一层换成新节点；node 为空则清空该层。滚动位置按 .scroll 容器顺序尽量保留。
      * again 为真表示同一个界面换了数据重画（切页签、领了一项、拨了开关）：新节点直接落在终态，不再播入场动画，

@@ -3,7 +3,7 @@ const {createPool}=require('./platform/pool.js');
 const {bufferSize}=require('./resolution.js');
 const {createBudget}=require('./platform/quality.js');
 const {createSwimKeys}=require('./platform/swim-keys.js');
-const {keyboardDefault,readCapsule}=require('./platform/environment.js');
+const {keyboardDefault,readCapsule,readSafeArea,safeAreaProbe}=require('./platform/environment.js');
 const {createStage}=require('./stage.js');
 const {createApp}=require('./app/controller.js');
 const {afterPaint,reportInteractive}=require('./platform/launch.js');
@@ -103,7 +103,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   let appliedScale=club.ledger.scale;
   let raf=0,last=0,off=false,paused=false,revealed=false;
   const suspended=()=>paused||hidden();
-  const observeOffers=analytics.offers(root,()=>suspended()||club.videoWait()>0,currentScreen);
+  const observeOffers=analytics.offers(root,suspended,currentScreen);
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
   const player=createPlayer(window,()=>{if(app)app.refresh();});
   let panelFailed=false;
@@ -170,12 +170,12 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   window.addEventListener('error',onRuntimeError);
   window.addEventListener('unhandledrejection',onRejection);
   listeners.push(()=>{window.removeEventListener('error',onRuntimeError);window.removeEventListener('unhandledrejection',onRejection);});
-  // 宿主右上角的菜单胶囊（TapTap）：界面据此让位。安全区从 env() 读，不在 TapTap 里得到 null，界面按没有胶囊排。
-  const probe=document.createElement('div');
-  probe.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 0';
+  // 宿主右上角的菜单胶囊（TapTap）及四边安全区：TapTap iOS 下 CSS env() 常为 0，同步叠加 getSystemInfoSync().safeArea。
+  const probe=safeAreaProbe(document);
   function capsule(){
-    const cs=window.getComputedStyle(probe);
-    ui.setCapsule(readCapsule(window,{top:parseFloat(cs.paddingTop)||0,right:parseFloat(cs.paddingRight)||0}));
+    const safe=readSafeArea(window,probe);
+    ui.setSafeArea?.(safe);
+    ui.setCapsule(readCapsule(window,safe));
   }
   let entered=false,warming=false,checkDayAt=0,video=ads.ready(),worldStartAt=performance.now();
   function milestone(stage){
@@ -275,10 +275,6 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(ms>=checkDayAt){
       checkDayAt=ms+1000;
       if(report)checkDay();
-      const wait=club.videoWait();
-      if(!wait&&root.classList.contains('video-wait'))observeOffers?.();
-      root.classList.toggle('video-wait',wait>0);
-      if(wait)root.style.setProperty('--video-wait','"'+wait+'s"');
       // Some WebViews inject the video bridge after the first menu has mounted.
       if(video!==ads.ready()){video=ads.ready();app.refresh();}
     }
@@ -398,12 +394,17 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   }
   listen(window,'keydown',key);listen(window,'keyup',key);
   listen(window,'resize',resize);
+  let orientTimer=0;
+  const onOrient=()=>{clearTimeout(orientTimer);orientTimer=setTimeout(()=>{orientTimer=0;if(!off)resize();},160);};
+  listen(window,'orientationchange',onOrient);
+  window.visualViewport?.addEventListener?.('resize',resize);
+  listeners.push(()=>window.visualViewport?.removeEventListener?.('resize',resize));
   listen(window,'blur',()=>{uiPointers.clear();keys.clear();game.cancel();app.interrupt();});
   function clearStall(){clearTimeout(stall);stall=0;}
   function armStall(){if(lost&&!lostStalled&&!off&&!hidden()&&!stall)stall=setTimeout(stalled,8000);}
   function destroy(){
     if(off)return;off=true;ads.cancel();player.dismiss();photos?.dispose();
-    clearStall();clearTimeout(restoreTimer);clearTimeout(adWait);clearTimeout(revealTimer);
+    clearStall();clearTimeout(restoreTimer);clearTimeout(adWait);clearTimeout(revealTimer);clearTimeout(orientTimer);
     window.cancelAnimationFrame(raf);window.cancelAnimationFrame(revealRaf);for(const f of listeners)f();
     observeOffers?.dispose();analytics.flush();analytics.close();
     archive?.dispose?.();device.close?.();
@@ -502,13 +503,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   if(!preview){
     const invited=competition.invitations(app.invited);
     if(opening?.invitation)invited(opening.invitation);
-    listeners.push(listenApp(window.tap,invited,away=>{hostHidden=away;visibility('host_hide');}));
-    try{
-      if(typeof window.tap?.onHide==='function'){
-        window.tap.onHide(flushExit);
-        listeners.push(()=>{try{window.tap?.offHide?.(flushExit);}catch(_){}});
-      }
-    }catch(_){}
+    listeners.push(listenApp(window.tap,invited,away=>{hostHidden=away;visibility('host_hide');},flushExit));
   }
   const autoRestorePending=opening?.pending?.[0]==='auto-restore';
   const mirrorRestorePending=opening?.pending?.[0]==='mirror-restore';
@@ -535,6 +530,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
       worldStartAt=performance.now();
       await render.open(initial);
       if(off)return;
+      if(budget.setRenderer?.(render.renderer?.renderer))resizeCanvas();
       paint();
     }catch(e){
       if(off)return;

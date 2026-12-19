@@ -37,7 +37,7 @@ function createSignin(state){
   function status(today){
     const i=next(today),signed=!can(today);
     return {signed,canSign:!signed,day:i+1,total:state.total,
-      streak:state.last===today||state.last===today-1?state.streak:0,best:state.best,
+      streak:state.last!=null&&state.last>=today-1?state.streak:0,best:state.best,
       days:CYCLE.map((reward,k)=>({day:k+1,reward:{...reward},claimed:k<i||(signed&&k===i),today:k===i}))};
   }
   return {sign,status,can};

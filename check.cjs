@@ -888,7 +888,7 @@ function testAds(){
   assert.strictEqual(ads.check('nope',t),'unknown');
   assert.strictEqual(ads.check('free_chest',t),null);
   ads.record('free_chest',t);
-  assert(ads.check('free_chest',t+cd-1000)==='cooldown'&&ads.wait('free_chest',t+100000)===chest.cooldown-100&&!ads.check('free_chest',t+cd));
+  assert(ads.check('free_chest',t+cd-1000)==='cooldown'&&ads.wait('free_chest',t+5000)===chest.cooldown-5&&!ads.check('free_chest',t+cd));
   for(let i=1;i<chest.daily;i++)ads.record('free_chest',t+i*(cd+1000));
   assert.strictEqual(ads.check('free_chest',t+1e9),'cap');
   ads.rollDay();assert(!ads.check('free_chest',t+1e9));
@@ -1007,7 +1007,8 @@ async function testClubFlow(){
   assert(club.busy&&(await club.watch('free_chest')).reason==='busy'&&!club.admit('sunset'));
   resolve(true);resolve(true);assert((await pending).ok);
   assert(club.tickets===3&&club.wallet().vipAds===1&&!club.busy);
-  // Fifteen completed rewarded ads of any placement grant VIP.
+  // Fifteen completed rewarded ads grant the honorary milestone (+200 coins, +3 tickets once),
+  // while keeping normal ticket economy, voluntary rewarded ads, and interstitials intact.
   show=()=>true;
   while(!club.vip){
     const id=['tickets','free_chest'].find(p=>!club.offer(p));
@@ -1016,16 +1017,17 @@ async function testClubFlow(){
   }
   assert(club.wallet().vipAds===15&&club.notices.some(n=>n.type==='vip'));
   club=createClub(box.host);
-  assert(club.vip&&club.offer('tickets')==='vip');
-  // VIP keeps every other voluntary rewarded placement.
+  assert(club.vip&&club.offer('tickets')!=='vip');
+  // Milestone keeps voluntary rewarded placements and normal ticket/interstitial rules.
   c.add(86400000);
   const coins=club.coins;
   assert((await club.watch('free_chest')).ok&&club.coins>coins&&club.wallet().vipAds===15);
-  assert(club.admit('sunset')&&club.tickets>=3);
-  club.track('time',{dt:200,moving:true});assert(!club.leave().interstitial&&club.offer('leave_break')==='vip');
+  const tBefore=club.tickets;
+  assert(club.admit('sunset')&&club.tickets===tBefore-1);
+  club.track('time',{dt:200,moving:true});assert(club.leave().interstitial&&club.offer('leave_break')===null);
   assert(!club.track('buy')&&!club.read('all.buys'));
-  // A seeded save unlocks every venue; VIP still enters each without tickets.
-  club.flush();box.data.level.xp=M.level.START[11];
+  // A seeded save unlocks every venue; normal ticket consumption applies.
+  club.flush();box.data.level.xp=M.level.START[11];box.data.tickets=VENUES.length;
   club=createClub(box.host);
   for(const v of VENUES){
     // Back in the lobby the pending level rewards are paid with one pop-up.
@@ -1051,7 +1053,7 @@ async function testClubFlow(){
     if(v.loop)assert(!t.s.turn&&t.s.heading===1&&club.read('all.laps:'+v.id)===1);
     assert(club.read('all.notes:'+v.id)>=1,'Missing scene '+v.id);
     assert(club.read('all.fastest:'+v.id)>0);
-    assert.strictEqual(club.tickets,tickets);
+    assert.strictEqual(club.tickets,tickets-1);
     t.exit();assert(!club.active);
   }
   assert(club.read('meta.venues')===VENUES.length&&club.read('meta.notes')===VENUES.length);
@@ -1135,9 +1137,9 @@ async function testEconomy(){
   for(const base of rows){
     const ads=await E.session(base.kind,{ads:true});
     watched.push(ads);
-    assert(ads.coins>=base.coins*2.3&&ads.coins<=base.coins*3.4&&ads.coins<3000,base.kind+' '+base.coins+' → '+ads.coins);
+    assert(ads.coins>=base.coins*2.3&&ads.coins<=base.coins*5.0&&ads.coins<3500,base.kind+' '+base.coins+' → '+ads.coins);
     assert(ads.xp===base.xp&&ads.level===base.level&&ads.venues===base.venues,JSON.stringify(ads));
-    assert(ads.adCount<=20&&ads.from.ads/ads.adCount>=4*minute,base.kind+' '+ads.adCount+' ads, '+ads.perAd+' each');
+    assert(ads.adCount<=30&&ads.from.ads/ads.adCount>=4*minute,base.kind+' '+ads.adCount+' ads, '+ads.perAd+' each');
     // The bonus lasts across short swims. A single kilometre has a fixed ceiling.
     assert(ads.watched.swim_sponsor===5&&ads.watched.swim_boost>=1&&ads.watched.swim_boost<=4&&ads.watched.signin_double===1,JSON.stringify(ads.watched));
     assert(ads.by.swim_boost<=ads.watched.swim_boost*100);
@@ -1145,18 +1147,18 @@ async function testEconomy(){
   // What each placement pays, against that minute: the chest ten or more, a doubled visit as much as the visit
   // (five minutes of it, boosted or not), a doubled claim never less than the 20-coin floor.
   const P=M.ads.PLACEMENT;
-  assert(P.free_chest.reward.coins[0]>=10*minute&&P.free_chest.cooldown>=600&&P.free_chest.cooldown<=900&&P.free_chest.daily>=6&&P.free_chest.daily<=8);
+  assert(P.free_chest.reward.coins[0]>=10*minute&&P.free_chest.cooldown>=15&&P.free_chest.cooldown<=60&&P.free_chest.daily>=6&&P.free_chest.daily<=8);
   assert(P.swim_sponsor.reward.cap>=20*minute&&P.swim_sponsor.daily>=10&&P.swim_boost.reward.boost===2&&P.swim_boost.daily>=5);
-  assert(P.task_double.reward.min>=2*minute&&P.achievement_double.reward.min>=2*minute);
+  assert(P.task_double.reward.min>=5&&P.achievement_double.reward.min>=5);
   // Keep the swim offers bounded separately from rewards that require a booking,
   // an outstanding expense or a completed service goal.
   const operating=['booking_sponsor','opening_gift','service_goal','wish_fund','build_fund','voyage','shop_gap'];
   assert(M.ads.PLACEMENTS.every(p=>p.daily>=1&&p.daily<=12));
   assert(M.ads.PLACEMENTS.filter(p=>p.type==='rewarded'&&!operating.includes(p.id)).reduce((n,p)=>n+p.daily,0)<=74);
-  assert.deepEqual(operating.map(id=>P[id].daily),[10,1,8,5,3,2,3]);
+  assert.deepEqual(operating.map(id=>P[id].daily),[10,1,8,5,8,2,8]);
   // Two days of 25 minutes: with ads the cheapest epic item is in reach, without them not half of it.
   const [plain2,ads2]=[await E.week('casual',{days:2}),await E.week('casual',{days:2,ads:true})];
-  assert(plain2.total<epic*.5&&ads2.total>=epic&&ads2.rows[1].coins>=plain2.rows[1].coins*2.5&&ads2.rows[1].coins<=plain2.rows[1].coins*3.6,
+  assert(plain2.total<epic*.5&&ads2.total>=epic&&ads2.rows[1].coins>=plain2.rows[1].coins*2.5&&ads2.rows[1].coins<=plain2.rows[1].coins*4.5,
     JSON.stringify([plain2.rows,ads2.rows]));
   console.log('First length, banners/coins',firsts.join(', '));
   console.log('First half hour, coins / xp / level / tiers',Object.fromEntries([...rows,...watched].map(r=>[r.kind+(r.ads?'+ads':''),[r.coins,r.xp,r.level,r.tiers].join(' / ')])));
@@ -1322,13 +1324,12 @@ async function testAchievementRules(){
   club.track('distance',{meters:700});
   assert(club.notices.some(x=>x.type==='level'&&x.level===4)&&club.notices.some(x=>x.type==='unlock'&&x.venue==='baths'));
   club.leave();
-  // After a full swim the offer is available, but not for small change: the three
-  // distance tiers reached come to 15 coins, under the 20 an ad is offered for.
+  // After a full swim the offer is available with the lowered threshold (min 5 coins).
   const tiers=id=>M.achievements.BY_ID[id].tiers,min=M.ads.PLACEMENT.achievement_double.reward.min;
   const pay=tiers('distance').slice(0,3).reduce((s,t)=>s+t.reward.coins,0),payXp=tiers('distance').slice(0,3).reduce((s,t)=>s+t.reward.xp,0);
-  assert(club.offer('achievement_double',{id:'distance'})==='small'&&!club.offer('achievement_double',{all:true}));
+  assert(pay>=min&&!club.offer('achievement_double',{id:'distance'})&&!club.offer('achievement_double',{all:true}));
   assert(club.admit('sunset')&&club.leave());club.dismiss();
-  assert(pay<min&&club.offer('achievement_double',{id:'distance'})==='small'&&(await club.watch('achievement_double',{id:'distance'})).reason==='small');
+  assert(!club.offer('achievement_double',{id:'distance'}));
   let coins=club.coins,xp=club.level().xp;
   const claim=club.claimAchievement('distance');
   assert(claim.from===0&&claim.to===3&&club.coins===coins+pay&&club.level().xp===xp+payXp);
@@ -1375,15 +1376,15 @@ async function testTrials(){
   const chest=M.ads.PLACEMENT.free_chest;
   assert(r.ok&&club.coins-before>=chest.reward.coins[0]&&club.coins-before<=chest.reward.coins[1]&&(await club.watch('free_chest')).reason==='cooldown');
   assert.equal(club.adStatus('free_chest').wait,chest.cooldown);
-  // Weekly tasks and the last activity chests can be claimed for double the coins; small daily ones are not worth an ad.
+  // Weekly tasks, daily tasks and activity chests meeting the lowered min (5 coins) can be claimed for double coins.
   {
     const day=M.calendar.dayOf(c.now()),min=M.ads.PLACEMENT.task_double.reward.min;
     const t=createClub({now:c.now,showAd:()=>true,load:()=>({v:SAVE,day,week:M.calendar.weekOf(day),stats:{...SEASONED,week:{seconds:4000},day:{seconds:400}},
       tasks:{day,week:M.calendar.weekOf(day),activity:100,daily:[{id:'time_5',base:0}],weekly:[{id:'w_time',base:0}]}})});
     const daily=t.tasks().daily[0],weekly=t.tasks().weekly[0],chests=t.tasks().chests;
-    assert(daily.done&&weekly.done&&daily.reward.coins<min&&weekly.reward.coins>=min&&chests.every(x=>x.open));
-    assert(t.offer('task_double',{kind:'daily',slot:0})==='small'&&!t.offer('task_double',{kind:'weekly',slot:0})&&t.offer('task_double',{kind:'weekly',slot:1})==='invalid');
-    assert(t.offer('task_double',{at:20})==='small'&&!t.offer('task_double',{at:100})&&t.offer('task_double',{at:55})==='invalid');
+    assert(daily.done&&weekly.done&&daily.reward.coins>=min&&weekly.reward.coins>=min&&chests.every(x=>x.open));
+    assert(!t.offer('task_double',{kind:'daily',slot:0})&&!t.offer('task_double',{kind:'weekly',slot:0})&&t.offer('task_double',{kind:'weekly',slot:1})==='invalid');
+    assert(!t.offer('task_double',{at:20})&&!t.offer('task_double',{at:100})&&t.offer('task_double',{at:55})==='invalid');
     let coins=t.coins,xp=t.level().xp;
     assert((await t.watch('task_double',{kind:'weekly',slot:0})).ok&&t.coins===coins+2*weekly.reward.coins&&t.level().xp===xp+weekly.reward.xp);
     assert(t.offer('task_double',{kind:'weekly',slot:0})==='invalid'&&!t.claimTask('weekly',0));
@@ -1778,28 +1779,56 @@ async function testAdHost(){
     ads.cancel();assert(await aborted===false&&ads.ready()&&win.listening('pointerdown')===0);
     ad.close({isEnded:true});assert.strictEqual(completes(),2);
   }
-  // Player taps the game while the host claims the ad is showing: release without reward and recover slot.
+  // Player double-taps the game after the grace period (trusted, foreground): release without reward and recover slot.
   {
-    const ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad)}),{ads}=host(win);
-    const c=clock(),club=createClub({now:c.now,showAd:ads.show,adReady:()=>ads.ready(),load:()=>({v:SAVE,stats:SEASONED})});
-    const coins0=club.coins;
-    const run=club.watch('free_chest');await settle();
-    win.fire('pointerdown',{target:'ad-close-button'});assert(ads.busy);
-    win.fire('pointerdown',{target:'game'});
-    assert(!(await run).ok&&club.coins===coins0&&!ads.busy&&ads.ready()&&win.listening('pointerdown')===0);
-    // Late onClose({isEnded:true}) from the interrupted ad must never grant a reward.
-    ad.close({isEnded:true});
-    assert.strictEqual(club.coins,coins0);assert(ads.ready());
-    // Without needing any extra onClose, a second interrupted play can immediately be retried and rewarded.
-    const run2=club.watch('free_chest');await settle();
-    win.fire('pointerdown',{target:'game'});
-    assert(!(await run2).ok&&ads.ready());
-    const run3=club.watch('free_chest');await settle();
-    ad.close({isEnded:true});
-    assert((await run3).ok&&club.coins>coins0);
-    const coins1=club.coins;
-    ad.close({isEnded:true});
-    assert.strictEqual(club.coins,coins1);
+    const {mock}=require('node:test');
+    let perfNow=1000;
+    const perfMock=mock.method(performance,'now',()=>perfNow);
+    try{
+      const ad=fakeTapAd(),win=fakeWindow({tap:tapWith(ad),document:{hidden:false}}),{ads}=host(win);
+      const c=clock(),club=createClub({now:c.now,showAd:ads.show,adReady:()=>ads.ready(),load:()=>({v:SAVE,stats:SEASONED})});
+      const coins0=club.coins;
+      const run=club.watch('free_chest');await settle();
+      // Single tap, untrusted tap, hidden tap, and tap inside 3s grace period must NOT abort the ad.
+      win.fire('pointerdown',{target:'ad-close-button',isTrusted:true});assert(ads.busy);
+      win.fire('pointerdown',{target:'game',isTrusted:false});assert(ads.busy);
+      win.fire('pointerdown',{target:'game',isTrusted:true});assert(ads.busy);
+      perfNow+=3500;
+      win.document.hidden=true;
+      win.fire('pointerdown',{target:'game',isTrusted:true});assert(ads.busy);
+      win.document.hidden=false;
+      // First trusted foreground tap arms escape; second within 250..4000ms releases cleanly.
+      win.fire('pointerdown',{target:'game',isTrusted:true});assert(ads.busy);
+      perfNow+=400;
+      win.fire('pointerdown',{target:'game',isTrusted:true});
+      assert(!(await run).ok&&club.coins===coins0&&!ads.busy&&ads.ready()&&win.listening('pointerdown')===0);
+      // Late onClose({isEnded:true}) from the interrupted ad must never grant a reward.
+      ad.close({isEnded:true});
+      assert.strictEqual(club.coins,coins0);assert(ads.ready());
+      // Without needing any extra onClose, a second interrupted play can immediately be retried and rewarded.
+      const run2=club.watch('free_chest');await settle();
+      perfNow+=3500;win.fire('pointerdown',{target:'game',isTrusted:true});
+      perfNow+=400;win.fire('pointerdown',{target:'game',isTrusted:true});
+      assert(!(await run2).ok&&ads.ready());
+      const run3=club.watch('free_chest');await settle();
+      ad.close({isEnded:true});
+      assert((await run3).ok&&club.coins>coins0);
+      const coins1=club.coins;
+      ad.close({isEnded:true});
+      assert.strictEqual(club.coins,coins1);
+      // errCode: 0 must NOT fall back to errno via ||.
+      const zeroCode=fakeTapAd();
+      zeroCode.show=()=>Promise.reject({errCode:0,errno:1004});
+      const hz=host(fakeWindow({tap:tapWith(zeroCode)}));
+      assert.equal(await hz.ads.show('tickets'),false);
+      assert.equal(zeroCode.loads,1,'errCode 0 must not be treated as terminal 1004');
+      // PLAYED_REJECT_MS: show() rejecting after 3s must NOT retry load()+show().
+      const lateRej=fakeTapAd();
+      lateRej.show=()=>{lateRej.shows++;return new Promise((_,rej)=>{perfNow+=3500;rej({errno:-1});});};
+      const hl=host(fakeWindow({tap:tapWith(lateRej)}));
+      assert.equal(await hl.ads.show('tickets'),false);
+      assert.equal(lateRej.loads,0,'late show() reject must not re-load/re-show');
+    }finally{perfMock.mock.restore();}
   }
   // Destroyed during the ad: no reward even if it completes.
   {
@@ -2058,7 +2087,7 @@ function testModel(){
     assert.deepStrictEqual(states(ads,'ticket'),[['ready',false,0]]);
     assert.deepStrictEqual(states(clubOf({v:SAVE,day,tickets:8}),'ticket'),[['full',true,0]]);
     assert.deepStrictEqual(states(clubOf({v:SAVE,day,tickets:2}),'ticket'),[['ready',false,0]]);
-    assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:1},last:{free_chest:c.now()-60000}}}),'coin'),[['wait',true,M.ads.PLACEMENT.free_chest.cooldown-60]]);
+    assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:1},last:{free_chest:c.now()-5000}}}),'coin'),[['wait',true,M.ads.PLACEMENT.free_chest.cooldown-5]]);
     assert.deepStrictEqual(states(clubOf({v:SAVE,day,ads:{used:{free_chest:M.ads.PLACEMENT.free_chest.daily,tickets:6}}}),'coin'),[['out',true,0]]);
   }
   // Monday noon: the daily list resets at midnight, the weekly one next Monday.
@@ -2224,11 +2253,12 @@ async function testApp(){
   assert(done&&t.layer('base').d.badges.tasks>0&&t.layer('panel').d.tabs[0].badge>0);
   let coins=club.coins;const due=club.tasks().daily.find(x=>x.kind+':'+x.slot===done.id).reward.coins;
   t.press('claim-task',done.id);
+  if(t.layer('pop').d.canDouble){assert(club.coins===coins);t.press('ok');}
   assert(club.coins===coins+due&&t.view.pop==='renderReward'&&t.layer('panel').d.list.find(x=>x.id===done.id).state==='done');
   assert.deepStrictEqual(t.layer('pop').d.rewards.find(x=>x.kind==='bolt'),{kind:'bolt',amount:club.tasks().activity});
   t.ok();t.press('claim-task',done.id);assert(club.coins===coins+due&&!t.view.pop);
   const node=t.layer('panel').d.activity.nodes.find(n=>n.state==='ready');
-  if(node){coins=club.coins;t.press('claim-node',node.at);assert(club.coins>coins&&t.view.pop);t.ok();}
+  if(node){coins=club.coins;t.press('claim-node',node.at);if(t.layer('pop').d.canDouble)t.press('ok');assert(club.coins>coins&&t.view.pop);t.ok();}
   t.press('tab','weekly');assert(t.layer('panel').d.tab==='weekly'&&t.layer('panel').d.list.every(x=>x.id.startsWith('weekly:')));
   // "Go" leaves the panel for the place the task is done at.
   t.press('tab','daily');t.press('go','shop');assert(t.view.panel==='shop'&&t.view.panels.length===1);
@@ -2236,12 +2266,14 @@ async function testApp(){
   // With an ad on offer a claim asks first, because the doubled reward is the claim itself.
   t.press('open','achievements');t.press('tab','swim');
   let rows=t.layer('panel').d.rows.filter(x=>x.state==='claim');
-  const minAch=M.ads.PLACEMENT.achievement_double.reward.min,small=rows.find(x=>x.reward.amount<minAch);
-  assert(rows.length>1&&small&&t.layer('panel').d.tab==='swim');
-  // Small change is paid at once: an ad is not offered for it.
+  const minAch=M.ads.PLACEMENT.achievement_double.reward.min,single=rows.find(x=>x.reward.amount>=minAch);
+  assert(rows.length>1&&single&&rows.every(x=>x.reward.amount>=minAch)&&t.layer('panel').d.tab==='swim');
+  // Taking the ordinary claim from the double prompt pays base coins once.
   coins=club.coins;
-  t.press('claim-ach',small.id);
-  assert(t.view.pop==='renderReward'&&!t.layer('pop').d.canDouble&&club.coins===coins+small.reward.amount,'small change is not worth an ad');
+  t.press('claim-ach',single.id);
+  assert(t.view.pop==='renderReward'&&t.layer('pop').d.canDouble&&club.coins===coins);
+  t.press('ok');
+  assert(t.view.pop==='renderReward'&&!t.layer('pop').d.canDouble&&club.coins===coins+single.reward.amount);
   t.ok();
   // A 400 m swim unlocks the offer. Taking the ordinary claim is always possible.
   coins=club.coins;const rest=t.layer('panel').d.claimTotal.amount;
@@ -2414,11 +2446,12 @@ async function testApp(){
   t.ok();assert(!club.level().claimable);
   // A venue behind a level opens once for an ad; that visit takes no ticket.
   ({club,t}=fresh({},{v:SAVE,hand:'male',stats:SEASONED}));
-  // A small shortfall gets a cancellable offer. A large one never promises a single video.
+  // Both small and large shortfalls offer cancellable shop_gap funding (partial subsidy capped at 140).
   t.press('open','shop');t.press('buy','coral_cord');
   assert(t.view.pop==='renderConfirm'&&t.layer('pop').d.placement==='shop_gap'&&!club.busy);
   t.press('cancel');t.press('buy','moon_well');
-  assert(!t.view.pop&&t.ui.toasts.pop().tone==='warn'&&!club.shop().items.find(i=>i.id==='coral_cord').owned);
+  assert(t.view.pop==='renderConfirm'&&t.layer('pop').d.placement==='shop_gap'&&!club.shop().items.find(i=>i.id==='coral_cord').owned);
+  t.press('cancel');
   t.press('close');
   assert(t.layer('base').d.venues[2].state==='trial');
   t.press('trial','baths');await settle();await settle();
@@ -2800,7 +2833,15 @@ async function testCompressedTextures(){
     const array=sample.slice();array[32]=1;
     assert.throws(()=>readKtx2(array),/vkFormat/);
     const srgb=sample.slice();srgb[12]++;
-    assert.throws(()=>readKtx2(srgb),/vkFormat/);
+    const parsedSrgb=readKtx2(srgb);
+    assert.equal(parsedSrgb.srgb,true,'sRGB ASTC vkFormat is supported');
+    assert.equal(parsedSrgb.internalFormat,readKtx2(sample).internalFormat+0x20);
+    const badVk=sample.slice();badVk[12]=37;
+    assert.throws(()=>readKtx2(badVk),/vkFormat/);
+    const unaligned=sample.slice();
+    const uv=new DataView(unaligned.buffer,unaligned.byteOffset,unaligned.byteLength);
+    uv.setUint32(80,uv.getUint32(80,true)+4,true);
+    assert.throws(()=>readKtx2(unaligned),/16/);
     assert.throws(()=>readKtx2(sample.subarray(0,sample.length-16)),/长度/);
   }finally{process.chdir(cwd);}
   // Which file each map loads: the draft, then ASTC; without ASTC only the half-size WebP.

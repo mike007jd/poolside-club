@@ -356,13 +356,15 @@ async function platform(){
   ]);
   assert((await Promise.all(uploads)).every(Boolean));
   assert.equal((await loading).state,'online');assert.equal(reads,1);
-  let failures=0;
+  let failures=0,nowMs=Date.now();
   const offline=createCompetitionHost({tap:{getLeaderboardManager:()=>({
     submitScores({callback}){failures++;setImmediate(()=>callback.onFailure(1,'offline'));}
-  })}},cfg);
+  })}},{...cfg,now:()=>nowMs});
   const results=await Promise.all(Array.from({length:6},()=>offline.submit(marks,day)));
   assert.equal(failures,2);assert(results.every(value=>!value));
-  assert(!await offline.submit(marks,day));assert.equal(failures,4);
+  assert(!await offline.submit(marks,day));assert.equal(failures,2,'30s per-board backoff suppresses immediate retry');
+  nowMs+=30000;
+  assert(!await offline.submit(marks,day));assert.equal(failures,4,'retries after 30s backoff expires');
   const cold=[];
   win.tap.getLaunchOptionsSync=()=>({query:{sceneParam:'race=lake'}});
   const unlisten=listenApp(win.tap,live.invitations(id=>cold.push(id)),()=>{});

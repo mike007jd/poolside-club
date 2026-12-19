@@ -42,11 +42,13 @@ async function verify(){
   const optOutStore=memStore({'poolside.club.v1':{v:4,settings:{analytics:false}}});
   const optedOut=createAnalytics({tap:makeTap(),enabled:true,storage:optOutStore,version:'1.0.0'});
   assert.equal(reads,0);
+  assert.equal(optOutStore.map.has('poolside.analytics.v1'),false,'opted-out boot must not persist analytics state');
   optedOut.event('game_cover',{cover_ms:100,returning:false,screen:'new',video:true});
   assert.equal(logged.length,0);
   // Re-enabling at runtime initializes TapDB cleanly.
   optedOut.setEnabled(true);
   assert.equal(reads,1);
+  assert.equal(optOutStore.map.has('poolside.analytics.v1'),true,'enabling persists analytics state');
   assert.equal(initOpts.channel,'taptap_h5');
   assert.equal(initOpts.gameVersion,'1.0.0');
   ack();
@@ -72,7 +74,7 @@ async function verify(){
   a.event('enter',{
     venue:'sunset',mode:'free',style:'crawl',seek:false,goal:'none',level:1,
     nested:{a:1},arr:[1,2],undef:undefined,nil:null,badNaN:NaN,badInf:Infinity,badNeg:-Infinity,
-    fn:()=>{},tapdb_taptap_id:'spoofed'
+    fn:()=>{},tapdb_taptap_id:'spoofed',BadKey:'drop','#reserved':'drop',long_note:'x'.repeat(300)
   });
   for(let i=0;i<70;i++)a.event('load',{stage:'s'+i,ms:i});
   ack();ack(); // second ack is a no-op
@@ -84,6 +86,9 @@ async function verify(){
   assert.equal(logged[64][1].ms,62,'drops 65th+ buffered caller events in FIFO order');
   // Verify sanitization + common properties on pool_enter.
   const enterProps=logged[1][1];
+  assert.equal(enterProps.long_note.length,256,'truncates strings to 256 chars');
+  assert(!('BadKey' in enterProps)&&!('#reserved' in enterProps));
+  delete enterProps.long_note;
   assert.deepEqual(enterProps,{
     venue:'sunset',mode:'free',style:'crawl',seek:false,goal:'none',level:1,
     cohort_day:20261219,return_day:0,session_index:1,seconds_in_session:0
@@ -92,6 +97,21 @@ async function verify(){
   validate(logged[0][0],logged[0][1]);
   validate(logged[1][0],logged[1][1]);
   validate(logged[2][0],logged[2][1]);
+  // Critical event evicts oldest non-critical item when pre-init queue is full.
+  {
+    const critLogged=[];
+    let critAck;
+    const critTap={getTapDBDataAnalysisManager:()=>({
+      initialize({success}){critAck=success;},
+      logEvent({eventName,properties}){critLogged.push([eventName,properties]);}
+    })};
+    const crit=createAnalytics({tap:critTap,enabled:true,version:'1.0.0',storage:memStore(),now:()=>clockMs});
+    for(let i=0;i<MAX_PENDING;i++)crit.event('load',{stage:'s'+i,ms:i});
+    crit.event('game_error',{source:'boot',reason:'network',fatal:true});
+    critAck();
+    assert(critLogged.some(([n])=>n==='game_error'),'critical event survives full queue');
+    assert.equal(critLogged.length,1+MAX_PENDING);
+  }
 
   // Promise-only initialize (resolving without calling success callback).
   const promLogged=[];
