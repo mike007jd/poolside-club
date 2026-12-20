@@ -2,7 +2,7 @@
 // TapTap H5 TapDB analytics. Flat primitives only; no PII or custom network requests.
 // Missing, blocked, PC H5 or failed analytics degrade silently and never hold up gameplay.
 const {DAY,dayOf}=require('../meta/calendar.js');
-const ignore=()=>{};
+const RETRY_MS=[450,1600,5000];
 const MAX_PENDING=64;
 const ACTIVE_WINDOW_MS=20000;
 const THRESHOLDS=[30,90,180,300,600,900,1800];
@@ -92,6 +92,21 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
   let state='idle',manager=null,launchChecked=false;
   let lastActiveAt=-Infinity,engagedSec=0,nextThreshold=0;
   const pending=[];
+  let attempts=0,timer,epoch=0;
+  const diagnostics={failures:0,last:null};
+  function failure(stage,err){
+    diagnostics.failures++;
+    diagnostics.last={stage,errno:Number(err?.errno)||0};
+  }
+  // The H5 host can install the bridge after the opening page has painted.
+  // Only replay explicit not-ready failures. A lost callback is not a rejection.
+  function retry(){
+    if(!allow||state==='closed'||state==='waiting')return;
+    const delay=RETRY_MS[attempts++];
+    if(delay==null||!win?.setTimeout){state='unavailable';pending.length=0;return;}
+    state='waiting';
+    timer=win.setTimeout(()=>{state='idle';init();},delay);
+  }
 
   function cleanProps(props){
     const out={};
@@ -112,7 +127,20 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
     return out;
   }
   function send(item){
-    try{manager.logEvent({...item,success:ignore,fail:ignore})?.catch?.(ignore);}catch(_){}
+    let settled=false;
+    const fail=err=>{
+      if(settled||!allow||state==='closed')return;
+      settled=true;
+      failure(item.eventName,err);
+      if(err?.errno===1002&&!item.retried&&pending.length<MAX_PENDING){
+        pending.push({...item,retried:true});
+        if(state==='ready')retry();
+      }
+    };
+    const success=res=>{if(res?.errno)fail(res);else settled=true;};
+    try{
+      manager.logEvent({eventName:item.eventName,properties:item.properties,success,fail})?.then?.(success,fail);
+    }catch(err){fail(err);}
   }
   function event(name,properties={}){
     if(!allow||state==='unavailable'||state==='closed'||!name||typeof name!=='string')return;
@@ -138,35 +166,45 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
   }
   function init(){
     if(!allow||state!=='idle')return;
-    if(typeof tap?.getTapDBDataAnalysisManager!=='function'){
-      state='unavailable';pending.length=0;return;
-    }
     state='starting';
+    const id=++epoch;
     let settled=false;
-    const onSuccess=()=>{
-      if(settled||state!=='starting')return;
+    const onSuccess=res=>{
+      if(settled||id!==epoch||state!=='starting')return;
+      if(res?.errno){onFail(res);return;}
+      win?.clearTimeout?.(timer);
       settled=true;state='ready';
       if(!allow){pending.length=0;return;}
       if(!launchChecked){launchChecked=true;checkDay('launch');}
-      for(const item of pending.splice(0))send(item);
+      while(state==='ready'&&pending.length)send(pending.shift());
     };
-    const onFail=()=>{
-      if(settled||state!=='starting')return;
-      settled=true;state='unavailable';pending.length=0;
+    const onFail=err=>{
+      if(settled||id!==epoch||state!=='starting')return;
+      settled=true;win?.clearTimeout?.(timer);
+      failure('initialize',err);
+      if(err?.errno===1001){state='unavailable';pending.length=0;}
+      else retry();
     };
     try{
-      manager=tap.getTapDBDataAnalysisManager();
+      const host=win?.tap||tap;
+      if(typeof host?.getTapDBDataAnalysisManager!=='function'){onFail({errno:1003});return;}
+      manager=host.getTapDBDataAnalysisManager();
       if(!manager||typeof manager.initialize!=='function'||typeof manager.logEvent!=='function'){onFail();return;}
       const params={channel,success:onSuccess,fail:onFail};
       if(version)params.gameVersion=String(version);
+      timer=win?.setTimeout?.(()=>onFail({errno:1002}),4000);
       const ret=manager.initialize(params);
       if(ret&&typeof ret.then==='function')ret.then(onSuccess,onFail);
-    }catch(_){onFail();}
+    }catch(err){onFail(err);}
   }
   function setEnabled(next){
     if(state==='closed')return;
     allow=!!next;
-    if(!allow){pending.length=0;return;}
+    if(!allow){
+      pending.length=0;
+      if(state==='waiting'){win?.clearTimeout?.(timer);state='idle';}
+      return;
+    }
     if(!persistedOnce)persist();
     if(state==='idle')init();
     else if(!launchChecked&&state==='ready'){
@@ -187,57 +225,13 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
     }
   }
   function close(){
-    state='closed';allow=false;pending.length=0;
-  }
-  // A tap proves the offer was visible even before the transition timer fires.
-  // Keep offer identity local so internal args never leave the client.
-  function offers(root,suspended,getScreen=()=>''){
-    let observer,timer;
-    const seen=new Map();
-    const buttons=()=>root.querySelectorAll('[data-layer]:not([inert]) [data-placement]:not(:disabled)');
-    const key=(placement,arg='')=>placement+'|'+arg;
-    const identity=button=>key(button.dataset.placement,button.dataset.arg);
-    function retain(ids){
-      for(const token of seen.keys())if(!ids.has(token))seen.delete(token);
-    }
-    function expose(placement,token){
-      if(seen.has(token))return;
-      seen.set(token,false);
-      const screen=typeof getScreen==='function'?getScreen():'';
-      event('ad_offer',screen?{placement,screen}:{placement});
-    }
-    function select(placement,arg){
-      const token=key(placement,arg);
-      if(!placement||!allow||state==='unavailable'||state==='closed'||suspended()||seen.get(token))return;
-      expose(placement,token);
-      seen.set(token,true);
-    }
-    function measure(){
-      if(!allow||state==='unavailable'||state==='closed'||!root.isConnected||suspended())return;
-      const current=new Map();
-      for(const button of buttons()){
-        const r=button.getBoundingClientRect();
-        if(!r.width||!r.height||r.bottom>innerHeight||r.right>innerWidth||r.top<0||r.left<0)continue;
-        if(button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))current.set(identity(button),button.dataset.placement);
-      }
-      retain(current);
-      for(const [token,placement] of current)expose(placement,token);
-    }
-    const queue=()=>{clearTimeout(timer);timer=setTimeout(measure,350);};
-    const changed=()=>{
-      observer?.disconnect();
-      const next=buttons();
-      if(!next.length){clearTimeout(timer);seen.clear();return;}
-      if(seen.size)retain(new Set(Array.from(next,identity)));
-      if(observer)for(const el of next)observer.observe(el);
-      queue();
-    };
-    try{observer=new IntersectionObserver(queue,{threshold:[.9,1]});}catch(_){/* Measure on panel changes. */}
-    return Object.assign(changed,{select,dispose(){observer?.disconnect();clearTimeout(timer);}});
+    win?.clearTimeout?.(timer);state='closed';allow=false;pending.length=0;
   }
   if(allow)init();
   return {
-    init,event,setEnabled,markActive,tick,checkDay,flush:ignore,close,offers,
+    init,event,setEnabled,markActive,tick,checkDay,flush(){},close,
+    get available(){return allow&&state!=='unavailable'&&state!=='closed';},
+    get status(){return {state,attempts,...diagnostics};},
     get enabled(){return allow;},
     get engagedSeconds(){return Math.floor(engagedSec);},
     get sessionSeconds(){return Math.max(0,Math.floor((now()-sessionStart)/1000));}

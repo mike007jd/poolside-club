@@ -83,6 +83,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   function checkSwimMilestones(){
     if(preview)return;
+    if(s.distance>=25&&!sentMilestones.has('swim_25m'))emitMilestone('swim_25m');
+    if(s.distance>=50&&!sentMilestones.has('swim_50m'))emitMilestone('swim_50m');
     if(!sentMilestones.has('first_turn')&&club.read('all.turns')>=1)emitMilestone('first_turn');
     if(!sentMilestones.has('first_lap')&&club.read('all.lengths')>=1)emitMilestone('first_lap');
     if(!sentMilestones.has('first_wall_kick')&&(club.read('all.kicks')>=1||s.entry?.tap))emitMilestone('first_wall_kick');
@@ -582,7 +584,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const standings=club.standings(),day=club.today,online=!!network?.available(tab);
     near??=false;
     p.tab=tab;p.rival=null;
-    record('board',{board:tab,online,near:online&&near});
+    record('board',{board:tab,board_online:online,near:online&&near});
     if(!online){p.data={state:'local',rows:[],inTap:!!network?.inTap?.(),canOpen:!!network?.canOpen?.(tab)};return;}
     const request=p.data={state:'loading',rows:[]};
     network.submit?.(standings,day);

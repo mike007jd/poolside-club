@@ -73,7 +73,11 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
       uiReady.toast('这台设备存不上档，退出后进度可能不保留',{ic:'settings'});
     }
   });
-  if(!preview)await device.hydrate();
+  if(!preview){
+    const start=performance.now();
+    await device.hydrate();
+    analytics.event('load',{stage:'hydrate',ms:Math.round(performance.now()-start)});
+  }
   const club=createClub({openedAt:early?.openedAt,load:device.load,save:device.save,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
   analytics.setEnabled(report&&club.settings.analytics!==false);
   let sessionStore;
@@ -103,7 +107,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   let appliedScale=club.ledger.scale;
   let raf=0,last=0,off=false,paused=false,revealed=false;
   const suspended=()=>paused||hidden();
-  const observeOffers=analytics.offers(root,suspended,currentScreen);
+  const observeOffers=require('./platform/offer-visibility.js').offers(analytics,root,suspended,currentScreen);
   // TapTap 账号的头像和昵称：已授权的静默取，没授权的等玩家点大厅头像时再问一次；取不到就一直是手型头像。
   const player=createPlayer(window,()=>{if(app)app.refresh();});
   let panelFailed=false;
@@ -268,6 +272,8 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     analytics.checkDay(returning?'resume':'continuous');
     returning=false;
   }
+  // Sample the first 10 s of actual swimming only. Keep long gaps separate from normal pacing.
+  let observed=0,frames=0,worst=0;
   function tick(ms){
     if(off||paused)return;
     const delta=last>0?(ms-last)*.001:0;
@@ -298,10 +304,18 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
       if(resize)resizeCanvas();
     }
     const swimming=game.s.stage==='swim'&&game.s.mode!=='idle'&&!game.s.race?.done&&!app.shadesPool;
+    if(swimming&&delta>0&&observed<10&&report){
+      observed+=delta;frames++;worst=Math.max(worst,delta);
+      if(observed>=10){
+        analytics.event('load',{stage:'swim_frame_mean',ms:Math.round(observed*1000/frames)});
+        analytics.event('load',{stage:'swim_frame_max',ms:Math.round(worst*1000)});
+      }
+    }
     if(!swimming||!delta||delta>=1)budget.clearSamples();
     if(!revealed||budget.draw(ms,app.shadesPool)){
       const drawn=paint();
       if(drawn&&swimming&&budget.sample(ms,resizeCanvas)){
+        analytics.event('load',{stage:'slow_swim',ms:Math.round(performance.now())});
         ui.toast('画面有些卡顿，可在设置里调整画质或帧率',{ic:'settings'});
       }
     }

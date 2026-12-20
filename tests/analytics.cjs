@@ -244,13 +244,13 @@ async function verify(){
   const held=createAnalytics({tap:makeTap(),enabled:true,version:'1.0.0',storage:memStore(),now:()=>clockMs});
   ack();
   logged.length=0;
-  const offers=held.offers({querySelectorAll:()=>[]},()=>suspended,()=>'lobby');
+  const offers=require('../src/platform/offer-visibility.js').offers(held,{querySelectorAll:()=>[]},()=>suspended,()=>'lobby');
   offers.select('tickets');offers.select('tickets');
   suspended=true;offers.select('free_chest');
   offers();suspended=false;offers.select('tickets');offers.dispose();
   assert.deepEqual(logged.map(([n,p])=>[n,p.placement,p.screen]),[['ad_offer','tickets','lobby'],['ad_offer','tickets','lobby']]);
   const rack=[{dataset:{placement:'service_goal',arg:'goal:today:1'}}];
-  const grants=held.offers({querySelectorAll:()=>rack},()=>false,()=>'business');
+  const grants=require('../src/platform/offer-visibility.js').offers(held,{querySelectorAll:()=>rack},()=>false,()=>'business');
   const beforeOffers=logged.length;
   for(const goal of [1,1,3,3]){
     rack[0].dataset.arg='goal:today:'+goal;
@@ -351,6 +351,34 @@ async function verify(){
   assert.equal(dualLogged[0][1].return_day,1);
   assert.equal(dualLogged[0][1].session_index,2,'session_index survives localStorage wipe');
 
+  // A late bridge, explicit session-not-ready and stale callbacks must not double count.
+  {
+    let timer,attempts=0;
+    const win={setTimeout(fn){timer=fn;return fn;},clearTimeout(fn){if(timer===fn)timer=null;}};
+    const acked=[];
+    const bridge=createAnalytics({win,storage:memStore()});
+    bridge.event('board',{board:'weekly',board_online:true,near:false});
+    win.tap={getTapDBDataAnalysisManager:()=>({
+      initialize({success}){attempts++;success();},
+      logEvent({eventName,properties,success,fail}){
+        if(attempts===1&&eventName==='pool_board'){fail({errno:1002});fail({errno:1002});return;}
+        validate(eventName,properties);acked.push(eventName);success();
+      }
+    })};
+    timer();timer();
+    assert.deepEqual(acked,['game_day','pool_board']);
+    assert.equal(bridge.status.failures,2);
+    assert.equal(bridge.status.state,'ready');
+    assert.equal(timer,null);
+    bridge.close();
+    let stale;
+    win.tap.getTapDBDataAnalysisManager=()=>({initialize({success}){stale=success;},logEvent(){assert.fail();}});
+    const waiting=createAnalytics({win,storage:memStore()});
+    timer();waiting.setEnabled(false);stale();
+    assert.equal(timer,null);
+    assert.equal(waiting.status.state,'idle');
+    waiting.close();
+  }
   console.log('Verified TapDB analytics, 64-event FIFO queue, sanitization, Beijing cohort/day markers, active engagement, runtime opt-out and full ad funnel');
 }
 module.exports=verify;

@@ -71,7 +71,7 @@ const fields={
     abandoned_race:'是否中途退出比赛',
     personal_best:'刷新个人成绩',
     has_target:'邀请含有效成绩',
-    online:'榜单接口可用',
+    board_online:'榜单接口可用',
     near:'选择相近名次',
     double:'双倍领取',
     sponsored:'已领取广告加赠',
@@ -88,7 +88,7 @@ const fields={
   string:{
     screen:'当前界面',
     stage:'所处阶段',
-    source:'来源',
+    source:'游戏内来源',
     entry:'进入方式',
     reason:'原因',
     err_msg:'脱敏错误摘要',
@@ -164,7 +164,7 @@ const legacy={
   voyage:['泳伴巡游选择、入水、离馆与永久泳伴','action venue count metres sponsored finished enabled'],
   invited:['打开泳赛邀请','mode has_target'],
   share_panel:['请求打开分享板','mode opened'],
-  board:['打开或切换榜单','board online near'],
+  board:['打开或切换榜单','board board_online near'],
   rival:['选择追赶对象','mode near'],
   goal:['设置奖牌目标','mode medal'],
   checkin:['领取签到奖励','stamp double extra island_unlocked'],
@@ -215,13 +215,13 @@ function validate(name,properties={}){
 }
 function exportCSV(dir){
   fs.mkdirSync(dir,{recursive:true});
-  const typeLabels={string:'文本',number:'数值',boolean:'布尔'};
+  const wireTypes={string:['varchar','string'],number:['double','number'],boolean:['boolean','bool']};
   const csv=(title,rows)=>{
     const lines=rows.map(row=>row.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(','));
     fs.writeFileSync(path.join(dir,'TapDB-'+title+'.csv'),'\ufeff'+lines.join('\r\n')+'\r\n');
   };
-  csv('事件属性',[['属性名','数据类型','含义'],...Array.from(types,([k,t])=>[k,typeLabels[t],fields[t][k]])]);
-  csv('事件关联',[['事件名','显示名','关联属性名'],...Array.from(specs.values(),s=>[s.eventName,s.title,s.keys.join(' ')])]);
+  csv('事件属性',[['column_name','column_desc','column_type','select_type'],...Array.from(types,([k,t])=>[k,fields[t][k],...wireTypes[t]])]);
+  csv('事件关联',[['event_name','event_desc','status','remark','bind_prop_names'],...Array.from(specs.values(),s=>[s.eventName,s.title,'display','',s.keys.join('|')])]);
   console.log(specs.size+' 个事件，'+types.size+' 个共用属性，已导出到 '+dir);
 }
 module.exports={validate,specs,COMMON};
