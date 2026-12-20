@@ -23,6 +23,7 @@
 //   bounds   内容离视口边缘小于 0.5rem，或伸出视口
 //   capsule  任何内容或可点元素进了宿主胶囊的区域（胶囊外扩 0.4rem）
 //   taps     两个可点元素的点击区相交
+//   clipped  不可滚动区域裁掉了按钮
 //   hands    （HUD）单元进了双手 / 拇指区域
 (function(){
 'use strict';
@@ -80,7 +81,7 @@ function audit(opt){
   const layer=host.querySelector('[data-layer="'+layerName+'"]')||host;
   const view=R(0,0,W,H),white=opt.whitelist||[];
   const isWhite=el=>white.some(s=>el.closest&&el.closest(s));
-  const atoms=[],scrims=[],clips=new Map();
+  const atoms=[],scrims=[],clips=new Map(),clipped=[];
 
   function pseudo(el,which,clip,elRect,elCs){
     const cs=getComputedStyle(el,which);
@@ -101,7 +102,11 @@ function audit(opt){
     if(cs.display==='none')return;
     op*=parseFloat(cs.opacity);if(op<.05)return;
     const vis=cs.visibility==='visible',full=fromDom(el.getBoundingClientRect()),r=isect(full,clip);
-    if(el.dataset&&el.dataset.act&&vis&&ok(r))clips.set(el,r);
+    if(el.dataset?.act&&vis&&ok(full)){
+      if(ok(r))clips.set(el,r);
+      const cut=Math.max(r.l-full.l,r.t-full.t,full.r-r.r,full.b-r.b);
+      if(cut>1&&!el.closest('.scroll')&&el.matches('button'))clipped.push({el,cut});
+    }
     if(el.tagName.toLowerCase()==='svg'){if(vis&&ok(r))atoms.push({kind:'icon',el,r,full});return;}
     if(vis){
       const p=paintInfo(cs);
@@ -161,6 +166,7 @@ function audit(opt){
   const issues=[];
   const px=v=>+v.toFixed(1);
   const add=(type,a,b,extra)=>issues.push({type,a:label(a),b:b?label(b):'',...extra});
+  for(const {el,cut} of clipped)if(!isWhite(el))add('clipped',el,null,{px:px(cut)});
 
   for(let i=0;i<U.length;i++)for(let j=i+1;j<U.length;j++){
     const a=U[i],b=U[j];

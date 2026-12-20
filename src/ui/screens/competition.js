@@ -51,7 +51,7 @@ export function renderPodium(d){
     `<span>${icon('buoy')}${esc([d.welcome,d.invitation].filter(Boolean).join(' · '))}${icon('next')}</span>`;
   return el(board({cls:'podium',tools:rewardsKey(d.rewards),title:d.title,body:`
   <div class="finish-sheet">
-    <div class="finish-scene" style="${photo(d.photo)}">
+    <div class="finish-scene${d.escort?' with-rank':''}" style="${photo(d.photo)}">
       ${d.escort?rank:''}
       <span class="finish-medal medal-${d.tier}">${d.medal?icon('medal')+d.medal:esc(d.venue)}${d.target?`<small>${esc(d.target)}</small>`:''}</span>
       <b class="finish-time n">${esc(d.value)}${d.value!=='—'?`<small>${esc(d.unit)}</small>`:''}</b>
