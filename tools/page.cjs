@@ -1,5 +1,5 @@
 'use strict';
-const {sheetData,inflateLicense}=require('./bundle.cjs');
+const {sheetData,packedJSON,inflateLicense}=require('./bundle.cjs');
 const esbuild=require('esbuild');
 const {storageKey,VERSION}=require('../src/meta/profile.js');
 const {VENUES}=require('../src/venues.js');
@@ -107,13 +107,14 @@ function page({title,playtest,version='',assets,css,opening:menu,js,club,world,d
   const fileName=(playtest?'poolside_playtest_v':'poolside_club_v')+VERSION+'.json';
   const setup=[storageKey(playtest),fileName,VERSION,AVATARS.map(a=>a.id),BY_HAND,VENUES.map(v=>assets['tile_'+v.id].url),VENUES.map(v=>v.id),club];
   const bay={venue:VENUES[0].name,photo:assets.card_sunset_0?.url};
-  const start=club?'PoolShell.opening('+JSON.stringify({club,world,defaults,bay,playtest,version})+');':js;
+  const start=club?'PoolShell.opening(PoolPage.decode('+packedJSON({club,world,defaults,bay,playtest,version})+'));':js;
+  const bootstrap=esbuild.transformSync('('+opening+')(...'+JSON.stringify(setup)+');',{target:'es2020',minify:true,charset:'utf8'}).code;
   // One navigation request carries the functioning menus. Nothing in this page depends on Three.
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="data:,"><title>${title}</title>
-<script>(${opening})(...${JSON.stringify(setup)});</script>
+<script>${bootstrap}</script>
 <style>
 html,body,canvas,#launch{display:block;margin:0;width:100%;height:100%;overflow:hidden;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 body{background:#071c23}

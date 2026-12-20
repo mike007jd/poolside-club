@@ -224,5 +224,8 @@ function exportCSV(dir){
   csv('事件关联',[['event_name','event_desc','status','remark','bind_prop_names'],...Array.from(specs.values(),s=>[s.eventName,s.title,'display','',s.keys.join('|')])]);
   console.log(specs.size+' 个事件，'+types.size+' 个共用属性，已导出到 '+dir);
 }
-module.exports={validate,specs,COMMON};
+// 直连只允许已登记事件和结构化字段，排除可能带有 URL 或第三方内容的错误原文。
+const directFields=Object.fromEntries([...specs.values()].map(({eventName,keys})=>
+  [eventName,keys.filter(k=>k!=='err_msg').join(' ')]));
+module.exports={validate,specs,COMMON,directFields};
 if(require.main===module)exportCSV(process.argv[2]||'out/运营');

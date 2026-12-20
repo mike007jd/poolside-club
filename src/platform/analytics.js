@@ -1,7 +1,10 @@
 'use strict';
-// TapTap H5 TapDB analytics. Flat primitives only; no PII or custom network requests.
-// Missing, blocked, PC H5 or failed analytics degrade silently and never hold up gameplay.
+// TapTap H5 TapDB analytics. Prefer the host; never replay an unacknowledged logEvent.
 const {DAY,dayOf}=require('../meta/calendar.js');
+const {loadScript}=require('./scripts.js');
+const {isTapHost}=require('./environment.js');
+const directUrl=typeof __TAPDB_URL__==='undefined'?null:__TAPDB_URL__;
+const directLoader=directUrl?()=>loadScript(directUrl,'PoolTapDB'):null;
 const RETRY_MS=[450,1600,5000];
 const MAX_PENDING=64;
 const ACTIVE_WINDOW_MS=20000;
@@ -58,7 +61,7 @@ function safeStorage(win){
 const wireName=name=>LEGACY.has(name)?'pool_'+name:name;
 const hostCode=res=>Number(res?.errno??0);
 
-function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playtest=false,storage,win,now=Date.now,seedFirstDay=null}={}){
+function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playtest=false,storage,win,now=Date.now,seedFirstDay=null,loadDirect=directLoader}={}){
   const useTapStore=storage===undefined&&tap;
   const st=storage!==undefined?storage:safeStorage(win);
   const clubKey=playtest?'poolside.playtest.v1':'poolside.club.v1';
@@ -90,7 +93,7 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
   }
   if(allow)persist();
 
-  let state='idle',manager=null,launchChecked=false;
+  let state='idle',manager=null,direct=null,launchChecked=false,consentEpoch=0;
   let lastActiveAt=-Infinity,engagedSec=0,nextThreshold=0;
   const pending=[];
   let attempts=0,timer,epoch=0,sequence=0;
@@ -100,12 +103,40 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
     diagnostics.last={stage,errno:hostCode(err)};
     if(diagnostics.failures<=3&&win?.tap)win.console?.warn?.('TapDB',stage,diagnostics.last.errno);
   }
-  // The H5 host can install the bridge after the opening page has painted.
-  // Only replay explicit not-ready failures. A lost callback is not a rejection.
-  function retry(){
+  function ready(){
+    state='ready';
+    if(!allow){pending.length=0;return;}
+    if(!launchChecked){launchChecked=true;checkDay('launch');}
+    while(state==='ready'&&pending.length)send(pending.shift());
+  }
+  function fallback(rejected){
+    if(!allow||playtest||!loadDirect||!win||!isTapHost(win)||state==='closed')return false;
+    if(direct){if(rejected)direct.send(rejected);return true;}
+    if(rejected&&pending.length<MAX_PENDING)pending.push(rejected);
+    if(state==='loading')return true;
+    win.clearTimeout?.(timer);
+    const id=++epoch;
+    state='loading';
+    loadDirect().then(create=>{
+      if(id!==epoch||!allow)return;
+      direct=create({win,version,storage:st,limit:MAX_PENDING,channel,failure});
+      if(direct)ready();
+      else {state='unavailable';pending.length=0;}
+    }).catch(()=>{
+      if(id===epoch){failure('direct_load',{});state='unavailable';pending.length=0;}
+    });
+    return true;
+  }
+  function retry(code){
     if(!allow||state==='closed'||state==='waiting')return;
+    // A missing API can appear after first paint. Probe at 0, 450 and 2050 ms
+    // before switching transport. A present but busy manager gets the full budget.
+    if(code===1003&&attempts>=2&&fallback())return;
     const delay=RETRY_MS[attempts++];
-    if(delay==null||!win?.setTimeout){state='unavailable';pending.length=0;return;}
+    if(delay==null||!win?.setTimeout){
+      if((code===1002||code===1003)&&fallback())return;
+      state='unavailable';pending.length=0;return;
+    }
     state='waiting';
     timer=win.setTimeout(()=>{state='idle';init();},delay);
   }
@@ -129,16 +160,20 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
     return out;
   }
   function send(item){
+    if(direct){direct.send(item);return;}
+    const consent=consentEpoch;
     let settled=false;
     const fail=err=>{
-      if(settled||!allow||state==='closed')return;
+      if(settled||!allow||state==='closed'||consent!==consentEpoch)return;
       settled=true;
       failure(item.eventName,err);
-      if(hostCode(err)===1002&&!item.retried&&pending.length<MAX_PENDING){
+      const code=hostCode(err);
+      if(code===1003||(code===1002&&(item.retried||direct||state==='loading'))){fallback(item);return;}
+      if(code===1002&&pending.length<MAX_PENDING){
         pending.push({...item,retried:true});
         // A rejection may arrive synchronously during a flush or out of order.
         pending.sort((a,b)=>a.sequence-b.sequence);
-        if(state==='ready')retry();
+        if(state==='ready')retry(code);
       }
     };
     const success=res=>{if(hostCode(res)!==0)fail(res);else settled=true;};
@@ -148,7 +183,7 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
   }
   function event(name,properties={}){
     if(!allow||state==='unavailable'||state==='closed'||!name||typeof name!=='string')return;
-    const w=wireName(name),item={eventName:w,properties:cleanProps(properties),sequence:sequence++};
+    const w=wireName(name),item={eventName:w,properties:cleanProps(properties),timestamp:now(),sequence:sequence++};
     if(state==='ready')send(item);
     else if(pending.length<MAX_PENDING)pending.push(item);
     else if(CRITICAL.test(w)){const i=pending.findIndex(x=>!CRITICAL.test(x.eventName));if(i>=0){pending.splice(i,1);pending.push(item);}}
@@ -180,36 +215,34 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
       if(settled||id!==epoch||state!=='starting')return;
       if(hostCode(res)!==0){onFail(res);return;}
       win?.clearTimeout?.(timer);
-      settled=true;state='ready';
-      if(!allow){pending.length=0;return;}
-      if(!launchChecked){launchChecked=true;checkDay('launch');}
-      while(state==='ready'&&pending.length)send(pending.shift());
+      settled=true;ready();
     };
     const onFail=err=>{
       if(settled||id!==epoch||state!=='starting')return;
       settled=true;win?.clearTimeout?.(timer);
       failure('initialize',err);
       if(hostCode(err)===1001){state='unavailable';pending.length=0;}
-      else retry();
+      else retry(hostCode(err));
     };
     try{
       const host=win?.tap||tap;
       if(typeof host?.getTapDBDataAnalysisManager!=='function'){onFail({errno:1003});return;}
       manager=host.getTapDBDataAnalysisManager();
-      if(!manager||typeof manager.initialize!=='function'||typeof manager.logEvent!=='function'){onFail();return;}
+      if(!manager||typeof manager.initialize!=='function'||typeof manager.logEvent!=='function'){onFail({errno:1003});return;}
       const params={channel,success:onSuccess,fail:onFail};
       if(version)params.gameVersion=String(version);
-      timer=win?.setTimeout?.(()=>onFail({errno:1002}),4000);
+      timer=win?.setTimeout?.(()=>onFail({}),4000);
       const ret=manager.initialize(params);
       if(ret&&typeof ret.then==='function')ret.then(onSuccess,onFail);
-    }catch(err){onFail(err);}
+    }catch(err){onFail(err?.errno!=null?err:{errno:1003});}
   }
   function setEnabled(next){
     if(state==='closed')return;
     allow=!!next;
     if(!allow){
+      consentEpoch++;direct?.cancel();
       pending.length=0;
-      if(state==='waiting'){win?.clearTimeout?.(timer);state='idle';}
+      if(state==='waiting'||state==='loading'){epoch++;win?.clearTimeout?.(timer);state='idle';}
       return;
     }
     if(!persistedOnce)persist();
@@ -232,13 +265,13 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
     }
   }
   function close(){
-    win?.clearTimeout?.(timer);state='closed';allow=false;pending.length=0;
+    setEnabled(false);win?.clearTimeout?.(timer);state='closed';
   }
   if(allow)init();
   return {
     init,event,setEnabled,markActive,tick,checkDay,flush(){},close,
     get available(){return allow&&state!=='unavailable'&&state!=='closed';},
-    get status(){return {state,attempts,...diagnostics};},
+    get status(){return {state,attempts,direct:!!direct,...diagnostics};},
     get enabled(){return allow;},
     get engagedSeconds(){return Math.floor(engagedSec);},
     get sessionSeconds(){return Math.max(0,Math.floor((now()-sessionStart)/1000));}

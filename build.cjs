@@ -12,7 +12,7 @@ const {createHash}=require('crypto');
 const {execFileSync}=require('child_process');
 process.chdir(__dirname);
 const pack=require('./tools/pack.cjs');
-const {bundle,threeScript,worldScript,panelScript,uiImages,forbidden,packShaders}=require('./tools/bundle.cjs');
+const {bundle,script,threeScript,worldScript,panelScript,uiImages,forbidden,packShaders}=require('./tools/bundle.cjs');
 const {HANDS}=require('./src/hands.js');
 const {VENUES}=require('./src/venues.js');
 const playtest=process.argv.includes('--playtest'),dev=process.argv.includes('--dev');
@@ -99,7 +99,14 @@ async function main(){
   const worldBody='/*!\n'+fs.readFileSync('libs/LICENSE','utf8')+'*/\n'+packShaders(source);
   const world=hashed(worldBody,'world','js');
   write(world,worldBody,'脚本');
-  const out=await bundle({assets:manifest,config:{world,panels,report:release,version:gameVersion,...tap},playtest,dev});
+  let directUrl;
+  if(release){
+    const fields=JSON.stringify(require('./tools/tap-events.cjs').directFields);
+    const direct=await script("const {directSender}=require('./platform/tapdb-direct.js');module.exports=opts=>directSender({...opts,fields:"+fields+"});",{globalName:'PoolTapDB'});
+    directUrl=hashed(direct.js,'tapdb','js');
+    write(directUrl,direct.js,'脚本');
+  }
+  const out=await bundle({assets:manifest,config:{world,panels,directUrl,report:release,version:gameVersion,...tap},playtest,dev});
   const problems=release?forbidden(out.js):[];
   if(problems.length)throw Error('发行脚本含不该有的内容：\n'+problems.join('\n'));
   // 界面图片：CSS 的 url(img/…) 相对 ui/ui.*.css，JS 里 import 的图片也落在同一位置。
@@ -114,7 +121,7 @@ async function main(){
   write('index.html',html,'index.html');
 
   // 再查一遍写出的全部文本文件。
-  if(release)for(const f of [club,world,panels,'index.html']){
+  if(release)for(const f of [club,world,panels,directUrl,'index.html']){
     const found=forbidden(fs.readFileSync(path.join(ROOT,f),'utf8'));
     if(found.length)throw Error(f+' 含不该有的内容：\n'+found.join('\n'));
   }

@@ -409,6 +409,7 @@ async function verify(){
     assert.equal(timer,null);
     a.close();
   }
+  await require('./tapdb-direct.cjs')();
   console.log('Verified TapDB analytics, 64-event FIFO queue, sanitization, Beijing cohort/day markers, active engagement, runtime opt-out and full ad funnel');
 }
 module.exports=verify;

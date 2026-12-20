@@ -24,9 +24,9 @@ function entry(config,playtest,dev){
   return 'const early=null;'+mock+"require('../tools/debug-handle.cjs')(()=>"+boot+');';
 }
 // 返回 {js, inputs, files}；files 是 JS 里 import 的图片（相对产物根目录的路径与内容）。
-async function script(contents,{minify=true,globalName,dir=src}={}){
+async function script(contents,{minify=true,globalName,dir=src,define}={}){
   dir=fs.realpathSync(dir);
-  const out=await esbuild.build({...common,stdin:{contents,resolveDir:dir,sourcefile:'boot.js',loader:'js'},
+  const out=await esbuild.build({...common,define,stdin:{contents,resolveDir:dir,sourcefile:'boot.js',loader:'js'},
     format:'iife',globalName,target:'es2020',minify,metafile:true,
     outdir:'/dist',outbase:dir,entryNames:'game',assetNames:'[dir]/[name]',loader:{...imageLoaders,'.wasm':'binary'}});
   const js=out.outputFiles.find(f=>f.path==='/dist/game.js');
@@ -117,8 +117,9 @@ async function worldScript({minify=true}={}){
     ...require('./world.js'),...require('./unpack.js'),...require('./ktx2.js'),...require('./platform/poster.js')};`,{globalName:'PoolWorld',minify});
 }
 async function bundle({config={},assets={},playtest=false,dev=false,minify=true}={}){
-  const [game,shell,css]=await Promise.all([script(entry(config,playtest,dev),{minify,globalName:dev?undefined:'PoolClub'}),
-    script("module.exports=require('./platform/opening.js');",{globalName:'PoolShell',minify}),styles({minify})]);
+  const define={__TAPDB_URL__:JSON.stringify(config.directUrl||null)};
+  const [game,shell,css]=await Promise.all([script(entry(config,playtest,dev),{define,minify,globalName:dev?undefined:'PoolClub'}),
+    script("module.exports=require('./platform/opening.js');",{define,globalName:'PoolShell',minify}),styles({minify})]);
   // Generate first-visit options with the same wardrobe rules as the live menu.
   const club=require('../src/meta/index.js').createClub();
   const defaults=Object.fromEntries(club.hands().map(({id})=>[id,require('../src/app/model.js').swimmer(club,{first:true,selected:id})]));
@@ -157,4 +158,4 @@ function forbidden(code){
   for(const m of fixtureMarks())if(code.includes(m))found.push('界面假数据 fixtures.js：'+m);
   return found;
 }
-module.exports={bundle,three,threeScript,worldScript,panelScript,script,styles,sheetData,packShaders,uiImages,entry,forbidden,inflateLicense,PLAYTEST_MARKS,DEV_MARKS};
+module.exports={bundle,three,threeScript,worldScript,panelScript,script,styles,sheetData,packedJSON,packShaders,uiImages,entry,forbidden,inflateLicense,PLAYTEST_MARKS,DEV_MARKS};
