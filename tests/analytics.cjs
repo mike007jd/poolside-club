@@ -379,6 +379,36 @@ async function verify(){
     assert.equal(waiting.status.state,'idle');
     waiting.close();
   }
+  // Some bridges serialize error codes as strings. A rejected queue head must
+  // stay ahead of later events when the host session becomes ready again.
+  {
+    let start,timer,rejected=false;
+    const sent=[];
+    const win={setTimeout(fn){return timer=fn;},clearTimeout(fn){if(timer===fn)timer=null;}};
+    const tap={getTapDBDataAnalysisManager:()=>({
+      initialize({success}){start=()=>success({errno:'0'});},
+      logEvent({eventName,properties,success,fail}){
+        if(!rejected&&eventName==='pool_load'){
+          rejected=true;fail({errno:'1002'});
+          return Promise.resolve({errno:'0'});
+        }
+        validate(eventName,properties);
+        sent.push(properties.stage||eventName);
+        success({errno:'0'});
+        return Promise.reject({errno:1002});
+      }
+    })};
+    const a=createAnalytics({tap,win,storage:memStore()});
+    for(const stage of ['hydrate','firstInput'])a.event('load',{stage,ms:100});
+    start();
+    assert.deepEqual(sent,['game_day']);
+    assert.equal(a.status.state,'waiting');
+    timer();start();await next();
+    assert.deepEqual(sent,['game_day','hydrate','firstInput']);
+    assert.equal(a.status.failures,1);
+    assert.equal(timer,null);
+    a.close();
+  }
   console.log('Verified TapDB analytics, 64-event FIFO queue, sanitization, Beijing cohort/day markers, active engagement, runtime opt-out and full ad funnel');
 }
 module.exports=verify;

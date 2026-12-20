@@ -56,6 +56,7 @@ function safeStorage(win){
   try{return win?.localStorage||null;}catch(_){return null;}
 }
 const wireName=name=>LEGACY.has(name)?'pool_'+name:name;
+const hostCode=res=>Number(res?.errno??0);
 
 function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playtest=false,storage,win,now=Date.now,seedFirstDay=null}={}){
   const useTapStore=storage===undefined&&tap;
@@ -92,11 +93,11 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
   let state='idle',manager=null,launchChecked=false;
   let lastActiveAt=-Infinity,engagedSec=0,nextThreshold=0;
   const pending=[];
-  let attempts=0,timer,epoch=0;
+  let attempts=0,timer,epoch=0,sequence=0;
   const diagnostics={failures:0,last:null};
   function failure(stage,err){
     diagnostics.failures++;
-    diagnostics.last={stage,errno:Number(err?.errno)||0};
+    diagnostics.last={stage,errno:hostCode(err)};
     if(diagnostics.failures<=3&&win?.tap)win.console?.warn?.('TapDB',stage,diagnostics.last.errno);
   }
   // The H5 host can install the bridge after the opening page has painted.
@@ -133,19 +134,21 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
       if(settled||!allow||state==='closed')return;
       settled=true;
       failure(item.eventName,err);
-      if(err?.errno===1002&&!item.retried&&pending.length<MAX_PENDING){
+      if(hostCode(err)===1002&&!item.retried&&pending.length<MAX_PENDING){
         pending.push({...item,retried:true});
+        // A rejection may arrive synchronously during a flush or out of order.
+        pending.sort((a,b)=>a.sequence-b.sequence);
         if(state==='ready')retry();
       }
     };
-    const success=res=>{if(res?.errno)fail(res);else settled=true;};
+    const success=res=>{if(hostCode(res)!==0)fail(res);else settled=true;};
     try{
       manager.logEvent({eventName:item.eventName,properties:item.properties,success,fail})?.then?.(success,fail);
     }catch(err){fail(err);}
   }
   function event(name,properties={}){
     if(!allow||state==='unavailable'||state==='closed'||!name||typeof name!=='string')return;
-    const w=wireName(name),item={eventName:w,properties:cleanProps(properties)};
+    const w=wireName(name),item={eventName:w,properties:cleanProps(properties),sequence:sequence++};
     if(state==='ready')send(item);
     else if(pending.length<MAX_PENDING)pending.push(item);
     else if(CRITICAL.test(w)){const i=pending.findIndex(x=>!CRITICAL.test(x.eventName));if(i>=0){pending.splice(i,1);pending.push(item);}}
@@ -175,7 +178,7 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
     let settled=false;
     const onSuccess=res=>{
       if(settled||id!==epoch||state!=='starting')return;
-      if(res?.errno){onFail(res);return;}
+      if(hostCode(res)!==0){onFail(res);return;}
       win?.clearTimeout?.(timer);
       settled=true;state='ready';
       if(!allow){pending.length=0;return;}
@@ -186,7 +189,7 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
       if(settled||id!==epoch||state!=='starting')return;
       settled=true;win?.clearTimeout?.(timer);
       failure('initialize',err);
-      if(err?.errno===1001){state='unavailable';pending.length=0;}
+      if(hostCode(err)===1001){state='unavailable';pending.length=0;}
       else retry();
     };
     try{
