@@ -56,9 +56,10 @@ function onBlock(s,dt,emit,track){
     s.z=d.z-s.advance-((d.z-end)-.82*s.advance/wall)*gate(hit,hit+1.14,t);
     const lift=gate(.32,1.14,water);
     s.y=t<hit?h+v*t-4.905*t*t:-Math.min(.84,.44+d.angle)*(1-Math.exp(-water*10))*(1-lift)+.186*lift;
-    s.pitch=d.pitch*(1-gate(0,.21,t))+gate(0,.21,t)*(calm?.45:1)*(-.43+.34*gate(0,.26,t)-d.angle*gate(.28,hit,t)+(.19+d.angle)*gate(hit,hit+.43,t)-.15*lift);
+    const rotate=gate(0,.21,t);
+    s.pitch=d.pitch*(1-rotate)+rotate*(calm?.45:1)*(-.43+.34*gate(0,.26,t)-d.angle*gate(.28,hit,t)+(.19+d.angle)*gate(hit,hit+.43,t)-.15*lift);
     d.reach=(d.extension+(1-d.extension)*gate(0,.13,t))*(1-gate(.65,1.14,water));
-    if(!s.wet&&water>0){
+    if(!s.wet&&water>0&&s.emerged<d.start){
       s.wet=true;s.sunk=s.time;emit('dip',.98);emit('surge',.78);
       for(const side of [-1,1])s.water.impulse(side*.18,s.z,.42,.04,.86,side*.42,-1);
     }
@@ -80,6 +81,9 @@ function grip(s,a){
   }
   return .86+.33*q;
 }
+// Keep the cap, bow wave and kicking wake on the same path, including on resume.
+const pupilX=s=>1.15+.045*Math.sin(s.time*1.4);
+const pupilZ=s=>10-s.drill.partner*.87;
 function escort(s,dt){
   const d=s.drill;
   if(s.started<0&&s.distance<25)return;
@@ -92,7 +96,7 @@ function escort(s,dt){
   d.beat+=dt*(2.7+speed*6.2);
   if(Math.floor(prev/Math.PI)!==Math.floor(d.beat/Math.PI)){
     const side=Math.sin(d.beat)>0?1:-1;
-    s.water.impulse(1.13+.1*side,10-d.partner*.87+1.04,.135,.014,.45,.14*side,1);
+    s.water.impulse(pupilX(s)+.1*side,pupilZ(s)+1.04,.135,.014,.45,.14*side,1);
   }
   if(s.distance>=25&&d.partner>=25)d.done??=s.time;
 }
@@ -115,4 +119,4 @@ function hint(s){
   if(s.time-d.lastGrip<.65)return '抱水扎实';
   return d.pulls<4?'交替向内下划，感受水的推力':'';
 }
-module.exports={input,onBlock,grip,escort,hint};
+module.exports={input,onBlock,grip,escort,hint,pupilX,pupilZ};

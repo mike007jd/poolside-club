@@ -98,7 +98,7 @@ export function renderLobby(d){
   ${d.banner?`<button class="tap lob-banner" data-act="banner" data-arg="${esc(d.banner.mail)}" aria-label="${esc(d.banner.text)}">${icon('letter')}${badge(true)}</button>`:''}
   ${d.feature?`<button class="tap lob-calendar" data-act="calendar">${icon('calendar')}赛程${icon('next')}</button>`:''}
 </div>
-<div class="lob-highlights">${d.escort?'<button class="tap stroke-choice" data-act="training" data-arg="escort">陪小满游 25 米</button>':''}${giftSlots(d.rewards)}${feature(d.feature)}</div>
+<div class="lob-highlights">${giftSlots(d.rewards)}${d.escort?`<button class="tap gift-slot escort" data-act="training" data-arg="escort" aria-label="陪小满游 25 米">${faceArt('beam')}陪小满</button>`:''}${feature(d.feature)}</div>
 <div class="lob-bottom">
   <div class="lob-options"><div class="vsel">
     <div class="vsel-head"><b class="vsel-name">${esc(v.name)}</b>

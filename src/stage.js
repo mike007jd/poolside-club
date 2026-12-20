@@ -23,11 +23,14 @@ function createStage(sound,club){
     if(active&&!club.preview){
       const v=club.session(),m=v.meters;
       s.race=club.race;
-      s.drill=newDrill(v.drill,m);
+      s.drill=newDrill(v.drill,m,v.progress);
       s.distance=m;s.lengths=Math.floor(m/venue.length);s.advance=m-s.lengths*venue.length;
       s.heading=venue.loop||s.lengths%2===0?1:-1;
       s.body=s.heading<0?Math.PI:0;s.yaw=s.body;
       s.z=venue.loop?-m:s.heading*(venue.length/2-.82)*(1-2*s.advance/venue.length);
+      if(v.drill==='escort'&&m>=venue.length){
+        s.heading=1;s.body=s.yaw=0;s.advance=venue.length;s.z=.643-venue.length/2;
+      }
       s.pace.top=v.speed;
       if(v.discovered)s.sceneLength=s.glintLength=s.lengths;
       if(s.reef){s.seen=v.seen.slice();s.dove=!!v.discovered;}

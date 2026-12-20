@@ -44,12 +44,13 @@ const lobbyBase=()=>UI.renderLobby(lobbyData());
 
 // 每个界面：name 显示名；states 变体；view() 返回各层节点 {base, panel, pop}
 const SCREENS={
-  lobby:{name:'主界面',states:['','asis','trial','free','locked','noticket','vip','wait','launch','two','mail','none','noads','noads-noticket','launch-locked'],view(st){
+  lobby:{name:'主界面',states:['','escort','asis','trial','free','locked','noticket','vip','wait','launch','two','mail','none','noads','noads-noticket','launch-locked'],view(st){
     if(/^launch/.test(st))launch();
     if(/^noads/.test(st)){launch();noAds();}
     const d=lobbyData(),v=d.venues.find(x=>x.id===S.venue)||d.venues[0];   // 改的是大厅自己那份场馆数据
     if(st!=='asis'){v.state=st==='trial'?'trial':/locked/.test(st)?'locked':'open';if(v.state!=='open'&&!v.unlock)v.unlock='泳社 14 级解锁';if(v.state==='open'&&!v.best&&st==='')v.best=860;}
     if(/noticket/.test(st))d.wallet.tickets=0;
+    if(st==='escort'){d.escort=true;v.best=50;}
     if(st==='two'){d.rewards.slots=d.rewards.slots.slice(0,2);d.rewards.count=2;}
     if(st==='none')d.rewards={slots:[],goal:{left:287,coins:200}};
     if(st==='mail'){
@@ -105,10 +106,14 @@ const SCREENS={
     if(st==='cleared'){d.rows=d.rows.filter(r=>!r.take);d.count=0;d.receipt='+120 金币 · +20 经验';}
     return {panel:UI.renderRewards(d)};
   }},
-  result:{name:'离馆结算',states:['','plain','levelup','noads','wish','wish-ready','first','today'],view(st){
+  result:{name:'离馆结算',states:['','escort','escorted','practice','plain','levelup','noads','wish','wish-ready','first','today'],view(st){
     if(st==='noads')noAds();
     const d=F.result,v=venueOf(S.venue);d.venue={id:v.id,name:v.name,thumb:v.thumb};
-    d.rewards={count:12,goal:{left:257,coins:200}};d.wallDuos=12;
+    if(['escort','escorted','practice'].includes(st))d.letter=null;
+    if(st==='escort')d.escort=true;
+    if(st==='escorted')Object.assign(d,{escorted:{coins:35,together:23},distance:25,xp:25,laps:1,coins:2,island:'first',records:{}});
+    if(st==='practice')d.practice={flips:12,pulls:120,grips:115};
+    d.rewards={count:12,goal:{left:257,coins:200}};d.wallDuos=st==='escorted'?0:12;
     if(['first','today'].includes(st))d.island=st;
     if(st.startsWith('wish'))d.wish={...F.wish,need:st==='wish'?F.wish.need:0};
     if(st==='plain'){d.records={distance:false,topSpeed:false};d.distance=310;d.laps=12;d.coins=62;d.xp=40;d.level.xp=380;}
@@ -199,7 +204,9 @@ const SCREENS={
     if(st==='paid'){d.canDouble=false;d.totals={coin:12500,ticket:8,level:15,remain:1200};}
     return {base:lobbyBase(),pop:UI.renderReward(d)};
   }},
-  confirm:{name:'确认框',states:['','buy','nail','danger','cover','funded'],view(st){
+  confirm:{name:'确认框',states:['','escort','dive','buy','nail','danger','cover','funded'],view(st){
+    if(st==='escort')return {pop:UI.renderConfirm({title:'小满 · 第一次游到对岸',face:'beam',text:'我刚学会用浮板打腿。你能陪我游完这 25 米吗？游快了，记得等我一下。',ok:'免券陪游',cancel:'稍后再来',act:'begin'})};
+    if(st==='dive')return {pop:UI.renderConfirm({title:'落日湾 · 跳台训练',text:'按住蓄力，听到提示音松开起跳。入水后交替向内下划，接近池壁时快划翻转。使用 1 张泳券，不计竞速成绩。',ok:'上跳台',cancel:'返回',act:'begin'})};
     if(st==='cover')return {panel:UI.renderWardrobe(F.gapShop),pop:UI.renderConfirm(F.gapPrompt)};
     if(st==='funded')return {pop:UI.renderConfirm({...F.confirmBuy,receipt:'到账 +76 金币',text:'开业礼第 3 天也可领取',gear:F.gapPrompt.gear,cost:{kind:'coin',amount:F.gapPrompt.price}})};
     if(st==='buy'||st==='nail'){
@@ -231,7 +238,8 @@ const SCREENS={
     if(st==='ranked')d.rank={state:'online',place:'1000+'};
     return {panel:UI.renderEvents(d)};
   }},
-  podium:{name:'完赛',states:['','noads','wish','wish-ready','wish-guest','first','tomorrow','today'],view(st){
+  podium:{name:'完赛',states:['','escort','noads','wish','wish-ready','wish-guest','first','tomorrow','today'],view(st){
+    if(st==='escort')Object.assign(F.podium,{escort:true,sponsor:90,seasonDue:60});
     F.podium.island=['first','today','tomorrow'].includes(st)?st:'';
     if(st==='noads')F.podium.sponsor=0;
     if(st.startsWith('wish'))F.podium.wish={...F.wish,need:st==='wish'?F.wish.need:0};
@@ -253,7 +261,7 @@ const SCREENS={
   }},
   letters:{name:'泳友来信',states:['','tomorrow','gift','read'],view(st){return {panel:UI.renderLetters(F.letters[this.states.indexOf(st)])};}},
   postcards:{name:'水景册',states:[''],view(){return {panel:UI.renderPostcards(F.postcards)};}},
-  drink:{name:'咖啡吧',states:['','served'],view(st){return {panel:UI.renderBar(st==='served'?F.served:F.drink)};}},
+  drink:{name:'咖啡吧',states:['','served','opening'],view(st){return {panel:UI.renderBar(st==='opening'?{...F.served,next:'查看开张方案'}:st==='served'?F.served:F.drink)};}},
   camera:{name:'取景',states:[''],view(){return {panel:UI.renderCamera({zoom:1,hands:true})};}},
   fitting:{name:'上手预览',states:['','bought','wish','cover'],view(st){
     if(st==='cover')return {panel:UI.renderFitting({item:F.gapShop.items.find(g=>g.id===F.gapShop.selected),coins:F.gapShop.wallet.coins,many:true,zoom:1})};

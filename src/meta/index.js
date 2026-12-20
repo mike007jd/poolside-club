@@ -43,6 +43,11 @@ function normalize(raw,defaultScale=100){
     task:typeof v.task==='string'&&v.task.length<=32?v.task:'',
     letter:Mail.LETTERS.some(x=>x.face===v.letter&&x.venue===o.active)?v.letter:'',
     breast:typeof v.breast==='boolean'?v.breast:!!set.breast};
+  if(visit.drill){
+    const p=obj(v.progress);
+    visit.progress=visit.drill==='escort'?{partner:Math.min(25,num(p.partner)),together:Math.min(25,num(p.together))}:
+      {pulls:int(p.pulls),grips:Math.min(int(p.grips),int(p.pulls)),flips:int(p.flips)};
+  }
   const day=Number.isSafeInteger(o.day)&&Math.abs(o.day)<1e8?o.day:null;
   return {
     lesson:LESSONS.includes(o.lesson)?o.lesson:o.hand?'done':'tap',
@@ -224,7 +229,7 @@ function createClub(host={},preview=false){
 
   // Entry and exit.
   function canEscort(){
-    return !preview&&!d.active&&d.day===d.house.firstDay&&house.info(d.day).guests.some(g=>g.face==='beam'&&g.ready);
+    return !preview&&!d.active&&d.day===d.house.firstDay&&house.visitors(d.day).some(g=>g.face==='beam'&&g.ready);
   }
   function entryState(id,event='',letter='',drill=''){
     const v=findVenue(id);
@@ -256,6 +261,7 @@ function createClub(host={},preview=false){
     const task=focus?.venue===id&&!letter&&!event?focus.id:'';
     const breast=event||drill?false:task?(focus.breast??d.settings.breast):skill==='glides'||(skill!=='chain'&&skill!=='swift0'&&skill!=='sightings'&&d.settings.breast);
     d.visit={paid,event,drill,duos:0,linked:0,wallDuos:0,found:0,letter,task,breast,day:d.day,seen:[],discovered:false,started:false,coins:0,findCoins:0,boostCoins:0,xp:0};
+    if(drill)d.visit.progress={};
     stats.resetSession();save();return true;
   }
   const boostLeft=()=>Math.max(0,Math.ceil(d.boostTo-stats.get('all','meters')-1e-7));
@@ -345,6 +351,12 @@ function createClub(host={},preview=false){
       up=xp&&gainXp(xp);
     }
     if(sample){
+      // Save only progress, never touch IDs, pending gestures or transient animation state.
+      const drill=data.drill,p=d.visit.progress;
+      if(p&&drill?.kind===d.visit.drill){
+        if(drill.kind==='escort'){p.together=drill.together;p.partner=drill.partner;}
+        else{p.pulls=drill.pulls;p.grips=drill.grips;p.flips=drill.flips;}
+      }
       stats.apply('time',data,ctx);
       if(data.mps!=null)stats.apply('speed',data,ctx);
     }else if(!distance)stats.apply(type,data,ctx);

@@ -1,4 +1,5 @@
 'use strict';
+const {pupilX,pupilZ}=require('./training.js');
 const {probe,pose}=require('./stroke.js');
 const {kick,toPool}=require('./turn.js');
 // A damped height field travels with the swimmer in integer texel increments.
@@ -118,11 +119,11 @@ function makeWater(bytes=typeof window==='undefined'?null:require('../libs/rippl
       if(phase>.84&&phase<.975&&drive>.2)spray(t,hand,.815,4,true,.17*sg,-.76*s.heading);
     }
     if(s.drill?.kind==='escort'){
-      const d=s.drill,z=10-d.partner*.87;
-      impulse(1.15,z-.52,.19,.0018,.047,0,-1);
+      const d=s.drill,x=pupilX(s),z=pupilZ(s);
+      impulse(x,z-.52,.19,.0018,.047,0,-1);
       if(d.beat>0&&Math.abs(Math.sin(d.beat))>.94){
         const side=Math.sign(Math.sin(d.beat));
-        spray(t,{x:1.15-.07*side,y:-.015,z:z+1.15},.45,2,false,side*.3,.76);
+        spray(t,{x:x-.07*side,y:-.015,z:z+1.15},.45,2,false,side*.3,.76);
       }
     }
     if(s.drill?.air&&!s.wet)return;

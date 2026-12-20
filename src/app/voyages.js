@@ -20,7 +20,7 @@ function expeditions({club,scenic,open,close,desk,ad,join,say,record,buzz}){
     const arg={venue:r.id,day:v.day};
     const sail=pass=>{
       if(!pass)return say('还未获得本次巡游资格','warn');
-      join(r.id,'','',null,'',()=>record('voyage',{action:'sail',venue:r.id,sponsored,count:v.stamps}));
+      join(r.id,{onAdmit:()=>record('voyage',{action:'sail',venue:r.id,sponsored,count:v.stamps})});
     };
     if(sponsored)ad('voyage',arg,sail);
     else sail(r.held?arg:club.embark(arg));

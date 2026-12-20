@@ -14,11 +14,15 @@ export function renderResult(d){
     d.duos?stat(d.duos,' 次','双臂合划'):d.chain?stat(num(d.chain),' 划','最长连划'):'';
   const goal=next?`<span class="res-next">再游 ${num(next.left)} 米<b>${icon('coin')}+${next.coins}</b></span>`:'';
 
-  const above=d.escorted?'<button class="tap photo-goto" data-act="club">小满 · 明日来信 ›</button>':d.escort?'<button class="tap photo-goto" data-act="training" data-arg="escort">陪小满游 25 米 ›</button>':trip?`<button class="tap photo-goto desk-link" data-act="voyages">${trip.unlocked?'流金锦鲤已解锁':trip.done?'巡游印记 '+trip.stamps+' / 3':'继续巡游'} ›<small>${trip.unlocked?'去选泳伴':trip.done?esc(trip.name):'下趟游满 '+trip.meters+' m，仍免券'}</small></button>`:
+  const invitation=d.escorted?'<button class="tap photo-goto" data-act="mail" data-arg="beam">小满 · 明日来信 ›</button>':d.escort?'<button class="tap photo-goto" data-act="training" data-arg="escort">陪小满游 25 米 ›</button>':'';
+  const above=trip?`<button class="tap photo-goto desk-link" data-act="voyages">${trip.unlocked?'流金锦鲤已解锁':trip.done?'巡游印记 '+trip.stamps+' / 3':'继续巡游'} ›<small>${trip.unlocked?'去选泳伴':trip.done?esc(trip.name):'下趟游满 '+trip.meters+' m，仍免券'}</small></button>`:
     d.letter?`<button class="tap photo-goto" data-act="mail" data-arg="${esc(d.letter)}">${d.delivered?'读回信':'查看邀约'} ›</button>`:
     d.venue.id==='reef'?'<button class="tap photo-goto" data-act="nature">观海手记 ›</button>':
-    d.desk?`<button class="tap photo-goto desk-link" data-act="business">${esc(d.desk.title)} ›<small>${esc(d.desk.note)}</small></button>`:
-    d.ready?'<button class="tap photo-goto" data-act="club">去泳社领取 ›</button>':'';
+    invitation||(d.desk?`<button class="tap photo-goto desk-link" data-act="business">${esc(d.desk.title)} ›<small>${esc(d.desk.note)}</small></button>`:
+    d.ready?'<button class="tap photo-goto" data-act="club">去泳社领取 ›</button>':'');
+  const actions=[btn('回到泳馆',{kind:d.sponsor||d.escorted?'plain':'main',act:'claim-result',size:'lg',wide:!d.sponsor&&!d.escorted})];
+  if(d.escorted)actions.push(btn('给小满调一杯',{act:'lemonade',size:'lg',wide:true}));
+  else if(d.sponsor)actions.push(btn('视频再领',{ad:'swim_sponsor',act:'swim-sponsor',size:'lg',wide:true,sub:icon('coin')+'+'+num(d.sponsor)}));
   return runCounts(el(board({
     cls:'result',tools:rewardsKey(d.rewards),title:d.escorted?'小满 · 并肩游了 '+d.escorted.together+' 米':d.practice?'跳台训练 · 手动翻转 '+d.practice.flips+' 次':d.glides>0?'蛙泳 · 完美蹬腿 '+num(d.glides)+' 次':d.breast||d.glides===0?'蛙泳结算':'离馆结算',close:'',
     body:`<div class="res-photo" style="background-image:url('${esc(d.venue.thumb)}')"><button class="tap res-log" data-act="logbook"><b>${esc(d.venue.name)}</b>
@@ -27,11 +31,11 @@ export function renderResult(d){
   <div class="res-hero">${count(d.distance,{cls:'res-dist',dur:900})}<span class="res-unit">m</span>${rec.distance?'<i class="res-new">新纪录</i>':''}${goal}</div>
   <div class="res-stats">${stat(num(d.laps),'',d.venue.loop?'圈数':'趟数')}${stat(d.topSpeed.toFixed(1),'m/s','最高速度',rec.topSpeed)}${stat(clock(d.seconds),'','时长')}${combo}</div>
   <div class="res-gain">
-    <div class="res-coin">${icon('coin')}<div>${count(d.coins,{prefix:'+',delay:350,dur:900})}${d.boostCoins?`<small>含加倍 +${num(d.boostCoins)}</small>`:''}</div></div>
+    <div class="res-coin">${icon('coin')}<div>${count(d.coins+(d.escorted?.coins||0),{prefix:'+',delay:350,dur:900})}${d.escorted?`<small>含接待 +${num(d.escorted.coins)}</small>`:d.boostCoins?`<small>含加倍 +${num(d.boostCoins)}</small>`:''}</div></div>
     <div class="res-xp">${icon('xp')}<b class="n">+${num(d.xp)}</b>
       <span class="res-lv"><b class="n">Lv.${L.from<L.level?L.from+' → ':''}${L.level}</b><span class="bar"><i class="bar-fill" style="width:${pct(L.xp,L.xpNext)};--from:${pct(L.start,L.xpNext)}"></i></span></span></div>
   </div>
-  <div class="res-acts">${d.escorted?btn('回到泳馆',{kind:'plain',act:'claim-result'})+btn('给小满调一杯',{act:'lemonade',wide:true,sub:'接待 +'+d.escorted.coins+' 金币'}):`${btn('回到泳馆',{kind:d.sponsor?'plain':'main',act:'claim-result',size:'lg',wide:!d.sponsor})}${d.sponsor?btn('视频再领',{ad:'swim_sponsor',act:'swim-sponsor',size:'lg',wide:true,sub:icon('coin')+'+'+num(d.sponsor)}):''}`}</div>
+  <div class="res-acts">${actions.join('')}</div>
 </div>`
   })));
 }

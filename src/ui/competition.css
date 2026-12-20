@@ -40,6 +40,7 @@
 .evt-week>span:last-child{margin-left:auto}
 .finish-sheet{grid-template-columns:1.1fr 1fr;gap:1.5rem 2rem;max-width:68rem}
 .finish-scene{padding:2.2rem;gap:1.2rem}
+.finish-scene>.btn{margin-bottom:auto;background:var(--plate2)}
 .finish-medal,.finish-gain{display:flex;align-items:center;gap:.6rem}
 .finish-medal{font-size:2rem;font-weight:800}
 .finish-medal small{margin-left:.6rem;font-size:1.3rem;font-size:max(1.3rem,12px);color:var(--txs);white-space:nowrap}

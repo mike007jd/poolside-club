@@ -15,13 +15,13 @@ if(!/^https?:/.test(url)){console.error('用法：node tools/ui-preview-audit.cj
 const shots=flag('--shots'),jsonOut=flag('--json'),only=flag('--only'),list=args.includes('--list');
 
 // 后两个是附加的最紧情形：16:9 再扣两侧刘海；小屏带刘海和底部横条（iPhone 横屏）
-const VIEWS=[{w:1280,h:576},{w:640,h:320},{w:844,h:390,inset:47,bottom:21},{w:1280,h:720},{w:760,h:360},{w:1280,h:720,inset:44},{w:760,h:360,inset:44,bottom:21}];
+const VIEWS=[{w:568,h:320},{w:667,h:375},{w:932,h:430,inset:59,bottom:21},{w:1024,h:768,bottom:20},{w:1366,h:1024},{w:1920,h:1080},{w:1280,h:576},{w:640,h:320},{w:844,h:390,inset:47,bottom:21},{w:1280,h:720},{w:760,h:360},{w:1280,h:720,inset:44},{w:760,h:360,inset:44,bottom:21}];
 // 全部界面的全部状态。noads = 广告不可用；launch = 真实首发状态（没有昵称、编号和外部链接）
 const CASES={
-  lobby:['','trial','free','locked','noticket','vip','wait','launch','two','mail','none','noads','noads-noticket','launch-locked',['launch-locked','reef'],['trial','reef'],['noads','reef']],
+  lobby:['escort','','trial','free','locked','noticket','vip','wait','launch','two','mail','none','noads','noads-noticket','launch-locked',['launch-locked','reef'],['trial','reef'],['noads','reef']],
   hud:['','feedback','find','mile','intro','hint','glide','boost','sprint','winded','fx-sprint','fx-winded','fx-rushed','fx-long','bare','live'],
   rewards:['','cleared'],
-  result:['','plain','levelup','noads','wish','wish-ready','first','today'],
+  result:['escort','escorted','practice','','plain','levelup','noads','wish','wish-ready','first','today'],
   shop:['','legend','afford','source','owned','stamp','nail','nail-owned','nail-worn','nail-bare','nail-none','watch','trying','noads','poor','wish','cover'],
   locker:['','nail','nail-bare'],
   achievements:['','secret','mid','skill','club','quiet'],
@@ -33,15 +33,15 @@ const CASES={
   pause:['','trial','notask','reef','pc'],
   settings:['','launch','mute','novibrate'],
   reward:['','single','paid','chest','gear','nail','levelup','unlock','vip','noads'],
-  confirm:['','buy','nail','danger','cover','funded'],
+  confirm:['escort','dive','','buy','nail','danger','cover','funded'],
   topup:['','ticket','empty','refill'],
   busy:[''],
   rank:['','sprint','local','near','wide','week','turnover','praise'],
   business:['','gifts','wish','return','noads','noads-gifts','noads-wish','cover'],voyages:['','noads','start','gold'],
   calendar:['','spring','won','gift'],
-  events:['','sprint','lake','pacer','ranked'],podium:['','noads','wish','wish-ready','wish-guest','first','tomorrow','today'],report:['','log','nature'],
+  events:['','sprint','lake','pacer','ranked'],podium:['escort','','noads','wish','wish-ready','wish-guest','first','tomorrow','today'],report:['','log','nature'],
   nature:['','trial','part','full','active'],
-  club:['','build','album','fund'],letters:['','tomorrow','gift','read'],postcards:[''],drink:['','served'],camera:[''],fitting:['','bought','wish','cover'],
+  club:['','build','album','fund'],letters:['','tomorrow','gift','read'],postcards:[''],drink:['opening','','served'],camera:[''],fitting:['','bought','wish','cover'],
   portrait:[''],
   loading:['','progress','fail','fail-only'],
   toasts:['','panel','pop','reward']

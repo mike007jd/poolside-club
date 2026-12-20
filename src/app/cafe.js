@@ -83,6 +83,14 @@ function createBar({s,club,open,close,top,ad,buzz,record,say,sound,refresh,paint
       });
     }
   };
-  return {actions,frame,cancel,serve,screen:p=>['renderBar',{order:p.order,opening:p.opening,miss:p.miss,missKey:p.missKey||0}]};
+  function openingUpgrade(){
+    const cafe=club.clubhouse().facilities.find(f=>f.id==='cafe');
+    return !cafe.level&&cafe.cost&&club.coins>=cafe.cost?cafe:null;
+  }
+  function screen(p){
+    const next=p.opening&&p.order.receipt?(openingUpgrade()?'查看开张方案':'和小满道别'):'';
+    return ['renderBar',{order:p.order,next,miss:p.miss,missKey:p.missKey||0}];
+  }
+  return {actions,frame,cancel,serve,screen,openingUpgrade};
 }
 module.exports={createBar};

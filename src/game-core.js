@@ -332,6 +332,7 @@ function createMotion(sound,s){
     }
     if(escort&&s.lengths){
       s.speed=0;training.escort(s,dt);
+      if(s.drill.done==null)track('sample',{meters:0,dt,moving:false,mps:0,drill:s.drill});
       s.yaw=approach(s.yaw,.55,3,dt);
       s.y=approach(s.y,.15,4,dt);
       s.water.tick(s,dt);return;
@@ -440,7 +441,7 @@ function createMotion(sound,s){
     race.tick(s,oldDistance,dt);
     if(!s.scull&&t-previous>1.6)s.chain=0;
     const moving=s.speed>.23||s.mode==='turn';
-    if(s.started>=0)track('sample',{meters:s.distance-oldDistance,dt,moving,mps:s.mode==='swim'?s.speed:null});
+    if(s.started>=0)track('sample',{meters:s.distance-oldDistance,dt,moving,mps:s.mode==='swim'?s.speed:null,drill:s.drill});
     if(s.lengths!==oldLengths){
       // One length (a lap on the lake), timed in swim time from the previous one.
       track('length',{seconds:lastWall||lengthAt==null?0:s.time-lengthAt});lengthAt=s.time;

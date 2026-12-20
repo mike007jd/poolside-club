@@ -153,7 +153,7 @@ function createHouse(state,read){
       fish:state.fish,choices:FISH.slice(0,state.levels.tank+1),cover:state.cover,stamps:count(),
       night:state.night,nightNeed:NIGHT_STAMPS,canMix:guests.some(g=>g.drink&&!g.drink.receipt),canServe:guests.filter(g=>g.ready).length};
   }
-  return {nextDay,serve,order,finishDrink,extra,facilities,upgrade,select,collect,album,info,
+  return {nextDay,visitors,serve,order,finishDrink,extra,facilities,upgrade,select,collect,album,info,
     withdraw(){const coins=state.cash;state.cash=0;return coins;},
     ready:day=>state.cash>0||visitors(day).some(g=>g.ready||g.drink&&!g.drink.receipt)||album().some(c=>c.ready)};
 }

@@ -3,10 +3,10 @@ import {board,btn,gain} from '../parts.js';
 import {faceArt} from '../art.js';
 
 const level=q=>(88.45-61.34*q).toFixed(2)+'%';
-export function renderBar({order:o,miss,opening}){
+export function renderBar({order:o,miss,next}){
   const receipt=o.receipt;
   const offer=o.extra?btn('接团购',{act:'group',ad:'group_order',sub:o.cups+' 杯 '+gain('coin',o.extra,'+')}):'';
-  const action=receipt&&opening?btn('继续',{act:'next',wide:true}):receipt?
+  const action=receipt&&next?btn(next,{act:'next',wide:true}):receipt?
     btn('回泳社',{act:'close',kind:o.extra?'plain':'main',wide:!o.extra})+offer:
     btn('按住倒入',{act:'pour',wide:true,cls:'pour-key'});
   const detail=receipt?'小费 '+gain('coin',receipt.coins,'+')+(receipt.extra?'<span>团购 '+gain('coin',receipt.coins*o.cups,'+')+'</span>':' · 已到账'):

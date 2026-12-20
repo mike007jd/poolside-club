@@ -37,7 +37,8 @@ export function renderPodium(d){
   const place=d.rank?.place||d.place;
   const label=place?(d.rank?.score&&d.rank.score!==d.value?'最佳':'全服')+placeText({place}):
     d.rank?.state==='pending'?'待同步':d.rank?.state==='error'?'重新同步':'排行榜';
-  const actions=[btn(label,{act:'standings',kind:'plain',arg:d.id,ic:'rank'})];
+  const rank=btn(label,{act:'standings',kind:'plain',arg:d.id,ic:'rank',size:d.escort?'sm':''});
+  const actions=d.escort?[]:[rank];
   if(d.valid)actions.push(btn('战报',{act:'report',kind:'plain',ic:'camera'}));
   if(d.sponsor)actions.push(btn('视频再领',{act:'sponsor',ad:'race_sponsor',kind:'plain',sub:gain('coin',d.sponsor,'+')}));
   actions.push(btn('再游一次',{act:'race',arg:d.id,ic:'refresh',kind:d.escort?'plain':'main',wide:!d.escort}));
@@ -51,6 +52,7 @@ export function renderPodium(d){
   return el(board({cls:'podium',tools:rewardsKey(d.rewards),title:d.title,body:`
   <div class="finish-sheet">
     <div class="finish-scene" style="${photo(d.photo)}">
+      ${d.escort?rank:''}
       <span class="finish-medal medal-${d.tier}">${d.medal?icon('medal')+d.medal:esc(d.venue)}${d.target?`<small>${esc(d.target)}</small>`:''}</span>
       <b class="finish-time n">${esc(d.value)}${d.value!=='—'?`<small>${esc(d.unit)}</small>`:''}</b>
       <span class="finish-status">${esc(d.status)}</span>

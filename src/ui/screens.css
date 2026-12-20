@@ -530,6 +530,8 @@
 .gifts,.next-gift,.featured{background:var(--plate2);border-radius:.6rem;text-shadow:var(--ts)}
 .gifts{gap:.8rem;padding:.35rem .55rem}
 .gift-slot{position:relative;justify-content:center;gap:.36rem;min-width:4.6rem;min-height:4.95rem;font:700 1.22rem/1 var(--font);font:700 max(1.22rem,11px)/1 var(--font);white-space:nowrap}
+.gift-slot.escort{flex-direction:column;background:var(--plate2);border-radius:.6rem;height:5.65rem;padding:0 .9rem}
+.escort .av{width:2.8rem;height:2.8rem;border-radius:50%}
 .gift-slot .dot{top:.1rem;right:.08rem}
 .gift-slot .dot-n{top:0;right:-.32rem}
 .gift-slot small{display:block;margin-top:.5rem;font:700 1.22rem/1 var(--font);font:700 max(1.22rem,11px)/1 var(--font);color:var(--acc)}

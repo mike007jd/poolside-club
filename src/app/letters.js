@@ -19,7 +19,7 @@ function letterPanel({club,top,open,close,join,record,image,claimOrDouble}){
   const actions={close,select,
     accept(){
       const l=page(top().face).letter;
-      if(l?.ready&&!l.complete)join(l.venue,'','',null,l.face);
+      if(l?.ready&&!l.complete)join(l.venue,{letter:l.face});
     },
     gift(){
       const l=page(top().face).letter;

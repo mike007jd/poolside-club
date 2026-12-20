@@ -4,7 +4,7 @@ const {fresh}=require('../tools/economy.cjs');
 const {createClub}=require('../src/meta/index.js');
 
 function dive(hz,hold,manual){
-  const {club,game}=fresh(),s=game.s;
+  const {club,game,host}=fresh(),s=game.s;
   assert(!club.admit('sunset','sprint','',null,'dive'));
   assert(!club.admit('rain','','',null,'dive'));
   assert(club.admit('sunset','','',null,'dive')&&game.dive());
@@ -28,10 +28,28 @@ function dive(hz,hold,manual){
   assert.equal(s.drill.flips,manual?1:0);
   frames(Math.round(hz*1.52));game.input('push',.5,.5,1);frames(hz*3);
   assert.equal(s.mode,'swim');assert.equal(s.lengths,1);assert.equal(s.heading,-1);
+  club.flush();
+  const {progress}=createClub(host).session();
+  assert.equal(progress.grips,s.drill.grips);assert.equal(progress.flips,s.drill.flips);
   assert(!club.leave().event);
   return glide;
 }
-module.exports=visit=>{
+function mesh(T){
+  const {pupil}=require('../src/pupil.js');
+  const model=pupil(T,(v,f)=>new T.RawShaderMaterial({vertexShader:v,fragmentShader:f}));
+  const [guest]=model.layer.children,g=guest.geometry;
+  assert.equal(model.layer.children.length,1);
+  assert(g.index.count/3<5000);
+  for(const a of Object.values(g.attributes))assert(a.array.every(Number.isFinite));
+  const p=g.attributes.position;
+  for(let i=0;i<g.index.count;i+=3){
+    const [a,b,c]=[0,1,2].map(k=>new T.Vector3().fromBufferAttribute(p,g.index.getX(i+k)));
+    assert(b.sub(a).cross(c.sub(a)).lengthSq()>1e-16,'nondegenerate triangle');
+  }
+  model.dispose();guest.material.dispose();
+}
+module.exports=(visit,T)=>{
+  mesh(T);
   for(const hz of [60,90,120])assert(dive(hz,.86,true)>dive(hz,.04,false));
   const w=fresh(),c=w.club,t=visit(c);
   t.s.water.tick=()=>{};
@@ -44,7 +62,12 @@ module.exports=visit=>{
   t.press('training','escort');t.press('begin');
   assert.equal(t.s.drill.kind,'escort');assert(!t.s.race);
   t.advance(240,true);t.press('pause');
-  assert.equal(createClub(w.host).session().drill,'escort');
+  const restored=createClub(w.host);
+  assert.equal(restored.session().drill,'escort');
+  const saved=visit(restored);
+  assert.equal(saved.s.drill.partner,t.s.drill.partner);
+  assert.equal(saved.s.drill.together,t.s.drill.together);
+  assert.equal(saved.s.drill.hold,undefined);
   assert(!t.game.switchStroke());t.press('resume');
   t.advance(3200,true);assert.equal(t.view.panel,'result');
   assert.equal(t.layer('panel').d.distance,25);

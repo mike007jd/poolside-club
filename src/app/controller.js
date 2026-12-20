@@ -297,7 +297,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   // 升级奖励没有单独的入口：回到大厅（或在面板里领奖升了级）就发，并弹一次升级。
   function levelUp(){
-    if(preview||base!=='lobby'||pops.length||top()?.opening||panels.some(p=>['result','podium','report','rank','events'].includes(p.id))||club.level().claimable<=0)return;
+    if(preview||base!=='lobby'||pops.length||panels.some(p=>['result','podium','report','rank','events'].includes(p.id))||club.level().claimable<=0)return;
     const list=club.claimLevel();
     if(!list.length)return;
     const firstLv=list[0].level,topLv=list[list.length-1].level,sum=M.sumRewards(list.map(x=>x.reward));
@@ -480,27 +480,34 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   function startRace(id,target=top()?.target||top()?.result?.event?.target){
     const event=course(id,club.today);
-    if(event)join(event.venue,id,'',target);
+    if(event)join(event.venue,{event:id,target});
   }
   function training(kind){
     const escort=kind==='escort';
     if(escort&&!club.canEscort()){say('小满今天已经上岸了');return;}
-    const bay=club.venues().find(v=>v.id==='sunset');
-    const cost=bay.pass?'使用本次入馆资格':'使用 1 张泳券';
+    if(!escort&&club.entry('sunset','','',kind)==='tickets'){topup('ticket');return;}
+    const cost=club.venues().find(v=>v.id==='sunset').pass?'使用本次入馆资格':'使用 1 张泳券';
     pop('renderConfirm',escort?{
       title:'小满 · 第一次游到对岸',face:'beam',text:'我刚学会用浮板打腿。你能陪我游完这 25 米吗？游快了，记得等我一下。',cancel:'稍后再来',ok:'免券陪游',act:'begin'
     }:{
       title:'落日湾 · 跳台训练',text:'按住蓄力，听到提示音松开起跳。入水后交替向内下划，接近池壁时快划翻转。'+cost+'，不计竞速成绩。',
       cancel:'返回',ok:'上跳台',act:'begin'
-    },{cancel(){},begin:()=>join('sunset','','',null,'',null,kind)});
+    },{cancel(){},begin:()=>join('sunset',{drill:kind})});
   }
-  function join(id,event='',seek='',target,letter='',onAdmit,drill=''){
+  const swimMode=()=>s.race?.id||s.drill?.kind||'free';
+  function recordEntry(resumed){
+    const target=s.race?.target;
+    record('enter',{venue:s.venue.id,mode:swimMode(),style:s.scull?'breast':'crawl',seek:!!s.seek,
+      goal:target?(target.tier?'medal':target.rank?'rank':'invite'):'none',level:club.level().level,
+      resumed,first_swim:club.read('all.visits')===0});
+  }
+  function join(id,{event='',seek='',target,letter='',onAdmit,drill=''}={}){
     const v=findVenue(id)||findVenue(selected),state=club.entry(v.id,event,letter,drill);
     if(s.stage!=='gallery'||state==='elsewhere'||state==='busy'||state==='unknown')return;
     selected=v.id;
     if(state==='locked'){
       if(club.offer('venue_trial',{venue:v.id}))locked(v.id);
-      else ad('venue_trial',{venue:v.id},()=>join(v.id,'',seek));
+      else ad('venue_trial',{venue:v.id},()=>join(v.id,{seek}));
       return;
     }
     if(state==='tickets'){topup('ticket');return;}
@@ -509,7 +516,6 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(s.venue!==v)game.show(v);
       // 扣券在这里：资源备好之后、入水之前。
       if(!club.admit(v.id,event,letter,seek||drill?null:focus,drill)){say(event?'赛道已更新，请重新入水':'现在进不了这个馆','warn');return;}
-      const firstSwim=club.read('all.visits')===0;
       focus=null;lastFinish=null;snapshot();
       panels=[];base='hud';shown.base='';hud?.reset();
       game.dive();s.seek=seek;buzz('medium');
@@ -518,11 +524,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         s.race.featured=club.season().event===s.race.id;
       }
       waitingStroke=true;
-      emitStart(event?'race':'join',v.id,event||'free');
+      emitStart(event?'race':'join',v.id,swimMode());
       onAdmit?.();
       if(drill)emitMilestone(drill+'_enter');
       if(letter)record('letter',{guest:letter,action:'accept'});
-      record('enter',{venue:v.id,mode:event||drill||'free',style:s.scull?'breast':'crawl',seek:!!seek,goal:s.race?.target?(s.race.target.tier?'medal':s.race.target.rank?'rank':'invite'):'none',level:club.level().level,resumed:false,first_swim:firstSwim});
+      recordEntry(false);
     });
   }
   function resume(){
@@ -532,15 +538,15 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(!before)snapshot();
       panels=[];base='hud';
       game.dive();
-      emitStart('resume',s.venue.id,s.race?.id||'free');
-      record('enter',{venue:s.venue.id,mode:s.race?.id||s.drill?.kind||'free',style:s.scull?'breast':'crawl',seek:!!s.seek,goal:s.race?.target?(s.race.target.tier?'medal':s.race.target.rank?'rank':'invite'):'none',level:club.level().level,resumed:true,first_swim:club.read('all.visits')===0});
+      emitStart('resume',s.venue.id,swimMode());
+      recordEntry(true);
     });
   }
   function pause(){
     if(s.race?.done||!game.pause())return;
     club.flush();
     const visit=club.session();
-    record('swim_pause',{venue:s.venue.id,mode:s.race?.id||s.drill?.kind||'free',metres:Math.floor(visit?.meters||0),seconds:Math.floor(visit?.seconds||0)});
+    record('swim_pause',{venue:s.venue.id,mode:swimMode(),metres:Math.floor(visit?.meters||0),seconds:Math.floor(visit?.seconds||0)});
     if(!preview&&!s.race&&s.distance>=1)submit();
     open('pause');
   }
@@ -850,7 +856,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     }
   };
   function goFromClub(id){
-    join(id,'',top()?.card||'');
+    join(id,{seek:top()?.card||''});
   }
   function openRedeem(){
     if(preview||!club.hand)return;
@@ -892,14 +898,14 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       next(){
         const p=top();
         if(!p.opening||!p.order.receipt||p.order.day!==club.today){close();return;}
-        const cafe=club.clubhouse().facilities.find(f=>f.id==='cafe');
+        const cafe=bar.openingUpgrade();
         const farewell=()=>{
           panels=[];club.dismiss();arrival=false;host.backup?.();
           pop('renderConfirm',{title:'小满 · 明天见',face:'beam',text:'明天，换我在鲸歌岛的灯塔下等你。一起潜下去找海龟吧！',ok:'选馆游泳',cancel:'去营业台',act:'lobby'},
             {lobby(){},cancel(){desk.enter('result');}});
         };
-        if(cafe.level||!cafe.cost||club.coins<cafe.cost){farewell();return;}
-        pop('renderConfirm',{title:'开张 · 海风咖啡吧',text:'用刚赚到的金币修好饮品吧。'+cafe.next+'。',cost:{amount:cafe.cost},ok:'开张',cancel:'先攒着',act:'build'},
+        if(!cafe){farewell();return;}
+        pop('renderConfirm',{title:'开张 · 海风咖啡吧',text:'修好饮品吧，明天就能营业。'+cafe.next+'。',cost:{amount:cafe.cost},ok:'开张',cancel:'先攒着',act:'build'},
           {cancel:farewell,build(){
             if(!club.upgrade('cafe',cafe.cost)){say('设施状态已更新');return;}
             record('club',{action:'upgrade',facility:'cafe',level:1,coins:cafe.cost});
@@ -1356,7 +1362,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(waitingStroke&&s.mode!=='idle'){
         waitingStroke=false;
         const firstEver=!firstStrokeSent;firstStrokeSent=true;
-        record('start',{venue:s.venue.id,mode:s.race?.id||s.drill?.kind||'free',first_ever:firstEver});
+        record('start',{venue:s.venue.id,mode:swimMode(),first_ever:firstEver});
       }
       if(s.drill?.kind==='dive'){
         if(s.drill.air&&!sentMilestones.has('takeoff'))emitMilestone('takeoff');
