@@ -13,4 +13,10 @@ const FAUNA=[
   {id:'whale',name:'座头鲸',at:111,near:18},
   {id:'school',name:'黄尾鱼群',at:136,near:10}
 ];
-module.exports={dock,kick,newScull,reefState,FAUNA};
+function newDrill(kind,metres=0){
+  if(kind==='escort')return {kind,partner:Math.min(25,metres),together:0,beat:0};
+  if(kind==='dive')return {kind,block:!metres,hold:null,air:false,reach:0,angle:0,quality:0,
+    manual:false,flips:0,grips:0,pulls:0,lastGrip:-9};
+  return null;
+}
+module.exports={newDrill,dock,kick,newScull,reefState,FAUNA};

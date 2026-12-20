@@ -10,17 +10,17 @@ const stat=(value,unit,label,isNew)=>`<div class="${cx('res-stat',isNew&&'new')}
 export function renderResult(d){
   const L=d.level,rec=d.records||{};
   const trip=d.voyage,next=d.rewards?.goal;
-  const combo=d.wallDuos?stat(d.wallDuos,' 次','蹬壁接双划'):d.linked?stat(d.linked,' 次','连划爆发'):
+  const combo=d.practice?stat(d.practice.grips+'/'+d.practice.pulls,'','有效抱水'):d.wallDuos?stat(d.wallDuos,' 次','蹬壁接双划'):d.linked?stat(d.linked,' 次','连划爆发'):
     d.duos?stat(d.duos,' 次','双臂合划'):d.chain?stat(num(d.chain),' 划','最长连划'):'';
   const goal=next?`<span class="res-next">再游 ${num(next.left)} 米<b>${icon('coin')}+${next.coins}</b></span>`:'';
 
-  const above=trip?`<button class="tap photo-goto desk-link" data-act="voyages">${trip.unlocked?'流金锦鲤已解锁':trip.done?'巡游印记 '+trip.stamps+' / 3':'继续巡游'} ›<small>${trip.unlocked?'去选泳伴':trip.done?esc(trip.name):'下趟游满 '+trip.meters+' m，仍免券'}</small></button>`:
+  const above=d.escorted?'<button class="tap photo-goto" data-act="club">小满 · 明日来信 ›</button>':d.escort?'<button class="tap photo-goto" data-act="training" data-arg="escort">陪小满游 25 米 ›</button>':trip?`<button class="tap photo-goto desk-link" data-act="voyages">${trip.unlocked?'流金锦鲤已解锁':trip.done?'巡游印记 '+trip.stamps+' / 3':'继续巡游'} ›<small>${trip.unlocked?'去选泳伴':trip.done?esc(trip.name):'下趟游满 '+trip.meters+' m，仍免券'}</small></button>`:
     d.letter?`<button class="tap photo-goto" data-act="mail" data-arg="${esc(d.letter)}">${d.delivered?'读回信':'查看邀约'} ›</button>`:
     d.venue.id==='reef'?'<button class="tap photo-goto" data-act="nature">观海手记 ›</button>':
     d.desk?`<button class="tap photo-goto desk-link" data-act="business">${esc(d.desk.title)} ›<small>${esc(d.desk.note)}</small></button>`:
     d.ready?'<button class="tap photo-goto" data-act="club">去泳社领取 ›</button>':'';
   return runCounts(el(board({
-    cls:'result',tools:rewardsKey(d.rewards),title:d.glides>0?'蛙泳 · 完美蹬腿 '+num(d.glides)+' 次':d.breast||d.glides===0?'蛙泳结算':'离馆结算',close:'',
+    cls:'result',tools:rewardsKey(d.rewards),title:d.escorted?'小满 · 并肩游了 '+d.escorted.together+' 米':d.practice?'跳台训练 · 手动翻转 '+d.practice.flips+' 次':d.glides>0?'蛙泳 · 完美蹬腿 '+num(d.glides)+' 次':d.breast||d.glides===0?'蛙泳结算':'离馆结算',close:'',
     body:`<div class="res-photo" style="background-image:url('${esc(d.venue.thumb)}')"><button class="tap res-log" data-act="logbook"><b>${esc(d.venue.name)}</b>
         <span>${icon('checkin')} ${d.goal?.due?'里程达标 · 可领取':'我的泳历'} ${icon('next')}</span></button>${above}${returnLink(d)}</div>
 <div class="res-main">
@@ -31,7 +31,7 @@ export function renderResult(d){
     <div class="res-xp">${icon('xp')}<b class="n">+${num(d.xp)}</b>
       <span class="res-lv"><b class="n">Lv.${L.from<L.level?L.from+' → ':''}${L.level}</b><span class="bar"><i class="bar-fill" style="width:${pct(L.xp,L.xpNext)};--from:${pct(L.start,L.xpNext)}"></i></span></span></div>
   </div>
-  <div class="res-acts">${btn('回到泳馆',{kind:d.sponsor?'plain':'main',act:'claim-result',size:'lg',wide:!d.sponsor})}${d.sponsor?btn('视频再领',{ad:'swim_sponsor',act:'swim-sponsor',size:'lg',wide:true,sub:icon('coin')+'+'+num(d.sponsor)}):''}</div>
+  <div class="res-acts">${d.escorted?btn('回到泳馆',{kind:'plain',act:'claim-result'})+btn('给小满调一杯',{act:'lemonade',wide:true,sub:'接待 +'+d.escorted.coins+' 金币'}):`${btn('回到泳馆',{kind:d.sponsor?'plain':'main',act:'claim-result',size:'lg',wide:!d.sponsor})}${d.sponsor?btn('视频再领',{ad:'swim_sponsor',act:'swim-sponsor',size:'lg',wide:true,sub:icon('coin')+'+'+num(d.sponsor)}):''}`}</div>
 </div>`
   })));
 }

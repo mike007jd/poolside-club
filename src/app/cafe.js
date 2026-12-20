@@ -7,11 +7,11 @@ function createBar({s,club,open,close,top,ad,buzz,record,say,sound,refresh,paint
   function end(){
     stop?.();stop=null;
   }
-  function serve(face){
+  function serve(face,opening=false){
     const order=club.order(face);
     if(!order)return;
     sound.warm?.(['pour','serve']);
-    open('bar',{order,start:null,miss:'',missKey:0});
+    open('bar',{order,opening:opening===true,start:null,miss:'',missKey:0});
   }
   function expired(p){
     if(p.order.day===club.today)return false;
@@ -83,6 +83,6 @@ function createBar({s,club,open,close,top,ad,buzz,record,say,sound,refresh,paint
       });
     }
   };
-  return {actions,frame,cancel,serve,screen:p=>['renderBar',{order:p.order,miss:p.miss,missKey:p.missKey||0}]};
+  return {actions,frame,cancel,serve,screen:p=>['renderBar',{order:p.order,opening:p.opening,miss:p.miss,missKey:p.missKey||0}]};
 }
 module.exports={createBar};

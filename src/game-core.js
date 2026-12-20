@@ -11,6 +11,7 @@ const {pulse}=turn;
 const breast=require('./breaststroke.js');
 const reef=require('./reef-route.js');
 const race=require('./race.js');
+const training=require('./training.js');
 // Stroke tempo, rhythm and sprint. `tempo` scales both arm cycles: 1 is the cruise stroke.
 const PACE={
   cruise:2.24,top:race.MAX_SPEED,         // swim speed limit at the cruise tempo and at any tempo, m/s
@@ -65,6 +66,7 @@ function createMotion(sound,s){
   // Drops held pointers and queued strokes: the page lost focus, an ad opened, the view changed.
   function cancel(){
     pointers.clear();
+    if(s.drill?.kind==='dive')s.drill.hold=s.drill.swipe=null;
     s.diveHeld=false;
     if(s.scull)s.scull.holding=s.scull.next=null;
     for(const arm of s.arms){arm.queued=arm.queuedDrag=0;}
@@ -199,6 +201,7 @@ function createMotion(sound,s){
   }
   function input(type,x,y,id){
     if(club.busy||s.portrait||s.stage!=='swim'||s.race?.done||!Number.isFinite(x)||!Number.isFinite(y))return;
+    if(s.drill&&training.input(s,type,x,y,id,startRound,emit))return;
     // Dedicated controls can operate the legs or dive without starting a pull.
     if(type==='dive'||type==='surface'){
       if(!s.reef||s.race)return;
@@ -316,9 +319,23 @@ function createMotion(sound,s){
     if(s.race?.id==='daily'&&s.started>=0)dt=Math.min(dt,Math.max(0,race.DAY_SECONDS-(s.time-s.started)));
     const length=s.venue.length,wall=length/2,end=wall-.82;
     const oldDistance=s.distance,oldLengths=s.lengths;
-    const lastWall=s.race?.id==='sprint'&&(oldLengths+1)*length===s.race.meters;
+    const escort=s.drill?.kind==='escort',drilling=s.drill?.kind==='dive';
+    const lastWall=escort||s.race?.id==='sprint'&&(oldLengths+1)*length===s.race.meters;
     s.time+=dt;s.age+=dt;
     const t=s.time;
+    if(drilling&&(s.drill.block||s.drill.air)){
+      const hold=s.drill.hold;
+      if(hold&&!hold.cued&&t-hold.at>=.75){hold.cued=true;emit('relay',.86,1.3);}
+      training.onBlock(s,dt,emit,track);
+      sound.depth?.(ease(clamp((.087-s.y)/.142)),0,0,0);
+      return;
+    }
+    if(escort&&s.lengths){
+      s.speed=0;training.escort(s,dt);
+      s.yaw=approach(s.yaw,.55,3,dt);
+      s.y=approach(s.y,.15,4,dt);
+      s.water.tick(s,dt);return;
+    }
     let drive=0,lean=0,bob=0;
     const p=s.pace;
     if(t-beatAt>PACE.hold)want=1;
@@ -346,7 +363,7 @@ function createMotion(sound,s){
         a.counted=true;
         if(a.power>=.97)s.race.form.strong++;
       }
-      drive+=a.boost*a.power*pulse((k-.064)/.46)*4.67/duration;
+      drive+=a.boost*a.power*(drilling?training.grip(s,a):1)*pulse((k-.064)/.46)*4.67/duration;
       bob+=.009*pulse((k-.12)/.63)-.006*pulse((k-.7)/.31);
       // The reaching shoulder dips first; the loaded side then rises out.
       const cycle=.374*pulse((k-.145)/.731)-.125*pulse(k/.274)-.088*pulse((k-.797)/.203);
@@ -375,6 +392,11 @@ function createMotion(sound,s){
       const tempoLimit=PACE.cruise*Math.max(1,PACE.boost/(1-(1-p.tempo)*flow()));
       const limit=s.scull?2.77:Math.min(PACE.top,Math.max(t-p.duoAt<.62?p.duoLimit:0,tempoLimit));
       s.speed=Math.max(0,Math.min(s.speed+dt*(drive-resist),Math.max(limit,s.speed-dt*resist)));
+      // Ease the lead swimmer into a glide when the kickboard falls behind.
+      if(escort){
+        const ahead=turn.gate(-.36,.83,s.distance-s.drill.partner);
+        s.speed=Math.min(s.speed,2.24-1.29*ahead);
+      }
       // Ease off before the wall so every turn starts within the cruise speed.
       if(!s.venue.loop)s.speed=Math.min(s.speed,Math.sqrt(PACE.cruise**2+2*PACE.brake*Math.max(0,length-.75-s.advance-s.speed*dt)));
       if(!s.venue.loop&&s.advance>length-1.16)s.speed=Math.max(s.speed,.54);
@@ -403,13 +425,18 @@ function createMotion(sound,s){
             s.water.impulse(s.x+s.heading*s.touchSide*.14,s.z-s.heading*.56,.21,.027,.48,0,s.heading);
             emit('plant',.67,1.2);
           }
-        }else if(s.advance>=length-.75){
-          turn.enter(s);cancel();linked=false;strokeCounter=0;previous=-5;
+        }else if(s.advance>=length-.75||drilling&&s.drill.manual&&s.advance>=length-1.46){
+          turn.enter(s);
+          if(drilling&&s.drill.manual){
+            s.entry.manual=true;s.entry.accuracy=s.drill.accuracy;s.drill.manual=false;s.drill.flips++;
+          }
+          cancel();linked=false;strokeCounter=0;previous=-5;
         }
       }
       p.top=Math.max(p.top,s.speed);
     }
     if(s.mode==='turn')turn.stepTurn(s,dt,emit,drive);
+    if(escort)training.escort(s,dt);
     race.tick(s,oldDistance,dt);
     if(!s.scull&&t-previous>1.6)s.chain=0;
     const moving=s.speed>.23||s.mode==='turn';
@@ -417,7 +444,7 @@ function createMotion(sound,s){
     if(s.lengths!==oldLengths){
       // One length (a lap on the lake), timed in swim time from the previous one.
       track('length',{seconds:lastWall||lengthAt==null?0:s.time-lengthAt});lengthAt=s.time;
-      if(!s.venue.loop&&!s.race?.done)track('turn');
+      if(!escort&&!s.venue.loop&&!s.race?.done)track('turn');
     }
     // Gear, stamina and the cues the interface shows.
     const stroking=s.mode==='swim'&&(s.arms[0].active||s.arms[1].active||t-previous<1.6);
@@ -444,7 +471,8 @@ function createMotion(sound,s){
     const calm=club.ledger.calm;
     if(calm)s.roll*=.32;
     const sidePan=(inhale*.189+s.bank*.086)*(calm?.45:1);
-    s.yaw=approach(s.yaw,s.body+sidePan-(s.lake?.256:s.reef?.151:0)+.0031*sin(t*.72),s.mode==='turn'?8:7,dt);
+    const glance=escort?(calm?.2:.39)*(1+.56*turn.gate(9,24,s.distance)):0;
+    s.yaw=approach(s.yaw,s.body+sidePan+glance-(s.lake?.256:s.reef?.151:0)+.0031*sin(t*.72),s.mode==='turn'?8:7,dt);
     // The eyes skim the surface. The cheek rolls clear every third pull.
     // Outside the reef only a tumble turn puts the camera fully under water.
     const movingHead=s.mode==='swim'&&linked&&t-previous<1.53;
@@ -465,6 +493,9 @@ function createMotion(sound,s){
     s.y=s.baseY*(1-level)-.101*level-reef.displacement(s.depth);
     if(s.depth>0)s.pitch+=(s.dive*.141-.193)*s.depth*(1-Math.exp(-dt*9));
     s.x=approach(s.x,(.021*sin(t*.765)+.093*s.bank+.028*inhale)*s.heading,4.4,dt);
+    if(escort){
+      s.y+=.075*s.dive*(1-s.touch);
+    }
     if(s.touch){
       s.pitch+=(-.187-s.pitch)*s.touch;
       s.y+=(.042-s.y)*s.touch;

@@ -90,7 +90,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
     underlay:soft.texture,glow:glow.texture,waveMap,bounce:textures.loggia,halation:halation.texture,px:new T.Vector2(),
     beacon:vec(),sweep:vec(),reefShade:new T.Vector4(),breakers:Array.from({length:4},()=>new T.Vector4()),
     droplets:new Float32Array(64),dropZones:new Float32Array(32),speed:0,
-    waterMap,fieldInfo:vec(),fish:0,fishBeat:0,night:0,wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,reef:0,reefRadius:0,orbit:0,eventGlow:0,eventAge:0,lights:0,stillness:0,veil:0,
+    waterMap,fieldInfo:vec(),pupilBeat:0,fish:0,fishBeat:0,night:0,wash:0,glint:0,garden:0,baths:0,station:0,lake:0,canyon:0,reef:0,reefRadius:0,orbit:0,eventGlow:0,eventAge:0,lights:0,stillness:0,veil:0,
     bones:null,flipX:1,wristContact:new T.Vector2(),stepUV:new T.Vector2(),source:mainMap.texture,
     complexion:new T.Vector4(),lacquer:new T.Vector4(),sheen:new T.Vector4(),albedo:blank,tone:vec(),tint:vec(1,1,1),
     alloy:Array.from({length:8},()=>new T.Vector4())
@@ -549,7 +549,14 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
       for(let y=bottom;y<=top;y++)dropZones[y+16]|=bit;
     }
   }
-  let glintsMat,swimmersMat;
+  let glintsMat,swimmersMat,pupil;
+  function preparePupil(){
+    if(!pupil){
+      pupil=require('./pupil.js').pupil(T,mat);
+      for(const mesh of pupil.layer.children)renderer.compile(mesh.material);
+    }
+    return pupil;
+  }
   const glints=require('./gleam.js').makeGleam(T,(...a)=>glintsMat=mat(...a));
   let lanterns=null,regatta=null;
   function ensureLanterns(){
@@ -657,6 +664,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
     if(arms.visible){armView.prepare(camera,refl);renderer.render(arms,camera);}
     renderer.fullscreen(state.reef?reef.sky:active.sky);
     if(state.reef)renderer.render(reef.animals,camera);
+    if(state.drill?.kind==='escort')renderer.render(pupil.layer,camera);
     if(following&&(!refl||camera.position.y>=0))renderer.render(swimmersBelow.layer,camera);
     if(venue.id===BAY.id)renderer.render((unis.night.value?ensureLanterns():ensureRegatta()).layer,camera);
     if(glinting)renderer.render(glints.layer,camera);
@@ -728,7 +736,10 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
     unis.speed.value=s.speed;
     const hasSpray=droplets(field);
     glinting=glints.update(s);
-    following=(s.club.ledger.fish===2||!!textures.koi.asset)&&swimmersBelow.update(s,unis);
+    // Queue linking behind the first finish, before the player can accept the invitation.
+    if(!pupil&&s.race?.done&&s.venue===BAY&&s.club.dayIndex===0)preparePupil();
+    if(s.drill?.kind==='escort')preparePupil().update(s,unis);
+    following=!s.drill&&(s.club.ledger.fish===2||!!textures.koi.asset)&&swimmersBelow.update(s,unis);
     if(legs||s.turn>.013&&s.turn<2.19&&!s.entry?.open)ensureLegs()(s);
     // The chosen hand is fetched on demand; until its mesh arrives there is nothing to pose.
     arms.visible=arrival<.72&&s.photo?.hands!==false&&!!swimmers[handId];
@@ -763,7 +774,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
     stageToken++;stageTask=null;reefStaged=false;disposeStaged();clearUploads();
     for(const x of [baseMap,mirrorMap,solar,contact,mainMap,soft,glow,haloA,halation,waterMap,...pictures(),emptyGeom,...mats,blank,...Object.values(gears).flatMap(g=>Object.values(g.shapes))])x.dispose();
     for(const layer of [scene,arms,spray])layer.traverse(obj=>{if(obj.geometry)obj.geometry.dispose();});
-    reef?.dispose();glints.dispose();swimmersBelow.dispose();lanterns?.dispose();regatta?.dispose();
+    reef?.dispose();glints.dispose();pupil?.dispose();swimmersBelow.dispose();lanterns?.dispose();regatta?.dispose();
   }
   function destroy(){
     disposed=true;

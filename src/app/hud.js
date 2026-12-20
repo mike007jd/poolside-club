@@ -161,7 +161,8 @@ function createHud({club,ui,screens,host={},sound={},model:M}){
     const d=M.hud(s,club,{session,task,hint:s.time-s.styleAt<2.3?help:s.reef?reefHint(s):s.mode==='idle'?help:''});
 
     // A video is never started by distance alone. Keep the control away from turns and dives.
-    d.find=s.mode==='swim'&&s.depth<.1?club.waterReward():null;
+    if(s.drill)d.hint=require('../training.js').hint(s);
+    d.find=!s.drill&&s.mode==='swim'&&s.depth<.1?club.waterReward():null;
     progress(d);
     // A diving instruction must go away as soon as the finger moves, even during a long achievement cue.
     if(node&&hint!==d.hint&&screens.updateHint)screens.updateHint(node,hint=d.hint);

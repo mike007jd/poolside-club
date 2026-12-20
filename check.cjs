@@ -3087,6 +3087,7 @@ async function testLoading(){
 async function run(){
   testTables();testPaceTiers();testCalendar();testProfile();testStats();testLevel();testShop();testAds();testTaskDraw();testSignin();
   await require('./tests/first-swim.cjs')(visit);
+  require('./tests/training.cjs')(visit);
   await require('./tests/rewards.cjs')(visit);
   await require('./tests/boards.cjs')(visit);
   require('./tests/lesson.cjs')(visit);

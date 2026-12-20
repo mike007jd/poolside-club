@@ -213,6 +213,13 @@ function pose(s,i){
     p[1]-=depth+.043*s.depth;p[7]-=depth+(s.scull?.047:.043)*s.depth;
     if(!s.scull)p[10]-=depth+.043*s.depth;
   }
+  if(s.drill?.reach){
+    // Shoulder and wrist move in the same vertical frame as the airborne eye.
+    const w=s.drill.reach,drop=s.drill.air?-.27:-.41;
+    for(const j of [1,7,10])p[j]+=s.y-.186;
+    guide(p,[.021,s.y+drop*.32+side*.02,.365,.04,-drop,.08,.101,s.y-.09,.121],w);
+    bend(p,p[9],p[10],p[11]);
+  }
   fingers(s,i,brace,contact);
   if(!s.scull&&!tt&&!s.touch)return p;
   if(!s.scull&&mix<1){

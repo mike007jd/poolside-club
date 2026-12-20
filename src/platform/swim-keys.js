@@ -55,9 +55,10 @@ function createSwimKeys(s,app){
     if(s.race?.done)return false;
     if(name==='dive'&&(!s.reef||s.race))return false;
     const atWall=s.mode==='turn'&&s.turn<kick&&!s.entry.tap;
-    if(name==='push'&&!s.scull&&!atWall)return true;
+    const training=s.drill?.kind==='dive'&&(s.drill.block||s.venue.length-s.advance<2.7);
+    if(name==='push'&&!s.scull&&!atWall&&!training)return true;
     s.keyboard=true;
-    const action=name==='dive'?'dive':name==='push'&&atWall?'push':'pull';
+    const action=name==='dive'?'dive':name==='push'&&(atWall||training)?'push':'pull';
     const h={name,code,action,arms:s.arms,x:name==='right'?.75:.25,y:.32,age:0,load:action==='pull'&&!s.scull};
     held.set(name,h);send('down',h);
     return true;

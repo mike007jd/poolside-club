@@ -3,7 +3,7 @@
 // and water simulation into this same state when the local 3D runtime is available.
 const {BAY,GARDEN,BATHS,STATION,LAKE,CANYON,REEF,VENUES}=require('./venues.js');
 const {MAX_SPEED}=require('./race.js');
-const {newScull,reefState}=require('./swim-state.js');
+const {newScull,reefState,newDrill}=require('./swim-state.js');
 function createStage(sound,club){
   const settings=club.settings;
   const s={club,music:settings.music,ambient:settings.ambient,clock:0,
@@ -23,6 +23,7 @@ function createStage(sound,club){
     if(active&&!club.preview){
       const v=club.session(),m=v.meters;
       s.race=club.race;
+      s.drill=newDrill(v.drill,m);
       s.distance=m;s.lengths=Math.floor(m/venue.length);s.advance=m-s.lengths*venue.length;
       s.heading=venue.loop||s.lengths%2===0?1:-1;
       s.body=s.heading<0?Math.PI:0;s.yaw=s.body;
@@ -46,6 +47,7 @@ function createStage(sound,club){
     if(!motion||club.active!==s.venue.id||s.stage==='swim')return false;
     if(s.stage==='gallery'){
       s.age=0;s.race=club.race;
+      s.drill=newDrill(club.session()?.drill);
       // Ranked runs all use the same alternating stroke and wall rules.
       s.scull=!s.race&&club.ledger.breast?newScull():null;
       s.water.tick(s,0);
@@ -60,7 +62,7 @@ function createStage(sound,club){
     return true;
   }
   function switchStroke(){
-    if(s.stage!=='paused'||s.mode==='turn'||s.race||club.preview)return false;
+    if(s.stage!=='paused'||s.mode==='turn'||s.race||s.drill||club.preview)return false;
     cancel();
     club.setSetting('breast',!s.scull);
     s.scull=club.ledger.breast?newScull():null;
@@ -87,7 +89,7 @@ function createStage(sound,club){
       scull:club.active&&!club.race&&club.ledger.breast?newScull():null,styleAt:-10,fitting:null,
       chain:0,breaths:0,sceneAt:-12,sceneLength:-1,
       stillness:0,quietAt:-10,age:0,
-      mode:'idle',race:null,photo:null,seek:'',time:0,x:0,baseY:.186,y:.186,z:venue.loop?0:end,yaw:0,body:0,roll:0,pitch:-.085,
+      mode:'idle',drill:null,race:null,photo:null,seek:'',time:0,x:0,baseY:.186,y:.186,z:venue.loop?0:end,yaw:0,body:0,roll:0,pitch:-.085,
       lessonStart:null,distance:0,lengths:0,speed:0,advance:0,turn:0,heading:1,
       started:-1,glintAt:-10,glintLength:-1,glint:0,
       bank:0,burst:0,touch:0,touchSide:0,somersault:0,twist:0,tuck:0,streamline:0,entry:null,

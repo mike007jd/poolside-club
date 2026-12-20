@@ -97,6 +97,7 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
   function failure(stage,err){
     diagnostics.failures++;
     diagnostics.last={stage,errno:Number(err?.errno)||0};
+    if(diagnostics.failures<=3&&win?.tap)win.console?.warn?.('TapDB',stage,diagnostics.last.errno);
   }
   // The H5 host can install the bridge after the opening page has painted.
   // Only replay explicit not-ready failures. A lost callback is not a rejection.
@@ -150,6 +151,9 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
     else if(CRITICAL.test(w)){const i=pending.findIndex(x=>!CRITICAL.test(x.eventName));if(i>=0){pending.splice(i,1);pending.push(item);}}
   }
   function checkDay(source='continuous'){
+    if(allow&&source==='resume'&&state==='unavailable'&&win?.tap?.getTapDBDataAnalysisManager){
+      state='idle';init();
+    }
     if(!allow||state!=='ready')return;
     const today=dayOf(now());
     const returnDay=Math.max(0,today-firstDay);

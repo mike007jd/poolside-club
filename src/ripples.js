@@ -76,7 +76,7 @@ function makeWater(bytes=typeof window==='undefined'?null:require('../libs/rippl
     for(let i=0;i<2;i++){
       const a=s.arms[i],phase=a.phase,P=a.pose;
       let drive=0;
-      const impact=!s.turn&&!s.touch&&phase>.71&&phase<.935;
+      const impact=s.drill?.air||!s.turn&&!s.touch&&phase>.71&&phase<.935;
       const probeLine=a.probes;
       for(let j=0;j<4;j++){
         const p=probe(s,i,P,j===3?.176:j*.053,tmp),prior=probeLine[j];
@@ -117,6 +117,15 @@ function makeWater(bytes=typeof window==='undefined'?null:require('../libs/rippl
       }
       if(phase>.84&&phase<.975&&drive>.2)spray(t,hand,.815,4,true,.17*sg,-.76*s.heading);
     }
+    if(s.drill?.kind==='escort'){
+      const d=s.drill,z=10-d.partner*.87;
+      impulse(1.15,z-.52,.19,.0018,.047,0,-1);
+      if(d.beat>0&&Math.abs(Math.sin(d.beat))>.94){
+        const side=Math.sign(Math.sin(d.beat));
+        spray(t,{x:1.15-.07*side,y:-.015,z:z+1.15},.45,2,false,side*.3,.76);
+      }
+    }
+    if(s.drill?.air&&!s.wet)return;
     // The body creates a much lower, steady bow wave down both sides.
     if(s.turn){
       const u=s.turn;

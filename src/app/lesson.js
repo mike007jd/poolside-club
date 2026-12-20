@@ -9,7 +9,7 @@ function advance(s,c,next,meta){
   if(c.lesson!==prev)s.onLesson?.(prev,c.lesson,meta);
 }
 function lesson(s,c){
-  if(c.preview||c.lesson==='done'||c.ledger.zen&&!s.race||s.race?.done||s.race?.id==='daily'||s.reef)return '';
+  if(s.drill||c.preview||c.lesson==='done'||c.ledger.zen&&!s.race||s.race?.done||s.race?.id==='daily'||s.reef)return '';
   const start=s.lessonStart,lengths=s.lengths-(start?.lengths||0),distance=s.distance-(start?.distance||0);
   if(c.lesson==='shore'){
     if(!s.race&&s.mode==='swim'&&lengths===1&&s.advance<9)return 'pause';

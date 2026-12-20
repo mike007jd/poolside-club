@@ -98,11 +98,12 @@ export function renderLobby(d){
   ${d.banner?`<button class="tap lob-banner" data-act="banner" data-arg="${esc(d.banner.mail)}" aria-label="${esc(d.banner.text)}">${icon('letter')}${badge(true)}</button>`:''}
   ${d.feature?`<button class="tap lob-calendar" data-act="calendar">${icon('calendar')}赛程${icon('next')}</button>`:''}
 </div>
-<div class="lob-highlights">${giftSlots(d.rewards)}${feature(d.feature)}</div>
+<div class="lob-highlights">${d.escort?'<button class="tap stroke-choice" data-act="training" data-arg="escort">陪小满游 25 米</button>':''}${giftSlots(d.rewards)}${feature(d.feature)}</div>
 <div class="lob-bottom">
   <div class="lob-options"><div class="vsel">
     <div class="vsel-head"><b class="vsel-name">${esc(v.name)}</b>
       <span class="vsel-meta n">${v.loop?'环道 ':''}${v.length} m</span>${v.best?`<span class="vsel-meta n">最佳 ${num(v.best)} m</span>`:''}
+      ${v.id==='sunset'?'<button class="tap stroke-choice" data-act="training" data-arg="dive">跳台训练</button>':''}
       <button class="tap stroke-choice" data-act="style">${icon('swap')}${d.breast?'换自由泳':'换蛙泳'}</button></div>
     <div class="vsel-strip">${d.venues.map(x=>venueCard(x,x===v)).join('')}</div>
   </div>

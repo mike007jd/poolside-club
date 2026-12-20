@@ -4,7 +4,7 @@
 // 领取动作：offer(<offer id>) / cancel
 import {el,esc,num,pct,cx,runCounts,setText} from '../dom.js';
 import {icon} from '../icons.js';
-import {gearArt,gearHero} from '../art.js';
+import {faceArt,gearArt,gearHero} from '../art.js';
 import {btn,rewardArt,rtag,gain,count,scrim} from '../parts.js';
 
 /**
@@ -68,7 +68,7 @@ export function renderConfirm(d){
 <h2 class="dialog-h">${esc(d.title)}</h2>
 ${d.receipt?`<div class="cover-value" role="status">${icon('check')}${esc(d.receipt)}</div>`:''}
 ${g||d.text||d.cost?`<div class="dialog-b">${g?`<span class="dialog-gear">${gearArt(g)}</span>`:''}
-  <div class="dialog-t">${d.text?`<p>${esc(d.text)}</p>`:''}${g?`<p><b>${esc(g.name)}</b>${rtag(g.rarity)}</p>`:''}${d.cost?`<p class="dialog-cost">${gain(d.cost.kind,d.cost.amount)}</p>`:''}</div></div>`:''}
+  ${d.face?'<span class="guest-av">'+faceArt(d.face)+'</span>':''}<div class="dialog-t">${d.text?`<p>${esc(d.text)}</p>`:''}${g?`<p><b>${esc(g.name)}</b>${rtag(g.rarity)}</p>`:''}${d.cost?`<p class="dialog-cost">${gain(d.cost.kind,d.cost.amount)}</p>`:''}</div></div>`:''}
 <div class="dialog-f">${btn(d.cancel,{kind:'plain',act:'cancel',wide:true})}${btn(d.ok,{kind:d.tone==='danger'?'danger':'main',act:d.act,arg:g?g.id:'',wide:true})}</div>
 </section></div>`);
 }

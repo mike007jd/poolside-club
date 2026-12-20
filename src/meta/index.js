@@ -38,7 +38,7 @@ function normalize(raw,defaultScale=100){
   for(const id of Object.keys(obj(o.passes)))if(findVenue(id))passes[id]=1;
   const trial=obj(o.trial).item,item=P.ITEMS[trial],v=obj(o.visit);
   const seen=FAUNA.filter(f=>Array.isArray(v.seen)&&v.seen.includes(f.id)).map(f=>f.id);
-  const visit={seen,duos:int(v.duos),linked:int(v.linked),wallDuos:int(v.wallDuos),found:int(v.found),discovered:!!v.discovered,started:!!v.started,paid:['ticket','pass','voyage'].includes(v.paid)?v.paid:'',day:int(v.day),
+  const visit={seen,drill:o.active==='sunset'&&!v.event&&['dive','escort'].includes(v.drill)?v.drill:'',duos:int(v.duos),linked:int(v.linked),wallDuos:int(v.wallDuos),found:int(v.found),discovered:!!v.discovered,started:!!v.started,paid:['ticket','pass','voyage'].includes(v.paid)?v.paid:'',day:int(v.day),
     coins:int(v.coins),findCoins:Math.min(int(v.findCoins),int(v.coins)),boostCoins:Math.min(int(v.coins),int(v.boostCoins)),xp:int(v.xp),event:typeof v.event==='string'?v.event:'',
     task:typeof v.task==='string'&&v.task.length<=32?v.task:'',
     letter:Mail.LETTERS.some(x=>x.face===v.letter&&x.venue===o.active)?v.letter:'',
@@ -223,11 +223,16 @@ function createClub(host={},preview=false){
   }
 
   // Entry and exit.
-  function entryState(id,event='',letter=''){
+  function canEscort(){
+    return !preview&&!d.active&&d.day===d.house.firstDay&&house.info(d.day).guests.some(g=>g.face==='beam'&&g.ready);
+  }
+  function entryState(id,event='',letter='',drill=''){
     const v=findVenue(id);
     if(!v)return 'unknown';
     if(pending)return 'busy';
     if(d.active)return d.active===id?'active':'elsewhere';
+    if(drill&&(!['dive','escort'].includes(drill)||id!=='sunset'||preview||event||letter))return 'unknown';
+    if(drill==='escort')return canEscort()?'ok':'unknown';
     if(preview)return event||letter?'unknown':'ok';
     if(letter)return !event&&mail.accepts(letter,id,d.day)?'ok':'unknown';
     if(event)return course(event,d.day)?.venue===id?'ok':'unknown';
@@ -235,22 +240,22 @@ function createClub(host={},preview=false){
     if(!unlocked(id))return 'locked';
     return d.tickets>0?'ok':'tickets';
   }
-  function entry(id,event='',letter=''){
+  function entry(id,event='',letter='',drill=''){
     roll();
-    return entryState(id,event,letter);
+    return entryState(id,event,letter,drill);
   }
-  function admit(id,event='',letter='',focus=null){
-    if(entry(id,event,letter)!=='ok')return false;
+  function admit(id,event='',letter='',focus=null,drill=''){
+    if(entry(id,event,letter,drill)!=='ok')return false;
     race=event?competition.start(event,d.day):null;
-    const paid=preview||race||letter?'':trips.held(id)?'voyage':d.passes[id]?'pass':'ticket';
+    const paid=preview||race||letter||drill==='escort'?'':trips.held(id)?'voyage':d.passes[id]?'pass':'ticket';
     if(paid==='pass')delete d.passes[id];
     if(paid==='ticket')d.tickets--;
     d.active=id;settlement=null;
     // Suggestions made by a letter or task apply to this visit only.
     const skill=letter&&mail.letter(letter,d.day).stat;
     const task=focus?.venue===id&&!letter&&!event?focus.id:'';
-    const breast=event?false:task?(focus.breast??d.settings.breast):skill==='glides'||(skill!=='chain'&&skill!=='swift0'&&skill!=='sightings'&&d.settings.breast);
-    d.visit={paid,event,duos:0,linked:0,wallDuos:0,found:0,letter,task,breast,day:d.day,seen:[],discovered:false,started:false,coins:0,findCoins:0,boostCoins:0,xp:0};
+    const breast=event||drill?false:task?(focus.breast??d.settings.breast):skill==='glides'||(skill!=='chain'&&skill!=='swift0'&&skill!=='sightings'&&d.settings.breast);
+    d.visit={paid,event,drill,duos:0,linked:0,wallDuos:0,found:0,letter,task,breast,day:d.day,seen:[],discovered:false,started:false,coins:0,findCoins:0,boostCoins:0,xp:0};
     stats.resetSession();save();return true;
   }
   const boostLeft=()=>Math.max(0,Math.ceil(d.boostTo-stats.get('all','meters')-1e-7));
@@ -297,7 +302,7 @@ function createClub(host={},preview=false){
         if(offer('swim_sponsor'))settlement.sponsor=0;
       }
     }
-    settlement.interstitial=!s.event&&!videoWait()&&!offer('leave_break');
+    settlement.interstitial=!s.drill&&!s.event&&!videoWait()&&!offer('leave_break');
     save();return {...settlement};
   }
 
@@ -887,7 +892,7 @@ function createClub(host={},preview=false){
   };
   const club={preview,notices,ledger,
     // Commands.
-    admit,leave,track,entry,claimAchievement,claimAchievements,claimTask,claimChest,claimLevel,signIn,redeem,
+    canEscort,admit,leave,track,entry,claimAchievement,claimAchievements,claimTask,claimChest,claimLevel,signIn,redeem,
     serve,order,pour,upgrade,albumStamp,decorate,withdraw,
     business,receive,claimBusiness,noticeBusiness,fund,embark,
     voyages:()=>{roll();return trips.view(d.day,d.business.served);},

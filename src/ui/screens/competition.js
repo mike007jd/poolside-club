@@ -40,7 +40,8 @@ export function renderPodium(d){
   const actions=[btn(label,{act:'standings',kind:'plain',arg:d.id,ic:'rank'})];
   if(d.valid)actions.push(btn('战报',{act:'report',kind:'plain',ic:'camera'}));
   if(d.sponsor)actions.push(btn('视频再领',{act:'sponsor',ad:'race_sponsor',kind:'plain',sub:gain('coin',d.sponsor,'+')}));
-  actions.push(btn('再游一次',{act:'race',arg:d.id,ic:'refresh',wide:true}));
+  actions.push(btn('再游一次',{act:'race',arg:d.id,ic:'refresh',kind:d.escort?'plain':'main',wide:!d.escort}));
+  if(d.escort)actions.push(btn('陪小满游 25 米',{act:'training',arg:'escort',wide:true}));
   const earnings=`${gain('coin',d.coins+(d.bonus||0),'+')} ${gain('xp',d.xp,'+')} ${d.ticket?gain('ticket',1,'+'):''}`;
   const extras=[d.bonus?'含赞助 +'+d.bonus:d.first?'含首场 +30':'',d.milestone?'周奖 +'+d.milestone:''].filter(Boolean).join('<br>');
   const next=d.season&&d.seasonDue?
