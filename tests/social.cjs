@@ -6,7 +6,7 @@ const {activeTarget,targetFor}=require('../src/race.js');
 const {rank,report}=require('../src/app/competition.js');
 const {createCompetitionHost}=require('../src/platform/competition.js');
 const {saveJpeg,canSave}=require('../src/platform/export.js');
-const {shortcuts}=require('../src/platform/native.js');
+const {shortcuts}=require('../src/platform/shortcuts.js');
 
 async function goals(visit){
   let outgoing;

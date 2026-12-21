@@ -118,13 +118,14 @@ async function worldScript({minify=true}={}){
 }
 async function bundle({config={},assets={},playtest=false,dev=false,minify=true}={}){
   const define={__TAPDB_URL__:JSON.stringify(config.directUrl||null)};
-  const [game,shell,css]=await Promise.all([script(entry(config,playtest,dev),{define,minify,globalName:dev?undefined:'PoolClub'}),
-    script("module.exports=require('./platform/opening.js');",{define,globalName:'PoolShell',minify}),styles({minify})]);
+  const [game,shell,css,compCss]=await Promise.all([script(entry(config,playtest,dev),{define,minify,globalName:dev?undefined:'PoolClub'}),
+    script("module.exports=require('./platform/opening.js');",{define,globalName:'PoolShell',minify}),
+    styles({minify,files:['ui','screens']}),styles({minify,files:['competition']})]);
   // Generate first-visit options with the same wardrobe rules as the live menu.
   const club=require('../src/meta/index.js').createClub();
   const defaults=Object.fromEntries(club.hands().map(({id})=>[id,require('../src/app/model.js').swimmer(club,{first:true,selected:id})]));
-  const js='PoolPage.assets=PoolPage.decode('+packedJSON(assets)+');\n'+game.js;
-  return {...game,js,css,opening:shell.js,defaults,shellInputs:shell.inputs,inputs:[...new Set([...shell.inputs,...game.inputs])],files:[...shell.files,...game.files]};
+  const js='PoolPage.install('+sheetData(compCss)+');\nPoolPage.assets=PoolPage.decode('+packedJSON(assets)+');\n'+game.js;
+  return {...game,js,css,compCss,opening:shell.js,defaults,shellInputs:shell.inputs,inputs:[...new Set([...shell.inputs,...game.inputs])],files:[...shell.files,...game.files]};
 }
 
 // 发行包里不得出现的内容：试玩版模拟广告、开发版的逐帧步进句柄，以及界面预览用的假数据 src/ui/fixtures.js。

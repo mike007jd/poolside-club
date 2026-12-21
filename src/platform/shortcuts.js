@@ -1,0 +1,44 @@
+'use strict';
+const {request}=require('./native.js');
+function shortcuts(win){
+  const tap=win.tap;
+  let desktop='',busy=false,checked=false,review=typeof tap?.requestReview==='function';
+  const ios=/iPad|iPhone|iPod/.test(win.navigator?.userAgent||'')||
+    win.navigator?.platform==='MacIntel'&&win.navigator?.maxTouchPoints>1;
+  async function probe(){
+    if(checked||!tap?.hasHomeScreenWidgetAndPinned||!tap.createHomeScreenWidget)return;
+    checked=true;
+    const {ok,data}=await request(tap,'hasHomeScreenWidgetAndPinned',{},4600);
+    if(!ok||typeof data?.hasWidget!=='boolean')return;
+    if(!data.hasWidget)desktop='添加到桌面';
+    else if(data.isPinned===false&&!ios)desktop='置顶到桌面';
+  }
+  function links(){
+    const entries=[];
+    if(desktop)entries.push({id:'desktop',name:desktop});
+    if(review)entries.push({id:'review',name:'评价游戏'});
+    return entries;
+  }
+  async function open(key){
+    if(busy||!links().some(link=>link.id===key))return '';
+    busy=true;
+    const {ok,code}=await request(tap,key==='desktop'?'createHomeScreenWidget':'requestReview',{},30000);
+    busy=false;
+    if(key==='desktop'){
+      if(ok||code===1518002||code===1518006)desktop='';
+      if(ok)return ios?'按引导页提示添加到主屏幕':'已发起添加，请按系统提示完成';
+      if(code===1518002)return '已添加到桌面';
+      if(code===1518006)return '当前设备不支持桌面入口';
+      if(code===1518003)return '没有添加，可在系统设置检查权限';
+      return '暂时无法添加，请稍后再试';
+    }
+    if(ok){review=false;return '';}
+    if([1100001,1100007,'REVIEW_ALREADY_EXISTS'].includes(code)){
+      review=false;return '已经评价过了，谢谢';
+    }
+    if([1100006,'RATING_DISABLED'].includes(code))review=false;
+    return '暂时无法打开评价页';
+  }
+  return {probe,links,open,get desktop(){return desktop;}};
+}
+module.exports={shortcuts};

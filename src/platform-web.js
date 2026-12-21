@@ -15,7 +15,8 @@ const {createAssets}=require('./platform/assets.js');
 const {createAds}=require('./platform/ads.js');
 const {createAnalytics}=require('./platform/analytics.js');
 const {createCompetitionHost}=require('./platform/competition.js');
-const {shortcuts,listenApp}=require('./platform/native.js');
+const {listenApp}=require('./platform/native.js');
+const {shortcuts}=require('./platform/shortcuts.js');
 const {saveJpeg,canSave}=require('./platform/export.js');
 const {createPhotos}=require('./platform/photos.js');
 const {vibrate,canVibrate,createPlayer}=require('./platform/tap.js');
@@ -36,10 +37,10 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const root=early?.ui.root||document.createElement('div');
   root.id='ui';
   // own：广告弹出后玩家又点到了游戏自己的画面（画布或界面），见 platform/ads.js 的兜底。
-  const analytics=early?.analytics||createAnalytics({
-    tap:window.tap,enabled:report,version,playtest,storage:preview?null:undefined,win:window
-  });
+  // Construct analytics after hydration + device.load() so firstDay seeds from any recovered mirror save.
+  let analytics=early?.analytics||null;
   let lost=false,lostStalled=false,lostAt=0,recovery,stall=0,restoreTimer=0,hostHidden=false,returning=false,contextEpoch=0,hideSent=false;
+  let openingScreen='boot',game=null,app=null,deferredAction=null;
   const hidden=()=>hostHidden||document.hidden;
   const seenRuntimeErrors=new Set();
   function currentStage(){return game?.s?.stage||openingScreen;}
@@ -56,30 +57,41 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
       if(seenRuntimeErrors.size>=5||seenRuntimeErrors.has(key))return;
       seenRuntimeErrors.add(key);
     }
-    analytics.event('game_error',{
+    analytics?.event('game_error',{
       source,reason,venue:venue||game?.s?.venue?.id||'',stage:stage||currentStage(),fatal:!!fatal,
       ...(err_msg?{err_msg}:{})
     });
   }
-  const ads=createAds({win:window,event:analytics.event,
+  const ads=createAds({win:window,event:(...a)=>analytics?.event(...a),
     blocked:()=>off||lost||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets,window,early?.context||lazyContext(window));
-  let uiReady=null,storageWarned=false,newerNotified='';
+  let uiReady=null,storageWarned=false,quotaReported=false,pendingQuotaErr=null,newerNotified='';
   const device=deviceStore(window,playtest,err=>{
-    emitError('storage','quota',false,err);
+    if(!quotaReported){
+      if(analytics){emitError('storage','quota',false,err);quotaReported=true;}
+      else if(!pendingQuotaErr)pendingQuotaErr=err;
+    }
     if(!storageWarned&&device.storageLost&&uiReady){
       storageWarned=true;
       uiReady.toast('这台设备存不上档，退出后进度可能不保留',{ic:'settings'});
     }
   });
+  let hydrateMs=-1;
   if(!preview){
     const start=performance.now();
     await device.hydrate();
-    analytics.event('load',{stage:'hydrate',ms:Math.round(performance.now()-start)});
+    hydrateMs=Math.round(performance.now()-start);
   }
-  const club=createClub({openedAt:early?.openedAt,load:device.load,save:device.save,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
+  let loadedSave=null;
+  const club=createClub({openedAt:early?.openedAt,load:()=>loadedSave=device.load(),save:device.save,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
+  const seedDay=loadedSave?.house?.firstDay||(Number.isFinite(loadedSave?.openedAt)&&loadedSave.openedAt>0?Math.floor((loadedSave.openedAt+28800000)/86400000):null);
+  analytics??=createAnalytics({
+    tap:window.tap,enabled:false,version,playtest,storage:preview?null:undefined,win:window,seedFirstDay:seedDay,deferInit:true
+  });
   analytics.setEnabled(report&&club.settings.analytics!==false);
+  if(pendingQuotaErr&&!quotaReported){emitError('storage','quota',false,pendingQuotaErr);quotaReported=true;pendingQuotaErr=null;}
+  if(hydrateMs>=0)analytics.event('load',{stage:'hydrate',ms:hydrateMs});
   let sessionStore;
   try{sessionStore=window.sessionStorage;}catch(_){sessionStore={getItem(){throw Error();},setItem(){throw Error();}};}
   const onRemoteNewer=entry=>{
@@ -95,8 +107,8 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     device.flushMirror?.();
     if(!club.active&&club.hand)archive?.flushBackup?.(()=>club.archive());
   };
-  const openingScreen=club.active?'resume':club.hand?'lobby':'new';
-  const game=createStage(sound,club);
+  openingScreen=club.active?'resume':club.hand?'lobby':'new';
+  game=createStage(sound,club);
   game.s.keyboard=keyboardDefault(window);
   const screens={...UI,...require('./ui/club.js')};
   const render=createPool({screen,club,preview,assets,world,fetchWorld:early?.fetchWorld,install:runtime=>{
@@ -118,6 +130,11 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     app.refresh();
   });
   let swimStartAt=0;
+  function reconcileDeferred(hadPop,prevSelected){
+    if(!deferredAction)return;
+    if(!hadPop||app.view.loading||app.view.selected!==prevSelected||(openingScreen==='lobby'&&app.view.panel))deferredAction=null;
+    else flushDeferredAction();
+  }
   function action(act,arg,element,trusted){
     if(off||hidden())return;
     analytics.markActive();
@@ -137,24 +154,72 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     }
     observeOffers?.select(element?.dataset.placement,element?.dataset.arg);
     player.dismiss();
+    const hadPop=app.view.pops>0,prevSelected=app.view.selected;
     app.act(act,arg);
+    reconcileDeferred(hadPop,prevSelected);
     if(game.s.stage!=='swim')keys.clear();
   }
   const ui=early?.ui||UI.createUI(root,action,observeOffers);
   uiReady=ui;
+  const pendingPress=early?.waitPress?.();
+  if(pendingPress)await pendingPress;
   const opening=early?.connect(action,observeOffers);
+  if(opening?.away)hostHidden=true;
+  if(opening?.hideSent&&hidden())hideSent=true;
+  let skippedScreen=false;
+  if(opening?.earlyQueue?.length){
+    const sess=club.session();
+    for(const [name,props] of opening.earlyQueue){
+      if(openingScreen!=='new'&&name==='game_cover'){skippedScreen=true;continue;}
+      if(openingScreen==='new'&&name==='game_menu'){skippedScreen=true;continue;}
+      if(openingScreen!=='new'&&name==='game_start'&&props?.returning===false)continue;
+      if(openingScreen!=='new'&&name==='game_hide'){
+        analytics.event('game_hide',{...props,screen:openingScreen,venue:game.s.venue.id,lesson:club.lesson,
+          level:club.level().level,visits:Math.floor(club.read('all.visits')||0),
+          total_metres:Math.floor(club.read('all.meters')||0),session_metres:Math.floor(sess?.meters||0)});
+        continue;
+      }
+      analytics.event(name,name==='game_menu'&&openingScreen!=='new'?{...props,screen:openingScreen}:props);
+    }
+  }
+  const autoRestorePending=opening?.pending?.[0]==='auto-restore';
+  const mirrorRestorePending=opening?.pending?.[0]==='mirror-restore';
+  const pendingAct=opening?.pending?.[0];
+  const bayState=openingScreen==='lobby'?club.venues().find(v=>v.id==='sunset'):null;
+  const actualEntry=openingScreen==='resume'?'resume':bayState?.voyage?'voyage':bayState?.pass?'pass':club.tickets>0?'ticket':'topup';
+  const freeOffer=opening?.entry==='voyage'||opening?.entry==='pass';
+  const joinAllowed=openingScreen==='lobby'&&pendingAct==='join'&&(!freeOffer||actualEntry==='voyage'||actualEntry==='pass');
+  const validEarlyAction=opening?.pending&&(
+    openingScreen==='new'&&!autoRestorePending&&!mirrorRestorePending&&pendingAct!=='join'&&pendingAct!=='resume'&&pendingAct!=='topup'||
+    joinAllowed||
+    openingScreen==='lobby'&&pendingAct==='topup'&&actualEntry==='topup'||
+    openingScreen==='resume'&&pendingAct==='resume'
+  )?(joinAllowed?['join','sunset']:opening.pending):null;
+  const earlyReturningStart=!!opening?.since&&!early?.returningStartSent&&(
+    (validEarlyAction?.[0]==='join'&&actualEntry!=='topup')||
+    validEarlyAction?.[0]==='resume'
+  );
+  if(earlyReturningStart){
+    analytics.event('game_start',{
+      enter_ms:Math.round(opening.since),
+      entry:validEarlyAction[0],
+      venue:validEarlyAction[0]==='resume'?game.s.venue.id:'sunset',
+      mode:validEarlyAction[0]==='resume'?(game.s.race?.id||game.s.drill?.kind||'free'):'free',
+      returning:true
+    });
+  }
   const sceneStart=opening?.since||0;
-  if(opening?.pending?.[0]==='first-swim'&&opening.since)swimStartAt=opening.since;
+  if((validEarlyAction?.[0]==='first-swim'||validEarlyAction?.[0]==='join'||validEarlyAction?.[0]==='resume')&&opening.since)swimStartAt=opening.since;
   const assetUrl=prefix=>id=>{try{return assets.url(prefix+id);}catch(_){return '';}};
   const competition=createCompetitionHost(window,{leaderboards,shareTemplate,event:analytics.event});
   const photos=preview?null:createPhotos(window,playtest);
-  const app=createApp({club,game,ui,screens,view:render,sound,host:{
+  app=createApp({club,game,ui,screens,view:render,sound,host:{
     choice:early?.choice,firstArrival:()=>early&&!revealed?(opening.since??performance.now()):undefined,
     library,event:analytics.event,photos,archive,backup,shortcuts:preview?null:shortcuts(window),
     version,setAnalytics:on=>analytics.setEnabled(report&&!!on),
     elapsedSeconds:()=>analytics.sessionSeconds,
     menuReported:openingScreen!=='new',
-    gameStartSent:!!early?.gameStartSent,
+    gameStartSent:(openingScreen==='new'&&!!early?.gameStartSent)||!!early?.returningStartSent||earlyReturningStart,
     renderSize(){
       const {quality,fps,scale}=club.ledger;
       const b=quality===budget.mode?budget:createBudget(quality,fps,window.navigator);
@@ -181,7 +246,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     ui.setSafeArea?.(safe);
     ui.setCapsule(readCapsule(window,safe));
   }
-  let entered=false,warming=false,checkDayAt=0,video=ads.ready(),worldStartAt=performance.now();
+  let entered=false,warming=false,checkDayAt=0,video=ads.ready(),worldStartAt=performance.now(),bootSettled=false,galleryOpened=false;
   function milestone(stage){
     performance.mark('pool:'+stage);
     analytics.event('load',{stage,ms:Math.round(performance.now())});
@@ -229,8 +294,15 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
       if(game.s.ambient)sound.warmStart();
     },0);
   }
+  let rendererClassified=false;
+  function classifyRenderer(){
+    if(rendererClassified||!render.renderer?.renderer)return;
+    rendererClassified=true;
+    if(budget.setRenderer?.(render.renderer.renderer))resizeCanvas();
+  }
   function paint(){
     if(lost||hidden()||app.coversPool&&(revealed||!club.hand))return;
+    classifyRenderer();
     if(!render.draw(game.s))return;
     if(!revealed){
       revealed=true;screen.style.opacity='';
@@ -257,6 +329,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     render.resize(window.innerWidth,window.innerHeight,budget.ratio(window.devicePixelRatio),budget.limit,club.ledger.scale);
     return true;
   }
+  let onLandscapeReady=null;
   function resize(){
     if(window.innerWidth<2||window.innerHeight<2)return;
     player.dismiss();
@@ -267,6 +340,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(game.s.portrait)paint();
     capsule();
     syncPause();
+    onLandscapeReady?.();
   }
   function checkDay(){
     analytics.checkDay(returning?'resume':'continuous');
@@ -288,11 +362,14 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     sound.step(d);
     while(d>0){const h=d<.017?d:1/60;keys.step(h);game.tick(h);d-=h;}
     app.frame();
-    if(!revealed&&club.hand&&!welcome.style.backgroundImage&&!app.view.loading){
-      welcome.style.backgroundImage='linear-gradient(#071c2355,#071c2355),url("'+assets.url('thumb_'+game.s.venue.id)+'")';
-      // Cancelling a direct race in another venue can expose the gallery
+    if(!revealed&&club.hand&&!app.view.loading){
+      if(!welcome.style.backgroundImage){
+        welcome.style.backgroundImage='linear-gradient(#071c2355,#071c2355),url("'+assets.url('thumb_'+game.s.venue.id)+'")';
+      }
+      // Cancelling an early venue switch or direct race can expose the gallery
       // before its own scenery has ever been requested.
-      if(openingScreen==='new'&&game.s.stage==='gallery'&&!app.view.pop){
+      if(!galleryOpened&&(bootSettled||openingScreen==='new')&&!preview&&game.s.stage==='gallery'&&!app.view.pop){
+        galleryOpened=true;
         render.prepare(game.s.venue,false)?.catch(e=>{if(!off){emitError('open_world','network',false,e,game.s.venue.id);ui.toast('场馆载入中断，入水时将重试');}});
       }
     }
@@ -368,6 +445,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
         uiPointers.set(e.pointerId,target?{target,x:e.clientX,y:e.clientY}:null);
         sound.unlock();return;
       }
+      deferredAction=null;
       player.dismiss();
     }else if(uiPointers.has(e.pointerId)){
       const contact=uiPointers.get(e.pointerId);
@@ -398,7 +476,9 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   window.addEventListener('touchend',touchEnd,{passive:true});
   listeners.push(()=>window.removeEventListener('touchend',touchEnd));
   function key(e){
+    const hadPop=app.view.pops>0,prevSelected=app.view.selected;
     if(off||paused||!keys.key(e))return;
+    reconcileDeferred(hadPop,prevSelected);
     analytics.markActive();
     if(e.cancelable)e.preventDefault();
     if(e.type==='keydown'&&!e.repeat){
@@ -487,16 +567,25 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   if(!root.isConnected)screen.after(root);
   if(game.s.ambient&&!preview)sound.warm(openingScreen==='new'?['plip']:['plip','coins','award']);
   resize();
+  syncPause();
   if(preview)paint();
   if(!paused)raf=window.requestAnimationFrame(tick);
   const nextFrame=()=>new Promise(resolve=>window.requestAnimationFrame(resolve));
   // Paint the actual selection, lobby or saved visit with its input handlers installed.
   // Hidden tabs and the portrait prompt are not an interactive game screen.
-  let visible=!!opening?.reported,painted=false;
+  let sceneReported=!!opening?.reported,visible=!!opening?.screenReported&&!skippedScreen,painted=false;
+  function flushDeferredAction(){
+    if(!deferredAction||!app||off||lost||hidden()||game.s.portrait)return;
+    if(deferredAction[0]==='join'&&(app.view.selected!=='sunset'||app.view.loading||app.view.panel)){deferredAction=null;return;}
+    if(!app.handles(deferredAction[0]))return;
+    const act=deferredAction;deferredAction=null;
+    app.act(...act);
+  }
   function interactive(){
     if(!painted||visible||off||lost||hidden()||game.s.portrait)return;
     visible=true;
-    const costTime=reportInteractive(report);
+    const costTime=sceneReported?Math.round(performance.now()):reportInteractive(report);
+    sceneReported=true;
     if(openingScreen==='new'){
       analytics.event('game_cover',{cover_ms:costTime,returning:false,screen:'new',video:ads.ready()});
     }else{
@@ -511,17 +600,17 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     syncPause();
     if(!hidden()&&!club.active&&club.hand)archive?.checkRemote?.(()=>club.archive());
     interactive();
+    flushDeferredAction();
   }
   listen(document,'visibilitychange',()=>{if(document.hidden)flushExit();visibility('visibility');});
-  listen(window,'resize',interactive);
+  onLandscapeReady=()=>{interactive();flushDeferredAction();};
   if(!preview){
     const invited=competition.invitations(app.invited);
     if(opening?.invitation)invited(opening.invitation);
-    listeners.push(listenApp(window.tap,invited,away=>{hostHidden=away;visibility('host_hide');},flushExit));
+    listeners.push(listenApp(window.tap,invited,away=>{hostHidden=away;visibility('host_hide');},flushExit,hostHidden));
   }
-  const autoRestorePending=opening?.pending?.[0]==='auto-restore';
-  const mirrorRestorePending=opening?.pending?.[0]==='mirror-restore';
-  if(openingScreen==='new'&&opening?.pending&&!autoRestorePending&&!mirrorRestorePending&&!hidden())app.act(...opening.pending);
+  deferredAction=validEarlyAction;
+  flushDeferredAction();
   if(openingScreen==='new'&&!preview&&!playtest&&archive&&(autoRestorePending||!opening?.pending)){
     let restorePop=null;
     if(autoRestorePending){
@@ -538,13 +627,16 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   if(!visible)afterPaint().then(()=>{painted=true;interactive();});
   await nextFrame();await nextFrame();
   if(off)return;
-  if(!preview&&(openingScreen!=='new'||!report&&!playtest)){
+  const enteringVenue=!!app.view.loading||game.s.stage==='swim';
+  bootSettled=true;
+  if(!preview&&!enteringVenue&&(openingScreen!=='new'||!report&&!playtest)){
+    galleryOpened=true;
     if(openingScreen!=='new')library();
     try{
       worldStartAt=performance.now();
       await render.open(initial);
       if(off)return;
-      if(budget.setRenderer?.(render.renderer?.renderer))resizeCanvas();
+      classifyRenderer();
       paint();
     }catch(e){
       if(off)return;

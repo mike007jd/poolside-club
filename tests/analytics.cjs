@@ -409,6 +409,25 @@ async function verify(){
     assert.equal(timer,null);
     a.close();
   }
+  // Deferred initialization keeps native bridge calls off the first-paint critical path
+  // while still queuing events and flushing them once init() runs.
+  {
+    let initCalls=0;
+    const sent=[];
+    const tap={getTapDBDataAnalysisManager:()=>({
+      initialize({success}){initCalls++;success({errno:0});},
+      logEvent({eventName,properties,success}){validate(eventName,properties);sent.push(eventName);success({errno:0});}
+    })};
+    const a=createAnalytics({tap,storage:memStore(),deferInit:true});
+    assert.equal(initCalls,0);
+    assert.equal(a.status.state,'idle');
+    a.event('game_cover',{cover_ms:320,returning:false,screen:'new',video:true});
+    assert.equal(initCalls,0);
+    a.init();
+    assert.equal(initCalls,1);
+    assert.deepEqual(sent,['game_day','game_cover']);
+    a.close();
+  }
   await require('./tapdb-direct.cjs')();
   console.log('Verified TapDB analytics, 64-event FIFO queue, sanitization, Beijing cohort/day markers, active engagement, runtime opt-out and full ad funnel');
 }

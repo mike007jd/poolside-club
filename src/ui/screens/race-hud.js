@@ -29,7 +29,7 @@ export function updateGuide(node,mark,feedback){
   if(feedback&&fx.dataset.at!==String(feedback.at)){
     fx.dataset.at=feedback.at;
     fx.className=cx('aim-fx',feedback.perfect&&'perfect',feedback.stroke&&'aim-stroke','aim-'+(feedback.side<0?'left':feedback.side>0?'right':'wall'));
-    fx.replaceChildren(el(`<b>${esc(feedback.text)}</b>`));
+    fx.textContent='';fx.appendChild(el(`<b>${esc(feedback.text)}</b>`));
   }
 }
 export function renderRaceHud(d){

@@ -125,7 +125,7 @@ export function updateHud(node,d){
   const g=d.goal;
   if(e.goal&&g!==e.lastGoal){
     e.lastGoal=g;
-    if(!g)e.goal.replaceChildren();
+    if(!g)e.goal.textContent='';
     else if(g.left&&e.goal.firstChild?.dataset.at===String(g.at))setText(e.goal.querySelector('b'),g.left);
     else e.goal.innerHTML=g.left?
       `<span data-at="${g.at}">${icon('gift')} 再游 <b class="n">${g.left}</b> 米 ${gain('coin',g.coins,'+')}</span>`:

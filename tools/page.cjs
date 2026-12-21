@@ -43,57 +43,47 @@ function stylesheet(css,assets={}){
 }
 
 // Start the first screen's photographs while the page itself is arriving. No remote URLs
-// from a save are trusted here. Full-size images stay on the screens that need them.
-function opening(key,fileName,version,avatars,defaults,places,venues,club){
+// from a save are trusted here. Keep <head> free of synchronous native bridge IPC so the
+// first frame never waits on storage or file-system round trips; mirror recovery runs after paint.
+function opening(key,fileName,version,venues,club){
+  if(typeof window.WeakRef==='undefined')window.WeakRef=class{constructor(v){this._v=v;}deref(){return this._v;}};
+  if(typeof window.FinalizationRegistry==='undefined')window.FinalizationRegistry=class{register(){}unregister(){return false;}};
   let saved;
   const venue=new URLSearchParams(location.search).get('venue');
   const preview=venues.includes(venue);
   const parse=r=>{try{const o=typeof r==='string'?JSON.parse(r):r;return o&&typeof o==='object'&&!Array.isArray(o)?o:null;}catch(_){return null;}};
   if(!preview){
     try{saved=parse(localStorage.getItem(key));}catch(_){}
-    if(!saved||saved.v!==version){
-      let alt=null,fs;
-      try{alt=parse(window.tap?.getStorageSync?.(key));}catch(_){}
-      const base=window.tap?.env?.USER_DATA_PATH;
-      if(base)try{fs=window.tap.getFileSystemManager?.();}catch(_){}
-      if((!alt||alt.v!==version)&&fs?.readFileSync){
-        try{alt=parse(fs.readFileSync(base+'/'+fileName,'utf8'));}catch(_){}
-      }
-      if(alt&&alt.v===version){
-        saved=alt;
-        try{localStorage.setItem(key,JSON.stringify(alt));}catch(_){}
-      }else if(base&&fs?.readFile&&!fs.writeFileSync){
-        const t0=Date.now(),fp=base+'/'+fileName;
-        window.poolMirrorRead={t0,promise:new Promise(r=>{
-          try{fs.readFile({filePath:fp,encoding:'utf8',
-            success:x=>r(x&&typeof x.data==='string'?{ok:true,data:x.data}:{ok:false,error:{}}),
-            fail:e=>r({ok:false,error:e})});}
-          catch(e){r({ok:false,error:e});}
-        })};
-      }
-    }
+    if(!saved||saved.v!==version)saved=null;
   }
+  window.poolSaveConfig={key,fileName,version};
   window.poolFirstVisit=!preview&&!saved;
+  // Match createClub(): interrupted ranked races (visit.event) settle on boot rather than resuming.
+  const resumable=!!(saved?.active&&!saved.visit?.event);
+  const today=Math.floor((Date.now()+28800000)/86400000);
+  const tickets=saved?(Math.floor(Number(saved.day)||0)<today?Math.max(3,Math.floor(Number(saved.tickets)||0)):Math.floor(Number(saved.tickets)||0)):0;
+  const entry=resumable?'resume':saved?.voyages?.sunset?.held?'voyage':saved?.passes?.sunset?'pass':tickets>0?'ticket':'topup';
+  window.poolSavedHint=!preview&&saved&&(saved.hand==='male'||saved.hand==='female')?{active:resumable,hand:saved.hand,entry}:null;
   if(club&&!window.poolFirstVisit){
     const link=document.createElement('link');
     link.rel='preload';link.as='script';link.href=club;
     document.head.appendChild(link);
   }
   const images=[];
-  if(saved?.v===version&&(saved.hand==='male'||saved.hand==='female')){
-    if(!saved.active){
-      const avatar=avatars.includes(saved.avatar)?saved.avatar:defaults[saved.hand];
-      images.push('ui/img/avatar/'+avatar+'.webp','ui/img/lobby-coin.webp','ui/img/lobby-ticket.webp',...places);
-    }
-  }else if(!preview)images.push('ui/img/swimmer-male.webp','ui/img/swimmer-female.webp','ui/img/title.webp');
-  // A missing or stalled optional portrait should not disable the app, reportScene or analytics.
+  if(window.poolSavedHint)images.push('ui/img/title.webp');
+  else if(!preview)images.push('ui/img/swimmer-male.webp','ui/img/swimmer-female.webp','ui/img/title.webp');
+  // Keep strong references until settled so Android WebView GC cannot drop callbacks.
+  // Used to defer background script preloading until cover artwork finishes decoding.
+  const artRefs=new Set();
   window.poolArtReady=Promise.all(images.map(src=>new Promise(done=>{
     let settled=false;
-    const finish=()=>{if(!settled){settled=true;clearTimeout(timer);done();}};
-    const timer=setTimeout(finish,4000);
     const image=new Image();
+    artRefs.add(image);
+    const finish=()=>{if(!settled){settled=true;clearTimeout(timer);artRefs.delete(image);image.onload=image.onerror=null;done();}};
+    const timer=setTimeout(finish,1000);
     image.onload=image.onerror=finish;
     image.src=src;
+    if(image.complete)finish();
   })));
   window.launchError=text=>{
     if(document.getElementById('launch-error'))return;
@@ -105,7 +95,7 @@ function opening(key,fileName,version,avatars,defaults,places,venues,club){
 }
 function page({title,playtest,version='',assets,css,opening:menu,js,club,world,defaults}){
   const fileName=(playtest?'poolside_playtest_v':'poolside_club_v')+VERSION+'.json';
-  const setup=[storageKey(playtest),fileName,VERSION,AVATARS.map(a=>a.id),BY_HAND,VENUES.map(v=>assets['tile_'+v.id].url),VENUES.map(v=>v.id),club];
+  const setup=[storageKey(playtest),fileName,VERSION,VENUES.map(v=>v.id),club];
   const bay={venue:VENUES[0].name,photo:assets.card_sunset_0?.url};
   const start=club?'PoolShell.opening(PoolPage.decode('+packedJSON({club,world,defaults,bay,playtest,version})+'));':js;
   const bootstrap=esbuild.transformSync('('+opening+')(...'+JSON.stringify(setup)+');',{target:'es2020',minify:true,charset:'utf8'}).code;

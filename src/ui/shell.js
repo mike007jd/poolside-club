@@ -179,14 +179,14 @@ export function createUI(root,emit=()=>{},changed){
       if(layer==='panel'){
         pouring=null;
         root.classList.toggle('has-panel',!!node);
-        if(node&&(!again||node.classList.contains('print')||node.classList.contains('full-card')))toasts.replaceChildren();
+        if(node&&(!again||node.classList.contains('print')||node.classList.contains('full-card')))toasts.textContent='';
       }
       if(layer==='pop'){
         root.classList.toggle('has-pop',!!node);
         root.classList.toggle('pool-wait',!!node?.classList.contains('pop-load'));
       }
       if(node){
-        if(layer==='base'&&node.classList.contains('hud'))toasts.replaceChildren();
+        if(layer==='base'&&node.classList.contains('hud'))toasts.textContent='';
         host.appendChild(node);
         if(layer==='panel'){
           if(again&&source&&node.querySelector('.rewards'))credit(node,old,source);
@@ -222,7 +222,7 @@ export function createUI(root,emit=()=>{},changed){
     /** 飘字。tone: '' | 'good' | 'warn'；hold 为停留毫秒数，0 表示不自动消失。 */
     toast(text,{tone='',ic='',hold=2400}={}){
       const n=el(`<div class="toast${tone?' toast-'+tone:''}">${ic?icon(ic):''}<span>${esc(text)}</span></div>`);
-      if(root.classList.contains('has-panel'))toasts.replaceChildren(n);
+      if(root.classList.contains('has-panel')){toasts.textContent='';toasts.appendChild(n);}
       else{toasts.appendChild(n);while(toasts.children.length>2)toasts.firstChild.remove();}
       if(hold)setTimeout(()=>n.remove(),hold);
       return n;

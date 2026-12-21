@@ -120,7 +120,7 @@ function deviceStore(win,playtest,onError){
   }
 
   let replaced=false,lastError=null,warned=false,hadSave=false;
-  let hydratedData=null,mirrorWriteAllowed=!hasAsyncFS||!hasReadAsync;
+  let hydratedData=null,recoveredData=null,mirrorWriteAllowed=!hasAsyncFS||!hasReadAsync;
   let lsOk=false,tapOk=false,mirrorOk=false,mirrorFailed=false,writeAttemptFailed=false;
   let mirrorTimer=null,writing=false,again=false,pendingRaw=null;
   const waiters=[];
@@ -185,6 +185,13 @@ function deviceStore(win,playtest,onError){
       if(!writing)settleWaiters(mirrorOk);
     });
   }
+  function readRecovered(){
+    if(!recoveredData&&win?.poolRecoveredSave){
+      recoveredData=parseSave(win.poolRecoveredSave);
+      try{delete win.poolRecoveredSave;}catch(_){}
+    }
+    return recoveredData;
+  }
   function readLocalCandidates(){
     const out={lsData:null,tapData:null,candidates:[]};
     if(hasLS()){
@@ -196,6 +203,8 @@ function deviceStore(win,playtest,onError){
       out.tapData=parseSave(tapRaw.value);
       if(out.tapData)out.candidates.push({id:'tap',data:out.tapData,score:saveScore(out.tapData)});
     }
+    const rec=readRecovered();
+    if(rec)out.candidates.push({id:'recovered',data:rec,score:saveScore(rec)});
     return out;
   }
   async function hydrate(){

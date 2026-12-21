@@ -2,11 +2,13 @@
 // Only a visible, actionable screen counts. A selector may pass control to
 // the club before its artwork finishes, so both use the same readiness check.
 const nextFrame=()=>new Promise(resolve=>window.requestAnimationFrame(resolve));
+const afterCommit=()=>new Promise(resolve=>window.requestAnimationFrame(()=>setTimeout(resolve,0)));
+// Report as soon as the interactive cover shell has painted; do not block
+// sceneId=7 on external portrait image decodes that can stall on Android WebViews.
 async function afterPaint(){
-  await window.poolArtReady;
-  await nextFrame();await nextFrame();
-  if(window.PerformanceObserver?.supportedEntryTypes?.includes('paint')){
-    for(let i=0;i<4&&!performance.getEntriesByName('first-contentful-paint').length;i++)await nextFrame();
+  await afterCommit();
+  if(window.PerformanceObserver?.supportedEntryTypes?.includes('paint')&&!performance.getEntriesByName('first-contentful-paint').length){
+    for(let i=0;i<2&&!performance.getEntriesByName('first-contentful-paint').length;i++)await nextFrame();
   }
 }
 function reportInteractive(report){

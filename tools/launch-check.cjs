@@ -50,12 +50,8 @@ async function sample(chrome,url,mbps,data,cpu,holdPortrait=false){
       await page('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     };
     if(holdPortrait){
-      await evaluate(`new Promise((resolve,reject)=>{
-        const poll=()=>document.querySelector('[data-act=first-swim]')?resolve(true):
-          performance.now()>3500?reject(Error('选手页未就绪')):setTimeout(poll,16);
-        poll();
-      })`);
-      assert.equal(await evaluate('window.times.length'),0);
+      await at('interactive');
+      assert.equal(await evaluate('window.times.length'),1,'首屏上报不应被未加载完的选手图卡死');
     }else await at('interactive');
     const {x,y,action}=await evaluate(`(()=>{
       const button=document.querySelector('[data-act=first-swim],[data-act=resume]')||document.querySelector('[data-act=join]');
@@ -66,7 +62,7 @@ async function sample(chrome,url,mbps,data,cpu,holdPortrait=false){
     assert.equal(action,!data?'first-swim':data.active?'resume':'join');
     await tap(x,y);
     if(holdPortrait){
-      assert.equal(await evaluate('window.times.length'),1,'点按不应等待选手照片');
+      assert.equal(await evaluate('window.times.length'),1,'点按后不应重复上报 sceneId=7');
       await page('Fetch.disable');
     }
     const interactive=await at('interactive');

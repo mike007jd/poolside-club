@@ -61,7 +61,7 @@ function safeStorage(win){
 const wireName=name=>LEGACY.has(name)?'pool_'+name:name;
 const hostCode=res=>Number(res?.errno??0);
 
-function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playtest=false,storage,win,now=Date.now,seedFirstDay=null,loadDirect=directLoader}={}){
+function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playtest=false,storage,win,now=Date.now,seedFirstDay=null,loadDirect=directLoader,deferInit=false}={}){
   const useTapStore=storage===undefined&&tap;
   const st=storage!==undefined?storage:safeStorage(win);
   const clubKey=playtest?'poolside.playtest.v1':'poolside.club.v1';
@@ -267,7 +267,7 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
   function close(){
     setEnabled(false);win?.clearTimeout?.(timer);state='closed';
   }
-  if(allow)init();
+  if(allow&&!deferInit)init();
   return {
     init,event,setEnabled,markActive,tick,checkDay,flush(){},close,
     get available(){return allow&&state!=='unavailable'&&state!=='closed';},

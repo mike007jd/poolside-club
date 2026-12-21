@@ -1524,7 +1524,8 @@ async function testBundle(){
   assert(Buffer.byteLength(compressed)<Buffer.byteLength(engine.js)-45000);
   assert.strictEqual(typeof vm.runInContext(compressed+';PoolWorld.makeRenderer',ctx),'function');
   assert(release.css.includes('.pc')&&release.css.length>20000);
-  for(const name of ['.return-link','.welcome','.photo-goto','.hud-pause','.slist','.kempty'])assert(release.css.includes(name),name);
+  for(const name of ['.return-link','.welcome','.photo-goto','.hud-pause','.slist'])assert(release.css.includes(name),name);
+  assert(release.compCss.includes('.kempty')&&release.js.includes('PoolPage.install('));
   vm.runInContext(panels.js,ctx);
   const stylesBefore=head.count;
   vm.runInContext(panels.js,ctx);
