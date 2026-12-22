@@ -1,4 +1,5 @@
 'use strict';
+const {createArchivePolicy,archiveTimeMs,sameArchive:same}=require('./shared/archives.mjs');
 const {VERSION}=require('../meta/profile.js');
 const {hash}=require('../meta/calendar.js');
 const {request}=require('./native.js');
@@ -7,11 +8,11 @@ const {deviceStore,saveFileName}=require('./device-store.js');
 const {saveScore,hasProgress,validSave,canReplace,infoOf}=require('./save-safety.js');
 const NAME='poolside_club_v'+VERSION;
 const MANUAL=NAME+'_manual',AUTO=[NAME+'_auto_1',NAME+'_auto_2'];
-const kind=name=>name===MANUAL?'manual':AUTO.includes(name)?'auto':'legacy';
+const policy=createArchivePolicy({legacy:[NAME],manual:MANUAL,automatic:AUTO});
+const kind=name=>policy.kind(name)||'legacy';
 const SIZE_LIMIT=1024*1024;
 const AUTO_GAP_MS=65000,CLOUD_SETTLE_MS=4000,PULLED_KEY='poolside.pulled';
 const byteLength=s=>new TextEncoder().encode(s).length;
-const same=(a,b)=>a?.uuid===b?.uuid&&a?.fileId===b?.fileId;
 const signature=rows=>JSON.stringify(rows.map(r=>[r.name,r.uuid,r.fileId,r.at]).sort());
 const problem=(stage,message)=>({ok:false,stage,message,refresh:true});
 const conflict=()=>problem('conflict','云端进度已变化，请刷新后重新核对');
@@ -20,7 +21,7 @@ function details(a){
   let meta;
   try{meta=JSON.parse(a.extra);}catch(_){}
   const past=Array.isArray(meta?.past)?meta.past.filter(id=>typeof id==='string'&&id.length&&id.length<=128).slice(0,16):[];
-  const at=(Number(a.modifiedTime)||Number(a.createdTime)||0)*1000||Number(meta?.savedAt)||0;
+  const at=archiveTimeMs(a,Number(meta?.savedAt));
   return {name:a.name,kind:kind(a.name),uuid:a.uuid,fileId:a.fileId,at,meta,past,
     invalid:!a.uuid||!a.fileId||a.saveSize>SIZE_LIMIT,future:meta?.v>VERSION||!a.name.startsWith(NAME+'_')&&a.name!==NAME};
 }
@@ -174,14 +175,16 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       }
       // Separate UUIDs. The original mixed-use slot is read-only forever.
       // Automatic saves can only target the weaker of the two automatic slots.
-      const free=names.find(name=>!slots.some(v=>v.entry.name===name));
-      const target=free?null:slots.length===1?slots[0].entry:
-        (canReplace(slots[0].data,slots[1].data)?slots[1]:slots[0]).entry;
-      if(target&&(!names.includes(target.name)||!automatic&&!expected))return conflict();
+      const keep=slots.length===2&&!canReplace(slots[0].data,slots[1].data)?slots[1]:slots[0];
+      let plan;
+      try{
+        plan=policy.plan(rows,automatic?{kind:'auto',keep:keep?.entry}:{kind:'manual',expected:slots[0]?.entry??null});
+      }catch{return conflict();}
+      const {target}=plan;
       const past=target?[target.fileId,...target.past].slice(0,16):[];
       const info=infoOf(data),extra={...info,v:VERSION,past,savedAt:now};
       while(byteLength(JSON.stringify(extra))>1000&&past.length)past.pop();
-      const archiveMetaData={name:free||target.name,summary:'Lv.'+info.level+' · '+info.metres+' m',
+      const archiveMetaData={name:plan.name,summary:'Lv.'+info.level+' · '+info.metres+' m',
         extra:JSON.stringify(extra),playtime:info.seconds};
       const json=JSON.stringify({name:NAME,data,checksum});
       if(byteLength(json)>SIZE_LIMIT)return problem('size','进度数据过大');
@@ -189,7 +192,9 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
         if(!(await request(fs,'writeFile',{filePath,data:json,encoding:'utf8'})).ok)return fault('cloud_temp','写入临时文件失败');
         const staged=await request(fs,'readFile',{filePath,encoding:'utf8'});
         if(!staged.ok||staged.data?.data!==json)return fault('cloud_temp_verify','临时文件核验失败，未上传');
-        if(signature(await list())!==signature(rows)||disposed||device.unsafe||
+        const current=await list();
+        try{plan.verify(current);}catch{return conflict();}
+        if(signature(current)!==signature(rows)||disposed||device.unsafe||
           JSON.stringify(data)!==serialized||device.current&&!canReplace(data,device.current))return conflict();
         const params={archiveMetaData,archiveFilePath:filePath};
         if(target)params.archiveUUID=target.uuid;
@@ -198,8 +203,9 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
         if([400003,400005].includes(Number(result.code)))return fault('cloud_full','云存档额度已满，现有存档已保留');
         if(!result.ok)return fault('cloud_upload','未能确认备份，请刷新云端记录');
         last=Date.now();backoffUntil=0;
-        const after=await list(),saved=after.find(r=>same(r,result.data));
-        if(!saved||saved.name!==archiveMetaData.name)return conflict();
+        const after=await list();
+        let saved;
+        try{saved=plan.confirm(result.data,after);}catch{return conflict();}
         const check=await verifyDownload(saved);
         if(!check.ok||check.checksum!==checksum)return fault('cloud_readback','备份回读未通过，请刷新');
         if(automatic)lastUploadedHash=checksum;
