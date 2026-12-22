@@ -350,6 +350,20 @@ module.exports=async function archive(visit){
   multiSourceDevice();
   await autoCloud();
   await asyncMirrorAndGuards();
+  // Simulate the real ticket button, including the success popup and ad lock.
+  {
+    let unavailable=true,plays=0,value=sample({tickets:2,coins:8,ads:{rewarded:14}});
+    const c=createClub({load:()=>value,save:data=>{if(unavailable)return false;value=data;},
+      showAd:()=>{plays++;return true;}});
+    const backups=[],t=visit(c,{host:{backup:urgent=>backups.push(urgent)}});
+    t.ok();t.press('tickets');await new Promise(r=>setImmediate(r));
+    assert(t.ui.toasts.some(x=>x.text.includes('重试保存')));
+    assert.notEqual(t.layer('pop')?.d?.title,'泳券到手');
+    assert(backups.includes(true)&&c.vip&&c.saveFailed);
+    t.press('tickets');assert.equal(plays,1);
+    unavailable=false;assert(await c.retrySave());assert(await c.retrySave());
+    assert.equal(value.tickets,8);assert.equal(value.coins,208);assert.equal(value.ads.rewarded,15);
+  }
   assert(!createArchive({},{}));
   const {log,tap,api,fs,saves,files}=bridge();
   const c=createClub({load:()=>({v:VERSION,hand:'male',stats:{all:{meters:814.734,seconds:543.62,visits:4}},coins:83,tickets:4})});

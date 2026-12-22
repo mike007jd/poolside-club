@@ -88,8 +88,15 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     await device.hydrate();
     hydrateMs=Math.round(performance.now()-start);
   }
-  let loadedSave=null;
-  const club=createClub({openedAt:early?.openedAt,load:()=>loadedSave=device.load(),save:device.save,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
+  const loadedSave=preview?null:device.load();
+  if(device.blocked){
+    device.close();
+    early?.connect(()=>window.location.reload());
+    root.remove();
+    window.launchError('本机存档未能核实，已保护原档。轻点重新读取');
+    return;
+  }
+  const club=createClub({openedAt:early?.openedAt,load:()=>loadedSave,save:device.save,confirmSave:device.flushMirror,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
   const seedDay=loadedSave?.house?.firstDay||(Number.isFinite(loadedSave?.openedAt)&&loadedSave.openedAt>0?Math.floor((loadedSave.openedAt+28800000)/86400000):null);
   analytics??=createAnalytics({
     tap:window.tap,enabled:false,version,playtest,storage:preview?null:undefined,win:window,seedFirstDay:seedDay,deferInit:true
@@ -105,7 +112,23 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     uiReady?.toast('云端有其他进度，请点「选择云存档」核对',{ic:'settings'});
   };
   const archive=preview||playtest?null:createArchive(window.tap,device,{event:analytics.event,session:sessionStore,onRemoteNewer,diagnose});
-  const backup=()=>{if(!off&&!preview&&archive&&!club.active&&club.hand)archive.scheduleBackup(()=>club.archive());};
+  function backup(urgent=false){
+    if(off||preview||!archive||club.active||!club.hand)return;
+    if(urgent)archive.flushBackup(()=>club.archive());
+    else archive.scheduleBackup(()=>club.archive());
+  }
+  let retrying=false;
+  async function retrySave(){
+    if(off||preview||retrying||club.busy||hidden())return;
+    if(!club.saveFailed){device.retryPeers();return;}
+    retrying=true;
+    try{
+      if(await club.retrySave()&&!off){
+        if(storageWarned)uiReady?.toast('进度已保存到本机',{ic:'check'});
+        storageWarned=false;backup();
+      }
+    }finally{retrying=false;}
+  }
   const flushExit=()=>{
     if(off||preview)return;
     club.flush();
@@ -501,17 +524,21 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   listen(window,'blur',()=>{uiPointers.clear();keys.clear();game.cancel();app.interrupt();});
   function clearStall(){clearTimeout(stall);stall=0;}
   function armStall(){if(lost&&!lostStalled&&!off&&!hidden()&&!stall)stall=setTimeout(stalled,8000);}
+  const retryTimer=preview?null:setInterval(retrySave,5000);
   function destroy(){
-    if(off)return;off=true;ads.cancel();player.dismiss();photos?.dispose();
+    if(off)return;
+    flushExit();
+    clearInterval(retryTimer);
+    off=true;ads.cancel();player.dismiss();photos?.dispose();
     clearStall();clearTimeout(restoreTimer);clearTimeout(adWait);clearTimeout(revealTimer);clearTimeout(orientTimer);
     window.cancelAnimationFrame(raf);window.cancelAnimationFrame(revealRaf);for(const f of listeners)f();
     observeOffers?.dispose();analytics.flush();analytics.close();
     archive?.dispose?.();device.close?.();
-    game.cancel();club.flush();assets.close();sound.dispose();render.destroy();
+    game.cancel();assets.close();sound.dispose();render.destroy();
     root.remove();probe.remove();screen.remove();welcome.remove();
   }
   document.body.appendChild(probe);
-  listen(window,'pagehide',e=>{flushExit();sendHide('pagehide');if(!e.persisted)destroy();});
+  listen(window,'pagehide',e=>{sendHide('pagehide');if(e.persisted)flushExit();else destroy();});
   // A WebView may evict its WebGL context behind a video or when switching apps.
   // Keep the visit, the running race and the original admission in memory.
   function stalled(){
@@ -603,7 +630,10 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(hidden()){sendHide(reason);returning=true;checkDayAt=0;clearStall();}
     else{hideSent=false;armStall();}
     syncPause();
-    if(!hidden()&&!club.active&&club.hand)archive?.checkRemote?.(()=>club.archive());
+    if(!hidden()){
+      retrySave();
+      if(!club.active&&club.hand){archive?.checkRemote?.(()=>club.archive());backup();}
+    }
     interactive();
     flushDeferredAction();
   }
@@ -614,7 +644,10 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(opening?.invitation)invited(opening.invitation);
     listeners.push(listenApp(window.tap,invited,away=>{hostHidden=away;visibility('host_hide');},flushExit,hostHidden));
   }
-  if(device.unsafe)ui.toast('部分本机存档读取失败，已保护原档，请核对存档');
+  if(device.backupBlocked)ui.toast('本机存档存在异常或分支，已暂停备份，请核对存档');
+  else if(device.storageLost)ui.toast('本机存档尚未确认，正在重试保存');
+  else if(device.unsafe)ui.toast('部分本机副本暂不可用，已保留原档');
+  if(!club.active&&hasProgress(loadedSave))backup();
   deferredAction=pendingAct==='archive'?null:validEarlyAction;
   flushDeferredAction();
   if(!club.active&&!hasProgress(loadedSave)&&archive&&window.tap&&(autoRestorePending||mirrorRestorePending||!opening?.pending)){

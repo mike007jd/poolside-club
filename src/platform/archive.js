@@ -44,6 +44,7 @@ function blocked(entry){
 }
 function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,diagnose=()=>{}}={}){
   const online=canArchive(tap);
+  const backupBlocked=()=>device.backupBlocked??device.unsafe;
   if(!online&&!device.localCopies)return null;
   let manager,fs,busy=false,last=-Infinity,lastLooked=-Infinity,backoffUntil=0,lastUploadedHash='';
   let backupTimer=null,backupDue=0,disposed=false;
@@ -119,7 +120,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       const {rows,verified,errors,entry,conflict}=await inspect();
       const entries=verified.map(preview);
       return {ok:true,entry,entries,errors,conflict,history:references(rows).length>0,
-        canUpload:!errors.length&&!conflict&&!device.unsafe&&verified.every(v=>device.current?canReplace(device.current,v.data):true)};
+        canUpload:!errors.length&&!conflict&&!backupBlocked()&&verified.every(v=>device.current?canReplace(device.current,v.data):true)};
     });
     return {...res,copies:device.localCopies?.().map(e=>({...e,lower:!!device.current&&!canReplace(device.localData(e),device.current)}))||[]};
   }
@@ -164,12 +165,13 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
   function upload(expected,snapshot,automatic=false){
     const skip=(reason,message)=>({ok:false,skipped:automatic,reason,message});
     const data=snapshot?.data;
-    if(!online||disposed||device.unsafe||!hasProgress(data)||data.active||device.current&&!canReplace(data,device.current))
+    if(!online||disposed||backupBlocked()||!hasProgress(data)||data.active||device.current&&!canReplace(data,device.current))
       return Promise.resolve(skip('local','本机进度尚未核实，已暂停备份'));
     const now=Date.now(),wait=Math.ceil((Math.max(backoffUntil,last+(automatic?AUTO_GAP_MS:60000))-now)/1000);
     if(wait>0)return Promise.resolve(skip('cooldown','请在 '+wait+' 秒后再备份'));
     const serialized=JSON.stringify(data),checksum=hash(serialized);
-    if(automatic&&(busy||checksum===lastUploadedHash))return Promise.resolve(skip('unchanged'));
+    if(automatic&&busy)return Promise.resolve(skip('busy'));
+    if(automatic&&checksum===lastUploadedHash)return Promise.resolve(skip('unchanged'));
     return operation(async()=>{
       lastLooked=Date.now();
       const {rows,verified,errors,entry,conflict:fork}=await inspect();
@@ -207,9 +209,12 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
         if(!(await request(fs,'writeFile',{filePath,data:json,encoding:'utf8'})).ok)return fault('cloud_temp','写入临时文件失败');
         const staged=await request(fs,'readFile',{filePath,encoding:'utf8'});
         if(!staged.ok||staged.data?.data!==json)return fault('cloud_temp_verify','临时文件核验失败，未上传');
+        if(device.checkBackupFile&&!await device.checkBackupFile())return conflict();
         const current=await list();
         try{plan.verify(current);}catch{return conflict();}
-        if(signature(current)!==signature(rows)||disposed||device.unsafe||
+        // An automatic upload already in flight may finish during pagehide.
+        if(signature(current)!==signature(rows)||disposed&&!automatic||
+          device.checkBackup&&!device.checkBackup()||backupBlocked()||
           JSON.stringify(data)!==serialized||device.current&&!canReplace(data,device.current))return conflict();
         const params={archiveMetaData,archiveFilePath:filePath};
         if(target)params.archiveUUID=target.uuid;
@@ -234,7 +239,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
     return result;
   }
   function scheduleBackup(getSnapshot){
-    if(!online||typeof getSnapshot!=='function')return;
+    if(disposed||!online||typeof getSnapshot!=='function')return;
     const wait=Math.max(CLOUD_SETTLE_MS,last+AUTO_GAP_MS-Date.now(),backoffUntil-Date.now());
     const target=Date.now()+wait;
     if(backupTimer&&backupDue<=target)return;
@@ -242,14 +247,15 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
     backupDue=target;
     backupTimer=setTimeout(()=>{
       backupTimer=null;backupDue=0;
-      autoBackup(getSnapshot());
+      flushBackup(getSnapshot);
     },wait);
   }
-  function flushBackup(getSnapshot){
-    const now=Date.now();
-    if(!backupTimer&&(now-last<AUTO_GAP_MS||now<backoffUntil))return;
+  async function flushBackup(getSnapshot){
+    if(disposed||!online||typeof getSnapshot!=='function')return;
     if(backupTimer){clearTimeout(backupTimer);backupTimer=null;backupDue=0;}
-    if(typeof getSnapshot==='function')autoBackup(getSnapshot());
+    const result=await autoBackup(getSnapshot());
+    if(result.reason==='busy'||result.reason==='cooldown'||result.stage==='limit')scheduleBackup(getSnapshot);
+    return result;
   }
   function checkRemote(getSnapshot){
     if(!online||busy||Date.now()-lastLooked<AUTO_GAP_MS)return Promise.resolve({ok:false,skipped:true});
@@ -265,7 +271,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
   function autoRestore(localSettings={},cancelled=()=>false){
     return operation(async()=>{
       lastLooked=Date.now();
-      const stop=()=>disposed||device.unsafe||hasProgress(device.current)||device.current?.active||cancelled();
+      const stop=()=>disposed||backupBlocked()||hasProgress(device.current)||device.current?.active||cancelled();
       if(stop())return {ok:false,blocked:true};
       const {entry,verified,rows,errors,conflict:fork}=await inspect();
       if(errors.length||fork){
@@ -282,13 +288,20 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       for(const k of ['quality','scale','fps','analytics']){
         if(localSettings[k]!==undefined)data.settings[k]=localSettings[k];
       }
-      const ok=!!(await device.restart(data));
+      let ok=false;
+      try{ok=!!(await device.restart(data));}
+      finally{
+        // The loop guard only belongs to a committed reload.
+        if(!ok)try{
+          if(session?.getItem(PULLED_KEY)===entry.fileId)session.setItem(PULLED_KEY,'');
+        }catch(_){}
+      }
       event('archive',{action:'auto_restore',ok});
-      return {ok,entry};
+      return ok?{ok,entry}:problem('restore',device.restoreError||'恢复未完成，请重试');
     });
   }
   return {read,upload:(expected,snapshot)=>upload(expected,snapshot),autoBackup,scheduleBackup,flushBackup,checkRemote,dispose,download,history,autoRestore,
-    get current(){return device.current;},get unsafe(){return device.unsafe;},get localTime(){return device.current?.savedAt;},
+    get current(){return device.current;},get unsafe(){return backupBlocked();},get restoreError(){return device.restoreError;},get localTime(){return device.current?.savedAt;},
     restart:device.restart};
 }
 module.exports={createArchive,deviceStore,saveFileName,saveScore,hasProgress,isRemoteNewer};

@@ -362,6 +362,11 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     if(why){say(M.adReason(why),'warn');return false;}
     const wasVip=club.vip;
     const r=await club.watch(id,arg);
+    if(r.ok||r.reason==='storage')host.backup?.(r.reason==='storage');
+    if(r.reason==='storage'){
+      say('奖励已记入本局，正在重试保存，请勿退出','warn');
+      settle();return false;
+    }
     if(!r.ok){
       say(r.reason==='incomplete'?'视频未完成，奖励未发放':r.reason==='timeout'?'视频超时，稍后可重试':'暂时没有视频，请稍后再试','warn');
       settle();return false;

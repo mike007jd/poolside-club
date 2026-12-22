@@ -9,8 +9,13 @@ const parse=value=>typeof value==='string'?JSON.parse(value):value;
 
 function deviceStore(win,playtest,onError,diagnose=()=>{}){
   const key=storageKey(playtest),tap=win?.tap,path=tap?.env?.USER_DATA_PATH+'/'+saveFileName(playtest);
-  const sources=[],locked=new Set(),issues=new Set(),copies=new Map();
-  let fs,asyncFS=false,hydrated=false,mirror=null,mirrorOK=false;
+  const sources=[],locked=new Set(),unavailable=new Set(),issues=new Set(),copies=new Map();
+  let fs,asyncFS=false,hydrated=false,mirror=null;
+  const file={id:'fs'};
+  let blocked=false,restoreError='',uncertain=false,initial=null;
+  function unavailableNow(s,stage,error){
+    unavailable.add(s.id);s.error=error||Error(stage);note(s.id+'_'+stage);
+  }
   let replaced=false,lastError=null,hadSave=false,current=null,warned=false,loaded=false;
   function note(stage){
     if(issues.has(stage))return;
@@ -27,11 +32,11 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   try{
     const ls=win.localStorage;
     if(ls)sources.push({id:'ls',get:k=>ls.getItem(k),put:(k,v)=>ls.setItem(k,v),remove:k=>ls.removeItem(k)});
-  }catch(_){lock('ls','open');}
+  }catch(e){unavailableNow({id:'ls'},'open',e);}
   if(tap?.getStorageSync&&tap.setStorageSync)sources.push({id:'tap',get:k=>tap.getStorageSync(k),
     put:(k,v)=>tap.setStorageSync(k,v),remove:k=>tap.removeStorageSync?.(k)});
   if(tap?.env?.USER_DATA_PATH&&tap.getFileSystemManager){
-    try{fs=tap.getFileSystemManager();}catch(_){lock('fs','open');}
+    try{fs=tap.getFileSystemManager();}catch(e){unavailableNow(file,'open',e);}
     if(fs?.readFileSync&&fs.writeFileSync){
       sources.push({id:'fs',get:()=>{try{return fs.readFileSync(path,'utf8');}catch(e){if(!missing(e))throw e;return null;}},
         put:(_,v)=>fs.writeFileSync(path,v,'utf8'),remove:()=>fs.unlinkSync?.(path)});
@@ -46,8 +51,12 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     return d;
   }
   function read(source){
-    try{return decode(source.id,source.get(key));}
-    catch(_){lock(source.id,'read');return null;}
+    try{
+      const d=decode(source.id,source.get(key));
+      if(locked.has(source.id))return undefined;
+      unavailable.delete(source.id);
+      return d;
+    }catch(e){unavailableNow(source,'read',e);return undefined;}
   }
   const historyKey=key+'.recovery';
   function remember(row){
@@ -73,12 +82,13 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     const row={data,at:Date.now(),checksum};
     let kept=false;
     for(const s of sources){
-      if(s.id==='fs'||locked.has(s.id))continue;
+      if(s.id==='fs'||locked.has(s.id)||unavailable.has(s.id))continue;
       try{
         const rows=history(s);
         if(rows.some(r=>r?.checksum===checksum&&JSON.stringify(r.data)===JSON.stringify(data))){kept=true;continue;}
         s.put(historyKey,JSON.stringify([row,...rows].slice(0,6)));
-        if(history(s)[0]?.checksum===checksum)kept=true;
+        const copy=history(s)[0];
+        if(copy?.checksum===checksum&&JSON.stringify(copy.data)===JSON.stringify(data))kept=true;
       }catch(_){note(s.id+'_history_write');}
     }
     return kept;
@@ -100,19 +110,25 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     delete win.poolMirrorRead;
     const limit=sources.some(s=>hasProgress(read(s)))?1200:4500;
     let timer;
-    const result=await Promise.race([
+    let result=await Promise.race([
       early?Promise.resolve(early.promise).catch(()=>null):request(fs,'readFile',{filePath:path,encoding:'utf8'},limit),
       new Promise(resolve=>{timer=setTimeout(()=>resolve(null),limit);})
     ]);
     clearTimeout(timer);
     hydrated=true;
+    let raw=early?result?.data:result?.data?.data;
+    if(!result?.ok&&missing(result?.error||result?.data)){
+      result=await request(fs,'readFile',{filePath:path,encoding:'utf8'},limit);
+      raw=result.data?.data;
+    }
     if(!result?.ok){
-      if(!missing(result?.error||result?.data))lock('fs',result?.error||result?.data?'read':'timeout');
+      if(missing(result?.error||result?.data))file.previous=null;
+      else unavailableNow(file,result?.error||result?.data?'read':'timeout');
       return false;
     }
-    const raw=early?result.data:result.data?.data;
     if(typeof raw!=='string'){lock('fs','read');return false;}
     mirror=decode('fs',raw);
+    if(mirror)file.previous=JSON.stringify(mirror);
     return !!mirror;
   }
 
@@ -122,65 +138,108 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     clearTimeout(timer);timer=null;pending=null;
     return false;
   }
+  // previous is confirmed. An interrupted verification may have committed
+  // attempt, or left previous in place. Never write through an unknown head.
+  function confirmed(s,raw){
+    if(s.previous!==raw)s.prior=s.previous;
+    s.previous=raw;s.attempt=undefined;s.error=null;unavailable.delete(s.id);
+  }
+  const encoded=d=>d===undefined?undefined:d===null?null:JSON.stringify(d);
+  const knownOld=(s,raw)=>raw!=null&&raw!==s.previous&&(raw===s.prior||raw===initial);
+  function checkHead(s,raw){
+    if(raw===undefined)return true; // unreadable, skip only this source
+    if(raw===s.previous||raw===s.attempt){
+      confirmed(s,raw);return true;
+    }
+    if(s.previous===undefined&&(raw===null||raw===initial||raw===encoded(current))){
+      confirmed(s,raw);return true;
+    }
+    if(knownOld(s,raw)||raw===null){
+      unavailableNow(s,'recheck');return true;
+    }
+    return stopStale(s.id);
+  }
   // Check every synchronous backend before modifying the first one.
   function stillCurrent(){
     if(stale)return false;
     for(const s of sources){
       if(locked.has(s.id))continue;
-      const old=read(s);
-      if(old&&JSON.stringify(old)!==s.previous)return stopStale(s.id);
+      let raw=encoded(read(s));
+      if(raw===null||knownOld(s,raw))raw=encoded(read(s));
+      if(!checkHead(s,raw))return false;
     }
     return true;
+  }
+  function verify(s,raw,actual){
+    if(raw===actual){confirmed(s,raw);return true;}
+    unavailableNow(s,'verify');
+    if(actual!=null&&actual!==s.previous&&!knownOld(s,actual))stopStale(s.id);
+    return false;
   }
   function schedule(raw){
     if(stale||!asyncFS||!fs.writeFile||!hydrated||locked.has('fs'))return;
     pending=raw;
     timer??=setTimeout(flushMirror,400);
   }
+  async function readFile(){
+    const r=await request(fs,'readFile',{filePath:path,encoding:'utf8'},3000);
+    if(!r.ok&&missing(r.data))return null;
+    if(!r.ok||typeof r.data?.data!=='string'){
+      unavailableNow(file,'read',r.data);return undefined;
+    }
+    const data=decode('fs',r.data.data);
+    return data?JSON.stringify(data):undefined;
+  }
+  // Cloud staging may outlive a local write. A failing read alone must not
+  // suppress backup, but an independent file revision still vetoes it.
+  async function checkBackupFile(){
+    if(!asyncFS||!hydrated||locked.has('fs'))return true;
+    const before=file.previous,head=await readFile();
+    if(head==null||head===before||head===file.previous||head===file.attempt||knownOld(file,head)||
+      file.previous===undefined&&(head===initial||head===encoded(current)))return true;
+    return stopStale('fs');
+  }
   async function flushMirror(){
     clearTimeout(timer);timer=null;
     if(writing)return writing;
-    if(!pending||locked.has('fs'))return mirrorOK;
+    if(!pending||locked.has('fs')||stale||uncertain)return false;
     writing=(async()=>{
       while(pending){
-        const check=await request(fs,'readFile',{filePath:path,encoding:'utf8'},3000);
-        if(!check.ok&&!missing(check.data)){
-          lock('fs','recheck');pending=null;
-          if(!syncOK)report(Error('mirror read'));
+        let head=await readFile();
+        if(head===null||knownOld(file,head))head=await readFile();
+        if(!checkHead(file,head)||head===undefined||unavailable.has('fs')||!stillCurrent()){
+          if(!syncOK)report(Error(stale?'storage changed':'mirror read'));
           return false;
         }
-        if(check.ok&&typeof check.data?.data!=='string')return stopStale('fs');
-        if(check.ok&&(!mirror||check.data.data!==JSON.stringify(mirror))){
-          const found=decode('fs',check.data.data);
-          if(!found||JSON.stringify(found)!==JSON.stringify(mirror))return stopStale('fs');
-        }
-        if(!stillCurrent())return false;
-        const raw=pending;pending=null;
+        const raw=pending;pending=null;file.attempt=raw;
         const r=await request(fs,'writeFile',{filePath:path,data:raw,encoding:'utf8'},5000);
-        mirrorOK=r.ok;
-        if(!r.ok){
-          if(!r.data)lock('fs','write_timeout');
-          note('fs_write');
-          if(!syncOK)report(Error('mirror write'));
-          if(!pending)pending=raw;
+        const mirrorOK=r.ok&&verify(file,raw,await readFile());
+        if(!mirrorOK){
+          if(!r.ok)unavailableNow(file,r.data?'write':'write_timeout',r.data);
+          if(!syncOK)report(file.error||Error('mirror write'));
+          if(!pending&&!stale)pending=raw;
           return false;
         }
-        mirror=parse(raw);clearError();
+        mirror=parse(raw);
+        if(!pending&&!stale)clearError();
       }
-      return true;
+      return !stale;
     })();
     try{return await writing;}finally{writing=null;}
   }
   function write(s,raw){
-    try{s.put(key,raw);s.previous=raw;return true;}
-    catch(err){s.error=err;note(s.id+'_write');return false;}
+    s.attempt=raw;
+    try{s.put(key,raw);return verify(s,raw,encoded(read(s)));}
+    catch(err){unavailableNow(s,'write',err);return false;}
   }
   function load(){
     const choices=[];
     for(const s of sources){
       if(s.id!=='fs')try{history(s);}catch(_){note(s.id+'_history_read');}
-      const d=read(s);
-      s.previous=d?JSON.stringify(d):null;
+      // Some bridges transiently report a missing key. Confirm before healing.
+      let d=read(s);
+      if(d==null&&!locked.has(s.id))d=read(s);
+      s.previous=encoded(d);
       if(d)choices.push(d);
     }
     if(mirror)choices.push(mirror);
@@ -190,14 +249,18 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       delete win.poolRecoveredSave;
     }
     choices.sort((a,b)=>compareScore(saveScore(b),saveScore(a)));
-    current=choices[0]||null;loaded=true;hadSave=hasHand(current);
-    if(!current)return {};
-    const raw=JSON.stringify(current);
+    current=choices.find(d=>choices.every(other=>canReplace(d,other)))||choices[0]||null;loaded=true;hadSave=hasHand(current);
+    initial=encoded(current);
+    blocked=!hasProgress(current)&&(locked.size>0||unavailable.size>0);
+    if(blocked||!current)return current||{};
+    const raw=initial;
+    if(!stillCurrent()){blocked=true;return current;}
+    syncOK=sources.some(s=>s.previous===raw);
     for(const s of sources){
-      if(locked.has(s.id)||s.previous===raw)continue;
+      if(stale||locked.has(s.id)||s.previous===raw)continue;
       const old=parse(s.previous);
       if(old&&hasProgress(old)&&(!retain(old)||!canReplace(current,old))){lock(s.id,'diverged');continue;}
-      write(s,raw);
+      if(!unavailable.has(s.id)&&write(s,raw))syncOK=true;
     }
     if(mirror&&JSON.stringify(mirror)!==raw&&hasProgress(mirror)&&(!retain(mirror)||!canReplace(current,mirror)))lock('fs','diverged');
     if(!mirror||JSON.stringify(mirror)!==raw)schedule(raw);
@@ -205,68 +268,109 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   }
   let syncOK=false;
   function save(data){
-    if(replaced)return false;
+    if(replaced||uncertain)return false;
     if(!loaded)load();
+    if(blocked)return report(Error('unverified load'));
     if(!validSave(data)||current&&!covers(data,current)){note('local_regression');return report(Error('invalid save'));}
     const raw=JSON.stringify({...data,savedAt:Date.now()});
     if(!stillCurrent())return report(Error('storage changed'));
     syncOK=false;
     for(const s of sources){
-      if(locked.has(s.id))continue;
+      if(stale||locked.has(s.id)||unavailable.has(s.id))continue;
       if(write(s,raw))syncOK=true;
     }
     schedule(raw);
-    if(!syncOK&&!pending)return report(sources.find(s=>s.error)?.error||Error('storage unavailable'));
+    if(stale)return report(Error('storage changed'));
+    // Keep the in-memory head for backup and retries even when all writes fail.
     current=parse(raw);
-    return clearError();
+    if(syncOK)return clearError();
+    if(!pending)return report(sources.find(s=>s.error)?.error||Error('storage unavailable'));
+    lastError=Error('mirror pending');
+    return false;
+  }
+  // A healthy peer confirmed the save. Repair lagging mirrors separately
+  // without advancing savedAt or replaying any game actions.
+  function retryPeers(){
+    if(!current||blocked||stale||uncertain||replaced||lastError)return;
+    const raw=JSON.stringify(current);
+    const behind=s=>!locked.has(s.id)&&(s.previous!==raw||unavailable.has(s.id));
+    const repairFile=asyncFS&&fs.writeFile&&!writing&&!timer&&behind(file);
+    if(!repairFile&&!sources.some(behind))return;
+    if(!stillCurrent())return;
+    for(const s of sources){
+      if(!stale&&behind(s)&&!unavailable.has(s.id))write(s,raw);
+    }
+    if(repairFile)schedule(raw);
+  }
+  function restoreFailure(message){
+    restoreError=message;return false;
+  }
+  function restoreWriteError(err){
+    return err?.name==='QuotaExceededError'?'本机存储额度不足，请清理后重试':
+      '本机读写或回读核验失败，请重试';
   }
   function restart(data){
-    if(replaced)return false;
+    restoreError='';
+    if(replaced||uncertain)return restoreFailure('请重新打开游戏核对进度');
     if(!loaded)load();
-    if(!hasProgress(data)||current&&!canReplace(data,current))return false;
-    if(!stillCurrent())return false;
-    if(current&&!retain(current)){note('restore_copy');return false;}
-    const previous=current,oldMirror=mirror,raw=JSON.stringify({...data,savedAt:Date.now()});
-    const changed=[];
-    for(const s of sources){
-      if(locked.has(s.id))continue;
-      changed.push([s,s.previous]);
-    }
+    if(!hasProgress(data)||current&&!canReplace(data,current)||!stillCurrent())
+      return restoreFailure('进度或权益已变化，请重新核对');
+    if(blocked||locked.size||[...unavailable].some(id=>id!=='fs'||!asyncFS)||
+      asyncFS&&(!hydrated||!fs.writeFile||file.previous===undefined))
+      return restoreFailure('部分本机存档未能核实，请重新读取');
+    if(current&&!retain(current)){note('restore_copy');return restoreFailure('未能保留本机副本，已取消恢复');}
+    const raw=JSON.stringify({...data,savedAt:Date.now()}),changed=[];
     replaced=true;
     const rollback=()=>{
       for(const [s,prior] of changed){
         try{
-          if(s.previous!==raw||JSON.stringify(read(s))!==raw)continue;
-          if(prior)s.put(key,prior);else s.remove(key);
-          s.previous=prior;
-        }catch(_){lock(s.id,'rollback');}
+          const actual=encoded(read(s));
+          if(actual===raw){
+            if(prior)s.put(key,prior);else s.remove(key);
+            if(encoded(read(s))!==prior)throw Error('rollback');
+          }else if(actual!==prior)throw Error('unknown head');
+          confirmed(s,prior);
+        }catch(_){uncertain=true;lock(s.id,'rollback');}
       }
-      current=previous;replaced=false;
+      replaced=false;
+      if(uncertain)restoreError='恢复结果未能核实，请重新打开游戏核对进度';
       return false;
     };
-    for(const [s] of changed){
-      if(!write(s,raw)||JSON.stringify(read(s))!==raw){note('restore_write');return rollback();}
+    for(const s of sources){
+      changed.push([s,s.previous]);
+      if(!write(s,raw)){
+        note('restore_write');restoreError=restoreWriteError(s.error);return rollback();
+      }
     }
     function reload(){
-      try{win.location.reload();return true;}catch(_){note('reload');return false;}
+      if(!stillCurrent()||sources.some(s=>unavailable.has(s.id)||locked.has(s.id)||s.previous!==raw))
+        return restoreFailure('本机存档已变化，请重新核对');
+      try{win.location.reload();return true;}
+      catch(_){note('reload');return restoreFailure('重新打开失败，请重试');}
     }
-    if(!asyncFS||!fs.writeFile||locked.has('fs')||!hydrated)return changed.length&&reload()||rollback();
+    if(!asyncFS)return changed.length&&reload()||rollback();
     schedule(raw);
     return flushMirror().then(async ok=>{
-      if(ok){
-        const r=await request(fs,'readFile',{filePath:path,encoding:'utf8'});
-        if(r.ok&&r.data?.data===raw&&reload())return true;
-      }
-      note('restore_mirror');
-      pending=null;
-      if(!locked.has('fs')&&(oldMirror||previous)){
-        schedule(JSON.stringify(previous||oldMirror));await flushMirror();
-      }
+      if(ok&&file.previous===raw&&reload())return true;
+      note('restore_mirror');pending=null;
+      restoreError||=restoreWriteError(file.error);
+      const actual=await readFile();
+      if(actual===raw){
+        confirmed(file,raw);
+        if(current){
+          schedule(JSON.stringify(current));
+          if(!await flushMirror())uncertain=true;
+        }else if((await request(fs,'unlink',{filePath:path})).ok&&await readFile()===null){
+          confirmed(file,null);mirror=null;
+        }else uncertain=true;
+      }else if(actual===undefined||actual!==file.previous||issues.has('fs_write_timeout'))uncertain=true;
       return rollback();
     });
   }
-  return {hydrate,load,save,restart,flushMirror,localCopies,localData,
-    get unsafe(){return replaced||locked.size>0||!!lastError||asyncFS&&!hydrated;},
+  return {hydrate,load,save,retryPeers,restart,flushMirror,localCopies,localData,checkBackup:stillCurrent,checkBackupFile,
+    get unsafe(){return blocked||replaced||uncertain||locked.size>0||unavailable.size>0||!!lastError||asyncFS&&!hydrated;},
+    get blocked(){return blocked;},get restoreError(){return restoreError;},
+    get backupBlocked(){return !loaded||blocked||stale||replaced||uncertain||locked.size>0||asyncFS&&!hydrated;},
     get current(){return current;},get hadSave(){return hadSave;},
     get ok(){return !lastError;},get lastError(){return lastError;},get storageLost(){return !!lastError;},
     close(){clearTimeout(timer);}

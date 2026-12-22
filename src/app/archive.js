@@ -35,7 +35,7 @@ function archivePanel({cloud,club,top,open,close,scenic,refresh,say,record=()=>{
         settings.fps=club.ledger.fps;settings.analytics=club.settings.analytics;
         const restarted=!!(await cloud.restart(result.data));
         record('archive',{action:'download',ok:restarted});
-        if(!restarted)p.error='恢复未完成，请检查本机空间并重试';
+        if(!restarted)p.error=cloud.restoreError||'恢复未完成，请重新核对存档';
       }
     }else if(kind==='upload'){
       record('archive',{action:'upload',ok:true});say('已备份到 TapTap 云端','good','check');

@@ -26,7 +26,7 @@ function adsOn(club){
   const why=club.offer('free_chest');
   return why!=='unavailable'&&why!=='preview';
 }
-const AD_REASON={unavailable:'广告暂不可用',preview:'预览模式没有广告',busy:'广告正在播放',active:'离馆后才能领取',
+const AD_REASON={storage:'上次奖励正在重试保存，请稍候',unavailable:'广告暂不可用',preview:'预览模式没有广告',busy:'广告正在播放',active:'离馆后才能领取',
   cap:'今天的次数用完了，明天再来',cooldown:'再等一会儿就能领',full:'泳券是满的，先去游一趟',vip:'会员不需要泳券',
   signed:'今天已经签到',none:'没有可翻倍的奖励',invalid:'现在领不了',short:'',
   early:'再游一趟就有了',small:'这点奖励不用看广告',held:'已经有一份了，先用掉'};

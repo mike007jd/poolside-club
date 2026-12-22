@@ -12,6 +12,7 @@ const hasHand=d=>d?.hand==='male'||d?.hand==='female';
 function validSave(d){
   return d?.v===VERSION&&(hasHand(d)||d.hand==='')&&
     [d.level,d.shop?.owned,d.house?.levels,d.ads,d.stats?.all,d.settings,d.signin,d.achievements,d.tasks,d.competition].every(record)&&
+    (d.transactions===undefined||record(d.transactions)&&Object.values(d.transactions).every(count))&&
     count(d.coins)&&count(d.tickets)&&amount(d.level.xp)&&count(d.level.claimed)&&
     count(d.ads.rewarded)&&count(d.signin.total)&&count(d.house.cups)&&
     Object.values(d.house.levels).every(count)&&Object.values(d.shop.owned).every(n=>n===1)&&
@@ -52,17 +53,30 @@ function covers(next,prev){
   if(next.level.claimed<prev.level.claimed||next.signin.total<prev.signin.total||
     next.ads.rewarded<prev.ads.rewarded||next.house.cups<prev.house.cups||
     (next.business?.stamps||0)<(prev.business?.stamps||0))return false;
+  if(Object.keys(prev.transactions||{}).some(k=>(next.transactions?.[k]||0)<prev.transactions[k]))return false;
   return extraItems(prev).every(k=>!!next.shop.owned[k])&&
     Object.keys(prev.redeemed||{}).every(k=>Object.prototype.hasOwnProperty.call(next.redeemed||{},k))&&
     Object.keys(prev.house.levels||{}).every(k=>(next.house.levels?.[k]||0)>=prev.house.levels[k]);
 }
-// Across independent copies, a smaller balance alone cannot establish a
-// legitimate purchase. Require evidence of progression or spending.
+// Only a recorded debit can explain a smaller balance. Old v4 saves have
+// zero counters. An unstarted visit is a refundable reservation.
 function canReplace(next,prev){
   if(!covers(next,prev))return false;
-  if(!hasProgress(prev)||next.coins>=prev.coins&&next.tickets>=prev.tickets)return true;
-  return next.level.xp>prev.level.xp||(next.stats.all.meters||0)>(prev.stats.all.meters||0)||
-    (next.stats.all.visits||0)>(prev.stats.all.visits||0)||extraItems(next).length>extraItems(prev).length||
-    Object.keys(next.house.levels).some(k=>next.house.levels[k]>(prev.house.levels[k]||0));
+  if(!hasProgress(prev))return true;
+  const spent=k=>(next.transactions?.[k]||0)-(prev.transactions?.[k]||0);
+  const reserved=(d,kind)=>!!d.active&&!d.visit.started&&d.visit.paid===kind;
+  const tickets=d=>d.tickets+Number(reserved(d,'ticket'));
+  if(next.coins+spent('coins')<prev.coins||tickets(next)+spent('tickets')<tickets(prev))return false;
+  const passes=d=>new Set([...Object.keys(d.passes||{}),...(reserved(d,'pass')?[d.active]:[])]);
+  const held=passes(next);
+  for(const id of passes(prev))if(!held.has(id)&&!spent('pass:'+id))return false;
+  for(const [id,trip] of Object.entries(prev.voyages||{})){
+    if(trip?.held&&!next.voyages?.[id]?.held&&!spent('voyage:'+id))return false;
+    if(trip?.stamped&&!next.voyages?.[id]?.stamped)return false;
+  }
+  if(prev.trial?.item&&prev.trial.item!==next.trial?.item&&!spent('trial:'+prev.trial.item))return false;
+  if(prev.discount!=null&&prev.discount>=prev.day&&next.day<=prev.discount&&
+    next.discount!==prev.discount&&!spent('discount'))return false;
+  return (prev.boostTo||0)<=Math.max(next.boostTo||0,next.stats.all.meters||0);
 }
 module.exports={canReplace,validSave,hasHand,hasProgress,infoOf,saveScore,compareScore,covers};

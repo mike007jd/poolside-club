@@ -13,18 +13,27 @@ function createProfile(host,{preview=false,normalize=x=>x,interval=2000}={}){
   }
   const data=normalize(raw&&typeof raw==='object'&&raw.v===VERSION?raw:{});
   data.v=VERSION;
-  let dirty=false,last=-Infinity;
+  let dirty=false,failed=false,last=-Infinity,revision=0;
   function flush(){
-    if(preview||!host.save){dirty=false;return;}
-    dirty=false;last=now();
-    try{host.save(host.serializes?data:clone(data));}catch(_){/* Storage may be unavailable. */}
+    if(preview||!host.save){dirty=false;return true;}
+    last=now();revision++;
+    try{failed=host.save(host.serializes?data:clone(data))===false;}catch(_){failed=true;}
+    dirty=failed;
+    return !failed;
+  }
+  async function confirm(){
+    const rev=revision;
+    try{
+      if(failed&&await host.confirmSave?.()&&rev===revision)failed=dirty=false;
+    }catch(_){/* Keep the pending snapshot. */}
+    return !failed;
   }
   function touch(){
-    dirty=true;
+    revision++;dirty=true;
     const t=now();
     if(t<last||t-last>=interval)flush();
   }
-  return {data,touch,flush,get dirty(){return dirty;}};
+  return {data,touch,flush,confirm,get failed(){return failed;},get dirty(){return dirty;}};
 }
 // Shared sanitizers for module normalizers.
 const MAX_NUM=Number.MAX_SAFE_INTEGER;

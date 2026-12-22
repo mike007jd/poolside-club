@@ -85,6 +85,7 @@ async function policyBoundary(){
 }
 async function safety(){
   await policyBoundary();
+  await require('./archive-faults.cjs')({bridge,seed,swim});
   const b=bridge(),issues=[];
   const open=(d={})=>createArchive(b.tap,d,{diagnose:s=>issues.push(s)});
   const manual=await open().upload(null,seed(100));
@@ -218,7 +219,11 @@ async function safety(){
   b.files.set(path,'{');
   const protectedMirror=deviceStore(damaged.win);
   assert(!await protectedMirror.hydrate());protectedMirror.load();
-  assert(protectedMirror.unsafe&&protectedMirror.save(seed(20).data));
+  assert(protectedMirror.unsafe&&protectedMirror.blocked&&!protectedMirror.save(seed(20).data));
+  assert(!damaged.kv.has(key),'unverified old save must not start a new profile');
+  damaged.kv.set(key,JSON.stringify(seed(10).data));
+  const healthy=deviceStore(damaged.win);await healthy.hydrate();healthy.load();
+  assert(healthy.unsafe&&healthy.save(seed(20).data));await healthy.flushMirror();healthy.close();
   await protectedMirror.flushMirror();
   assert.equal(b.files.get(path),'{');
   const badRead=local();
