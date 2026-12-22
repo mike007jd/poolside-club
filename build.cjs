@@ -1,4 +1,4 @@
-// 构建发行目录 out/dist/poolside-club/ 与 TapTap 上传用的 zip。需要 npm ci 与 cwebp。
+// 构建发行目录 out/dist/poolside-club/ 与 TapTap 上传用的 zip。需要 pnpm install --frozen-lockfile 与 cwebp。
 //   node build.cjs             发行版：目录 + out/dist/poolside-club.zip
 //   node build.cjs --playtest  试玩版：out/dist/poolside-club-playtest/（模拟广告宿主、独立存档，不打 zip）
 //   node build.cjs --dev       开发版：目录名加 -dev，带逐帧步进句柄 game.debug（tools/debug-handle.cjs），

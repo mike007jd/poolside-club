@@ -48,14 +48,14 @@
 
 ## 运行和校验
 
-需要 Node.js 22+、`cwebp`、`zip` 和支持 WebGL 2 的浏览器。先运行 `npm ci`。本机 `out` 链接到 T5，构建前确认已挂载。
+需要 Node.js 22+、`cwebp`、`zip` 和支持 WebGL 2 的浏览器。先运行 `pnpm install --frozen-lockfile`。本机 `out` 链接到 T5，构建前确认已挂载。
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm run build` | 在 `out/dist/` 生成 `poolside-club/` 和同名 zip。通过 HTTP 打开游戏目录，`?venue=reef` 可直接预览单馆，预览不读写个人进度 |
+| `pnpm run build` | 在 `out/dist/` 生成 `poolside-club/` 和同名 zip。通过 HTTP 打开游戏目录，`?venue=reef` 可直接预览单馆，预览不读写个人进度 |
 | `node build.cjs --playtest` | 模拟激励视频的完播和提前关闭，使用独立存档。`?player=小满` 可模拟平台头像和昵称 |
 | `node build.cjs --dev` | 开发版逐帧步进，供 `tools/closeup.cjs` 等工具取景。构建可用 `--out <目录>` 改输出位置 |
-| `npm test` | 检查动作、场景、赛制、存档、经济、界面、平台适配、发行脚本和资源 |
+| `pnpm test` | 检查动作、场景、赛制、存档、经济、界面、平台适配、发行脚本和资源 |
 | `node tools/launch-check.cjs out/dist/poolside-club 5 0,10,4 4` | Chrome 本地、10 Mbps 和 4 Mbps 各测五次，禁用缓存与 HTTP 压缩，CPU 降速四倍。末尾可传回访存档 JSON |
 | `node tools/economy.cjs` | 对照不同划水习惯下的等级、金币、装备与成就 |
 | `node tools/tap-events.cjs` | 在 `out/运营/` 生成 TapDB 自定义事件和属性登记表，供后台预登记和核对 |
