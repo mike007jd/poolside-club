@@ -43,7 +43,48 @@ function swim(c,m){
 function seed(m){
   const c=createClub();c.setHand('male');return swim(c,m);
 }
+async function policyBoundary(){
+  const b=bridge(),open=()=>createArchive(b.tap,{restart(){throw Error('unsafe auto restore');}});
+  const upload=await open().upload(null,seed(70));
+  assert(upload.ok);
+  assert((await open().autoBackup(seed(90))).ok);
+  const page=await open().read(),manual=b.saves[0],next=seed(120);
+  assert.equal(page.entry.kind,'auto');
+  const write=b.fs.writeFile,original=manual.extra;
+  // A mutable SDK response can change between staging and committing without
+  // changing the file id, UUID or time. Neither writer may cross that boundary.
+  b.api.getArchiveList=async()=>({saves:b.saves});
+  for(const auto of [false,true]){
+    b.fs.writeFile=d=>{write(d);manual.extra='{"v":5}';};
+    const result=await (auto?open().autoBackup(next):open().upload(page.entry,next));
+    assert.equal(b.updates.length,2,'metadata changed during staging');
+    assert.equal(result.stage,'conflict');
+    manual.extra=original;
+  }
+  b.fs.writeFile=write;
+  manual.extra=JSON.stringify({...JSON.parse(original),past:['revised']});
+  assert.equal((await open().upload(page.entry,next)).stage,'conflict');
+  manual.extra=original;
+  assert.equal((await open().upload({...page.entry,manualRef:null},next)).stage,'conflict');
+  for(const bad of [null,{}, {name:'  '},{name,uuid:'bad',fileId:' '},{name:'poolside_club_v5',uuid:'future',fileId:'f5'}]){
+    b.saves.push(bad);
+    const partial=await open().read();
+    assert(partial.ok&&!partial.canUpload&&partial.errors.length===1);
+    assert.equal(partial.entries.length,2);
+    assert((await open().download(partial.entries[0])).ok);
+    assert(!(await open().upload(partial.entry,next)).ok);
+    assert(!(await open().autoBackup(next)).ok);
+    assert(!(await open().autoRestore()).ok);
+    b.saves.pop();
+  }
+  assert.equal(b.updates.length,2);
+  const success=await open().upload(page.entry,next);
+  assert(success.ok&&success.entry.uuid===manual.uuid);
+  assert((await open().history()).entries.some(e=>e.metres===70));
+  console.log('Verified metadata-only races, pinned manual targets, partial reads and strict writes');
+}
 async function safety(){
+  await policyBoundary();
   const b=bridge(),issues=[];
   const open=(d={})=>createArchive(b.tap,d,{diagnose:s=>issues.push(s)});
   const manual=await open().upload(null,seed(100));

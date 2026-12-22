@@ -1,5 +1,5 @@
 'use strict';
-const {createArchivePolicy,archiveTimeMs,sameArchive:same}=require('./shared/archives.mjs');
+const {createArchivePolicy,archiveTimeMs,validArchiveRef,sameArchive:same}=require('./shared/archives.mjs');
 const {VERSION}=require('../meta/profile.js');
 const {hash}=require('../meta/calendar.js');
 const {request}=require('./native.js');
@@ -13,7 +13,15 @@ const kind=name=>policy.kind(name)||'legacy';
 const SIZE_LIMIT=1024*1024;
 const AUTO_GAP_MS=65000,CLOUD_SETTLE_MS=4000,PULLED_KEY='poolside.pulled';
 const byteLength=s=>new TextEncoder().encode(s).length;
-const signature=rows=>JSON.stringify(rows.map(r=>[r.name,r.uuid,r.fileId,r.at]).sort());
+// Hold the exact SDK revision across the picker, staging and final write.
+// Include unknown poolside versions too, even when policy ignores their names.
+const signature=rows=>JSON.stringify(rows.map(r=>JSON.stringify(
+  [r.name,r.uuid,r.fileId,r.at,r.extra,r.saveSize])).sort());
+function confirmedView(entry,rows){
+  if(!entry)return null;
+  const manual=rows.find(r=>r.name===MANUAL);
+  return {...entry,signature:signature(rows),manualRef:manual?{uuid:manual.uuid,fileId:manual.fileId}:null};
+}
 const problem=(stage,message)=>({ok:false,stage,message,refresh:true});
 const conflict=()=>problem('conflict','云端进度已变化，请刷新后重新核对');
 const isRemoteNewer=(info,r)=>!!r&&(!info||r.future||r.v>VERSION||r.level>info.level||r.metres>info.metres);
@@ -22,8 +30,13 @@ function details(a){
   try{meta=JSON.parse(a.extra);}catch(_){}
   const past=Array.isArray(meta?.past)?meta.past.filter(id=>typeof id==='string'&&id.length&&id.length<=128).slice(0,16):[];
   const at=archiveTimeMs(a,Number(meta?.savedAt));
-  return {name:a.name,kind:kind(a.name),uuid:a.uuid,fileId:a.fileId,at,meta,past,
-    invalid:!a.uuid||!a.fileId||a.saveSize>SIZE_LIMIT,future:meta?.v>VERSION||!a.name.startsWith(NAME+'_')&&a.name!==NAME};
+  // Preserve SDK fields used by policy.plan/verify/confirm. Never retain the
+  // host's mutable object, and never substitute parsed metadata for extra.
+  const {name,uuid,fileId,modifiedTime,createdTime,extra,saveSize}=a;
+  const named=typeof name==='string'&&!!name.trim();
+  return {name,uuid,fileId,modifiedTime,createdTime,extra,saveSize,kind:kind(name),at,meta,past,
+    invalid:!named||!validArchiveRef(a)||saveSize>SIZE_LIMIT,
+    future:meta?.v>VERSION||named&&!name.startsWith(NAME+'_')&&name!==NAME};
 }
 function blocked(entry){
   if(entry.future)return {...problem('future','存档版本较新，请升级游戏'),future:true};
@@ -49,9 +62,12 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
     if(!manager?.getArchiveList||!manager.getArchiveData||!fs?.readFile||!fs.unlink)
       throw problem('unsupported','宿主版本不支持');
     const r=await request(manager,'getArchiveList');
-    if(!r.ok||!Array.isArray(r.data?.saves)||r.data.saves.some(a=>typeof a?.name!=='string'))
+    if(!r.ok||!Array.isArray(r.data?.saves))
       throw problem('cloud_list','未取到云存档列表，请重试');
-    return r.data.saves.filter(a=>/^poolside_club_v\d+/.test(a.name)).map(details).sort((a,b)=>b.at-a.at);
+    // Keep malformed records as explicit blockers for every write, without
+    // preventing the picker from inspecting the other valid files.
+    return r.data.saves.filter(a=>typeof a?.name!=='string'||!a.name.trim()||/^poolside_club_v\d+/.test(a.name))
+      .map(a=>details(a||{})).sort((a,b)=>b.at-a.at);
   }
   async function temp(run){
     const filePath=tap.env.USER_DATA_PATH+'/swim_'+Date.now()+'_'+Math.random().toString(36).slice(2)+'.json';
@@ -92,8 +108,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
     const best=verified.find(v=>verified.every(other=>canReplace(v.data,other.data)));
     const conflict=['name','uuid','fileId'].some(key=>rows.length!==new Set(rows.map(r=>r[key])).size)||
       verified.length>0&&!best;
-    const entry=best?.entry||verified[0]?.entry||rows.find(r=>r.future)||null;
-    if(entry)entry.signature=signature(rows);
+    const entry=confirmedView(best?.entry||verified[0]?.entry||rows.find(r=>r.future),rows);
     return {rows,verified,entry,errors,conflict};
   }
   function preview(v){
@@ -178,7 +193,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       const keep=slots.length===2&&!canReplace(slots[0].data,slots[1].data)?slots[1]:slots[0];
       let plan;
       try{
-        plan=policy.plan(rows,automatic?{kind:'auto',keep:keep?.entry}:{kind:'manual',expected:slots[0]?.entry??null});
+        plan=policy.plan(rows,automatic?{kind:'auto',keep:keep?.entry}:{kind:'manual',expected:expected?.manualRef??null});
       }catch{return conflict();}
       const {target}=plan;
       const past=target?[target.fileId,...target.past].slice(0,16):[];
@@ -209,7 +224,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
         const check=await verifyDownload(saved);
         if(!check.ok||check.checksum!==checksum)return fault('cloud_readback','备份回读未通过，请刷新');
         if(automatic)lastUploadedHash=checksum;
-        return {ok:true,entry:{...check.entry,signature:signature(after)}};
+        return {ok:true,entry:confirmedView(check.entry,after)};
       });
     });
   }
