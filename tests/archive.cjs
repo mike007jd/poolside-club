@@ -190,6 +190,7 @@ async function asyncMirrorAndGuards(){
   holdWrite=true;
   assert(d.save(lv4));
   const flushing1=d.flushMirror();
+  await new Promise(r=>setImmediate(r));
   const inFlight=holdWrite;
   holdWrite=null;
   assert(d.save({...lv4,coins:91}));

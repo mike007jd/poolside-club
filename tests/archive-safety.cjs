@@ -131,6 +131,11 @@ async function safety(){
   d=deviceStore(win);assert.equal(d.load().stats.all.meters,200);
   assert.equal(d.localCopies()[0].metres,80);
   kv.delete(key);d=deviceStore(win);d.load();
+  const backupKey=key+'.recovery',history=kv.get(backupKey);
+  kv.set(backupKey,JSON.stringify([{checksum:0},...JSON.parse(history)]));
+  d=deviceStore(win);d.load();
+  assert.equal(d.localCopies().length,1,'one broken record must not hide later recovery copies');
+  kv.set(backupKey,history);
   const offline=createArchive(null,d),res=await offline.read();
   assert(!res.ok&&res.copies.length===1);
   const recovered=await offline.download(res.copies[0]);
@@ -147,6 +152,26 @@ async function safety(){
   mirror.win.tap=b.tap;
   const delayed=deviceStore(mirror.win);
   assert(await delayed.hydrate());assert.equal(delayed.load().stats.all.meters,200);
+  // A stale page must not write even the unaffected mirrors.
+  const multi=local(),tapStore=new Map();
+  multi.win.tap={...b.tap,getStorageSync:k=>tapStore.get(k),setStorageSync:(k,v)=>tapStore.set(k,v)};
+  const stale=deviceStore(multi.win);
+  await stale.hydrate();stale.load();
+  const newer=seed(300).data;
+  tapStore.set(key,JSON.stringify(newer));
+  assert(!stale.save(seed(250).data));
+  assert.equal(JSON.parse(multi.kv.get(key)).stats.all.meters,200);
+  await stale.flushMirror();
+  assert.equal(JSON.parse(b.files.get(path)).stats.all.meters,200);
+  assert(!stale.restart(seed(350).data));
+  const concurrent=local();concurrent.win.tap=b.tap;
+  const writer=deviceStore(concurrent.win);
+  await writer.hydrate();writer.load();
+  assert(writer.save(seed(250).data));
+  b.files.set(path,JSON.stringify(newer));
+  assert(!await writer.flushMirror());
+  assert.equal(JSON.parse(b.files.get(path)).stats.all.meters,300);
+  assert(writer.unsafe&&!writer.restart(seed(350).data));
   const damaged=local();
   damaged.win.tap=b.tap;
   b.files.set(path,'{');

@@ -60,7 +60,9 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(raw==null||raw==='')return [];
     const rows=parse(raw);
     if(!Array.isArray(rows))throw Error('history');
-    for(const row of rows)remember(row);
+    for(const row of rows){
+      try{remember(row);}catch(_){note(s.id+'_history_invalid');}
+    }
     return rows;
   }
   // Write and read back a separate recovery key BEFORE replacing a divergent
@@ -68,14 +70,13 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   function retain(data){
     if(!data)return true;
     const checksum=hash(JSON.stringify(data));
-
     const row={data,at:Date.now(),checksum};
     let kept=false;
     for(const s of sources){
       if(s.id==='fs'||locked.has(s.id))continue;
       try{
         const rows=history(s);
-        if(rows.some(r=>r.checksum===checksum&&JSON.stringify(r.data)===JSON.stringify(data))){kept=true;continue;}
+        if(rows.some(r=>r?.checksum===checksum&&JSON.stringify(r.data)===JSON.stringify(data))){kept=true;continue;}
         s.put(historyKey,JSON.stringify([row,...rows].slice(0,6)));
         if(history(s)[0]?.checksum===checksum)kept=true;
       }catch(_){note(s.id+'_history_write');}
@@ -115,9 +116,24 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     return !!mirror;
   }
 
-  let timer=null,pending=null,writing=null;
+  let timer=null,pending=null,writing=null,stale=false;
+  function stopStale(id){
+    stale=true;lock(id,'changed');
+    clearTimeout(timer);timer=null;pending=null;
+    return false;
+  }
+  // Check every synchronous backend before modifying the first one.
+  function stillCurrent(){
+    if(stale)return false;
+    for(const s of sources){
+      if(locked.has(s.id))continue;
+      const old=read(s);
+      if(old&&JSON.stringify(old)!==s.previous)return stopStale(s.id);
+    }
+    return true;
+  }
   function schedule(raw){
-    if(!asyncFS||!fs.writeFile||!hydrated||locked.has('fs'))return;
+    if(stale||!asyncFS||!fs.writeFile||!hydrated||locked.has('fs'))return;
     pending=raw;
     timer??=setTimeout(flushMirror,400);
   }
@@ -127,6 +143,18 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(!pending||locked.has('fs'))return mirrorOK;
     writing=(async()=>{
       while(pending){
+        const check=await request(fs,'readFile',{filePath:path,encoding:'utf8'},3000);
+        if(!check.ok&&!missing(check.data)){
+          lock('fs','recheck');pending=null;
+          if(!syncOK)report(Error('mirror read'));
+          return false;
+        }
+        if(check.ok&&typeof check.data?.data!=='string')return stopStale('fs');
+        if(check.ok&&(!mirror||check.data.data!==JSON.stringify(mirror))){
+          const found=decode('fs',check.data.data);
+          if(!found||JSON.stringify(found)!==JSON.stringify(mirror))return stopStale('fs');
+        }
+        if(!stillCurrent())return false;
         const raw=pending;pending=null;
         const r=await request(fs,'writeFile',{filePath:path,data:raw,encoding:'utf8'},5000);
         mirrorOK=r.ok;
@@ -181,13 +209,10 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(!loaded)load();
     if(!validSave(data)||current&&!covers(data,current)){note('local_regression');return report(Error('invalid save'));}
     const raw=JSON.stringify({...data,savedAt:Date.now()});
+    if(!stillCurrent())return report(Error('storage changed'));
     syncOK=false;
     for(const s of sources){
       if(locked.has(s.id))continue;
-      // Another webview may have committed progress since this session opened.
-      const existing=read(s);
-      if(locked.has(s.id))continue;
-      if(existing&&JSON.stringify(existing)!==s.previous){lock(s.id,'changed');continue;}
       if(write(s,raw))syncOK=true;
     }
     schedule(raw);
@@ -199,21 +224,22 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(replaced)return false;
     if(!loaded)load();
     if(!hasProgress(data)||current&&!canReplace(data,current))return false;
-    if([...locked].some(id=>issues.has(id+'_changed')))return false;
+    if(!stillCurrent())return false;
     if(current&&!retain(current)){note('restore_copy');return false;}
     const previous=current,oldMirror=mirror,raw=JSON.stringify({...data,savedAt:Date.now()});
     const changed=[];
     for(const s of sources){
       if(locked.has(s.id))continue;
-      const old=read(s);
-      if(locked.has(s.id))return false;
-      if(old&&JSON.stringify(old)!==s.previous){lock(s.id,'changed');return false;}
       changed.push([s,s.previous]);
     }
     replaced=true;
     const rollback=()=>{
       for(const [s,prior] of changed){
-        try{if(prior)s.put(key,prior);else s.remove(key);s.previous=prior;}catch(_){lock(s.id,'rollback');}
+        try{
+          if(s.previous!==raw||JSON.stringify(read(s))!==raw)continue;
+          if(prior)s.put(key,prior);else s.remove(key);
+          s.previous=prior;
+        }catch(_){lock(s.id,'rollback');}
       }
       current=previous;replaced=false;
       return false;
