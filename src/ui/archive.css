@@ -1,0 +1,30 @@
+.lob-nav .nav-save{width:max(7.5rem,65px);flex:none}
+.sfoot{gap:1rem;overflow-x:auto;touch-action:pan-x}
+.save-wrap{width:100%;max-width:77rem;margin:auto;display:flex;flex-direction:column;gap:1rem;min-height:0;font-size:max(1.4rem,12px)}
+.save-wrap>section{display:grid;grid-template-columns:1fr 1fr;gap:1.4rem;align-items:stretch}
+.save-list{display:flex;gap:.75rem;min-height:5rem;justify-content:center}
+.save-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.45rem;background:var(--face);border-radius:.6rem;flex:1;min-width:0;max-width:19rem;line-height:1.1;min-height:5.2rem;padding:.4rem 0}
+.save-tab span{color:var(--tx2);font-size:max(1.23rem,11px)}
+.save-tab[aria-pressed=true]{color:var(--acc);background:rgba(196,235,90,.1);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.save-list .save-page{padding:0;min-width:4rem;height:auto;font-size:2.4rem}
+.save-side{display:flex;flex-direction:column;flex:none;gap:1rem;padding:1.25rem 1.5rem;border-radius:.75rem;background:var(--face);width:100%;text-align:left;touch-action:pan-y}
+.save-line,.save-line span,.save-actions{display:flex;align-items:center;gap:.65rem}
+.save-line{justify-content:space-between;line-height:1.25}
+.save-line:first-child{justify-content:flex-start}
+.chosen .save-line:first-child b{color:var(--acc)}
+.save-line time{margin-left:auto}
+.save-line time,.save-actions>span{color:var(--tx2);font-size:max(1.3rem,12px)}
+.save-line strong{font-size:2.35rem}
+.save-line .ic{font-size:1.8rem}
+.save-actions{flex:none;gap:1rem;min-height:4.4rem}
+.save-actions>span{margin-right:auto;line-height:1.35}
+.save-actions .btn{flex:none;white-space:nowrap}
+@media(max-width:680px),(max-height:400px){
+  .save-side{gap:.65rem;padding:1rem}
+  .save-wrap>section{gap:1rem}
+  .save-actions .btn{padding:0 1.2rem}
+}
+.board.archive{background:linear-gradient(115deg,rgba(3,22,34,.94),rgba(5,37,48,.76)),var(--pool-photo,none) center/cover,#081f2a}
+.archive .save-side{background:rgba(4,20,30,.58);border:1px solid rgba(202,241,255,.15)}
+.archive .chosen{background:rgba(11,34,34,.73);border-color:rgba(208,248,148,.4)}
+.archive .save-tab:disabled{opacity:1}

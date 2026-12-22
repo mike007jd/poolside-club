@@ -10,7 +10,7 @@ const {afterPaint,reportInteractive}=require('./platform/launch.js');
 const {panelLoader}=require('./platform/scripts.js');
 const {VENUES}=require('./venues.js');
 const {createClub}=require('./meta/index.js');
-const {deviceStore,createArchive}=require('./platform/archive.js');
+const {deviceStore,createArchive,hasProgress}=require('./platform/archive.js');
 const {createAssets}=require('./platform/assets.js');
 const {createAds}=require('./platform/ads.js');
 const {createAnalytics}=require('./platform/analytics.js');
@@ -66,17 +66,22 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     blocked:()=>off||lost||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets,window,early?.context||lazyContext(window));
-  let uiReady=null,storageWarned=false,quotaReported=false,pendingQuotaErr=null,newerNotified='';
+  let uiReady=null,storageWarned=false,newerNotified='';
+  const storageIssues=new Set();
+  function diagnose(stage){
+    if(storageIssues.has(stage))return;
+    storageIssues.add(stage);
+    if(analytics)emitError('storage',stage,false,'');
+    else pendingIssues.push(stage);
+  }
+  const pendingIssues=[];
   const device=deviceStore(window,playtest,err=>{
-    if(!quotaReported){
-      if(analytics){emitError('storage','quota',false,err);quotaReported=true;}
-      else if(!pendingQuotaErr)pendingQuotaErr=err;
-    }
+    diagnose(err?.name==='QuotaExceededError'?'quota':'write');
     if(!storageWarned&&device.storageLost&&uiReady){
       storageWarned=true;
       uiReady.toast('这台设备存不上档，退出后进度可能不保留',{ic:'settings'});
     }
-  });
+  },diagnose);
   let hydrateMs=-1;
   if(!preview){
     const start=performance.now();
@@ -90,16 +95,16 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     tap:window.tap,enabled:false,version,playtest,storage:preview?null:undefined,win:window,seedFirstDay:seedDay,deferInit:true
   });
   analytics.setEnabled(report&&club.settings.analytics!==false);
-  if(pendingQuotaErr&&!quotaReported){emitError('storage','quota',false,pendingQuotaErr);quotaReported=true;pendingQuotaErr=null;}
+  for(const stage of pendingIssues)emitError('storage',stage,false,'');
   if(hydrateMs>=0)analytics.event('load',{stage:'hydrate',ms:hydrateMs});
   let sessionStore;
   try{sessionStore=window.sessionStorage;}catch(_){sessionStore={getItem(){throw Error();},setItem(){throw Error();}};}
   const onRemoteNewer=entry=>{
     if(!entry?.fileId||newerNotified===entry.fileId)return;
     newerNotified=entry.fileId;
-    uiReady?.toast('云端有更高进度（Lv.'+entry.level+'），可在设置→云存档取回',{ic:'settings'});
+    uiReady?.toast('云端有其他进度，请点「选择云存档」核对',{ic:'settings'});
   };
-  const archive=preview||playtest?null:createArchive(window.tap,device,{event:analytics.event,session:sessionStore,onRemoteNewer});
+  const archive=preview||playtest?null:createArchive(window.tap,device,{event:analytics.event,session:sessionStore,onRemoteNewer,diagnose});
   const backup=()=>{if(!off&&!preview&&archive&&!club.active&&club.hand)archive.scheduleBackup(()=>club.archive());};
   const flushExit=()=>{
     if(off||preview)return;
@@ -191,7 +196,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const joinAllowed=openingScreen==='lobby'&&pendingAct==='join'&&(!freeOffer||actualEntry==='voyage'||actualEntry==='pass');
   const validEarlyAction=opening?.pending&&(
     openingScreen==='new'&&!autoRestorePending&&!mirrorRestorePending&&pendingAct!=='join'&&pendingAct!=='resume'&&pendingAct!=='topup'||
-    joinAllowed||
+    pendingAct==='archive'||joinAllowed||
     openingScreen==='lobby'&&pendingAct==='topup'&&actualEntry==='topup'||
     openingScreen==='resume'&&pendingAct==='resume'
   )?(joinAllowed?['join','sunset']:opening.pending):null;
@@ -215,7 +220,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const photos=preview?null:createPhotos(window,playtest);
   app=createApp({club,game,ui,screens,view:render,sound,host:{
     choice:early?.choice,firstArrival:()=>early&&!revealed?(opening.since??performance.now()):undefined,
-    library,event:analytics.event,photos,archive,backup,shortcuts:preview?null:shortcuts(window),
+    library,event:analytics.event,photos,archive,openArchive:pendingAct==='archive',backup,shortcuts:preview?null:shortcuts(window),
     version,setAnalytics:on=>analytics.setEnabled(report&&!!on),
     elapsedSeconds:()=>analytics.sessionSeconds,
     menuReported:openingScreen!=='new',
@@ -609,9 +614,10 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(opening?.invitation)invited(opening.invitation);
     listeners.push(listenApp(window.tap,invited,away=>{hostHidden=away;visibility('host_hide');},flushExit,hostHidden));
   }
-  deferredAction=validEarlyAction;
+  if(device.unsafe)ui.toast('部分本机存档读取失败，已保护原档，请核对存档');
+  deferredAction=pendingAct==='archive'?null:validEarlyAction;
   flushDeferredAction();
-  if(openingScreen==='new'&&!preview&&!playtest&&archive&&(autoRestorePending||!opening?.pending)){
+  if(!club.active&&!hasProgress(loadedSave)&&archive&&window.tap&&(autoRestorePending||mirrorRestorePending||!opening?.pending)){
     let restorePop=null;
     if(autoRestorePending){
       restorePop=UI.renderBusy({text:'正在恢复云端进度…'});
@@ -619,7 +625,8 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     }
     archive.autoRestore({
       quality:club.ledger.quality,scale:club.ledger.scale,fps:club.ledger.fps,analytics:club.settings.analytics
-    }).then(r=>{
+    },()=>off||!!club.active||app.view.loading||app.view.panel==='archive'||!!app.view.pop).then(r=>{
+      if(!r?.ok&&r?.message)ui.toast('云档未自动恢复，请点「选择云存档」核对');
       if(!r?.ok){restorePop?.remove();restorePop=null;}
     },()=>{restorePop?.remove();restorePop=null;});
   }

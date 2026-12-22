@@ -60,19 +60,41 @@ const dateLabel=ms=>{
   return d.getFullYear()+'.'+pad(d.getMonth()+1)+'.'+pad(d.getDate())+'  '+pad(d.getHours())+':'+pad(d.getMinutes());
 };
 export function renderArchive(d){
-  const label={read:'正在读取云存档…',upload:'正在备份…',download:'正在恢复…'}[d.pending];
-  const half=(title,info,empty)=>`<div class="save-side">
-    <div><b>${title}</b>${info?.at?`<span class="n">${dateLabel(info.at)}</span>`:''}</div>
-    ${info?`<strong class="n">${num(info.metres)}<small>m</small></strong>
-      <div class="save-figs n"><b>Lv.${num(info.level)}</b><span>${icon('coin')}${num(info.coins)}</span></div>`:`<span>${esc(empty)}</span>`}
-  </div>`;
-  const backup=btn('备份到云端',{act:'backup',disabled:!!d.pending,kind:d.remote?'plain':'main'});
-  const restore=btn('恢复到本机',{act:'restore',disabled:!!d.pending,kind:d.local?'plain':'main'});
-  return el(board({cls:'archive',title:'TapTap 云存档',
+  const label={read:'正在核对存档…',history:'正在查找旧文件…',upload:'正在备份…',download:'正在恢复…'}[d.pending];
+  const source=e=>e.local?'本机副本':e.history?'旧文件':e.kind==='manual'?'手动档':e.kind==='auto'?'自动档':'旧版云档';
+  const time=e=>e.at?dateLabel(e.at):'时间未知';
+  const summary=e=>`<div class="save-line"><b>Lv.${num(e.level)}</b><strong class="n">${num(e.metres)} m</strong></div>
+    <div class="save-line"><span>游泳 ${clock(e.seconds)}</span><span>饮品 ${num(e.cups)} 杯</span><span>${num(e.visits)} 次入馆</span></div>
+    <div class="save-line"><span>${icon('coin')}${num(e.coins)}</span><span>${icon('ticket')}${num(e.tickets)}</span><span>衣橱 ${num(e.items)}</span></div>`;
+  const selected=d.selected,disabled=!!d.pending||!!d.active,save=d.confirming==='upload';
+  const start=Math.max(0,Math.floor(d.entries.indexOf(selected)/4)*4);
+  const page=(arg,label,off)=>btn(label,{act:'select',arg,kind:'plain',disabled:off||!!d.pending,cls:'save-page'});
+  const list=d.entries.slice(start,start+4).map((e,i)=>`<button class="tap save-tab" ${d.confirming||d.pending?'disabled':''} data-act="select" data-arg="${start+i}" aria-pressed="${selected===e}">
+    <b>${source(e)} · ${start+i+1}</b><span class="n">Lv.${num(e.level)} · ${num(e.metres)} m</span></button>`).join('');
+  const note=label||d.error||(d.active?'请先离馆结算':d.warning|| (d.unsafe?'部分本机存档读取失败，已暂停备份':
+    selected?.lower?'本机进度更高或权益不同，已保护':selected?'恢复前自动保留本机副本':'相册照片仅保存在本机'));
+  const message=save?(selected?.kind==='manual'?'将替换右侧手动档，自动档不变。':'创建手动档，自动备份不会覆盖它。'):
+    '保留本机副本后，恢复右侧进度并重新打开游戏。';
+  const node=el(board({cls:'archive',title:d.confirming?save?'确认手动备份':'确认恢复进度':'选择云存档',
     tools:btn('刷新',{act:'refresh',ic:'refresh',kind:'plain',disabled:!!d.pending}),
     body:`<div class="save-wrap">
-      <section>${half('本机',d.local,'还未开始游泳')}${half('云端',d.error?null:d.remote,d.error||label||'暂无备份')}</section>
-      <span>${esc(label||'手动备份游戏进度 · 相册照片只保存在本机')}</span>
-      <div class="save-actions">${d.error?btn('重试',{act:'refresh'}):(d.local?backup:'')+(d.remote?restore:'')||btn('返回',{act:'close',kind:'plain'})}</div>
+      <section><div class="save-side">
+        <div class="save-line"><b>当前本机</b>${d.local?.at?`<time>${time(d.local)}</time>`:''}</div>
+        ${d.local?summary(d.local):d.unsafe?'未能核实本机进度':'还未选择泳者'}
+      </div>
+      <div class="save-side chosen">${selected?`<div class="save-line"><b>${source(selected)} · ${d.entries.indexOf(selected)+1}</b><time>${time(selected)}</time></div>
+        ${selected.empty?'暂无游泳进度':summary(selected)}`:esc(label||d.error||d.warning||'暂无云端备份')}</div></section>
+      <div class="save-list">
+        ${d.entries.length>4?page(start-1,'‹',start===0):''}${list}${d.entries.length>4?page(start+4,'›',start+4>=d.entries.length):''}
+      </div>
+      ${d.confirming?`<div class="save-actions"><span>${message}</span>
+        ${btn(save?'确认备份':'确认恢复',{act:'apply-archive',kind:'danger'})}
+        ${btn('取消',{act:'cancel',kind:'plain'})}</div>`:
+      `<div class="save-actions"><span>${esc(note)}</span>
+      ${d.history?btn('查找旧文件',{act:'history',kind:'plain',disabled:!!d.pending}):''}
+      ${d.canUpload?btn('手动备份',{act:'backup',disabled,kind:selected?'plain':'main'}):''}
+      ${selected?btn('恢复到本机',{act:'restore',disabled:disabled||selected.empty||selected.lower}):''}</div>`}
     </div>`}));
+  if(d.photo)node.querySelector('.archive').style.setProperty('--pool-photo','url("'+d.photo+'")');
+  return node;
 }

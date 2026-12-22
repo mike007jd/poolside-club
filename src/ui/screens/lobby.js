@@ -110,7 +110,7 @@ export function renderLobby(d){
   <div class="lob-side">${d.topup?.coin?'<span class="lob-wait">视频奖励</span>':''}
     ${d.tickets?`<button class="tap boost" data-act="tickets" data-placement="tickets"><span class="boost-v n">${icon('ticket')}+${d.tickets}</span><span class="chest-go"><i class="adtag"></i>视频领券</span></button>`:''}
     ${boostEntry(d.boost)}${chestEntry(d.chest)}</div></div>
-  <nav class="lob-nav">${NAV.filter(([id])=>id==='club'?e.club:id!=='rank'||e.rank).map(([id,label])=>nav(id,label,id==='club'?'buoy':id,b[id])).join('')}</nav>
+  <nav class="lob-nav">${NAV.filter(([id])=>id==='club'?e.club:id!=='rank'||e.rank).map(([id,label])=>nav(id,label,id==='club'?'buoy':id,b[id])).join('')}${d.archive?`<button class="tap nav nav-save" data-act="archive" aria-label="选择云存档"><span class="nav-ic">${icon('refresh')}</span><span class="nav-lb">选择云存档</span></button>`:''}</nav>
   <div class="join"><button class="tap race-link" data-act="open" data-arg="events">${icon('dist')}泳赛</button>${joinButton(d,v,t)}</div>
 </div></div>`);
   // 昵称和头像地址来自宿主账号，不可信：昵称走 textContent，地址走属性，都不拼进 HTML。

@@ -149,7 +149,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function drawLobby(){
     const d=M.lobby(club,{selected,thumb:host.tile||thumb,now:now(),player:host.player?host.player():null}),seconds=d.chest?d.chest.seconds:0;
     d.rewards=rewards.summary();d.learn=club.lesson==='tap'&&!club.ledger.zen;
-    d.escort=club.canEscort();
+    d.archive=!!host.archive;d.escort=club.canEscort();
     d.feature=Cup.spotlight(club);
     d.feature.rank=places.read(d.feature.event);
     if(focus?.venue===selected)d.breast=focus.breast??d.breast;
@@ -174,7 +174,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const nature=naturePanel({s,host,view,club,audio:game.audio,open,close,top,image,goFromClub,record,say,refresh});
   const logbook=journalPanel({club,open,close,top,scenic,host,claimOrDouble,refresh,record});
   const letters=letterPanel({club,top,open,close,join,record,image,claimOrDouble});
-  const archive=archivePanel({cloud:host.archive,club,top,open,close,pop,refresh,say,record});
+  const archive=archivePanel({cloud:host.archive,club,top,open,close,refresh,say,record,scenic});
   const fitting=createFitting({s,club,view,top,open,close,ready,record,motion:screens.motion});
   const submit=()=>network?.submit?.(club.standings(),club.today);
   const desk=operations({club,open,close,top,ad,say,buzz,chime,record,ranking,submit,scenic,now,race:startRace,
@@ -297,7 +297,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   // 升级奖励没有单独的入口：回到大厅（或在面板里领奖升了级）就发，并弹一次升级。
   function levelUp(){
-    if(preview||base!=='lobby'||pops.length||panels.some(p=>['result','podium','report','rank','events'].includes(p.id))||club.level().claimable<=0)return;
+    if(preview||base!=='lobby'||pops.length||panels.some(p=>['result','podium','report','rank','events','archive'].includes(p.id))||club.level().claimable<=0)return;
     const list=club.claimLevel();
     if(!list.length)return;
     const firstLv=list[0].level,topLv=list[list.length-1].level,sum=M.sumRewards(list.map(x=>x.reward));
@@ -789,7 +789,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   }
   const BASE={
     lobby:{
-      ...common,rewards:rewards.enter,training,
+      ...common,rewards:rewards.enter,training,archive:archive.enter,
       business(){desk.enter('lobby');},
       calendar(){open('calendar');},
       standings:ranking,
@@ -1087,7 +1087,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       }
     },
     pause:{
-      nature:nature.enter,camera:camera.start,
+      archive:archive.enter,nature:nature.enter,camera:camera.start,
       resume,find:waterOffer,boost:BASE.lobby.boost,
       style(){
         if(!game.switchStroke())return;
@@ -1426,6 +1426,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       // 存档里还在馆里（上次没离馆就关了页面）：停在暂停面板，继续不扣券。
       if(s.stage==='paused')open('pause');
     }
+    if(host.openArchive){firstRun();arrival=false;archive.enter();}
     settle();
   }
   start();

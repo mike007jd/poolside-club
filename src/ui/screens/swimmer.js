@@ -24,7 +24,7 @@ ${o.id===d.selected?`<i class="scard-ok">${icon('check')}</i>`:''}</button>`).jo
       </div>
       <div class="welcome-links">
         <button class="tap" data-act="open" data-arg="settings">${icon('settings')}设置</button>
-        ${d.archive?`<button class="tap" data-act="archive">${icon('refresh')}找回云存档</button>`:''}
+        ${d.archive?`<button class="tap" data-act="archive">${icon('refresh')}选择云存档</button>`:''}
       </div>
     </div>
     <div class="welcome-floor">

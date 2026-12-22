@@ -18,7 +18,7 @@ function cleanErr(err){
   const raw=typeof err==='string'?err:err?.message||String(err||'');
   return raw.replace(/[\r\n\t]+/g,' ').trim().slice(0,80);
 }
-function renderReturningCover(savedHint,bay){
+function renderReturningCover(savedHint,bay,archive){
   const venue=bay?.venue||'落日湾',mode=savedHint.entry||(savedHint.active?'resume':'ticket');
   const [act,arg,label,sub]=mode==='resume'?['resume','','继续游泳','上次泳局已保留，点按即可续游']
     :mode==='voyage'?['join','','泳伴巡游 · 免券',`${venue}已预留泳伴巡游，免券入场…`]
@@ -33,6 +33,7 @@ function renderReturningCover(savedHint,bay){
     <div class="sgo">
       <button class="tap btn btn-main btn-lg" type="button" data-act="${act}"${arg?` data-arg="${arg}"`:''}>${label}</button>
     </div>
+    ${archive?'<div class="welcome-links"><button class="tap" data-act="archive">选择云存档</button></div>':''}
   </div>`;
   return node;
 }
@@ -55,7 +56,7 @@ function opening({club,world,defaults,bay,playtest,version=''}){
   const root=document.createElement('div');
   root.id='ui';
   const choice={selected:savedHint?.hand||'female',nail:''};
-  const keyboard=keyboardDefault(window),archive=!playtest&&canArchive(window.tap);
+  const keyboard=keyboardDefault(window),archive=!playtest;
   let analytics=null,consent=null;
   const earlyQueue=[];
   const stats=()=>analytics??=createAnalytics({tap:window.tap,enabled:!playtest,version,playtest,win:window,deferInit:true});
@@ -96,7 +97,7 @@ function opening({club,world,defaults,bay,playtest,version=''}){
       session_metres:0,engaged_seconds:analytics?.engagedSeconds||0,reason,in_ad:false});
   }
   function draw(){
-    if(returningCover){ui.show('panel',renderReturningCover(savedHint,bay));return;}
+    if(returningCover){ui.show('panel',renderReturningCover(savedHint,bay,archive));return;}
     const data=defaults[choice.selected];
     ui.show('panel',UI.renderSwimmer({...data,keyboard,archive,nail:choice.nail||data.nail}));
   }
@@ -138,13 +139,8 @@ function opening({club,world,defaults,bay,playtest,version=''}){
     return {list,fs,base,add};
   }
   function readAsyncMirror(fs,fp,ms,cb){
-    const read=window.poolMirrorRead??={t0:Date.now(),promise:new Promise(r=>{
-      try{
-        fs.readFile({filePath:fp,encoding:'utf8',
-          success:x=>r(x&&typeof x.data==='string'?{ok:true,data:x.data}:{ok:false,error:{}}),
-          fail:e=>r({ok:false,error:e})});
-      }catch(e){r({ok:false,error:e});}
-    })};
+    const read=window.poolMirrorRead??={promise:request(fs,'readFile',{filePath:fp,encoding:'utf8'},4500)
+      .then(r=>r.ok?{ok:true,data:r.data?.data}:{ok:false,error:r.data})};
     let done=false;
     const finish=reply=>{if(done)return;done=true;clearTimeout(t);cb(reply);};
     const t=setTimeout(()=>finish(null),ms);
@@ -212,18 +208,17 @@ function opening({club,world,defaults,bay,playtest,version=''}){
     return false;
   }
   function probeCloud(){
-    if(connected||handoff||pending||playtest||!archive)return;
+    if(connected||handoff||pending||playtest||!canArchive(window.tap))return;
     let mgr;
     try{mgr=window.tap?.getCloudSaveManager?.();}catch(_){return;}
     if(!mgr?.getArchiveList)return;
     request(mgr,'getArchiveList',{},6000).then(r=>{
-      if(connected||handoff||pending||!r.ok||!Array.isArray(r.data?.saves))return;
-      const files=r.data.saves.filter(a=>a?.name==='poolside_club_v4');
-      if(files.length!==1)return;
-      let info;
-      try{info=JSON.parse(files[0].extra);}catch(_){return;}
-      if(info?.v!=null&&(!Number.isSafeInteger(info.v)||info.v>4))return;
-      if(!(info?.level>1||info?.metres>0))return;
+      if(connected||handoff||pending)return;
+      if(!r.ok||!Array.isArray(r.data?.saves)){
+        emitEvent('game_error',{source:'storage',reason:'cloud_list',venue:'',stage:'cover',fatal:false});
+        ui.toast('云档读取失败，可点「选择云存档」重试');return;
+      }
+      if(!r.data.saves.some(a=>a?.name?.startsWith('poolside_club_v4')))return;
       const trip=pending={action:['auto-restore'],since:performance.now()};
       ui.show('pop',UI.renderBusy({text:'正在恢复云端进度…'}));
       fetchClub().then(start=>{
@@ -310,7 +305,7 @@ function opening({club,world,defaults,bay,playtest,version=''}){
       if(!pending){
         if(!returningCover&&act==='pick'){choice.selected=arg;draw();return;}
         if(!returningCover&&act==='nail'){choice.nail=arg;draw();return;}
-        if(act==='join'||act==='resume'||act==='topup'||act==='first-swim'||act==='confirm-swimmer'||(!returningCover&&(act==='open'||act==='archive'))){
+        if(act==='join'||act==='resume'||act==='topup'||act==='first-swim'||act==='confirm-swimmer'||act==='archive'||(!returningCover&&act==='open')){
           pending={action:[act,arg],since:performance.now()};
           const firstVenue=!returningCover&&(act==='first-swim'||act==='confirm-swimmer');
           ui.show('pop',UI.renderLoading(

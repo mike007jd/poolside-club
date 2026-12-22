@@ -120,7 +120,7 @@ async function bundle({config={},assets={},playtest=false,dev=false,minify=true}
   const define={__TAPDB_URL__:JSON.stringify(config.directUrl||null)};
   const [game,shell,css,compCss]=await Promise.all([script(entry(config,playtest,dev),{define,minify,globalName:dev?undefined:'PoolClub'}),
     script("module.exports=require('./platform/opening.js');",{define,globalName:'PoolShell',minify}),
-    styles({minify,files:['ui','screens']}),styles({minify,files:['competition']})]);
+    styles({minify,files:['ui','screens']}),styles({minify,files:['competition','archive']})]);
   // Generate first-visit options with the same wardrobe rules as the live menu.
   const club=require('../src/meta/index.js').createClub();
   const defaults=Object.fromEntries(club.hands().map(({id})=>[id,require('../src/app/model.js').swimmer(club,{first:true,selected:id})]));

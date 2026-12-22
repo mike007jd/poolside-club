@@ -4,37 +4,38 @@ const {createArchive,deviceStore,saveFileName,hasProgress,isRemoteNewer}=require
 const {createClub}=require('../src/meta/index.js');
 const {VERSION,storageKey}=require('../src/meta/profile.js');
 
+const sample=patch=>({...createClub({load:()=>({v:VERSION,hand:'female'})}).archive().data,...patch});
 function device(){
-  let value,called=0,fail=false,quota=false;
+  let value,history,called=0,fail=false,quota=false;
   const warnings=[],errors=[];
   const quotaErr=Object.assign(Error('QuotaExceededError'),{name:'QuotaExceededError'});
   const win={localStorage:{
-    getItem:key=>key===storageKey(false)?value:null,
-    setItem(key,v){assert.equal(key,storageKey(false));if(quota)throw quotaErr;value=v;},
+    getItem:key=>key===storageKey(false)?value:history,
+    setItem(key,v){if(quota)throw quotaErr;if(key===storageKey(false))value=v;else history=v;},
     removeItem(){value=null;}
   },console:{warn(...a){warnings.push(a);}},location:{reload(){if(fail)throw Error('unavailable');called++;}}};
   const d=deviceStore(win,false,err=>errors.push(err));
   assert(d.ok&&d.lastError===null);
-  assert(d.save({coins:45})&&d.ok&&d.lastError===null);
+  assert(d.save(sample({coins:45}))&&d.ok&&d.lastError===null);
   // QuotaExceededError never crashes, surfaces lastError/ok/onError, throttles console.warn per streak, and clears on recovery.
   quota=true;
-  assert.equal(d.save({coins:50}),false);
+  assert.equal(d.save(sample({coins:50})),false);
   assert(!d.ok&&d.lastError===quotaErr&&warnings.length===1&&errors.length===1);
-  assert.equal(d.save({coins:51}),false);
+  assert.equal(d.save(sample({coins:51})),false);
   assert(!d.ok&&d.lastError===quotaErr&&warnings.length===1&&errors.length===2);
-  assert.equal(d.restart({coins:60}),false);
+  assert.equal(d.restart(sample({coins:60})),false);
   assert(!d.ok&&d.lastError===quotaErr&&called===0);
   quota=false;
-  assert(d.save({coins:45})&&d.ok&&d.lastError===null);
+  assert(d.save(sample({coins:45}))&&d.ok&&d.lastError===null);
   quota=true;
-  assert.equal(d.save({coins:52}),false);
+  assert.equal(d.save(sample({coins:52})),false);
   assert(!d.ok&&d.lastError===quotaErr&&warnings.length===2);
   quota=false;
-  assert(d.save({coins:45})&&d.ok&&d.lastError===null);
-  fail=true;assert(!d.restart({coins:72}));
-  assert.deepEqual(d.load(),{coins:45});
-  fail=false;assert(d.restart({coins:72}));
-  assert.equal(d.save({coins:46}),false);assert.equal(d.load().coins,72);
+  assert(d.save(sample({coins:45}))&&d.ok&&d.lastError===null);
+  fail=true;assert(!d.restart(sample({coins:72})));
+  assert.equal(d.load().coins,45);
+  fail=false;assert(d.restart(sample({coins:72})));
+  assert.equal(d.save(sample({coins:46})),false);assert.equal(d.load().coins,72);
   assert.equal(called,1);
 }
 function multiSourceDevice(){
@@ -62,8 +63,8 @@ function multiSourceDevice(){
     console:{warn(){}}
   };
   const d=deviceStore(win,false);
-  const lv5={v:VERSION,hand:'female',level:{xp:3000,claimed:1},stats:{all:{meters:800,visits:5,seconds:600}},coins:120,shop:{owned:{band1:1}}};
-  const lv1={v:VERSION,hand:'female',level:{xp:0,claimed:1},stats:{all:{meters:0,visits:0,seconds:0}},coins:0,shop:{owned:{}}};
+  const lv5=sample({v:VERSION,hand:'female',level:{xp:3000,claimed:1},stats:{all:{meters:800,visits:5,seconds:600}},coins:120,shop:{owned:{band1:1}}});
+  const lv1=sample({v:VERSION,hand:'female',level:{xp:0,claimed:1},stats:{all:{meters:0,visits:0,seconds:0}},coins:0,shop:{owned:{}}});
   // Writes to all 3 backends.
   assert(d.save(lv5));
   assert(ls.has(key)&&ts.has(key)&&files.has(filePath));
@@ -152,7 +153,7 @@ async function autoCloud(){
 async function asyncMirrorAndGuards(){
   const ls=new Map(),files=new Map(),events=[],order=[];
   const key=storageKey(false),filePath='tapfile://usr/'+saveFileName(false);
-  const lv4={v:VERSION,hand:'male',level:{xp:1500,claimed:1},stats:{all:{meters:814.734,seconds:543.62,visits:4}},coins:88,shop:{owned:{deep_weave:1,nail_nude:1}}};
+  const lv4=sample({v:VERSION,hand:'male',level:{xp:1500,claimed:1},stats:{all:{meters:814.734,seconds:543.62,visits:4}},coins:88,shop:{owned:{deep_weave:1,nail_nude:1}}});
   const lv4Next={...lv4,coins:99};
   // 1. Async-only FileSystemManager: hydrate recovers wiped localStorage.
   files.set(filePath,JSON.stringify(lv4));
@@ -259,10 +260,10 @@ async function asyncMirrorAndGuards(){
   await new Promise(r=>setTimeout(r,30));
   assert.equal(b2.log.made,1,'flushBackup runs deferred upload immediately');
   c2.dispose();
-  // 7. Lexicographic isRemoteNewer (transitive), future extra.v guard, legacy judge() probe, and multi-slot DAG resolution.
+  // 7. Incomparable totals, future schemas, legacy metadata and untrusted ancestry.
   {
     const a={level:2,metres:100,coins:5},b={level:1,metres:500,coins:99};
-    assert.equal(isRemoteNewer(a,b),false,'higher level beats lower level with more metres');
+    assert(isRemoteNewer(a,b),'a higher level does not replace a longer distance');
     assert.equal(isRemoteNewer(b,a),true,'lower level loses to higher level with fewer metres');
     assert.equal(isRemoteNewer({level:2,metres:100,coins:200},{level:2,metres:100,coins:50}),false,'same level/metres after spending coins is not older');
     assert.equal(isRemoteNewer({level:9,metres:9999},{v:VERSION+1,level:1,metres:0}),true,'future schema always blocks overwrite');
@@ -291,11 +292,11 @@ async function asyncMirrorAndGuards(){
     const clProbe=createArchive(bl.tap,{restart:()=>{lRestarts++;return true;}});
     const lowSnap=lowClub.archive();
     const blockedLegacy=await clProbe.autoBackup(lowSnap);
-    assert(blockedLegacy.skipped&&blockedLegacy.reason==='remote_newer'&&bl.log.downloads===1&&bl.log.made===1);
+    assert(blockedLegacy.skipped&&blockedLegacy.reason==='remote_newer'&&bl.log.downloads===2&&bl.log.made===1);
     const restoredLegacy=await clProbe.autoRestore();
-    assert(restoredLegacy.ok&&lRestarts===1&&bl.log.downloads===2);
+    assert(restoredLegacy.ok&&lRestarts===1&&bl.log.downloads===3);
     clProbe.dispose();
-    // Writer-scoped DAG resolves linear ancestor -> head without throwing conflict.
+    // An ancestor hint must not hide an unreadable slot.
     const bd=bridge();
     const childSlot={uuid:'head-uuid',name:'poolside_club_v'+VERSION,fileId:'head-2',modifiedTime:2000,saveSize:100,
       extra:JSON.stringify({v:VERSION,level:3,metres:250,coins:50,writer:'w_a',rev:2,past:['old-1']})};
@@ -304,7 +305,7 @@ async function asyncMirrorAndGuards(){
     bd.saves.push(oldSlot,childSlot);
     const cd=createArchive(bd.tap,{restart:()=>true});
     const dagRead=await cd.read();
-    assert(dagRead.ok&&dagRead.entry.fileId==='head-2','DAG resolves single head from past[] ancestry');
+    assert(dagRead.conflict&&!dagRead.canUpload&&dagRead.errors.length===2,'metadata ancestry never proves an unreadable archive safe');
     cd.dispose();
   }
 }
@@ -316,7 +317,7 @@ function bridge(){
     createArchive(d){
       assert(!d.archiveUUID);
       const meta=d.archiveMetaData;
-      assert(meta.name==='poolside_club_v'+VERSION&&meta.playtime===543);
+      assert(meta.name.startsWith('poolside_club_v'+VERSION+'_')&&meta.playtime===543);
       assert.equal(JSON.parse(meta.extra).metres,814);
       assert.equal(saves.length,1);
       saves.push({uuid:'slot',...meta});
@@ -370,12 +371,13 @@ module.exports=async function archive(visit){
   assert(!(await client().upload(null,data)).ok);
   assert.equal(log.made,1);
   cloud=client();
+  data.data.coins++;
   const moved=await cloud.upload(entry,data);assert(moved.ok&&moved.entry.fileId==='test-2');
-  press('restore');press('apply-archive');await after();
-  assert.equal(log.downloads,0);assert.equal(restarts.length,0);
+  const beforeStale=log.downloads;press('restore');press('apply-archive');await after();
+  assert.equal(log.downloads,beforeStale);assert.equal(restarts.length,0);
   assert(t.layer('panel').d.error);
   press('refresh');await after();
-  press('restore');press('apply-archive');press('close');await after();
+  press('restore');press('cancel');press('close');await after();
   assert.equal(restarts.length,0);
   press('link','archive');await after();
   c.setSetting('quality','high');c.setSetting('fps',30);c.setSetting('scale',90);
@@ -384,11 +386,12 @@ module.exports=async function archive(visit){
   assert.equal(restarts[0].settings.scale,90);
   assert.equal(restarts[0].stats.all.meters,814.734);
   assert.equal(files.size,0);
-  const raw=JSON.parse(log.data);
+  const good=log.data,raw=JSON.parse(log.data);
   raw.data.shop.owned.corona=1;log.data=JSON.stringify(raw);
   assert(!(await cloud.download(moved.entry)).ok,'altered data');
   log.data='{';assert(!(await cloud.download(moved.entry)).ok,'malformed data');
   assert.equal(files.size,0);
+  log.data=good;data.data.coins++;
   api.updateArchive=d=>d.fail({errCode:400001});
   assert.match((await client().upload(moved.entry,data)).message,/分钟/);
   fs.writeFile=d=>d.fail({errno:123});
@@ -396,12 +399,12 @@ module.exports=async function archive(visit){
   assert.equal(files.size,0);
   saves.push({...saves[1],uuid:'conflict'});
   const conflictRead=await cloud.read();
-  assert(!conflictRead.ok&&/冲突/.test(conflictRead.message),'two matching slots');
+  assert(conflictRead.conflict&&!conflictRead.canUpload,'two matching slots');
   const unsupported=createArchive({env:{USER_DATA_PATH:'tapfile://usr'},getFileSystemManager:()=>fs,getCloudSaveManager:()=>({})},{restart:()=>true});
   const noApi=await unsupported.read();
   assert(!noApi.ok&&/不支持/.test(noApi.message));
   press('close');press('close');press('join');press('pause');press('open','settings');
-  assert(!c.archive()&&!t.layer('panel').d.links.some(x=>x.id==='archive'));
+  assert(!c.archive()&&t.layer('panel').d.links.some(x=>x.id==='archive'));
   // Transient createArchive/updateArchive network failures must NOT consume the 60s cooldown;
   // confirmed success DOES trigger the 60s cooldown, and concurrent calls stay locked by busy.
   {
@@ -416,13 +419,14 @@ module.exports=async function archive(visit){
     const r3=await cl.upload(r2.entry,data);
     assert(!r3.ok&&/秒后再备份/.test(r3.message),'confirmed createArchive must enforce 60s cooldown');
     // Update path: transient failure + in-flight busy lock + immediate retry + cooldown after success.
+    data.data.coins++;
     const cl2=createArchive(b.tap,{restart:()=>true});
     let releaseUpdate;
     b.api.updateArchive=d=>{releaseUpdate=()=>d.fail({errCode:-1});};
     const pending=cl2.upload(r2.entry,data);
     await after();
     const overlap=await cl2.upload(r2.entry,data);
-    assert(!overlap.ok&&/还未结束/.test(overlap.message),'in-flight backup must reject concurrent upload');
+    assert(!overlap.ok&&/核对存档/.test(overlap.message),'in-flight backup must reject concurrent upload');
     releaseUpdate();
     const u1=await pending;
     assert(!u1.ok&&/未能确认备份/.test(u1.message));
