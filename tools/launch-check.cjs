@@ -6,6 +6,8 @@
 const assert=require('node:assert/strict');
 const {serve,browser,findChrome}=require('./closeup.cjs');
 const {storageKey,VERSION}=require('../src/meta/profile.js');
+const {createClub}=require('../src/meta/index.js');
+const {validSave}=require('../src/platform/save-safety.js');
 
 async function sample(chrome,url,mbps,data,cpu,holdPortrait=false){
   // Separate storage per sample. Disabling the network cache alone leaves the
@@ -86,8 +88,9 @@ async function main(){
   const [dir='out/dist/poolside-club',count='3',rates='0,10,4',scale='1',profile]=process.argv.slice(2);
   const cpu=Number(scale);
   assert(cpu>=1&&cpu<=20);
-  const save=profile?JSON.parse(require('fs').readFileSync(profile,'utf8')):{v:VERSION,coins:55,tickets:3,hand:'male'};
-  assert(save.v===VERSION&&save.hand);
+  const save=profile?JSON.parse(require('fs').readFileSync(profile,'utf8')):
+    createClub({load:()=>({v:VERSION,coins:55,tickets:3,hand:'male'})}).archive().data;
+  assert(validSave(save)&&save.hand,'回访测速需要完整的可读存档');
   console.log('CPU 倍数',cpu,'回访存档字节',Buffer.byteLength(JSON.stringify(save)));
   assert(+count>=1&&+count<=100);
   const site=await serve(dir);
