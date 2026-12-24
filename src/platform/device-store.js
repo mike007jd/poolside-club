@@ -6,9 +6,10 @@ const {validSave,hasHand,hasProgress,saveScore,compareScore,covers,canReplace,sa
 const saveFileName=playtest=>(playtest?'poolside_playtest_v':'poolside_club_v')+VERSION+'.json';
 // Only a file known to be absent may be written. Never add a code whose
 // meaning is unconfirmed: the unread file could still hold the player's save.
+// Some bridges pass the numeric codes as strings.
 function missing(e){
   const code=e?.errno??e?.errCode??e?.code;
-  if(code!=null)return code===1300002||code===1301112||code==='ENOENT';
+  if(code!=null)return ['1300002','1301112','ENOENT'].includes(String(code));
   return /\benoent\b|\bno such file\b|\bfile (?:not found|does not exist)\b/i.test(String(e?.errMsg??e?.message??e??''));
 }
 const parse=value=>typeof value==='string'?JSON.parse(value):value;

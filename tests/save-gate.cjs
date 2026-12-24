@@ -351,6 +351,7 @@ module.exports=async function gate({bridge,seed,swim}){
   await test('error codes',async()=>{
     // An unlisted code never counts as a missing file, whatever its message says.
     for(const [error,known] of [[{errno:1300002},1],[{errCode:1300002},1],[{errno:1301112},1],[{code:'ENOENT'},1],
+      [{errno:'1300002'},1],[{errCode:'1301112',errMsg:'readFile:fail'},1],[{errno:'1300013',errMsg:'no such file'},0],[{errno:'13000020'},0],
       [{errMsg:'readFile:fail no such file or directory'},1],[{errMsg:'file does not exist'},1],[Error('ENOENT: open'),1],
       [{errno:1300013,errMsg:'no such file or directory'},0],[{errCode:-1,errMsg:'file not found'},0],[{errMsg:'readFile:fail'},0]]){
       const h=host('');h.b.fs.readFile=d=>h.file==null?d.fail(error):d.success({data:h.file});
