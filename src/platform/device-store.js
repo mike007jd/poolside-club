@@ -113,7 +113,8 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       if(s.id==='fs')continue;
       s.lost=null;
       try{
-        const raw=s.get(forkKey),lost=[];
+        // As in load(): an empty answer can be a passing fault. Ask twice.
+        const raw=s.get(forkKey)||s.get(forkKey),lost=[];
         if(raw){
           let rows;
           try{rows=parse(raw).sides;}catch(_){}
@@ -306,7 +307,8 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     // Confirmed only by its contents or its absence, not by a missing interface.
     const unread=(sources.find(s=>s.id==='fs')||file).previous===undefined;
     if(unread)openFork();
-    const met=fork.open&&!unread?choices.map(rowOf):[],sides=sidesOf(current,[...fork.sides,...met]);
+    // Another game met at any time joins the record, or its store would stay locked.
+    const met=choices.filter(d=>fork.open||!sameGame(d,current)).map(rowOf),sides=sidesOf(current,[...fork.sides,...met]);
     const found=sides.some(r=>!fork.sides.includes(r));
     if(found&&!retain(current))return;
     if(fork.open===unread&&!found&&sides.length===fork.sides.length)return;
@@ -318,7 +320,8 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     const latest=sidesOf(null,[{data:base},...fork?.sides||[]]).filter(r=>sameGame(r.data,data));
     return latest.length?latest.some(r=>continues(data,r.data)):!base||!!fork||canReplace(data,base);
   }
-  const yields=old=>retain(old)&&(canReplace(current,old)||holds(old));
+  // On a forked device another game gives way only once it is on record.
+  const yields=old=>retain(old)&&(holds(old)||(!fork||sameGame(current,old))&&canReplace(current,old));
   function load(){
     const choices=[],played=[];
     fork=readFork();
@@ -341,7 +344,9 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     choices.sort((a,b)=>compareScore(saveScore(b),saveScore(a)));
     // A pick always reaches every key-value store, but not an unread file. The
     // score of a branch left there must not undo that pick.
-    const live=choices.filter(d=>hasProgress(d)&&(played.includes(d)||!holds(d))),from=live.length?live:choices;
+    // Nor may a store that was away during it, once the picked game went on.
+    const moved=played.some(d=>hasProgress(d)&&!holds(d));
+    const live=choices.filter(d=>hasProgress(d)&&(!moved&&played.includes(d)||!holds(d))),from=live.length?live:choices;
     current=from.find(d=>from.every(other=>canReplace(d,other)))||from[0]||null;loaded=true;hadSave=hasHand(current);
     initial=encoded(current);
     standApart();

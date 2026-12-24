@@ -47,7 +47,7 @@ function joinButton(d,v,t){
   if(!d.freeEntry&&d.wallet.tickets<d.ticketCost)return `<button class="tap join-btn join-go" data-act="topup" data-arg="ticket">${icon('ticket')}<span class="join-col"><b class="join-main">领泳券</b><small>${t.ticket?'完赛 +1 · 视频 +3':'免券参赛，完赛 +1'}</small></span></button>`;
   const style=d.breast?'蛙泳':'自由泳';
   const label=d.learn?`<span class="join-col"><b class="join-main">${style}</b><small>入水跟练</small></span>`:`<b class="join-main join-word">${style}</b>`;
-  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}">${label}<span class="join-cost n">${d.freeEntry?'畅游':v.free?'试游':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
+  return `<button class="tap join-btn join-go" data-act="join" data-arg="${v.id}">${label}<span class="join-cost n">${v.free?'试游':d.freeEntry?'畅游':`${icon('ticket')}×${d.ticketCost}`}</span></button>`;
 }
 
 // Single gift: show what the player will receive. Multiple sources get

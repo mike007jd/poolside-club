@@ -331,6 +331,45 @@ module.exports=async function gate({bridge,seed,swim}){
       await pick(h,a,read?9000:70);d.close();
     }
   });
+  await test('a fork record that reads empty once',async()=>{
+    const apart=key+'.apart',h=host('unknown',{sync:true,file:raw(old)}),{tap}=h.b,get=tap.getStorageSync;
+    let {d,c,a}=await h.open();c.setHand('male');await PLAYS.video(c);d.close();
+    h.mode='';({d,c,a}=await h.open());await pick(h,a,40);d.close();
+    // From here the record alone holds the old game: the file fails again and
+    // the recovery list has moved on.
+    h.mode='unknown';h.file=null;h.win.localStorage=undefined;
+    ({d,c}=await h.open());swim(c,10,'sprint');d.close();
+    h.kv.tap.delete(key+'.recovery');
+    let blank=1;
+    tap.getStorageSync=k=>k===apart&&blank-->0?'':get(k);
+    ({d,c}=await h.open());assert(blank<1);swim(c,10,'sprint');d.close();
+    ({d,c,a}=await h.open());assert.equal(c.read('all.meters'),60);await pick(h,a,9000);d.close();
+  });
+  await test('another game is replaced only once it is on record',async()=>{
+    // It ranks above the new game in every counter, and the record cannot be written.
+    const first=seed(900).data;first.openedAt=1;first.ads.rewarded=5;first.tickets=99;first.coins=9999;
+    const h=host('unknown',{file:raw(first)});
+    let {d,c,a}=await h.open();c.setHand('male');PLAYS.race(c);await settle(d);d.close();
+    h.mode='';
+    let full=true;refuse(h,()=>full);
+    ({d,c,a}=await h.open());await settle(d);d.close();
+    assert([...h.kv.ls.keys()].length&&h.held().includes(40),'the new game left the device');
+    full=false;
+    ({d,c,a}=await h.open());healthy(d);await pick(h,a,c.read('all.meters')===40?900:40);d.close();
+  });
+  for(const more of [0,20])await test('a choice made while the bridge is away, then '+more+' m',async()=>{
+    const h=host('unknown',{file:raw(old)}),{tap}=h.b;
+    let {d,c,a}=await h.open();c.setHand('male');await PLAYS.video(c);await settle(d);d.close();
+    h.mode='';({d,c,a}=await h.open());assert.equal(c.read('all.meters'),9000);await settle(d);d.close();
+    h.win.tap=undefined;
+    ({d,c}=await h.open());
+    assert(await d.restart(d.localData(d.localCopies().find(e=>e.metres===40))),d.restoreError);d.close();
+    ({d,c}=await h.open());assert.equal(c.read('all.meters'),40);if(more)swim(c,more,'sprint');d.close();
+    h.win.tap=tap;
+    ({d,c,a}=await h.open());
+    if(more)assert.equal(c.read('all.meters'),40+more,'the bridge brought the other game back');
+    healthy(d);await settle(d);await pick(h,a,more?9000:c.read('all.meters')===40?9000:40);d.close();
+  });
   await test('a choice made while the file is unreadable',async()=>{
     const h=host('unknown',{file:raw(old)});
     let {d,c,a}=await h.open();c.setHand('male');await PLAYS.video(c);d.close();
@@ -450,7 +489,12 @@ module.exports=async function gate({bridge,seed,swim}){
     for(const [error,fields] of [
       [{errno:1300013,errMsg:'readFile:fail\npermission denied '+'x'.repeat(99)},{err_code:1300013,err_msg:('readFile:fail permission denied '+'x'.repeat(99)).slice(0,80)}],
       [{errCode:'1301000'},{err_code:1301000}],[{errno:-1,errCode:7,errMsg:'io'},{err_code:-1,err_msg:'errCode 7 io'}],
-      [{code:'EACCES',message:'denied'},{err_msg:'EACCES denied'}],[Error('bridge'),{err_msg:'bridge'}],[undefined,{}],[{},{}]]){
+      [{code:'EACCES',message:'denied'},{err_msg:'EACCES denied'}],
+      [{errMsg:"open '/data/user/0/a b/save.json' failed"},{err_msg:"open '<path>' failed"}],
+      [{errMsg:'readFile:fail open tapfile://usr/u_1024/save.json: denied'},{err_msg:'readFile:fail open <path>: denied'}],
+      [{errMsg:'open /Users/Alice Smith/save.json failed'},{err_msg:'open <path> failed'}],
+      [{errMsg:'open C:\\Users\\Alice Smith\\save.json'},{err_msg:'open <path>'}],
+      [Error('bridge'),{err_msg:'bridge'}],[undefined,{}],[{},{}]]){
       assert.deepEqual(hostError(error),fields);
       validate('game_error',{source:'storage',reason:'fs_read',venue:'',stage:'boot',fatal:false,...hostError(error)});
     }
