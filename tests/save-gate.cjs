@@ -42,9 +42,10 @@ module.exports=async function gate({bridge,seed,swim}){
     missing:d=>d.fail({errno:1300002,errMsg:'readFile:fail'}),
     missing2:d=>d.fail({errCode:1301112,errMsg:'readFile:fail'})
   };
-  // Pass another device's bridge as `b` to share its cloud.
+  // Pass another device's bridge as `b` to share its cloud. `next` overrides
+  // the coming reads of the file, one entry each: a reply name or a delay.
   function host(mode,{sync=false,file=null,b=bridge()}={}){
-    const kv={ls:new Map(),tap:new Map()},h={b,kv,mode,file,delay:0,writes:0,reloads:0,issues:[],toasts:0};
+    const kv={ls:new Map(),tap:new Map()},h={b,kv,mode,file,delay:0,next:[],writes:0,reloads:0,issues:[],toasts:0};
     const api=m=>({get:k=>m.get(k)??null,put:(k,v)=>{m.set(k,v);},drop:k=>{m.delete(k);}});
     const ls=api(kv.ls),tap=api(kv.tap);
     Object.assign(b.tap,{getStorageSync:k=>tap.get(k)??'',setStorageSync:tap.put,removeStorageSync:tap.drop});
@@ -52,7 +53,7 @@ module.exports=async function gate({bridge,seed,swim}){
     // A host that reports a missing file still reads one it has written.
     const answer=()=>!h.mode.startsWith('missing')||h.file==null?REPLY[h.mode]:null;
     if(sync)Object.assign(b.fs,{readFileSync(){
-      const reply=answer();
+      const reply=REPLY[h.next.shift()]||answer();
       if(reply)reply({fail(e){throw e;}});
       if(h.file==null)throw {errno:1300002};
       return h.file;
@@ -60,10 +61,10 @@ module.exports=async function gate({bridge,seed,swim}){
     else{
       b.fs.readFile=d=>{
         if(d.filePath!==path)return readFile(d);
-        const reply=answer();
+        const turn=h.next.shift(),reply=REPLY[turn]||answer();
         if(reply)return reply(d);
-        const done=()=>h.file==null?d.fail({errno:1300002}):d.success({data:h.file});
-        h.delay?setTimeout(done,h.delay):done();
+        const done=()=>h.file==null?d.fail({errno:1300002}):d.success({data:h.file}),wait=turn??h.delay;
+        wait?setTimeout(done,wait):done();
       };
       b.fs.writeFile=d=>{
         if(d.filePath!==path)return writeFile(d);
@@ -420,6 +421,57 @@ module.exports=async function gate({bridge,seed,swim}){
       assert((await hurry(()=>a.autoBackup(c.archive()))).ok);
       assert(!h.issues.some(([stage])=>stage==='fs_changed'));d.close();
     }
+  });
+  // The last session closed before its file write landed, then launch misses
+  // the file and a later read finds that older copy.
+  for(const [name,sync,next,delay=0] of [['fails',false,['unknown']],['is slow',false,[1600]],['is slow like all others',false,[],1600],
+    ['fails twice',true,['unknown','unknown']]])await test('lagging file whose first read '+name,async()=>{
+    const ahead=structuredClone(old);ahead.stats.all.meters+=10;ahead.level.xp+=10;
+    const h=host('',{sync});h.delay=delay;
+    for(const id of ['ls','tap'])h.kv[id].set(key,raw(ahead));
+    for(let i=1;i<4;i++){
+      h.file=raw(old);h.next=[...next];
+      const {d,c,a,blocked}=await h.open();
+      assert(!blocked,'locked out on launch '+i);
+      for(let k=0;k<3;k++){swim(c,10,'sprint');await settle(d);}
+      assert(d.ok&&!c.saveFailed,'saves stopped on launch '+i);healthy(d);
+      assert.deepEqual(h.held(),Array(3).fill(9010+30*i));
+      assert((await hurry(()=>a.autoBackup(c.archive()))).ok);
+      assert(!h.issues.some(([stage])=>stage==='fs_changed'));d.close();
+    }
+  });
+  await test('cloud backup before the first file check',async()=>{
+    const ahead=structuredClone(old);ahead.stats.all.meters+=10;ahead.level.xp+=10;
+    const h=host('',{file:raw(old)});h.next=['unknown'];
+    for(const id of ['ls','tap'])h.kv[id].set(key,raw(ahead));
+    const {d,c,a}=await h.open();
+    assert((await hurry(()=>a.autoBackup(c.archive()))).ok);
+    swim(c,10,'sprint');await settle(d);healthy(d);
+    assert.deepEqual(h.held(),[9020,9020,9020]);d.close();
+  });
+  // What the played save does not contain is never overwritten.
+  for(const sync of [false,true])for(const other of ['further on','another game'])await test('unread file '+other+(sync?' sync':''),async()=>{
+    const hidden=structuredClone(old);
+    if(other==='further on'){hidden.stats.all.meters+=500;hidden.level.xp+=500;}
+    else Object.assign(hidden,{openedAt:7,coins:99999});
+    const kept=raw(hidden),h=host('',{sync,file:kept});
+    h.next=['unknown','unknown'].slice(+!sync);
+    for(const id of ['ls','tap'])h.kv[id].set(key,raw(old));
+    const {d,c,a,blocked}=await h.open();
+    if(!blocked)for(let k=0;k<3;k++){swim(c,10,'sprint');await settle(d);}
+    if(!blocked)assert(!(await hurry(()=>a.autoBackup(c.archive()))).ok);
+    assert.equal(h.file,kept);d.close();
+  });
+  await test('a second window after the first missed the file',async()=>{
+    const h=host('',{file:raw(old)});
+    for(const id of ['ls','tap'])h.kv[id].set(key,raw(old));
+    h.next=['unknown'];
+    const one=await h.open(),two=await h.open();
+    swim(two.c,40,'sprint');await settle(two.d);
+    assert.deepEqual(h.held(),[9040,9040,9040]);
+    swim(one.c,10,'sprint');await settle(one.d);
+    assert(one.c.saveFailed,'the first window went on saving');
+    assert.deepEqual(h.held(),[9040,9040,9040]);one.d.close();two.d.close();
   });
   await test('a copy that cannot be kept',async()=>{
     // Without room for the second copy neither branch may be replaced.

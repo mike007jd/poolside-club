@@ -198,14 +198,16 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   }
   const encoded=d=>d===undefined?undefined:d===null?null:JSON.stringify(d);
   const knownOld=(s,raw)=>raw!=null&&raw!==s.previous&&(raw===s.prior||raw===initial);
+  // First sight of a source that launch could not read: absent, the same, or a
+  // copy load() would have replaced, as when its last write never landed.
+  const catchesUp=(s,raw)=>s.previous===undefined&&
+    (raw===null||raw===initial||raw===encoded(current)||yields(parse(raw)));
   function checkHead(s,raw){
     if(raw===undefined)return true; // unreadable, skip only this source
     if(raw===s.previous||raw===s.attempt){
       confirmed(s,raw);return true;
     }
-    if(s.previous===undefined&&(raw===null||raw===initial||raw===encoded(current))){
-      confirmed(s,raw);return true;
-    }
+    if(catchesUp(s,raw)){confirmed(s,raw);return true;}
     if(knownOld(s,raw)||raw===null){
       unavailableNow(s,'recheck');return true;
     }
@@ -234,8 +236,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     timer??=setTimeout(flushMirror,400);
   }
   // A forked launch waited 4.5 s for this file and may have to switch it. For
-  // everyone else, a file slower than 3 s stays out: its older copy, met only
-  // after launch, would read as an outside change and stop all saves.
+  // everyone else a file slower than 3 s stays out until the next launch.
   async function readFile(){
     const r=await request(fs,'readFile',{filePath:path,encoding:'utf8'},fork?4500:3000);
     if(!r.ok&&missing(r.data))return null;
@@ -250,8 +251,8 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   async function checkBackupFile(){
     if(!asyncFS||!hydrated||locked.has('fs'))return true;
     const before=file.previous,head=await readFile();
-    if(head==null||head===before||head===file.previous||head===file.attempt||knownOld(file,head)||
-      file.previous===undefined&&(head===initial||head===encoded(current)))return true;
+    if(head==null||head===before||head===file.previous||head===file.attempt||
+      knownOld(file,head)||catchesUp(file,head))return true;
     return stopStale('fs');
   }
   async function flushMirror(){
@@ -321,7 +322,8 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     return latest.length?latest.some(r=>continues(data,r.data)):!base||!!fork||canReplace(data,base);
   }
   // On a forked device another game gives way only once it is on record.
-  const yields=old=>retain(old)&&(holds(old)||(!fork||sameGame(current,old))&&canReplace(current,old));
+  const yields=old=>!hasProgress(old)||
+    retain(old)&&(holds(old)||(!fork||sameGame(current,old))&&canReplace(current,old));
   function load(){
     const choices=[],played=[];
     fork=readFork();
@@ -359,10 +361,10 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     for(const s of sources){
       if(stale||locked.has(s.id)||s.previous===raw)continue;
       const old=parse(s.previous);
-      if(old&&hasProgress(old)&&!yields(old)){lock(s.id,'diverged');continue;}
+      if(old&&!yields(old)){lock(s.id,'diverged');continue;}
       if(!unavailable.has(s.id)&&write(s,raw))syncOK=true;
     }
-    if(mirror&&JSON.stringify(mirror)!==raw&&hasProgress(mirror)&&!yields(mirror))lock('fs','diverged');
+    if(mirror&&JSON.stringify(mirror)!==raw&&!yields(mirror))lock('fs','diverged');
     if(!mirror||JSON.stringify(mirror)!==raw)schedule(raw);
     return current;
   }
