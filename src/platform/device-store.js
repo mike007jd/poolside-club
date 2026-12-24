@@ -19,8 +19,9 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   const sources=[],locked=new Set(),unavailable=new Set(),issues=new Set(),copies=new Map();
   let fs,asyncFS=false,hydrated=false,mirror=null;
   const file={id:'fs'};
-  // Kept for good once a game has started beside an unread file. `open` until
-  // that file is read again, `sides` holds every branch not being played.
+  // Kept for good once a game has started beside an unread file: `sides` holds
+  // every branch not being played. The fork is `open` until that file is read.
+  // Each save carries that mark itself, since a separate one could fail alone.
   const forkKey=key+'.apart';
   let fork=null,forked=false;
   let blocked=false,restoreError='',uncertain=false,initial=null;
@@ -114,11 +115,10 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       try{
         const raw=s.get(forkKey),lost=[];
         if(raw){
-          let saved;
-          try{saved=parse(raw);}catch(_){}
+          let rows;
+          try{rows=parse(raw).sides;}catch(_){}
           found??={open:false,sides:[]};
-          if(saved?.open)found.open=true;
-          for(const row of Array.isArray(saved?.sides)?saved.sides:[raw])try{
+          for(const row of Array.isArray(rows)?rows:[raw])try{
             remember(row);
             if(!found.sides.some(r=>r.checksum===row.checksum))found.sides.push(row);
           }catch(_){lost.push(row);note(s.id+'_fork_read');}
@@ -131,7 +131,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   function putFork(next){
     let kept=false;
     for(const s of stores())if(s.lost)try{
-      const raw=JSON.stringify({...next,sides:[...next.sides,...s.lost]});
+      const raw=JSON.stringify({sides:[...next.sides,...s.lost]});
       s.put(forkKey,raw);if(s.get(forkKey)===raw)kept=true;
     }catch(_){note(s.id+'_fork_write');}
     if(kept){fork=next;for(const row of next.sides)remember(row);}
@@ -157,7 +157,8 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     const early=win.poolMirrorRead;
     delete win.poolMirrorRead;
     // Progress beside an unread file says nothing about that file. Wait in full.
-    const limit=!readFork()&&sources.some(s=>hasProgress(read(s)))?1200:4500;
+    const settled=s=>{const d=read(s);return hasProgress(d)&&!d.apart;};
+    const limit=!readFork()&&sources.some(settled)?1200:4500;
     let timer;
     let result=await Promise.race([
       early?Promise.resolve(early.promise).catch(()=>null):request(fs,'readFile',{filePath:path,encoding:'utf8'},limit),
@@ -285,6 +286,8 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     try{s.put(key,raw);return verify(s,raw,encoded(read(s)));}
     catch(err){unavailableNow(s,'write',err);return false;}
   }
+  function openFork(){fork={open:true,sides:fork?.sides||[]};}
+  const stamp=data=>JSON.stringify({...data,savedAt:Date.now(),apart:fork?.open||undefined});
   // Nothing else on the device holds progress. Play on the key-value copies and
   // leave the file out of this session: no writes, and no late read to reconcile.
   // The next launch that can read it compares both saves.
@@ -293,7 +296,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(!unavailable.has('fs')||!kv.length||locked.size||unavailable.size>1||hasProgress(current)&&!fork)return;
     sources.splice(0,sources.length,...kv);
     asyncFS=false;unavailable.delete('fs');
-    fork={open:true,sides:fork?.sides||[]};
+    openFork();
     putFork(fork);
   }
   // Saves that parted while the file was unread are branches of a known fork,
@@ -302,12 +305,12 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(!fork)return;
     // Confirmed only by its contents or its absence, not by a missing interface.
     const unread=(sources.find(s=>s.id==='fs')||file).previous===undefined;
+    if(unread)openFork();
     const met=fork.open&&!unread?choices.map(rowOf):[],sides=sidesOf(current,[...fork.sides,...met]);
     const found=sides.some(r=>!fork.sides.includes(r));
     if(found&&!retain(current))return;
-    const next={open:unread,sides};
-    if(next.open===fork.open&&!found&&sides.length===fork.sides.length)return;
-    if(putFork(next))forked=sides.length>0&&(found||!played.some(d=>sameGame(d,current)));
+    if(fork.open===unread&&!found&&sides.length===fork.sides.length)return;
+    if(putFork({open:unread,sides}))forked=sides.length>0&&(found||!played.some(d=>sameGame(d,current)));
   }
   // The other branch can always come back, since this one is kept beside it.
   // Whichever is being played, no copy may replace a later one of its own game.
@@ -328,6 +331,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       if(d)choices.push(d);
       if(d&&s.id!=='fs')played.push(d);
     }
+    if(played.some(d=>d.apart))openFork();
     if(mirror)choices.push(mirror);
     if(win.poolRecoveredSave){
       const d=decode('recovered',win.poolRecoveredSave);
@@ -363,7 +367,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(!loaded)load();
     if(blocked)return report(Error('unverified load'));
     if(!validSave(data)||current&&!covers(data,current)){note('local_regression');return report(Error('invalid save'));}
-    const raw=JSON.stringify({...data,savedAt:Date.now()});
+    const raw=stamp(data);
     if(!stillCurrent())return report(Error('storage changed'));
     syncOK=false;
     for(const s of sources){
@@ -410,10 +414,10 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       asyncFS&&(!hydrated||!fs.writeFile||file.previous===undefined))
       return restoreFailure('部分本机存档未能核实，请重新读取');
     if(current&&!retain(current)||
-      fork&&!putFork({open:fork.open,sides:sidesOf(null,[...fork.sides,...current?[rowOf(current)]:[]])})){
+      fork&&hasProgress(current)&&!putFork({...fork,sides:sidesOf(null,[...fork.sides,rowOf(current)])})){
       note('restore_copy');return restoreFailure('未能保留本机副本，已取消恢复');
     }
-    const raw=JSON.stringify({...data,savedAt:Date.now()}),changed=[];
+    const raw=stamp(data),changed=[];
     replaced=true;
     const rollback=()=>{
       for(const [s,prior] of changed){

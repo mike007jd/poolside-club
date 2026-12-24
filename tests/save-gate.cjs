@@ -274,6 +274,39 @@ module.exports=async function gate({bridge,seed,swim}){
     await settle(d);assert.deepEqual([h.kv.ls.get(key),h.file].map(meters),[9000,9000]);
     await pick(h,a,60);d.close();
   });
+  // Fail every write of the fork record while ordinary saves succeed.
+  function refuse(h,on){
+    const {tap}=h.b,ls=h.win.localStorage,put=[tap.setStorageSync,ls.setItem];
+    const guard=f=>(k,v)=>{if(k===key+'.apart'&&on())throw Error('io');f(k,v);};
+    tap.setStorageSync=guard(put[0]);ls.setItem=guard(put[1]);
+  }
+  for(const [name,launches,metres] of [['once',1,9000],['three times',3,9000],['three times, new game ahead',3,20]])await test('fork record refused '+name,async()=>{
+    const first=metres===20?seed(20).data:structuredClone(old);first.shop.owned.sea_glass=first.openedAt=1;
+    const h=host('unknown',{file:raw(first)});
+    let n=1,shown;
+    refuse(h,()=>n<=launches);
+    let {d,c,a}=await h.open();
+    c.setHand('male');await PLAYS.video(c);assert(d.ok&&!c.saveFailed,'the new game is saved');await settle(d);d.close();
+    h.mode='';
+    for(n=2;n<5;n++){
+      ({d,c,a}=await h.open());
+      if(shown)assert.equal(c.read('all.meters'),shown,'progress lost');
+      // Neither game is overwritten while the other cannot be recorded. That ends with the fault.
+      assert.equal(d.backupBlocked,n<=launches,'launch '+n);
+      swim(c,10,'sprint');await settle(d);assert(d.ok);shown=c.read('all.meters');d.close();
+    }
+    ({d,c,a}=await h.open());healthy(d);await pick(h,a,metres===20?20:40);d.close();
+    ({d,c,a}=await h.open());healthy(d);await pick(h,a,shown);d.close();
+  });
+  await test('cloud restore on a new device without a fork record',async()=>{
+    const h=host('unknown');refuse(h,()=>true);
+    assert((await createArchive(h.b.tap,{}).upload(null,{data:old})).ok);
+    let {d,c}=await h.open();c.flush();d.close();
+    ({d}=await h.open());
+    const kv=new Map(),session={getItem:k=>kv.get(k),setItem:(k,v)=>kv.set(k,v)};
+    assert((await hurry(()=>createArchive(h.b.tap,d,{session}).autoRestore())).ok,d.restoreError);d.close();
+    ({d,c}=await h.open());assert.equal(c.read('all.meters'),9000);assert(d.ok&&!c.saveFailed);d.close();
+  });
   await test('damaged fork rows',async()=>{
     const apart=key+'.apart',other=seed(70).data;other.openedAt=7;
     const good=d=>({data:d,at:1,checksum:hash(raw(d))}),bad={...good(other),checksum:1};
