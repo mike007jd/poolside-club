@@ -282,6 +282,21 @@ module.exports=async function gate({bridge,seed,swim}){
     // A file that can be read in time can also be switched.
     await pick(h,a,40);assert.deepEqual(h.held(),[40,40,40]);d.close();
   });
+  await test('slow file behind a known save',async()=>{
+    // No fork: the launch gave up on the file after 1.2 s, so its lagging copy
+    // must not surface in the checks around a write and stop every later save.
+    const ahead=structuredClone(old);ahead.stats.all.meters+=10;ahead.level.xp+=10;
+    const h=host('',{file:raw(old)});h.delay=3500;
+    for(const id of ['ls','tap'])h.kv[id].set(key,raw(ahead));
+    for(let i=1;i<4;i++){
+      const {d,c,a}=await h.open();
+      for(let k=0;k<3;k++){swim(c,10,'sprint');await settle(d);}
+      assert(!d.fork&&d.ok&&!c.saveFailed,'saves stopped on launch '+i);
+      assert.deepEqual(h.held(),[9010+30*i,9010+30*i,9000]);
+      assert((await hurry(()=>a.autoBackup(c.archive()))).ok);
+      assert(!h.issues.some(([stage])=>stage==='fs_changed'));d.close();
+    }
+  });
   await test('a copy that cannot be kept',async()=>{
     // Without room for the second copy neither branch may be replaced.
     const h=host('unknown',{file:raw(old)}),tap=h.b.tap.setStorageSync,ls=h.win.localStorage.setItem;

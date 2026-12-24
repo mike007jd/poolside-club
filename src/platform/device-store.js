@@ -11,8 +11,6 @@ function missing(e){
   if(code!=null)return code===1300002||code===1301112||code==='ENOENT';
   return /\benoent\b|\bno such file\b|\bfile (?:not found|does not exist)\b/i.test(String(e?.errMsg??e?.message??e??''));
 }
-// A file that loads within this time must also pass the checks around a write.
-const READ_MS=4500;
 const parse=value=>typeof value==='string'?JSON.parse(value):value;
 
 function deviceStore(win,playtest,onError,diagnose=()=>{}){
@@ -149,7 +147,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     const early=win.poolMirrorRead;
     delete win.poolMirrorRead;
     // Progress beside an unread file says nothing about that file. Wait in full.
-    const limit=!readFork()&&sources.some(s=>hasProgress(read(s)))?1200:READ_MS;
+    const limit=!readFork()&&sources.some(s=>hasProgress(read(s)))?1200:4500;
     let timer;
     let result=await Promise.race([
       early?Promise.resolve(early.promise).catch(()=>null):request(fs,'readFile',{filePath:path,encoding:'utf8'},limit),
@@ -223,8 +221,11 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     pending=raw;
     timer??=setTimeout(flushMirror,400);
   }
+  // A forked launch waited 4.5 s for this file and may have to switch it. For
+  // everyone else, a file slower than 3 s stays out: its older copy, met only
+  // after launch, would read as an outside change and stop all saves.
   async function readFile(){
-    const r=await request(fs,'readFile',{filePath:path,encoding:'utf8'},READ_MS);
+    const r=await request(fs,'readFile',{filePath:path,encoding:'utf8'},fork?4500:3000);
     if(!r.ok&&missing(r.data))return null;
     if(!r.ok||typeof r.data?.data!=='string'){
       unavailableNow(file,'read',r.data);return undefined;
