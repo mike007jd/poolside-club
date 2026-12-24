@@ -830,13 +830,15 @@ function createClub(host={},preview=false){
     return null;
   }
   // On TapTap the first minute delays forced interstitials; voluntary rewarded videos stay open.
+  let startedAt=Infinity;
   function videoWait(){
     const delay=host.firstVideoDelay;
     if(!d.openedAt||!delay)return 0;
     const t=now();
-    // Rebase a future start once so the countdown keeps moving after a clock correction.
-    if(d.openedAt>t){d.openedAt=t;profile.touch();}
-    return Math.max(0,Math.ceil((d.openedAt+delay-t)/1000));
+    // After a clock correction count from now, so the countdown keeps moving.
+    // openedAt itself never changes: it tells one game from another.
+    startedAt=Math.min(startedAt,d.openedAt,t);
+    return Math.max(0,Math.ceil((startedAt+delay-t)/1000));
   }
   // Plays an ad through host.showAd. Only an explicit `true` completion pays.
   async function watch(id,arg={}){
@@ -910,7 +912,8 @@ function createClub(host={},preview=false){
   if(!d.tasks.weekly.length){tasks.rollWeek(d.week);profile.touch();}
   settle(META_KEYS);notices.length=0;
   if(restored){notify('free',{});profile.touch();}
-  if(firstOpen){d.house.firstDay=d.day;d.openedAt=host.openedAt||now();save();}
+  // A save from before opening days were kept already has its identity.
+  if(firstOpen){d.house.firstDay=d.day;if(!d.hand)d.openedAt=host.openedAt||now();save();}
   // A ranked run cannot continue from a partial physics snapshot. Bank the real
   // metres but never manufacture a result. Ordinary swims resume at their position.
   if(d.active&&d.visit.event)leave();

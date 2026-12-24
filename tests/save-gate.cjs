@@ -77,7 +77,7 @@ module.exports=async function gate({bridge,seed,swim}){
       await d.hydrate();
       const loaded=d.load();
       if(d.blocked)return {d,blocked:true};
-      const c=createClub({load:()=>loaded,save:d.save,serializes:true,confirmSave:d.flushMirror,showAd:()=>true});
+      const c=createClub({load:()=>loaded,save:d.save,serializes:true,confirmSave:d.flushMirror,showAd:()=>true,firstVideoDelay:60000});
       return {d,c,a:createArchive(b.tap,d,{onRemoteNewer:e=>h.newer=e})};
     });
     // Every place the current save is written, in metres.
@@ -248,8 +248,10 @@ module.exports=async function gate({bridge,seed,swim}){
     await settle(d);assert.deepEqual(h.held(),[600,600,600]);
     await pick(h,a,800);d.close();
   });
-  await test('outdated copy of the other game',async()=>{
-    const first=seed(300).data;first.openedAt=1;
+  // An opening time may be absent, or lie ahead of a clock that was corrected later.
+  const DATES={before(d){d.openedAt=1;},never(d){delete d.openedAt;d.house.firstDay=null;},ahead(d){d.openedAt=Date.now()+3600000;}};
+  for(const [name,date] of Object.entries(DATES))await test('outdated copy of the other game, opened '+name,async()=>{
+    const first=seed(300).data;date(first);
     const h=host('unknown',{file:raw(first)});
     let {d,c,a}=await h.open();c.setHand('male');PLAYS.race(c);await settle(d);d.close();
     h.mode='';({d,c,a}=await h.open());assert.equal(c.read('all.meters'),300);healthy(d);
