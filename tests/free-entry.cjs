@@ -2,12 +2,15 @@
 // Permanent free entry, promised at 15 videos to players who joined by
 // 19 December 2026 (UTC+8), survives the change to a one-off gift.
 const assert=require('node:assert/strict');
+const vm=require('node:vm');
 const {createClub}=require('../src/meta/index.js');
 const {dayOf}=require('../src/meta/calendar.js');
 const {gate}=require('../src/app/clubhouse.js');
 const {deviceStore,createArchive}=require('../src/platform/archive.js');
 const {covers,canReplace}=require('../src/platform/save-safety.js');
 const {storageKey}=require('../src/meta/profile.js');
+const {freeEntry:entitled}=require('../src/meta/ads.js');
+const {page}=require('../tools/page.cjs');
 const beijing=(...a)=>Date.UTC(...a)-8*3600000;
 const now=beijing(2026,11,25,12),today=dayOf(now),last=dayOf(beijing(2026,11,19));
 const copy=v=>JSON.parse(JSON.stringify(v));
@@ -25,7 +28,21 @@ function open(data,extra={}){
   box.club=createClub({now:()=>now,load:()=>box.data,save:d=>{box.data=d;},showAd:()=>true,...extra});
   return box;
 }
+// What the page announces before the club script is there to decide.
+const boot=page({title:'',css:'',opening:'',club:'club.js',world:'world.js',defaults:{},assets:{}}).match(/<script>(.*?)<\/script>/s)[1];
+function cover(save){
+  const window={};
+  vm.runInNewContext(boot,{window,URLSearchParams,setTimeout(){},clearTimeout(){},Date:{now:()=>now},Image:class{},
+    location:{search:''},localStorage:{getItem:()=>JSON.stringify(save)},document:{createElement:()=>({}),head:{appendChild(){}}}});
+  return window.poolSavedHint.entry;
+}
 module.exports=async function freeEntry(visit){
+  const base=legacy();
+  for(const decided of [undefined,true,false])for(const rewarded of [0,14,15,20])for(const firstDay of [undefined,null,last-5,last,last+1])
+    for(const openedAt of [undefined,0,beijing(2026,11,19,23,59),beijing(2026,11,20)])for(const day of [today,today-1])for(const tickets of [0,1]){
+      const save={...base,openedAt,day,tickets,ads:{...base.ads,rewarded,freeEntry:decided},house:{...base.house,firstDay}};
+      assert.equal(cover(save),entitled(save)?'free':day<today||tickets?'ticket':'topup',JSON.stringify({decided,rewarded,firstDay,openedAt,day,tickets}));
+    }
   for(const [name,save,free] of [
     ['joined on the last day',{firstDay:last},true],
     ['joined a day later',{firstDay:last+1},false],

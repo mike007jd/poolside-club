@@ -86,4 +86,4 @@ function createAds(state){
     get freeEntry(){return state.freeEntry;},
     get rewarded(){return state.rewarded;}};
 }
-module.exports={createAds,normalize,freeEntry,openedDay,PLACEMENTS,PLACEMENT,salePrice,VIP_ADS,BREAK_AFTER};
+module.exports={createAds,normalize,freeEntry,openedDay,PLACEMENTS,PLACEMENT,salePrice,VIP_ADS,LAST_FREE_DAY,BREAK_AFTER};

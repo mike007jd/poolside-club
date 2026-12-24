@@ -4,6 +4,7 @@ const esbuild=require('esbuild');
 const {storageKey,VERSION}=require('../src/meta/profile.js');
 const {VENUES}=require('../src/venues.js');
 const {AVATARS,BY_HAND}=require('../src/avatars.js');
+const {VIP_ADS,LAST_FREE_DAY}=require('../src/meta/ads.js');
 
 // A WebView's local file server need not provide HTTP compression. Keep the UI in
 // the first navigation. Unpack the stylesheet and asset index as data.
@@ -45,23 +46,24 @@ function stylesheet(css,assets={}){
 // Start the first screen's photographs while the page itself is arriving. No remote URLs
 // from a save are trusted here. Keep <head> free of synchronous native bridge IPC so the
 // first frame never waits on storage or file-system round trips; mirror recovery runs after paint.
-function opening(key,fileName,version,venues,club){
+function opening(key,fileName,version,venues,club,vipAds,lastFreeDay){
   if(typeof window.WeakRef==='undefined')window.WeakRef=class{constructor(v){this._v=v;}deref(){return this._v;}};
   if(typeof window.FinalizationRegistry==='undefined')window.FinalizationRegistry=class{register(){}unregister(){return false;}};
   let saved;
   const venue=new URLSearchParams(location.search).get('venue');
   const preview=venues.includes(venue);
-  const parse=r=>{try{const o=typeof r==='string'?JSON.parse(r):r;return o&&typeof o==='object'&&!Array.isArray(o)?o:null;}catch(_){return null;}};
   if(!preview){
-    try{saved=parse(localStorage.getItem(key));}catch(_){}
-    if(!saved||saved.v!==version)saved=null;
+    try{saved=JSON.parse(localStorage.getItem(key));}catch(_){}
+    if(saved?.v!==version)saved=null;
   }
   window.poolSaveConfig={key,fileName,version};
   window.poolFirstVisit=!preview&&!saved;
   // Match createClub(): interrupted ranked races (visit.event) settle on boot rather than resuming.
   const resumable=!!(saved?.active&&!saved.visit?.event);
-  const today=Math.floor((Date.now()+28800000)/86400000);
-  const entry=resumable?'resume':saved?.voyages?.sunset?.held?'voyage':saved?.passes?.sunset?'pass':saved?.ads?.freeEntry===true?'free':(Number(saved?.day)||0)<today||Number(saved?.tickets)>=1?'ticket':'topup';
+  const dayOf=ms=>Math.floor((ms+28800000)/86400000);
+  // Match freeEntry() in src/meta/ads.js: older saves carry no decision until the club loads.
+  const free=saved?.ads?.freeEntry??(saved?.ads?.rewarded>=vipAds&&!((saved.house?.firstDay||dayOf(saved.openedAt))>lastFreeDay));
+  const entry=resumable?'resume':saved?.voyages?.sunset?.held?'voyage':saved?.passes?.sunset?'pass':free?'free':(Number(saved?.day)||0)<dayOf(Date.now())||Number(saved?.tickets)>=1?'ticket':'topup';
   window.poolSavedHint=!preview&&saved&&(saved.hand==='male'||saved.hand==='female')?{active:resumable,hand:saved.hand,entry}:null;
   if(club&&!window.poolFirstVisit){
     const link=document.createElement('link');
@@ -94,7 +96,7 @@ function opening(key,fileName,version,venues,club){
 }
 function page({title,playtest,version='',assets,css,opening:menu,js,club,world,defaults}){
   const fileName=(playtest?'poolside_playtest_v':'poolside_club_v')+VERSION+'.json';
-  const setup=[storageKey(playtest),fileName,VERSION,VENUES.map(v=>v.id),club];
+  const setup=[storageKey(playtest),fileName,VERSION,VENUES.map(v=>v.id),club,VIP_ADS,LAST_FREE_DAY];
   const bay={venue:VENUES[0].name,photo:assets.card_sunset_0?.url};
   const start=club?'PoolShell.opening(PoolPage.decode('+packedJSON({club,world,defaults,bay,playtest,version})+'));':js;
   const bootstrap=esbuild.transformSync('('+opening+')(...'+JSON.stringify(setup)+');',{target:'es2020',minify:true,charset:'utf8'}).code;
