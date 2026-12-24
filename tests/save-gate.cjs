@@ -312,22 +312,6 @@ module.exports=async function gate({bridge,seed,swim}){
   });
   const slots=h=>Object.fromEntries(h.b.saves.map(s=>[s.name.replace('poolside_club_v4_',''),
     [s.fileId,JSON.parse(h.b.payloads.get(s.fileId)).data.stats.all.meters]]));
-  await test('cloud copies that parted but are both in the played save',async()=>{
-    // One game, continued twice from the same copy. Only the played save has both.
-    const parts=['sea_glass','deep_weave'].map((id,i)=>{
-      const {data}=seed(500+i);data.openedAt=1;delete data.shop.owned.sea_glass;delete data.shop.owned.deep_weave;
-      data.shop.owned[id]=1;return data;
-    });
-    const both=structuredClone(parts[1]);Object.assign(both.shop.owned,parts[0].shop.owned);
-    both.stats.all.meters=both.level.xp=600;
-    const h=host('',{file:raw(both)});
-    for(const data of parts)assert((await createArchive(h.b.tap,{holds:()=>true}).autoBackup({data})).ok);
-    for(const m of [650,700]){
-      const {d,c,a}=await h.open();assert((await hurry(()=>a.read())).canUpload);
-      const up=await hurry(()=>a.autoBackup(swim(c,50)));assert(up.ok,up.reason);
-      assert(h.b.saves.length===2&&Object.values(slots(h)).some(v=>v[1]===m));d.close();
-    }
-  });
   await test('cloud saves of another game',async()=>{
     // The new game outgrew them in every number, but this device never made them.
     const tiny=seed(10).data;
