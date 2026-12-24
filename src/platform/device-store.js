@@ -19,9 +19,9 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   let fs,asyncFS=false,hydrated=false,mirror=null;
   const file={id:'fs'};
   // Marks a game started while the device file was unreadable, on every
-  // launch until that file has been read.
+  // launch until that file has been read and no other branch is left here.
   const apartKey=key+'.apart';
-  let apart=false,fresh=false;
+  let apart=false,fresh=false,marked=false;
   let blocked=false,restoreError='',uncertain=false,initial=null;
   function unavailableNow(s,stage,error){
     unavailable.add(s.id);s.error=error||Error(stage);note(s.id+'_'+stage,error);
@@ -243,19 +243,16 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     try{s.put(key,raw);return verify(s,raw,encoded(read(s)));}
     catch(err){unavailableNow(s,'write',err);return false;}
   }
+  const mark=(list,v)=>{for(const s of list)try{s.put(apartKey,v);}catch(_){}};
   // Nothing else on the device holds progress. Play on the key-value copies and
   // leave the file out of this session: no writes, and no late read to reconcile.
   // The next launch that can read it compares both saves.
   function standApart(){
     const kv=sources.filter(s=>s.id!=='fs');
-    const marked=kv.some(s=>{try{return !!s.get(apartKey);}catch(_){return false;}});
-    if(!unavailable.has('fs')){
-      if(marked&&!locked.has('fs'))for(const s of kv)try{s.put(apartKey,'');}catch(_){}
-      return;
-    }
-    if(!kv.length||locked.size||unavailable.size>1||hasProgress(current)&&!marked)return;
+    marked=kv.some(s=>{try{return !!s.get(apartKey);}catch(_){return false;}});
+    if(!unavailable.has('fs')||!kv.length||locked.size||unavailable.size>1||hasProgress(current)&&!marked)return;
     apart=true;fresh=!hasProgress(current);
-    for(const s of kv)try{s.put(apartKey,'1');}catch(_){}
+    mark(kv,'1');
     sources.splice(0,sources.length,...kv);
     asyncFS=false;unavailable.delete('fs');
   }
@@ -295,6 +292,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       if(!unavailable.has(s.id)&&write(s,raw))syncOK=true;
     }
     if(mirror&&JSON.stringify(mirror)!==raw&&hasProgress(mirror)&&(!retain(mirror)||!canReplace(current,mirror)))lock('fs','diverged');
+    if(marked&&!apart&&!unavailable.size&&!locked.size)mark(sources.filter(s=>s.id!=='fs'),'');
     if(!mirror||JSON.stringify(mirror)!==raw)schedule(raw);
     return current;
   }

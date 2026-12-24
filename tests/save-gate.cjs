@@ -124,8 +124,17 @@ module.exports=async function gate({bridge,seed,swim}){
       assert.equal(c.read('all.meters'),9000,'the ten-week save comes back');
       assert(d.localCopies().some(e=>e.metres===70),'the new game is still listed');
       await settle(d);assert.equal(meters(h.file),9000);d.close();
+      // Another unreadable launch shows the new game again, still able to save beside the file.
+      h.mode=mode;
+      ({d,c}=await h.open());assert.equal(c.read('all.meters'),70);
+      h.mode='';d.retryPeers();await settle(d);
+      c.setSetting('calm',true);await settle(d);assert(d.ok&&!c.saveFailed);
+      assert.equal(meters(h.file),9000);d.close();
       ({d,c}=await h.open());
-      assert.equal(c.read('all.meters'),9000);assert(d.localCopies().some(e=>e.metres===70));d.close();
+      assert.equal(c.read('all.meters'),9000);assert(d.localCopies().some(e=>e.metres===70));
+      swim(c,30);await settle(d);assert(await c.retrySave());
+      assert.equal(meters(h.file),9030);d.close();
+      ({d,c}=await h.open());assert.equal(c.read('all.meters'),9030);d.close();
     });
     await test('hidden file, old cloud'+tag,async()=>{
       const h=host(mode,{sync});
