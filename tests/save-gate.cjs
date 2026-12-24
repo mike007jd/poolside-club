@@ -260,6 +260,20 @@ module.exports=async function gate({bridge,seed,swim}){
     assert(!d.canRestore(stale)&&!(await d.restart(stale)),'300 m replaced 400 m');
     await pick(h,a,400);d.close();
   });
+  // Launches without a file interface say nothing about the file.
+  const BRIDGES={bridge:()=>undefined,path:t=>({...t,env:{}}),manager:t=>({...t,getFileSystemManager(){throw Error('fs');}}),
+    methods:t=>({...t,getFileSystemManager:()=>({})})};
+  for(const sync of [false,true])for(const [name,cut] of Object.entries(BRIDGES))await test('launches without a file '+name+(sync?' sync':''),async()=>{
+    const h=host('unknown',{sync,file:raw(old)}),{tap}=h.b;
+    delete tap.setStorageSync;
+    let {d,c,a}=await h.open();c.setHand('male');await PLAYS.video(c);await settle(d);d.close();
+    h.win.tap=cut(tap);
+    for(const m of [50,60]){({d,c}=await h.open());swim(c,10,'sprint');assert.equal(c.read('all.meters'),m);assert(d.ok&&!c.saveFailed);d.close();}
+    h.win.tap=tap;h.mode='';
+    ({d,c,a}=await h.open());assert.equal(c.read('all.meters'),9000);healthy(d);assert(d.forked);
+    await settle(d);assert.deepEqual([h.kv.ls.get(key),h.file].map(meters),[9000,9000]);
+    await pick(h,a,60);d.close();
+  });
   await test('damaged fork rows',async()=>{
     const apart=key+'.apart',other=seed(70).data;other.openedAt=7;
     const good=d=>({data:d,at:1,checksum:hash(raw(d))}),bad={...good(other),checksum:1};

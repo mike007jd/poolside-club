@@ -22,7 +22,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   // Kept for good once a game has started beside an unread file. `open` until
   // that file is read again, `sides` holds every branch not being played.
   const forkKey=key+'.apart';
-  let fork=null,apart=false,forked=false;
+  let fork=null,forked=false;
   let blocked=false,restoreError='',uncertain=false,initial=null;
   function unavailableNow(s,stage,error){
     unavailable.add(s.id);s.error=error||Error(stage);note(s.id+'_'+stage,error);
@@ -291,7 +291,6 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   function standApart(){
     const kv=sources.filter(s=>s.id!=='fs');
     if(!unavailable.has('fs')||!kv.length||locked.size||unavailable.size>1||hasProgress(current)&&!fork)return;
-    apart=true;
     sources.splice(0,sources.length,...kv);
     asyncFS=false;unavailable.delete('fs');
     fork={open:true,sides:fork?.sides||[]};
@@ -301,10 +300,12 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   // not a conflict. Once both are kept the played one may go everywhere.
   function settleFork(choices,played){
     if(!fork)return;
-    const met=fork.open&&!apart?choices.map(rowOf):[],sides=sidesOf(current,[...fork.sides,...met]);
+    // Confirmed only by its contents or its absence, not by a missing interface.
+    const unread=(sources.find(s=>s.id==='fs')||file).previous===undefined;
+    const met=fork.open&&!unread?choices.map(rowOf):[],sides=sidesOf(current,[...fork.sides,...met]);
     const found=sides.some(r=>!fork.sides.includes(r));
     if(found&&!retain(current))return;
-    const next={open:apart||locked.has('fs')||unavailable.has('fs'),sides};
+    const next={open:unread,sides};
     if(next.open===fork.open&&!found&&sides.length===fork.sides.length)return;
     if(putFork(next))forked=sides.length>0&&(found||!played.some(d=>sameGame(d,current)));
   }
