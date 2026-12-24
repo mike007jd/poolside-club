@@ -391,8 +391,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     return err?.name==='QuotaExceededError'?'本机存储额度不足，请清理后重试':
       '本机读写或回读核验失败，请重试';
   }
-  // `others` are cloud branches the player saw and passed over.
-  function restart(data,others=[]){
+  function restart(data){
     restoreError='';
     if(replaced||uncertain)return restoreFailure('请重新打开游戏核对进度');
     if(!loaded)load();
@@ -401,9 +400,8 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(blocked||locked.size||[...unavailable].some(id=>id!=='fs'||!asyncFS)||
       asyncFS&&(!hydrated||!fs.writeFile||file.previous===undefined))
       return restoreFailure('部分本机存档未能核实，请重新读取');
-    const sides=[...fork?.sides||[],...[...others,...current?[current]:[]].map(rowOf)];
     if(current&&!retain(current)||
-      (fork||others.length)&&!putFork({open:!!fork?.open,sides:sidesOf(null,sides)})){
+      fork&&!putFork({open:fork.open,sides:sidesOf(null,[...fork.sides,...current?[rowOf(current)]:[]])})){
       note('restore_copy');return restoreFailure('未能保留本机副本，已取消恢复');
     }
     const raw=JSON.stringify({...data,savedAt:Date.now()}),changed=[];
@@ -454,9 +452,9 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       return rollback();
     });
   }
-  return {hydrate,load,save,retryPeers,restart,canRestore,holds,flushMirror,localCopies,localData,checkBackup:stillCurrent,checkBackupFile,
+  return {hydrate,load,save,retryPeers,restart,canRestore,flushMirror,localCopies,localData,checkBackup:stillCurrent,checkBackupFile,
     get unsafe(){return blocked||replaced||uncertain||locked.size>0||unavailable.size>0||!!lastError||asyncFS&&!hydrated;},
-    get blocked(){return blocked;},get fork(){return fork;},get forked(){return forked;},get restoreError(){return restoreError;},
+    get blocked(){return blocked;},get forked(){return forked;},get restoreError(){return restoreError;},
     get backupBlocked(){return !loaded||blocked||stale||replaced||uncertain||locked.size>0||asyncFS&&!hydrated;},
     get current(){return current;},get hadSave(){return hadSave;},
     get ok(){return !lastError;},get lastError(){return lastError;},get storageLost(){return !!lastError;},

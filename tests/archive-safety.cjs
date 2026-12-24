@@ -29,7 +29,7 @@ function bridge(){
     }
   };
   const tap={env:{USER_DATA_PATH:'test'},getCloudSaveManager:()=>api,getFileSystemManager:()=>fs};
-  return {tap,api,saves,payloads,updates,files,fs,seq:n=>{seq=n;}};
+  return {tap,api,saves,payloads,updates,files,fs};
 }
 function local(){
   const kv=new Map(),win={localStorage:{getItem:k=>kv.get(k),setItem:(k,v)=>kv.set(k,v),removeItem:k=>kv.delete(k)},location:{reload(){}}};
