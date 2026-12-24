@@ -61,8 +61,7 @@ function opening(key,fileName,version,venues,club){
   // Match createClub(): interrupted ranked races (visit.event) settle on boot rather than resuming.
   const resumable=!!(saved?.active&&!saved.visit?.event);
   const today=Math.floor((Date.now()+28800000)/86400000);
-  const tickets=saved?(Math.floor(Number(saved.day)||0)<today?Math.max(3,Math.floor(Number(saved.tickets)||0)):Math.floor(Number(saved.tickets)||0)):0;
-  const entry=resumable?'resume':saved?.voyages?.sunset?.held?'voyage':saved?.passes?.sunset?'pass':saved?.ads?.freeEntry===true?'free':tickets>0?'ticket':'topup';
+  const entry=resumable?'resume':saved?.voyages?.sunset?.held?'voyage':saved?.passes?.sunset?'pass':saved?.ads?.freeEntry===true?'free':(Number(saved?.day)||0)<today||Number(saved?.tickets)>=1?'ticket':'topup';
   window.poolSavedHint=!preview&&saved&&(saved.hand==='male'||saved.hand==='female')?{active:resumable,hand:saved.hand,entry}:null;
   if(club&&!window.poolFirstVisit){
     const link=document.createElement('link');
