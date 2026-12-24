@@ -90,7 +90,7 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     // 昵称来自宿主账号（TapTap 授权后才有），没有时留空，头像旁边只有等级和经验。头像见 face()。
     player:{name:player&&player.name||'',...face(club,player&&player.avatar),level:l.level,xp:cap?1:l.into,xpNext:cap?1:l.need},
     wallet:{coins:w.coins,tickets:w.tickets},
-    vip:w.vip,ticketCost:on.free?0:1,breast:club.ledger.breast,
+    vip:w.vip,freeEntry:w.freeEntry,ticketCost:on.free?0:1,breast:club.ledger.breast,
     venues,selected:on.id,
     // 成就红点数的是可领的条目（一次领取会把同一条里攒下的各档一起领走），和成就面板页签上的数字一致。
     badges:{checkin:!!b.signin||!!club.logbook?.().due,tasks:b.tasks+b.chests,achievements:b.achievements,rank:club.season?.().due>0?1:0,shop:club.wish()?.need===0,locker:0,club:club.houseReady(),settings:0},
@@ -103,7 +103,7 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     entries:{rank:true,club:true}
   };
 }
-const topupButtons=(club,w,ads)=>({coin:ads,ticket:ads&&(w.tickets>0||!club.offer('tickets'))});
+const topupButtons=(club,w,ads)=>({coin:ads,ticket:ads&&!w.freeEntry&&(w.tickets>0||!club.offer('tickets'))});
 
 // 任务进度按任务自己的单位给：统计项按秒记，「游泳 60 分钟」的进度条和数字是 12/60 分钟，不是 720/3600。
 const TASK_UNIT={min:[60,'分钟'],s:[1,'秒']};
@@ -237,7 +237,7 @@ function wardrobe(club,{mode='shop',slot='',selected=''}={}){
   }
   const slots=shop.slots.map(x=>({id:x.id,name:x.name,icon:SLOT_ICON[x.id]||'band',badge:0}));
   const ids=slots.map(x=>x.id),ads=adsOn(club);
-  return {mode,vip:w.vip,wallet:{coins:w.coins,tickets:w.tickets},slots,slot:ids.includes(slot)?slot:ids[0],
+  return {mode,vip:w.vip,wallet:{coins:w.coins,tickets:w.tickets,freeEntry:w.freeEntry},slots,slot:ids.includes(slot)?slot:ids[0],
     items,selected,fund:mode==='shop'?funding(club,'wish_fund',club.wish()?.id):null,
     earnCoins:!club.offer('free_chest'),topup:topupButtons(club,w,ads)};
 }
@@ -389,7 +389,7 @@ function topup(club,kind){
   const offers=[];
   function add(id,reward,extra=''){
     const p=club.adStatus(id);
-    if(['unavailable','preview'].includes(p.reason))return;
+    if(['unavailable','preview','vip'].includes(p.reason))return;
     const state=!p.left?'out':p.reason==='cooldown'?'wait':p.reason==='full'?'full':p.reason?'off':'ready';
     offers.push({id,ad:true,reward,left:p.left,max:p.daily,state,disabled:state!=='ready',seconds:state==='wait'?p.wait:0,
       note:state==='wait'?clock(p.wait)+' 后可以再领':state==='full'?'泳券满了，用掉再来':state==='out'?'今天领完了，明天再来'

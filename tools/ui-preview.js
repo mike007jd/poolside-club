@@ -57,7 +57,7 @@ const SCREENS={
       d.banner={text:'小满的姐姐的回礼',mail:'lily'};d.wallet.coins=12500;d.player.name='一位游泳运动员';
       d.feature.rank={state:'online',place:'1000+'};
     }
-    if(st==='vip'){d.vip=true;d.tickets=0;}
+    if(st==='vip'){d.vip=d.freeEntry=true;d.tickets=0;}
     if(st==='wait')d.chest={state:'wait',coins:'20–60',seconds:5025,left:2};
     if(st==='free'){v.free=true;d.ticketCost=0;}
     return {base:UI.renderLobby(d)};

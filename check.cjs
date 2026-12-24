@@ -1017,7 +1017,8 @@ async function testClubFlow(){
   }
   assert(club.wallet().vipAds===15&&club.notices.some(n=>n.type==='vip'));
   club=createClub(box.host);
-  assert(club.vip&&club.offer('tickets')!=='vip');
+  assert(club.vip&&!club.freeEntry&&!club.wallet().freeEntry&&club.offer('tickets')!=='vip');
+  assert(!club.notices.some(n=>n.type==='free'));
   // Milestone keeps voluntary rewarded placements and normal ticket/interstitial rules.
   c.add(86400000);
   const coins=club.coins;
@@ -3101,6 +3102,7 @@ async function run(){
   await require('./tests/social.cjs')(visit);
   await require('./tests/archive.cjs')(visit);
   await require('./tests/archive-safety.cjs')();
+  await require('./tests/free-entry.cjs')(visit);
   require('./tests/redeem.cjs')(visit);
   await require('./tests/clubhouse.cjs')();
   await require('./tests/business.cjs')(visit);

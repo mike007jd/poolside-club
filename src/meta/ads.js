@@ -4,7 +4,20 @@
 // Keep anti-replay/duplicate-callback integrity; rewarded video never alters a race result or injects fake scores.
 // The facade checks each placement against its context before offering it.
 const {obj,int,num}=require('./profile.js');
+const {dayOf}=require('./calendar.js');
 const VIP_ADS=15;
+// The Beijing day a save was opened, or null when an early save kept no date.
+const openedDay=save=>save?.house?.firstDay||(Number.isFinite(save?.openedAt)&&save.openedAt>0?dayOf(save.openedAt):null);
+// Players who joined by 19 December 2026 (UTC+8) were promised permanent free
+// entry at 15 videos. Later players get the one-off gift instead.
+const LAST_FREE_DAY=dayOf(Date.UTC(2026,11,19));
+// Decided on the first load and then stored, so reaching 15 later never grants it.
+// Saves from older builds carry no decision, wherever they come back from.
+function freeEntry(save){
+  const o=obj(save?.ads),day=openedDay(save);
+  if(typeof o.freeEntry==='boolean')return o.freeEntry;
+  return int(o.rewarded)>=VIP_ADS&&(day==null||day<=LAST_FREE_DAY);
+}
 const PLACEMENTS=[
   // id, type, daily cap, cooldown seconds (minimum gap for interstitials), reward
   ['booking_sponsor','rewarded',10,0,{booking:true}], // 每笔订单按人数给固定赞助
@@ -39,13 +52,13 @@ const PLACEMENT=Object.fromEntries(PLACEMENTS.map(p=>[p.id,p]));
 const salePrice=price=>Math.round(price*PLACEMENT.shop_discount.reward.discount);
 // Interstitials only follow a visit of at least this many seconds.
 const BREAK_AFTER=180;
-function normalize(raw){
+function normalize(raw,save={ads:raw}){
   const o=obj(raw),used={},last={};
   for(const p of PLACEMENTS){
     if(int(obj(o.used)[p.id]))used[p.id]=int(obj(o.used)[p.id]);
     if(num(obj(o.last)[p.id]))last[p.id]=num(obj(o.last)[p.id]);
   }
-  return {used,last,rewarded:int(o.rewarded)};
+  return {used,last,rewarded:int(o.rewarded),freeEntry:freeEntry(save)};
 }
 function createAds(state){
   const left=id=>PLACEMENT[id]?Math.max(0,PLACEMENT[id].daily-(state.used[id]||0)):0;
@@ -70,6 +83,7 @@ function createAds(state){
   return {check,record,left,wait,
     rollDay(){state.used={};},
     get vip(){return state.rewarded>=VIP_ADS;},
+    get freeEntry(){return state.freeEntry;},
     get rewarded(){return state.rewarded;}};
 }
-module.exports={createAds,normalize,PLACEMENTS,PLACEMENT,salePrice,VIP_ADS,BREAK_AFTER};
+module.exports={createAds,normalize,freeEntry,openedDay,PLACEMENTS,PLACEMENT,salePrice,VIP_ADS,BREAK_AFTER};

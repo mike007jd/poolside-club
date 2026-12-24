@@ -1,6 +1,7 @@
 'use strict';
 const {VERSION}=require('../meta/profile.js');
 const {levelOf}=require('../meta/level.js');
+const {freeEntry}=require('../meta/ads.js');
 const STARTERS=new Set(['deep_weave','nail_nude']);
 const record=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
 const count=n=>Number.isSafeInteger(n)&&n>=0;
@@ -50,6 +51,7 @@ function covers(next,prev){
   if(!hasProgress(next)||next.level.xp<prev.level.xp)return false;
   for(const k of ['meters','visits','seconds','buys','strokes'])
     if((next.stats.all[k]||0)<(prev.stats.all[k]||0))return false;
+  if(freeEntry(prev)&&!freeEntry(next))return false;
   if(next.level.claimed<prev.level.claimed||next.signin.total<prev.signin.total||
     next.ads.rewarded<prev.ads.rewarded||next.house.cups<prev.house.cups||
     (next.business?.stamps||0)<(prev.business?.stamps||0))return false;

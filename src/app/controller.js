@@ -286,10 +286,10 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function drain(){
     while(club.notices.length){
       const n=club.notices.shift();
-      if(preview||top()?.id==='rewards'&&n.type!=='vip')continue;
-      if(s.stage==='swim'){display().notice(s,n);continue;}
+      if(preview||top()?.id==='rewards'&&!['vip','free'].includes(n.type))continue;
+      if(s.stage==='swim'&&n.type!=='free'){display().notice(s,n);continue;}
       // level / unlock 由升级弹窗交代，item 由领奖弹窗交代。
-      const ic={achievement:'trophy',task:'tasks',chest:'chest',vip:'ticket'}[n.type];
+      const ic={achievement:'trophy',task:'tasks',chest:'chest',vip:'ticket',free:'ticket'}[n.type];
       if(ic&&held.length<6)held.push([plain(n),ic]);
     }
     // 弹窗开着的时候先不飘字（会压在弹窗标题上），收起后再说。
@@ -1107,7 +1107,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         const mail=club.invitation(),voyage=club.voyageGoal();
         const note=mail?(mail.progress>=mail.goal?'邀约达成，离馆后可读回信。':'邀约未完成，下次可免券重试。'):visit.event?'中途离开保留里程，不计比赛成绩。':!visit.started?'还没划水，本次不消耗泳券或试游资格。':
           voyage?(voyage.value<voyage.goal?'巡游未满 '+voyage.goal+' 米，保留免券资格。':'巡游已完成，离馆后结算。'):
-          trial?'试游只有这一次。':w.vip?'':'再入馆要用 1 张泳券。';
+          trial?'试游只有这一次。':w.freeEntry?'':'再入馆要用 1 张泳券。';
         pop('renderConfirm',{title:visit.event?'结束本场挑战？':'现在离馆？',text:'已游 '+Math.floor(visit.meters)+' m。'+note,
           ok:visit.event?'退出挑战':!visit.started?'离开':'离馆结算',cancel:'继续游',tone:'normal',act:'leave-now'},{'leave-now':leave,cancel:resume});
       }

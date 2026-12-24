@@ -68,7 +68,7 @@ function normalize(raw,defaultScale=100){
       // Before the frame selector, an explicit eco choice also meant 30 fps.
       fps:validFps(set.fps)?set.fps:set.fps==null&&set.quality==='eco'?30:60},
     business:Business.normalize(o.business),voyages:Trips.normalize(o.voyages),stats:S.normalize(o.stats),level:L.normalize(o.level),achievements:A.normalize(o.achievements),
-    season:Season.normalize(o.season),milestones:Milestones.normalize(o.milestones),nature:Nature.normalize(o.nature),log:Log.normalize(o.log),tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads),redeemed:Redeem.normalize(o.redeemed)
+    season:Season.normalize(o.season),milestones:Milestones.normalize(o.milestones),nature:Nature.normalize(o.nature),log:Log.normalize(o.log),tasks:T.normalize(o.tasks),signin:G.normalize(o.signin),shop:P.normalize(o.shop),ads:D.normalize(o.ads,o),redeemed:Redeem.normalize(o.redeemed)
   };
 }
 // True for stat keys an achievement or task may reference.
@@ -83,7 +83,12 @@ const ROMAN=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ','Ⅷ','Ⅸ','Ⅹ','Ⅺ','
 function createClub(host={},preview=false){
   const now=()=>host.now?host.now():Date.now();
   const random=host.random||Math.random;
-  const profile=createProfile(host,{preview,normalize:raw=>normalize(raw,host.defaultScale)});
+  let restored=false;
+  const profile=createProfile(host,{preview,normalize:raw=>{
+    const data=normalize(raw,host.defaultScale);
+    restored=data.ads.freeEntry&&obj(raw.ads).freeEntry!==true;
+    return data;
+  }});
   const d=profile.data;
   const stats=S.createStats(d.stats),level=L.createLevel(d.level),shop=P.createShop(d.shop);
   const competition=C.createCompetition(d.competition),house=H.createHouse(d.house,read);
@@ -261,7 +266,7 @@ function createClub(host={},preview=false){
     if(event)return course(event,d.day)?.venue===id?'ok':'unknown';
     if(d.passes[id]||trips.held(id))return 'ok';
     if(!unlocked(id))return 'locked';
-    return d.tickets>0?'ok':'tickets';
+    return ads.freeEntry||d.tickets>0?'ok':'tickets';
   }
   function entry(id,event='',letter='',drill=''){
     roll();
@@ -270,7 +275,7 @@ function createClub(host={},preview=false){
   function admit(id,event='',letter='',focus=null,drill=''){
     if(entry(id,event,letter,drill)!=='ok')return false;
     race=event?competition.start(event,d.day):null;
-    const paid=preview||race||letter||drill==='escort'?'':trips.held(id)?'voyage':d.passes[id]?'pass':'ticket';
+    const paid=preview||race||letter||drill==='escort'?'':trips.held(id)?'voyage':d.passes[id]?'pass':ads.freeEntry?'':'ticket';
     if(paid==='pass')delete d.passes[id];
     if(paid==='ticket')d.tickets--;
     d.active=id;settlement=null;
@@ -291,7 +296,7 @@ function createClub(host={},preview=false){
       continuous:stats.continuous,trial:d.trial&&d.trial.item};
   }
   // A valid free race can always get a player back into the water at zero tickets.
-  const refillByRace=()=>!preview&&!d.tickets;
+  const refillByRace=()=>!preview&&!ads.freeEntry&&!d.tickets;
   function leave(){
     if(!d.active||pending)return null;
     const s=session();
@@ -759,7 +764,7 @@ function createClub(host={},preview=false){
         const x=(t[arg.kind]||[])[arg.slot];
         return !(x&&x.done&&!x.claimed)?'invalid':(x.reward.coins||0)>=min?null:'small';
       }
-      case 'tickets':return d.tickets>TICKET_CAP?'full':null;
+      case 'tickets':return ads.freeEntry?'vip':d.tickets>TICKET_CAP?'full':null;
       case 'house_double':return d.house.cash?null:'none';
       case 'group_order':return arg.day===d.day&&house.extra(arg.face,CUPS)?null:'invalid';
       case 'distance_double':return journal.available(arg.day,arg.goal,d.day)?null:'invalid';
@@ -781,7 +786,7 @@ function createClub(host={},preview=false){
         return list.reduce((n,r)=>n+(payable(r).coins||0),0)>=D.PLACEMENT.achievement_double.reward.min?null:'small';
       }
       case 'leave_break':
-        return settlement&&settlement.seconds>=D.BREAK_AFTER?null:'short';
+        return ads.freeEntry?'vip':settlement&&settlement.seconds>=D.BREAK_AFTER?null:'short';
     }
     return null;
   }
@@ -894,6 +899,7 @@ function createClub(host={},preview=false){
       case 'task':return (n.kind==='daily'?'每日':'每周')+'任务完成  ·  可领取';
       case 'chest':return '活跃度 '+n.at+'  ·  宝箱可开启';
       case 'vip':return '泳社之友达成  ·  赠 200 金币与 3 泳券';
+      case 'free':return '永久免券已恢复，感谢一直支持';
       case 'item':return (P.ITEMS[n.item].slot==='nail'?'获得美甲  ·  ':'获得腕饰  ·  ')+P.ITEMS[n.item].name;
     }
     return '';
@@ -903,6 +909,7 @@ function createClub(host={},preview=false){
   if(!d.tasks.daily.length){tasks.rollDay(d.day);profile.touch();}
   if(!d.tasks.weekly.length){tasks.rollWeek(d.week);profile.touch();}
   settle(META_KEYS);notices.length=0;
+  if(restored){notify('free',{});profile.touch();}
   if(firstOpen){d.house.firstDay=d.day;d.openedAt=host.openedAt||now();save();}
   // A ranked run cannot continue from a partial physics snapshot. Bank the real
   // metres but never manufacture a result. Ordinary swims resume at their position.
@@ -994,7 +1001,7 @@ function createClub(host={},preview=false){
       if(d.settings[key]!==value){d.settings[key]=value;save();}
     },
     // Views.
-    wallet:()=>(roll(),{coins:d.coins,tickets:d.tickets,ticketCap:TICKET_CAP,vip:ads.vip,vipAds:Math.min(D.VIP_ADS,ads.rewarded),
+    wallet:()=>(roll(),{coins:d.coins,tickets:d.tickets,ticketCap:TICKET_CAP,vip:ads.vip,freeEntry:ads.freeEntry,vipAds:Math.min(D.VIP_ADS,ads.rewarded),
       vipNeed:D.VIP_ADS,level:level.level()}),
     venues,session,badges,videoWait,milestones,claimMilestone,waterReward,
     // `reward` is the next tier's; `due` is what a claim pays now, every reached tier added up.
@@ -1038,6 +1045,7 @@ function createClub(host={},preview=false){
     get raceTicket(){roll();return refillByRace();},
     get boostLeft(){return boostLeft();},
     get vip(){return ads.vip;},
+    get freeEntry(){return ads.freeEntry;},
     get busy(){return pending;},
     get continuous(){return stats.continuous;},
     get dayIndex(){roll();return Math.max(0,d.day-d.house.firstDay);},

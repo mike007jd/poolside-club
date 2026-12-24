@@ -23,6 +23,7 @@ function renderReturningCover(savedHint,bay,archive){
   const [act,arg,label,sub]=mode==='resume'?['resume','','继续游泳','上次泳局已保留，点按即可续游']
     :mode==='voyage'?['join','','泳伴巡游 · 免券',`${venue}已预留泳伴巡游，免券入场…`]
     :mode==='pass'?['join','',`进入${venue} · 试游`,`${venue}本次试游免券，正在载入大厅…`]
+    :mode==='free'?['join','',`进入${venue} · 畅游`,`${venue}永久免券，正在载入大厅…`]
     :mode==='topup'?['topup','ticket','领泳券','当前泳券不足，点按领券或等待大厅载入…']
     :['join','',`进入${venue} · 泳券×1`,`${venue}入场消耗 1 张泳券，正在载入大厅…`];
   const node=document.createElement('section');

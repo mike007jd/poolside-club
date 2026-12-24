@@ -10,6 +10,7 @@ const {afterPaint,reportInteractive}=require('./platform/launch.js');
 const {panelLoader}=require('./platform/scripts.js');
 const {VENUES}=require('./venues.js');
 const {createClub}=require('./meta/index.js');
+const {openedDay}=require('./meta/ads.js');
 const {deviceStore,createArchive,hasProgress}=require('./platform/archive.js');
 const {createAssets}=require('./platform/assets.js');
 const {createAds}=require('./platform/ads.js');
@@ -98,7 +99,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     return;
   }
   const club=createClub({openedAt:early?.openedAt,load:()=>loadedSave,save:device.save,confirmSave:device.flushMirror,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
-  const seedDay=loadedSave?.house?.firstDay||(Number.isFinite(loadedSave?.openedAt)&&loadedSave.openedAt>0?Math.floor((loadedSave.openedAt+28800000)/86400000):null);
+  const seedDay=openedDay(loadedSave);
   analytics??=createAnalytics({
     tap:window.tap,enabled:false,version,playtest,storage:preview?null:undefined,win:window,seedFirstDay:seedDay,deferInit:true
   });
@@ -215,9 +216,9 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const mirrorRestorePending=opening?.pending?.[0]==='mirror-restore';
   const pendingAct=opening?.pending?.[0];
   const bayState=openingScreen==='lobby'?club.venues().find(v=>v.id==='sunset'):null;
-  const actualEntry=openingScreen==='resume'?'resume':bayState?.voyage?'voyage':bayState?.pass?'pass':club.tickets>0?'ticket':'topup';
-  const freeOffer=opening?.entry==='voyage'||opening?.entry==='pass';
-  const joinAllowed=openingScreen==='lobby'&&pendingAct==='join'&&(!freeOffer||actualEntry==='voyage'||actualEntry==='pass');
+  const actualEntry=openingScreen==='resume'?'resume':bayState?.voyage?'voyage':bayState?.pass?'pass':club.freeEntry?'free':club.tickets>0?'ticket':'topup';
+  const free=entry=>['voyage','pass','free'].includes(entry);
+  const joinAllowed=openingScreen==='lobby'&&pendingAct==='join'&&(!free(opening?.entry)||free(actualEntry));
   const validEarlyAction=opening?.pending&&(
     openingScreen==='new'&&!autoRestorePending&&!mirrorRestorePending&&pendingAct!=='join'&&pendingAct!=='resume'&&pendingAct!=='topup'||
     pendingAct==='archive'||joinAllowed||
