@@ -247,6 +247,18 @@ module.exports=async function gate({bridge,seed,swim}){
     await settle(d);assert.deepEqual(h.held(),[600,600,600]);
     await pick(h,a,800);d.close();
   });
+  await test('outdated copy of the other game',async()=>{
+    const first=seed(300).data;first.openedAt=1;
+    const h=host('unknown',{file:raw(first)});
+    let {d,c,a}=await h.open();c.setHand('male');PLAYS.race(c);await settle(d);d.close();
+    h.mode='';({d,c,a}=await h.open());assert.equal(c.read('all.meters'),300);healthy(d);
+    swim(c,100);await settle(d);await pick(h,a,40);d.close();
+    ({d,c,a}=await h.open());assert.equal(c.read('all.meters'),40);healthy(d);
+    // It outranks the game being played, but not the later state of its own.
+    const stale=d.localData(d.localCopies().find(e=>e.metres===300));
+    assert(!d.canRestore(stale)&&!(await d.restart(stale)),'300 m replaced 400 m');
+    await pick(h,a,400);d.close();
+  });
   await test('a choice made while the file is unreadable',async()=>{
     const h=host('unknown',{file:raw(old)});
     let {d,c,a}=await h.open();c.setHand('male');await PLAYS.video(c);d.close();

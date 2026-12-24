@@ -300,12 +300,10 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(putFork(next))forked=sides.length>0&&(found||!played.some(d=>sameGame(d,current)));
   }
   // The other branch can always come back, since this one is kept beside it.
-  // Within one game an older copy still cannot replace a newer one.
+  // Whichever is being played, no copy may replace a later one of its own game.
   function canRestore(data,base=current){
-    if(!base||canReplace(data,base))return true;
-    if(!fork)return false;
-    const known=fork.sides.filter(r=>sameGame(r.data,data));
-    return known.length?known.some(r=>continues(data,r.data)):!sameGame(data,base);
+    const latest=sidesOf(null,[{data:base},...fork?.sides||[]]).filter(r=>sameGame(r.data,data));
+    return latest.length?latest.some(r=>continues(data,r.data)):!base||!!fork||canReplace(data,base);
   }
   const yields=old=>retain(old)&&(canReplace(current,old)||holds(old));
   function load(){
