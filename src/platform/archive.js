@@ -112,7 +112,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
     }
     const rest=verified.filter(v=>!held(v)),best=rest.find(v=>rest.every(other=>canReplace(v.data,other.data)));
     const conflict=['name','uuid','fileId'].some(key=>rows.length!==new Set(rows.map(r=>r[key])).size)||
-      rest.length>0&&!best;
+      rest.length>0&&!best&&!(device.current&&rest.every(v=>canReplace(device.current,v.data)));
     const entry=confirmedView(best?.entry||verified[0]?.entry||rows.find(r=>r.future),rows);
     return {rows,verified,entry,errors,conflict};
   }

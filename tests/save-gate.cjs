@@ -15,11 +15,24 @@ module.exports=async function gate({bridge,seed,swim}){
   const old=seed(9000).data;
   delete old.transactions;
   Object.assign(old,{coins:4200,tickets:6});old.signin.total=52;
-  // The bridge never answers. Shorten the device timers, not the test.
+  // Fire timers in due order once nothing else can run. Real time, however
+  // short, lets a busy machine expire a limit before the reply it waits for.
+  const due=[];
+  let clock=0;
   async function hurry(run){
-    const real=global.setTimeout;
-    global.setTimeout=(f,ms,...a)=>real(f,ms/200,...a);
-    try{return await run();}finally{global.setTimeout=real;}
+    const {setTimeout,clearTimeout}=global;
+    global.setTimeout=(f,ms=0,...a)=>{const t={at:clock+ms,f:()=>f(...a)};due.push(t);return t;};
+    global.clearTimeout=t=>{const i=due.indexOf(t);i<0?clearTimeout(t):due.splice(i,1);};
+    let live=true;
+    const work=(async()=>run())(),stop=()=>{live=false;};
+    work.then(stop,stop);
+    try{
+      while(await new Promise(done=>setImmediate(done)),live){
+        const t=due.sort((a,b)=>a.at-b.at).shift();
+        if(t){clock=t.at;t.f();}
+      }
+      return await work;
+    }finally{Object.assign(global,{setTimeout,clearTimeout});}
   }
   const REPLY={
     unknown:d=>d.fail({errno:1300013,errMsg:'readFile:fail permission denied'}),
@@ -284,10 +297,26 @@ module.exports=async function gate({bridge,seed,swim}){
   });
   const slots=h=>Object.fromEntries(h.b.saves.map(s=>[s.name.replace('poolside_club_v4_',''),
     [s.fileId,JSON.parse(h.b.payloads.get(s.fileId)).data.stats.all.meters]]));
+  await test('cloud copies that parted but are both in the played save',async()=>{
+    // One game, continued twice from the same copy. Only the played save has both.
+    const parts=['sea_glass','deep_weave'].map((id,i)=>{
+      const {data}=seed(500+i);data.openedAt=1;delete data.shop.owned.sea_glass;delete data.shop.owned.deep_weave;
+      data.shop.owned[id]=1;return data;
+    });
+    const both=structuredClone(parts[1]);Object.assign(both.shop.owned,parts[0].shop.owned);
+    both.stats.all.meters=both.level.xp=600;
+    const h=host('',{file:raw(both)});
+    for(const data of parts)assert((await createArchive(h.b.tap,{holds:()=>true}).autoBackup({data})).ok);
+    for(const m of [650,700]){
+      const {d,c,a}=await h.open();assert((await hurry(()=>a.read())).canUpload);
+      const up=await hurry(()=>a.autoBackup(swim(c,50)));assert(up.ok,up.reason);
+      assert(h.b.saves.length===2&&Object.values(slots(h)).some(v=>v[1]===m));d.close();
+    }
+  });
   await test('cloud saves of another game',async()=>{
     // The new game outgrew them in every number, but this device never made them.
     const tiny=seed(10).data;
-    delete tiny.transactions;tiny.coins=0;tiny.tickets=0;
+    delete tiny.transactions;tiny.coins=0;tiny.tickets=0;tiny.openedAt=1;
     const more=structuredClone(tiny);more.stats.all.meters=more.level.xp=12;
     for(const mode of ['unknown','hang']){
       const h=host(mode);
