@@ -786,7 +786,7 @@ function createClub(host={},preview=false){
         return list.reduce((n,r)=>n+(payable(r).coins||0),0)>=D.PLACEMENT.achievement_double.reward.min?null:'small';
       }
       case 'leave_break':
-        return ads.freeEntry?'vip':settlement&&settlement.seconds>=D.BREAK_AFTER?null:'short';
+        return settlement&&settlement.seconds>=D.BREAK_AFTER?null:'short';
     }
     return null;
   }

@@ -53,11 +53,16 @@ module.exports=async function freeEntry(visit){
   assert.equal(t.ui.toasts.filter(x=>x.text==='永久免券已恢复，感谢一直支持').length,1);
   assert(lobby.freeEntry&&!lobby.topup.ticket&&!lobby.tickets);
   t.press('join');assert.equal(c.active,'sunset');assert.equal(c.tickets,0);
-  c.track('stroke');c.track('time',{dt:200,moving:true});c.track('distance',{meters:30});
-  assert(!c.leave().interstitial);c.dismiss();
+  c.track('stroke');c.track('distance',{meters:30});c.leave();c.dismiss();
   assert.equal(c.tickets,0);assert.equal(box.data.transactions.tickets,1,'only the ticket spent before');
   assert(c.admit('sunset'));assert.equal(c.session().paid,'');c.leave();
   assert.equal(c.tickets,0,'nothing to refund');
+  // Free entry covers the ticket, never the ads.
+  assert(c.admit('sunset'));c.track('stroke');c.track('time',{dt:200,moving:true});
+  assert(c.leave().interstitial&&c.offer('leave_break')===null);c.dismiss();
+  const drill=visit(open(copy(box.data)).club);drill.ok();drill.press('training','dive');
+  const ask=drill.layer('pop').d.text;
+  assert(ask.includes('永久免券')&&!ask.includes('1 张泳券'),ask);
   // A visit left open by the older build resumes in the water. The notice waits for the lobby.
   {
     const left=open({...legacy({firstDay:last-5}),tickets:1,ads:{}});

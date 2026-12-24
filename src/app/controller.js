@@ -491,7 +491,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     const escort=kind==='escort';
     if(escort&&!club.canEscort()){say('小满今天已经上岸了');return;}
     if(!escort&&club.entry('sunset','','',kind)==='tickets'){topup('ticket');return;}
-    const cost=club.venues().find(v=>v.id==='sunset').pass?'使用本次入馆资格':'使用 1 张泳券';
+    const cost=club.venues().find(v=>v.id==='sunset').pass?'使用本次入馆资格':club.freeEntry?'永久免券':'使用 1 张泳券';
     pop('renderConfirm',escort?{
       title:'小满 · 第一次游到对岸',face:'beam',text:'我刚学会用浮板打腿。你能陪我游完这 25 米吗？游快了，记得等我一下。',cancel:'稍后再来',ok:'免券陪游',act:'begin'
     }:{
