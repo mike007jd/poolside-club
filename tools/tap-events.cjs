@@ -124,7 +124,7 @@ const canonical={
   game_menu:['主菜单或续游可交互','menu_ms returning screen video'],
   game_start:['首次点击进入游戏','enter_ms entry venue mode returning'],
   game_live:['三维首帧可交互','stage launch_ms scene_ms venue'],
-  game_error:['加载或运行错误','source reason venue stage fatal err_msg'],
+  game_error:['加载或运行错误','source reason venue stage fatal err_code err_msg'],
   webgl_context_lost:['WebGL 上下文丢失','phase stage venue in_ad epoch'],
   webgl_context_restored:['WebGL 上下文恢复','ok downtime_ms astc epoch'],
   tutorial_step:['新手引导步骤','step step_index elapsed_s venue mode hand action from_step is_replay skipped_ahead'],

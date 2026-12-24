@@ -16,6 +16,7 @@ const {createAds}=require('./platform/ads.js');
 const {createAnalytics}=require('./platform/analytics.js');
 const {createCompetitionHost}=require('./platform/competition.js');
 const {listenApp}=require('./platform/native.js');
+const {hostError}=require('./platform/host-error.js');
 const {shortcuts}=require('./platform/shortcuts.js');
 const {saveJpeg,canSave}=require('./platform/export.js');
 const {createPhotos}=require('./platform/photos.js');
@@ -59,7 +60,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     }
     analytics?.event('game_error',{
       source,reason,venue:venue||game?.s?.venue?.id||'',stage:stage||currentStage(),fatal:!!fatal,
-      ...(err_msg?{err_msg}:{})
+      ...(source==='storage'?hostError(err):err_msg?{err_msg}:{})
     });
   }
   const ads=createAds({win:window,event:(...a)=>analytics?.event(...a),
@@ -68,15 +69,15 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   const sound=audioBank(assets,window,early?.context||lazyContext(window));
   let uiReady=null,storageWarned=false,newerNotified='';
   const storageIssues=new Set();
-  function diagnose(stage){
+  function diagnose(stage,error){
     if(storageIssues.has(stage))return;
     storageIssues.add(stage);
-    if(analytics)emitError('storage',stage,false,'');
-    else pendingIssues.push(stage);
+    if(analytics)emitError('storage',stage,false,error);
+    else pendingIssues.push([stage,error]);
   }
   const pendingIssues=[];
   const device=deviceStore(window,playtest,err=>{
-    diagnose(err?.name==='QuotaExceededError'?'quota':'write');
+    diagnose(err?.name==='QuotaExceededError'?'quota':'write',err);
     if(!storageWarned&&device.storageLost&&uiReady){
       storageWarned=true;
       uiReady.toast('这台设备存不上档，退出后进度可能不保留',{ic:'settings'});
@@ -102,7 +103,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     tap:window.tap,enabled:false,version,playtest,storage:preview?null:undefined,win:window,seedFirstDay:seedDay,deferInit:true
   });
   analytics.setEnabled(report&&club.settings.analytics!==false);
-  for(const stage of pendingIssues)emitError('storage',stage,false,'');
+  for(const [stage,error] of pendingIssues)emitError('storage',stage,false,error);
   if(hydrateMs>=0)analytics.event('load',{stage:'hydrate',ms:hydrateMs});
   let sessionStore;
   try{sessionStore=window.sessionStorage;}catch(_){sessionStore={getItem(){throw Error();},setItem(){throw Error();}};}

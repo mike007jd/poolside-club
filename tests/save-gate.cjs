@@ -4,6 +4,8 @@
 const assert=require('node:assert/strict');
 const {createClub}=require('../src/meta/index.js');
 const {deviceStore,createArchive}=require('../src/platform/archive.js');
+const {hostError}=require('../src/platform/host-error.js');
+const {validate}=require('../tools/tap-events.cjs');
 const {storageKey}=require('../src/meta/profile.js');
 const key=storageKey(false),path='test/poolside_club_v4.json';
 const raw=JSON.stringify,meters=v=>JSON.parse(v).stats.all.meters;
@@ -194,6 +196,14 @@ module.exports=async function gate({bridge,seed,swim}){
       assert.equal(h.issues.length,known?0:1);
       if(!known){assert.equal(h.issues[0][0],'fs_read');assert.equal(h.issues[0][1],error);}
       d.close();
+    }
+    // The numeric code survives on its own: the direct channel drops messages.
+    for(const [error,fields] of [
+      [{errno:1300013,errMsg:'readFile:fail\npermission denied '+'x'.repeat(99)},{err_code:1300013,err_msg:('readFile:fail permission denied '+'x'.repeat(99)).slice(0,80)}],
+      [{errCode:'1301000'},{err_code:1301000}],[{errno:-1,errCode:7,errMsg:'io'},{err_code:-1,err_msg:'errCode 7 io'}],
+      [{code:'EACCES',message:'denied'},{err_msg:'EACCES denied'}],[Error('bridge'),{err_msg:'bridge'}],[undefined,{}],[{},{}]]){
+      assert.deepEqual(hostError(error),fields);
+      validate('game_error',{source:'storage',reason:'fs_read',venue:'',stage:'boot',fatal:false,...hostError(error)});
     }
     const thrown=host('throws');(await thrown.open()).d.close();
     assert.equal(thrown.issues[0][0],'fs_read');assert.equal(thrown.issues[0][1].message,'bridge');
