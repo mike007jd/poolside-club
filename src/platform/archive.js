@@ -45,8 +45,10 @@ function blocked(entry){
 function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,diagnose=()=>{}}={}){
   const online=canArchive(tap);
   const backupBlocked=()=>device.backupBlocked??device.unsafe;
+  const canRestore=(data,base=device.current)=>device.canRestore?device.canRestore(data,base):!base||canReplace(data,base);
   if(!online&&!device.localCopies)return null;
   let manager,fs,busy=false,last=-Infinity,lastLooked=-Infinity,backoffUntil=0,lastUploadedHash='';
+  const uploaded=new Set();
   let backupTimer=null,backupDue=0,disposed=false;
   const fault=(stage,message)=>{diagnose(stage);return problem(stage,message);};
   async function operation(work){
@@ -113,7 +115,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
     return {rows,verified,entry,errors,conflict};
   }
   function preview(v){
-    return {...v.entry,lower:!!device.current&&!canReplace(v.data,device.current)};
+    return {...v.entry,lower:!canRestore(v.data)};
   }
   async function read(){
     const res=await operation(async()=>{
@@ -122,7 +124,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       return {ok:true,entry,entries,errors,conflict,history:references(rows).length>0,
         canUpload:!errors.length&&!conflict&&!backupBlocked()&&verified.every(v=>device.current?canReplace(device.current,v.data):true)};
     });
-    return {...res,copies:device.localCopies?.().map(e=>({...e,lower:!!device.current&&!canReplace(device.localData(e),device.current)}))||[]};
+    return {...res,copies:device.localCopies?.().map(e=>({...e,lower:!canRestore(device.localData(e))}))||[]};
   }
   function references(rows){
     const seen=new Set(rows.map(r=>r.fileId)),refs=[];
@@ -181,7 +183,9 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       }
       if(!automatic&&(!same(expected,entry)||entry&&expected.signature!==entry.signature))return conflict();
       if(JSON.stringify(data)!==serialized)return conflict();
-      const higher=verified.find(v=>!canReplace(data,v.data));
+      // A game begun beside an unread device file never replaces an existing cloud save by itself.
+      const higher=verified.find(v=>!canReplace(data,v.data)||
+        automatic&&device.fresh&&hasProgress(v.data)&&!uploaded.has(v.checksum));
       if(higher){onRemoteNewer?.(higher.entry);return skip('remote_newer','云端有更高进度或其他权益，已保留云档');}
       if(fork)return skip('conflict','云端有不同分支，已暂停备份');
       const names=automatic?AUTO:[MANUAL];
@@ -228,6 +232,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
         try{saved=plan.confirm(result.data,after);}catch{return conflict();}
         const check=await verifyDownload(saved);
         if(!check.ok||check.checksum!==checksum)return fault('cloud_readback','备份回读未通过，请刷新');
+        uploaded.add(checksum);
         if(automatic)lastUploadedHash=checksum;
         return {ok:true,entry:confirmedView(check.entry,after)};
       });
@@ -302,6 +307,6 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
   }
   return {read,upload:(expected,snapshot)=>upload(expected,snapshot),autoBackup,scheduleBackup,flushBackup,checkRemote,dispose,download,history,autoRestore,
     get current(){return device.current;},get unsafe(){return backupBlocked();},get restoreError(){return device.restoreError;},get localTime(){return device.current?.savedAt;},
-    restart:device.restart};
+    canRestore,restart:device.restart};
 }
 module.exports={createArchive,deviceStore,saveFileName,saveScore,hasProgress,isRemoteNewer};

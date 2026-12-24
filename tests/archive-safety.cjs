@@ -86,6 +86,7 @@ async function policyBoundary(){
 async function safety(){
   await policyBoundary();
   await require('./archive-faults.cjs')({bridge,seed,swim});
+  await require('./save-gate.cjs')({bridge,seed,swim});
   const b=bridge(),issues=[];
   const open=(d={})=>createArchive(b.tap,d,{diagnose:s=>issues.push(s)});
   const manual=await open().upload(null,seed(100));

@@ -1,5 +1,5 @@
 'use strict';
-const {hasProgress,infoOf,canReplace}=require('../platform/save-safety.js');
+const {hasProgress,infoOf}=require('../platform/save-safety.js');
 function archivePanel({cloud,club,top,open,close,scenic,refresh,say,record=()=>{}}){
   function links(other=[]){
     if(!cloud)return other;
@@ -27,7 +27,7 @@ function archivePanel({cloud,club,top,open,close,scenic,refresh,say,record=()=>{
       if(!result.entries.length)say('未找到可读取的旧文件','warn');
     }else if(kind==='download'){
       const local=club.archive()?.data;
-      if(club.active||local&&!canReplace(result.data,local)||!hasProgress(result.data)){
+      if(club.active||local&&!cloud.canRestore(result.data,local)||!hasProgress(result.data)){
         p.error='当前进度更高或有不同权益，已保留本机存档';
       }else{
         const settings=result.data.settings;

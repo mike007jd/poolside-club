@@ -4,7 +4,13 @@ const {request}=require('./native.js');
 const {hash}=require('../meta/calendar.js');
 const {validSave,hasHand,hasProgress,saveScore,compareScore,covers,canReplace,infoOf}=require('./save-safety.js');
 const saveFileName=playtest=>(playtest?'poolside_playtest_v':'poolside_club_v')+VERSION+'.json';
-const missing=e=>Number(e?.errno)===1300002||/ENOENT|no such file/i.test(e?.errMsg||e?.message||'');
+// Only a file known to be absent may be written. Never add a code whose
+// meaning is unconfirmed: the unread file could still hold the player's save.
+function missing(e){
+  const code=e?.errno??e?.errCode??e?.code;
+  if(code!=null)return code===1300002||code===1301112||code==='ENOENT';
+  return /\benoent\b|\bno such file\b|\bfile (?:not found|does not exist)\b/i.test(String(e?.errMsg??e?.message??e??''));
+}
 const parse=value=>typeof value==='string'?JSON.parse(value):value;
 
 function deviceStore(win,playtest,onError,diagnose=()=>{}){
@@ -12,14 +18,18 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   const sources=[],locked=new Set(),unavailable=new Set(),issues=new Set(),copies=new Map();
   let fs,asyncFS=false,hydrated=false,mirror=null;
   const file={id:'fs'};
+  // Marks a game started while the device file was unreadable, on every
+  // launch until that file has been read.
+  const apartKey=key+'.apart';
+  let apart=false,fresh=false;
   let blocked=false,restoreError='',uncertain=false,initial=null;
   function unavailableNow(s,stage,error){
-    unavailable.add(s.id);s.error=error||Error(stage);note(s.id+'_'+stage);
+    unavailable.add(s.id);s.error=error||Error(stage);note(s.id+'_'+stage,error);
   }
   let replaced=false,lastError=null,hadSave=false,current=null,warned=false,loaded=false;
-  function note(stage){
+  function note(stage,error){
     if(issues.has(stage))return;
-    issues.add(stage);diagnose(stage);
+    issues.add(stage);diagnose(stage,error);
   }
   function lock(id,stage){locked.add(id);note(id+'_'+stage);}
   function report(err){
@@ -122,8 +132,9 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       raw=result.data?.data;
     }
     if(!result?.ok){
-      if(missing(result?.error||result?.data))file.previous=null;
-      else unavailableNow(file,result?.error||result?.data?'read':'timeout');
+      const error=result?.error||result?.data;
+      if(missing(error))file.previous=null;
+      else unavailableNow(file,error?'read':'timeout',error);
       return false;
     }
     if(typeof raw!=='string'){lock('fs','read');return false;}
@@ -232,6 +243,26 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     try{s.put(key,raw);return verify(s,raw,encoded(read(s)));}
     catch(err){unavailableNow(s,'write',err);return false;}
   }
+  // Nothing else on the device holds progress. Play on the key-value copies and
+  // leave the file out of this session: no writes, and no late read to reconcile.
+  // The next launch that can read it compares both saves.
+  function standApart(){
+    const kv=sources.filter(s=>s.id!=='fs');
+    const marked=kv.some(s=>{try{return !!s.get(apartKey);}catch(_){return false;}});
+    if(!unavailable.has('fs')){
+      if(marked&&!locked.has('fs'))for(const s of kv)try{s.put(apartKey,'');}catch(_){}
+      return;
+    }
+    if(!kv.length||locked.size||unavailable.size>1||hasProgress(current)&&!marked)return;
+    apart=true;fresh=!hasProgress(current);
+    for(const s of kv)try{s.put(apartKey,'1');}catch(_){}
+    sources.splice(0,sources.length,...kv);
+    asyncFS=false;unavailable.delete('fs');
+  }
+  // A branch started apart from the unread file may give way to a larger save
+  // the player picks, even though its own purchases are missing there.
+  const canRestore=(data,base=current)=>!base||canReplace(data,base)||
+    apart&&compareScore(saveScore(data),saveScore(base))>0;
   function load(){
     const choices=[];
     for(const s of sources){
@@ -251,6 +282,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     choices.sort((a,b)=>compareScore(saveScore(b),saveScore(a)));
     current=choices.find(d=>choices.every(other=>canReplace(d,other)))||choices[0]||null;loaded=true;hadSave=hasHand(current);
     initial=encoded(current);
+    standApart();
     blocked=!hasProgress(current)&&(locked.size>0||unavailable.size>0);
     if(blocked||!current)return current||{};
     const raw=initial;
@@ -313,7 +345,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     restoreError='';
     if(replaced||uncertain)return restoreFailure('请重新打开游戏核对进度');
     if(!loaded)load();
-    if(!hasProgress(data)||current&&!canReplace(data,current)||!stillCurrent())
+    if(!hasProgress(data)||!canRestore(data)||!stillCurrent())
       return restoreFailure('进度或权益已变化，请重新核对');
     if(blocked||locked.size||[...unavailable].some(id=>id!=='fs'||!asyncFS)||
       asyncFS&&(!hydrated||!fs.writeFile||file.previous===undefined))
@@ -367,9 +399,9 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       return rollback();
     });
   }
-  return {hydrate,load,save,retryPeers,restart,flushMirror,localCopies,localData,checkBackup:stillCurrent,checkBackupFile,
+  return {hydrate,load,save,retryPeers,restart,canRestore,flushMirror,localCopies,localData,checkBackup:stillCurrent,checkBackupFile,
     get unsafe(){return blocked||replaced||uncertain||locked.size>0||unavailable.size>0||!!lastError||asyncFS&&!hydrated;},
-    get blocked(){return blocked;},get restoreError(){return restoreError;},
+    get blocked(){return blocked;},get fresh(){return fresh;},get restoreError(){return restoreError;},
     get backupBlocked(){return !loaded||blocked||stale||replaced||uncertain||locked.size>0||asyncFS&&!hydrated;},
     get current(){return current;},get hadSave(){return hadSave;},
     get ok(){return !lastError;},get lastError(){return lastError;},get storageLost(){return !!lastError;},

@@ -45,7 +45,7 @@ function request(api,method,params={},ms=10000){
     const timer=setTimeout(()=>finish(false),ms);
     const success=res=>finish(true,res),fail=err=>finish(false,err);
     try{api[method]({...params,success,fail})?.then?.(success,fail);}
-    catch(_){fail();}
+    catch(e){fail(e);}
   });
 }
 module.exports={listenApp,request};

@@ -104,12 +104,14 @@ module.exports=async function faults({bridge,seed,swim}){
     }
     await test('unread sole save '+async,async()=>{
       const h=host(null,async);h.values.fs=raw(old);h.fault.fs='read';
-      const {d,a}=await h.open();assert(d.blocked);
-      assert(!d.save(seed(20).data)&&!(await d.restart(seed(200).data)));
-      assert(!(await a.autoBackup(seed(300))).ok);
-      assert.deepEqual(h.values,{ls:null,tap:null,fs:raw(old)});
+      const {d,c}=await h.open();assert(!d.blocked);
+      c.setHand('female');swim(c,20);await d.flushMirror();
+      assert(d.ok&&!c.saveFailed);
+      assert.equal(JSON.parse(h.values.ls).stats.all.meters,20);assert.equal(h.values.fs,raw(old));
       delete h.fault.fs;d.close();
-      const next=await h.open();assert.equal(next.c.tickets,2);next.d.close();
+      const next=await h.open();
+      assert.equal(next.c.archive().data.stats.all.meters,80);assert.equal(next.c.tickets,2);
+      assert(next.d.localCopies().some(e=>e.metres===20));next.d.close();
     });
     await test('only file lies '+async,async()=>{
       const h=host(old,async),{d,c}=await h.open();
