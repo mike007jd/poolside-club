@@ -7,6 +7,7 @@ const {deviceStore,createArchive}=require('../src/platform/archive.js');
 const {hostError}=require('../src/platform/host-error.js');
 const {validate}=require('../tools/tap-events.cjs');
 const {storageKey}=require('../src/meta/profile.js');
+const {hash}=require('../src/meta/calendar.js');
 const key=storageKey(false),path='test/poolside_club_v4.json';
 const raw=JSON.stringify,meters=v=>JSON.parse(v).stats.all.meters;
 
@@ -258,6 +259,28 @@ module.exports=async function gate({bridge,seed,swim}){
     const stale=d.localData(d.localCopies().find(e=>e.metres===300));
     assert(!d.canRestore(stale)&&!(await d.restart(stale)),'300 m replaced 400 m');
     await pick(h,a,400);d.close();
+  });
+  await test('damaged fork rows',async()=>{
+    const apart=key+'.apart',other=seed(70).data;other.openedAt=7;
+    const good=d=>({data:d,at:1,checksum:hash(raw(d))}),bad={...good(other),checksum:1};
+    // [localStorage, bridge storage], a value that throws until the second launch, the game that must stay selectable.
+    for(const [name,ls,tap,read] of [['first row',{sides:[bad,good(other)]},{sides:[bad,good(other)]},70],
+      ['one store',{sides:[bad]},{sides:[good(other)]},70],['no record','{',{sides:[good(other)]},70],['unreadable',null,{sides:[good(other)]}]]){
+      const h=host('',{file:raw(old)}),text=v=>typeof v==='string'?v:raw(v),get=h.b.tap.getStorageSync;
+      for(const m of [h.kv.ls,h.kv.tap])m.set(key,raw(old));
+      if(ls)h.kv.ls.set(apart,text(ls));
+      h.kv.tap.set(apart,text(tap));
+      if(!read)h.b.tap.getStorageSync=k=>{if(k===apart)throw Error('io');return get(k);};
+      let {d,c,a}=await h.open();healthy(d);
+      assert(!read||d.localCopies().some(e=>e.metres===read),name+' hides the rest');
+      // Every write of the record starts from what was read.
+      if(read){await pick(h,a,read);d.close();({d,c,a}=await h.open());healthy(d);swim(c,10);d.close();}
+      h.b.tap.getStorageSync=get;d.close();
+      ({d,c,a}=await h.open());
+      for(const [m,v] of [[h.kv.ls,ls],[h.kv.tap,tap]])for(const row of v==='{'?[v]:v?.sides||[])
+        if(row===bad||v==='{')assert(m.get(apart).includes(raw(row)),name+' dropped a row');
+      await pick(h,a,read?9000:70);d.close();
+    }
   });
   await test('a choice made while the file is unreadable',async()=>{
     const h=host('unknown',{file:raw(old)});

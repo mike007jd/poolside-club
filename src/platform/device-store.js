@@ -104,27 +104,36 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     }
     return kept;
   }
+  // A row that cannot be read stays in the record as it is, in `lost`. That is
+  // null for a store that did not answer, whose record must not be replaced.
   function readFork(){
     let found=null;
     for(const s of sources){
       if(s.id==='fs')continue;
+      s.lost=null;
       try{
-        const saved=parse(s.get(forkKey)||'null');
-        if(!Array.isArray(saved?.sides))continue;
-        found??={open:false,sides:[]};
-        found.open||=saved.open;
-        for(const row of saved.sides){
-          remember(row);
-          if(!found.sides.some(r=>r.checksum===row.checksum))found.sides.push(row);
+        const raw=s.get(forkKey),lost=[];
+        if(raw){
+          let saved;
+          try{saved=parse(raw);}catch(_){}
+          found??={open:false,sides:[]};
+          if(saved?.open)found.open=true;
+          for(const row of Array.isArray(saved?.sides)?saved.sides:[raw])try{
+            remember(row);
+            if(!found.sides.some(r=>r.checksum===row.checksum))found.sides.push(row);
+          }catch(_){lost.push(row);note(s.id+'_fork_read');}
         }
+        s.lost=lost;
       }catch(_){note(s.id+'_fork_read');}
     }
     return found;
   }
   function putFork(next){
-    const raw=JSON.stringify(next);
     let kept=false;
-    for(const s of stores())try{s.put(forkKey,raw);if(s.get(forkKey)===raw)kept=true;}catch(_){note(s.id+'_fork_write');}
+    for(const s of stores())if(s.lost)try{
+      const raw=JSON.stringify({...next,sides:[...next.sides,...s.lost]});
+      s.put(forkKey,raw);if(s.get(forkKey)===raw)kept=true;
+    }catch(_){note(s.id+'_fork_write');}
     if(kept){fork=next;for(const row of next.sides)remember(row);}
     return kept;
   }
