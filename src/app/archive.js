@@ -33,7 +33,7 @@ function archivePanel({cloud,club,top,open,close,scenic,refresh,say,record=()=>{
         const settings=result.data.settings;
         settings.quality=club.ledger.quality;settings.scale=club.ledger.scale;
         settings.fps=club.ledger.fps;settings.analytics=club.settings.analytics;
-        const restarted=!!(await cloud.restart(result.data));
+        const restarted=!!(await cloud.restart(result.data,result.others));
         record('archive',{action:'download',ok:restarted});
         if(!restarted)p.error=cloud.restoreError||'恢复未完成，请重新核对存档';
       }

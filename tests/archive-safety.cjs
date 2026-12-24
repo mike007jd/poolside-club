@@ -29,14 +29,14 @@ function bridge(){
     }
   };
   const tap={env:{USER_DATA_PATH:'test'},getCloudSaveManager:()=>api,getFileSystemManager:()=>fs};
-  return {tap,api,saves,payloads,updates,files,fs};
+  return {tap,api,saves,payloads,updates,files,fs,seq:n=>{seq=n;}};
 }
 function local(){
   const kv=new Map(),win={localStorage:{getItem:k=>kv.get(k),setItem:(k,v)=>kv.set(k,v),removeItem:k=>kv.delete(k)},location:{reload(){}}};
   return {kv,win};
 }
-function swim(c,m){
-  assert(c.admit('sunset'));c.track('stroke');c.track('distance',{meters:m});
+function swim(c,m,event){
+  assert(c.admit('sunset',event));c.track('stroke');c.track('distance',{meters:m});
   c.track('time',{dt:m/2,moving:true});c.leave();c.dismiss();c.flush();
   return c.archive();
 }

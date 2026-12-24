@@ -5,7 +5,7 @@ const {hash}=require('../meta/calendar.js');
 const {request}=require('./native.js');
 const {canArchive}=require('./environment.js');
 const {deviceStore,saveFileName}=require('./device-store.js');
-const {saveScore,hasProgress,validSave,canReplace,infoOf}=require('./save-safety.js');
+const {saveScore,hasProgress,validSave,canReplace,sameGame,infoOf}=require('./save-safety.js');
 const NAME='poolside_club_v'+VERSION;
 const MANUAL=NAME+'_manual',AUTO=[NAME+'_auto_1',NAME+'_auto_2'];
 const policy=createArchivePolicy({legacy:[NAME],manual:MANUAL,automatic:AUTO});
@@ -46,9 +46,11 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
   const online=canArchive(tap);
   const backupBlocked=()=>device.backupBlocked??device.unsafe;
   const canRestore=(data,base=device.current)=>device.canRestore?device.canRestore(data,base):!base||canReplace(data,base);
+  // A branch the device keeps by itself never holds up the one being played.
+  const held=v=>!!device.holds?.(v.data);
+  const behind=(data,v)=>held(v)||canReplace(data,v.data);
   if(!online&&!device.localCopies)return null;
   let manager,fs,busy=false,last=-Infinity,lastLooked=-Infinity,backoffUntil=0,lastUploadedHash='';
-  const uploaded=new Set();
   let backupTimer=null,backupDue=0,disposed=false;
   const fault=(stage,message)=>{diagnose(stage);return problem(stage,message);};
   async function operation(work){
@@ -108,9 +110,9 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       if(result.ok)verified.push(result);
       else errors.push({...result,at:row.at});
     }
-    const best=verified.find(v=>verified.every(other=>canReplace(v.data,other.data)));
+    const rest=verified.filter(v=>!held(v)),best=rest.find(v=>rest.every(other=>canReplace(v.data,other.data)));
     const conflict=['name','uuid','fileId'].some(key=>rows.length!==new Set(rows.map(r=>r[key])).size)||
-      verified.length>0&&!best;
+      rest.length>0&&!best;
     const entry=confirmedView(best?.entry||verified[0]?.entry||rows.find(r=>r.future),rows);
     return {rows,verified,entry,errors,conflict};
   }
@@ -122,7 +124,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       const {rows,verified,errors,entry,conflict}=await inspect();
       const entries=verified.map(preview);
       return {ok:true,entry,entries,errors,conflict,history:references(rows).length>0,
-        canUpload:!errors.length&&!conflict&&!backupBlocked()&&verified.every(v=>device.current?canReplace(device.current,v.data):true)};
+        canUpload:!errors.length&&!conflict&&!backupBlocked()&&verified.every(v=>!device.current||behind(device.current,v))};
     });
     return {...res,copies:device.localCopies?.().map(e=>({...e,lower:!canRestore(device.localData(e))}))||[]};
   }
@@ -158,10 +160,15 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       const rows=await list();
       const current=(expected?.history?references(rows):rows).find(row=>same(row,expected));
       if(!current)return conflict();
-      const result=await verifyDownload(current);
+      const result=await verifyDownload(current),others=[];
       if(!result.ok)return result;
+      // Picking one of several branches settles them. The device keeps the rest.
+      for(const row of rows)if(row!==current){
+        const v=await verifyDownload(row);
+        if(v.ok&&!canReplace(result.data,v.data))others.push(v.data);
+      }
       if(result.entry.empty||result.checksum!==expected.checksum||signature(await list())!==signature(rows))return conflict();
-      return result;
+      return {...result,others};
     });
   }
   function upload(expected,snapshot,automatic=false){
@@ -183,10 +190,9 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       }
       if(!automatic&&(!same(expected,entry)||entry&&expected.signature!==entry.signature))return conflict();
       if(JSON.stringify(data)!==serialized)return conflict();
-      // A game begun beside an unread device file never replaces an existing cloud save by itself.
-      const higher=verified.find(v=>!canReplace(data,v.data)||
-        automatic&&device.fresh&&hasProgress(v.data)&&!uploaded.has(v.checksum));
-      if(higher){onRemoteNewer?.(higher.entry);return skip('remote_newer','云端有更高进度或其他权益，已保留云档');}
+      const refuse=v=>{onRemoteNewer?.(v.entry);return skip('remote_newer','云端有更高进度或其他权益，已保留云档');};
+      const higher=verified.find(v=>!behind(data,v));
+      if(higher)return refuse(higher);
       if(fork)return skip('conflict','云端有不同分支，已暂停备份');
       const names=automatic?AUTO:[MANUAL];
       const slots=verified.filter(v=>names.includes(v.entry.name));
@@ -196,7 +202,15 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       }
       // Separate UUIDs. The original mixed-use slot is read-only forever.
       // Automatic saves can only target the weaker of the two automatic slots.
-      const keep=slots.length===2&&!canReplace(slots[0].data,slots[1].data)?slots[1]:slots[0];
+      let keep=slots.length===2&&!canReplace(slots[0].data,slots[1].data)?slots[1]:slots[0];
+      // On a forked device, rotate the file of the game being played. Another
+      // game's file gives way only when this device holds it, the older one first.
+      const own=slots.filter(v=>sameGame(v.data,data));
+      if(automatic&&device.fork&&slots.length===2&&own.length<2){
+        const drop=own[0]||[slots[1],slots[0]].find(held);
+        if(!drop)return refuse(slots[0]);
+        keep=slots.find(v=>v!==drop);
+      }
       let plan;
       try{
         plan=policy.plan(rows,automatic?{kind:'auto',keep:keep?.entry}:{kind:'manual',expected:expected?.manualRef??null});
@@ -232,7 +246,6 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
         try{saved=plan.confirm(result.data,after);}catch{return conflict();}
         const check=await verifyDownload(saved);
         if(!check.ok||check.checksum!==checksum)return fault('cloud_readback','备份回读未通过，请刷新');
-        uploaded.add(checksum);
         if(automatic)lastUploadedHash=checksum;
         return {ok:true,entry:confirmedView(check.entry,after)};
       });
@@ -268,7 +281,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
     return operation(async()=>{
       const {entry,verified}=await inspect();
       const data=getSnapshot()?.data;
-      if(entry?.future||verified.some(v=>!canReplace(data,v.data)))onRemoteNewer?.(entry);
+      if(entry?.future||verified.some(v=>!behind(data,v)))onRemoteNewer?.(entry);
       return {ok:true,entry};
     });
   }

@@ -29,7 +29,7 @@ module.exports=async function gate({bridge,seed,swim}){
     missing2:d=>d.fail({errCode:1301112,errMsg:'readFile:fail'})
   };
   function host(mode,{sync=false,file=null}={}){
-    const b=bridge(),kv={ls:new Map(),tap:new Map()},h={b,kv,mode,file,writes:0,reloads:0,issues:[],toasts:0};
+    const b=bridge(),kv={ls:new Map(),tap:new Map()},h={b,kv,mode,file,delay:0,writes:0,reloads:0,issues:[],toasts:0};
     const api=m=>({get:k=>m.get(k)??null,put:(k,v)=>{m.set(k,v);},drop:k=>{m.delete(k);}});
     const ls=api(kv.ls),tap=api(kv.tap);
     Object.assign(b.tap,{getStorageSync:k=>tap.get(k)??'',setStorageSync:tap.put,removeStorageSync:tap.drop});
@@ -47,7 +47,8 @@ module.exports=async function gate({bridge,seed,swim}){
         if(d.filePath!==path)return readFile(d);
         const reply=answer();
         if(reply)return reply(d);
-        if(h.file==null)d.fail({errno:1300002});else d.success({data:h.file});
+        const done=()=>h.file==null?d.fail({errno:1300002}):d.success({data:h.file});
+        h.delay?setTimeout(done,h.delay):done();
       };
       b.fs.writeFile=d=>{
         if(d.filePath!==path)return writeFile(d);
@@ -55,6 +56,7 @@ module.exports=async function gate({bridge,seed,swim}){
       };
     }
     const win={localStorage:{getItem:ls.get,setItem:ls.put,removeItem:ls.drop},tap:b.tap,location:{reload(){h.reloads++;}}};
+    h.win=win;
     h.open=()=>hurry(async()=>{
       const d=deviceStore(win,false,()=>h.toasts++,(stage,error)=>h.issues.push([stage,error]));
       await d.hydrate();
@@ -63,7 +65,8 @@ module.exports=async function gate({bridge,seed,swim}){
       const c=createClub({load:()=>loaded,save:d.save,serializes:true,confirmSave:d.flushMirror,showAd:()=>true});
       return {d,c,a:createArchive(b.tap,d,{onRemoteNewer:e=>h.newer=e})};
     });
-    h.wipe=()=>{kv.ls.clear();kv.tap.clear();};
+    // Every place the current save is written, in metres.
+    h.held=()=>[kv.ls.get(key),kv.tap.get(key),h.file].map(meters);
     return h;
   }
   const settle=d=>hurry(()=>d.flushMirror());
@@ -123,18 +126,17 @@ module.exports=async function gate({bridge,seed,swim}){
       ({d,c}=await h.open());
       assert.equal(c.read('all.meters'),9000,'the ten-week save comes back');
       assert(d.localCopies().some(e=>e.metres===70),'the new game is still listed');
-      await settle(d);assert.equal(meters(h.file),9000);d.close();
-      // Another unreadable launch shows the new game again, still able to save beside the file.
+      await settle(d);assert.deepEqual(h.held(),[9000,9000,9000]);d.close();
+      // Another unreadable launch keeps the save the player was just shown, away from the file.
       h.mode=mode;
-      ({d,c}=await h.open());assert.equal(c.read('all.meters'),70);
+      ({d,c}=await h.open());assert.equal(c.read('all.meters'),9000);
       h.mode='';d.retryPeers();await settle(d);
-      c.setSetting('calm',true);await settle(d);assert(d.ok&&!c.saveFailed);
+      swim(c,30);await settle(d);assert(d.ok&&!c.saveFailed);
       assert.equal(meters(h.file),9000);d.close();
       ({d,c}=await h.open());
-      assert.equal(c.read('all.meters'),9000);assert(d.localCopies().some(e=>e.metres===70));
-      swim(c,30);await settle(d);assert(await c.retrySave());
-      assert.equal(meters(h.file),9030);d.close();
-      ({d,c}=await h.open());assert.equal(c.read('all.meters'),9030);d.close();
+      assert.equal(c.read('all.meters'),9030);await settle(d);
+      assert.deepEqual(h.held(),[9030,9030,9030]);
+      assert.deepEqual(d.localCopies().filter(e=>d.canRestore(d.localData(e))).map(e=>e.metres),[70]);d.close();
     });
     await test('hidden file, old cloud'+tag,async()=>{
       const h=host(mode,{sync});
@@ -159,7 +161,8 @@ module.exports=async function gate({bridge,seed,swim}){
       ({d,c,a}=await h.open());
       assert.equal(c.read('all.meters'),9000);assert(d.localCopies().some(e=>e.metres===40));
       const less=(await hurry(()=>a.read())).copies.find(e=>e.metres===40);
-      assert(less.lower,'the smaller branch cannot replace the larger one');d.close();
+      assert(!less.lower,'the new game can be picked again');
+      assert((await hurry(()=>a.autoBackup(swim(c,100)))).ok);d.close();
     });
     await test('reinstall restores the cloud'+tag,async()=>{
       const h=host(mode,{sync}),session=new Map();
@@ -170,15 +173,181 @@ module.exports=async function gate({bridge,seed,swim}){
       ({d,c}=await h.open());assert.equal(c.read('all.meters'),9000);assert(d.ok&&!c.saveFailed);d.close();
     });
   }
-  await test('small cloud save',async()=>{
-    // Even a cloud save the new game outgrew in every number is another branch.
-    const h=host('unknown'),tiny=seed(10).data;
+  // Pick a listed save through the same calls as the panel.
+  async function pick(h,a,metres,from='copies'){
+    const entry=(await hurry(()=>a.read()))[from].find(e=>e.metres===metres&&!e.lower);
+    assert(entry,metres+' m cannot be picked');
+    const got=await hurry(()=>a.download(entry)),reloads=h.reloads;
+    assert(got.ok&&a.canRestore(got.data));
+    got.data.settings.quality='low';
+    assert(await hurry(()=>a.restart(got.data,got.others)),a.restoreError);
+    assert.equal(h.reloads,reloads+1);
+  }
+  const healthy=d=>assert(!d.unsafe&&!d.backupBlocked&&d.ok,'backup or restore stopped');
+  // Whether or not the old save's totals exceed the new game's in every counter.
+  const PLAYS={race:c=>swim(c,40,'sprint'),async video(c){if(c.tickets<4)assert((await c.watch('tickets')).ok);swim(c,40);}};
+  for(const sync of [false,true])for(const [name,play] of Object.entries(PLAYS))await test('both branches '+name+(sync?' sync':''),async()=>{
+    const h=host('unknown',{sync,file:raw(old)});
+    let {d,c,a}=await h.open();c.setHand('male');await play(c);await settle(d);d.close();
+    h.mode='';
+    ({d,c,a}=await h.open());
+    assert.equal(c.read('all.meters'),9000);healthy(d);assert(d.forked,'the player is told once');
+    await settle(d);assert.deepEqual(h.held(),[9000,9000,9000]);
+    assert.deepEqual(d.localCopies().map(e=>e.metres).sort(),[40,9000]);
+    assert((await hurry(()=>a.autoBackup(c.archive()))).ok);
+    swim(c,100);await settle(d);d.close();
+    ({d,c,a}=await h.open());assert.equal(c.read('all.meters'),9100);healthy(d);assert(!d.forked);
+    // To the new game. The old save outranks it, but stays put.
+    await pick(h,a,40);d.close();
+    for(let i=0;i<2;i++){
+      ({d,c,a}=await h.open());assert.equal(c.read('all.meters'),40);healthy(d);
+      await settle(d);assert.deepEqual(h.held(),[40,40,40]);d.close();
+    }
+    ({d,c,a}=await h.open());swim(c,5,'sprint');await settle(d);
+    assert((await hurry(()=>a.autoBackup(c.archive()))).ok);
+    // And back, to the latest state of each.
+    await pick(h,a,9100);d.close();
+    ({d,c,a}=await h.open());assert.equal(c.read('all.meters'),9100);healthy(d);await settle(d);
+    assert.deepEqual(h.held(),[9100,9100,9100]);
+    assert(!d.localCopies().some(e=>[40,9000].includes(e.metres)&&d.canRestore(d.localData(e))),'an outdated copy of either game');
+    // Many changes of mind never push either branch out of the list.
+    for(let i=0;i<4;i++){
+      await pick(h,a,45);d.close();({d,c,a}=await h.open());assert.equal(c.read('all.meters'),45);
+      await pick(h,a,9100);d.close();({d,c,a}=await h.open());assert.equal(c.read('all.meters'),9100);
+    }
+    healthy(d);d.close();
+  });
+  for(const mode of ['unknown','hang'])await test('smaller old save with more rights '+mode,async()=>{
+    const small=seed(600).data;
+    delete small.transactions;Object.assign(small,{coins:900,tickets:0});small.ads.rewarded=17;
+    delete small.ads.freeEntry;small.house.firstDay-=8;small.shop.owned.sea_glass=1;
+    const h=host(mode,{file:raw(small)});
+    let {d,c,a}=await h.open();c.setHand('male');swim(c,400);swim(c,400);await settle(d);d.close();
+    h.mode='';
+    for(let i=0;i<3;i++){
+      ({d,c,a}=await h.open());assert.equal(c.read('all.meters'),800);healthy(d);
+      await settle(d);assert.deepEqual(h.held(),[800,800,800]);d.close();
+    }
+    ({d,c,a}=await h.open());await pick(h,a,600);d.close();
+    ({d,c,a}=await h.open());
+    assert.equal(c.read('all.meters'),600);assert(c.freeEntry&&c.archive().data.shop.owned.sea_glass);healthy(d);
+    await settle(d);assert.deepEqual(h.held(),[600,600,600]);
+    await pick(h,a,800);d.close();
+  });
+  await test('a choice made while the file is unreadable',async()=>{
+    const h=host('unknown',{file:raw(old)});
+    let {d,c,a}=await h.open();c.setHand('male');await PLAYS.video(c);d.close();
+    h.mode='';({d}=await h.open());await settle(d);d.close();
+    h.mode='unknown';({d,c,a}=await h.open());assert.equal(c.read('all.meters'),9000);
+    await pick(h,a,40);d.close();assert.equal(meters(h.file),9000);
+    h.mode='';({d,c,a}=await h.open());
+    assert.equal(c.read('all.meters'),40,'a higher score must not undo the choice');healthy(d);
+    await settle(d);assert.deepEqual(h.held(),[40,40,40]);await pick(h,a,9000);d.close();
+  });
+  await test('an older cloud copy picked over a higher file',async()=>{
+    const h=host('unknown',{file:raw(old)}),tiny=seed(10).data,more=structuredClone(tiny);
+    tiny.openedAt=more.openedAt=1;more.stats.all.meters=more.level.xp=15;
+    let {d,c,a}=await h.open();c.setHand('male');swim(c,40);d.close();
+    h.mode='';({d}=await h.open());assert(d.forked);await settle(d);d.close();
+    for(const data of [tiny,more])assert((await createArchive(h.b.tap,{}).autoBackup({data})).ok);
+    h.mode='unknown';({d,c,a}=await h.open());await pick(h,a,10,'entries');d.close();
+    h.mode='';({d,c,a}=await h.open());
+    assert.equal(c.read('all.meters'),10);healthy(d);
+    for(const m of [15,40,9000])assert(d.localCopies().some(e=>e.metres===m&&d.canRestore(d.localData(e))),m+' m lost');
+    d.close();
+    // Even without a new branch, a file that changes the shown game is announced.
+    const k=host('unknown',{file:raw(old)});
+    ({d,c,a}=await k.open());c.setHand('male');
+    assert((await hurry(()=>a.autoBackup(swim(c,40)))).ok);await pick(k,a,40,'entries');d.close();
+    k.mode='';({d,c}=await k.open());assert.equal(c.read('all.meters'),9000);assert(d.forked);d.close();
+  });
+  for(const delay of [800,2000,4000])await test('slow file '+delay,async()=>{
+    const h=host('hang',{file:raw(old)});
+    let {d,c,a}=await h.open();c.setHand('male');swim(c,40);d.close();
+    h.mode='';h.delay=delay;
+    ({d,c,a}=await h.open());assert.equal(c.read('all.meters'),9000);healthy(d);
+    // A file that can be read in time can also be switched.
+    await pick(h,a,40);assert.deepEqual(h.held(),[40,40,40]);d.close();
+  });
+  await test('a copy that cannot be kept',async()=>{
+    // Without room for the second copy neither branch may be replaced.
+    const h=host('unknown',{file:raw(old)}),tap=h.b.tap.setStorageSync,ls=h.win.localStorage.setItem;
+    let {d,c,a}=await h.open();c.setHand('male');await PLAYS.video(c);await settle(d);d.close();
+    h.mode='';
+    const full=put=>(k,v)=>{if(k!==key)throw Object.assign(Error('full'),{name:'QuotaExceededError'});put(k,v);};
+    h.b.tap.setStorageSync=full(tap);h.win.localStorage.setItem=full(ls);
+    ({d,c,a}=await h.open());assert(d.backupBlocked);
+    await settle(d);assert.deepEqual(h.held(),[40,40,9000]);
+    assert(!(await hurry(()=>a.autoBackup(c.archive()))).ok);d.close();
+    h.b.tap.setStorageSync=tap;h.win.localStorage.setItem=ls;
+    ({d,c,a}=await h.open());healthy(d);await pick(h,a,40);d.close();
+  });
+  const slots=h=>Object.fromEntries(h.b.saves.map(s=>[s.name.replace('poolside_club_v4_',''),
+    [s.fileId,JSON.parse(h.b.payloads.get(s.fileId)).data.stats.all.meters]]));
+  await test('cloud saves of another game',async()=>{
+    // The new game outgrew them in every number, but this device never made them.
+    const tiny=seed(10).data;
     delete tiny.transactions;tiny.coins=0;tiny.tickets=0;
-    assert((await createArchive(h.b.tap,{}).upload(null,{data:tiny})).ok);
-    const cloud=raw(h.b.saves);
-    const {d,c,a}=await h.open();
-    c.setHand('male');swim(c,400);
-    assert(!(await a.autoBackup(c.archive())).ok);assert.equal(raw(h.b.saves),cloud);d.close();
+    const more=structuredClone(tiny);more.stats.all.meters=more.level.xp=12;
+    for(const mode of ['unknown','hang']){
+      const h=host(mode);
+      for(const data of [tiny,more])assert((await createArchive(h.b.tap,{}).autoBackup({data})).ok);
+      const cloud=raw(h.b.saves);
+      for(let i=0;i<3;i++){
+        const {d,c,a}=await h.open();if(!c.hand)c.setHand('male');
+        swim(c,400,'sprint');h.newer=null;
+        assert(!(await hurry(()=>a.autoBackup(c.archive()))).ok&&h.newer);
+        assert.equal(raw(h.b.saves),cloud,'launch '+i);d.close();
+      }
+      // The player can still make a manual file, which leaves both alone.
+      const {d,c,a}=await h.open(),page=await hurry(()=>a.read());
+      assert(page.canUpload&&(await hurry(()=>a.upload(page.entry,c.archive()))).ok);
+      assert.equal(raw(h.b.saves.slice(0,2)),cloud);assert.equal(slots(h).manual[1],1200);d.close();
+    }
+    // With a free automatic slot the backup goes there.
+    const h=host('unknown');
+    assert((await createArchive(h.b.tap,{}).autoBackup({data:tiny})).ok);
+    const first=h.b.saves[0].fileId;
+    for(let i=0;i<3;i++){
+      const {d,c,a}=await h.open();if(!c.hand)c.setHand('male');
+      swim(c,400,'sprint');assert((await hurry(()=>a.autoBackup(c.archive()))).ok);d.close();
+      assert.equal(h.b.saves[0].fileId,first);assert.equal(slots(h).auto_2[1],400*(i+1));
+    }
+  });
+  await test('cloud backups of both branches',async()=>{
+    const h=host('unknown',{file:raw(old)});
+    let d,c,a;
+    for(let i=0;i<2;i++){
+      ({d,c,a}=await h.open());if(!c.hand)c.setHand('male');
+      await PLAYS.video(c);assert((await hurry(()=>a.autoBackup(c.archive()))).ok);d.close();
+    }
+    assert.deepEqual(Object.values(slots(h)).map(x=>x[1]),[40,80]);
+    h.mode='';
+    for(let i=0;i<3;i++){
+      ({d,c,a}=await h.open());swim(c,100,'sprint');await settle(d);h.newer=null;
+      assert((await hurry(()=>a.autoBackup(c.archive()))).ok,'backups go on');
+      await hurry(()=>a.checkRemote(()=>c.archive()));assert(!h.newer);
+      assert.deepEqual(Object.values(slots(h)).map(x=>x[1]),[9100+100*i,80],'the newest copy of the other branch stays');
+      const page=await hurry(()=>a.read());assert(page.canUpload&&!page.conflict);d.close();
+    }
+    ({d,c,a}=await h.open());await pick(h,a,80);d.close();
+    ({d,c,a}=await h.open());swim(c,10,'sprint');await settle(d);
+    assert((await hurry(()=>a.autoBackup(c.archive()))).ok);
+    assert.deepEqual(Object.values(slots(h)).map(x=>x[1]),[9300,90]);d.close();
+    // A reinstall finds both in the cloud. Picking one keeps the other within reach and backups running.
+    for(const [mine,other] of [[9300,90],[90,9300]]){
+      const next=host('');next.b.saves.push(...structuredClone(h.b.saves));
+      for(const x of h.b.payloads)next.b.payloads.set(...x);
+      next.b.seq(100);
+      ({d,c,a}=await next.open());
+      assert(!(await hurry(()=>a.autoRestore())).ok);
+      await pick(next,a,mine,'entries');d.close();
+      ({d,c,a}=await next.open());assert.equal(c.read('all.meters'),mine);healthy(d);
+      swim(c,20,'sprint');await settle(d);
+      assert((await hurry(()=>a.autoBackup(c.archive()))).ok);
+      assert.deepEqual(Object.values(slots(next)).map(x=>x[1]).sort(),[mine+20,other].sort());
+      await pick(next,a,other);d.close();
+    }
   });
   await test('damaged and newer sources stay protected',async()=>{
     for(const bad of ['{','{}',raw({...old,v:5})])for(const id of ['fs','ls','tap']){
@@ -220,5 +389,5 @@ module.exports=async function gate({bridge,seed,swim}){
     assert.equal(silent.issues[0][0],'fs_timeout');
   });
   assert.equal(failures.length,0,failures.join('\n'));
-  console.log('Verified new games behind an unreadable device file, hidden old saves, cloud branches and protected sources');
+  console.log('Verified new games behind an unreadable device file, two selectable branches, cloud slots and protected sources');
 };

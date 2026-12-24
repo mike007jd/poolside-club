@@ -2,7 +2,7 @@
 const {storageKey,VERSION}=require('../meta/profile.js');
 const {request}=require('./native.js');
 const {hash}=require('../meta/calendar.js');
-const {validSave,hasHand,hasProgress,saveScore,compareScore,covers,canReplace,infoOf}=require('./save-safety.js');
+const {validSave,hasHand,hasProgress,saveScore,compareScore,covers,canReplace,sameGame,continues,infoOf}=require('./save-safety.js');
 const saveFileName=playtest=>(playtest?'poolside_playtest_v':'poolside_club_v')+VERSION+'.json';
 // Only a file known to be absent may be written. Never add a code whose
 // meaning is unconfirmed: the unread file could still hold the player's save.
@@ -11,6 +11,8 @@ function missing(e){
   if(code!=null)return code===1300002||code===1301112||code==='ENOENT';
   return /\benoent\b|\bno such file\b|\bfile (?:not found|does not exist)\b/i.test(String(e?.errMsg??e?.message??e??''));
 }
+// A file that loads within this time must also pass the checks around a write.
+const READ_MS=4500;
 const parse=value=>typeof value==='string'?JSON.parse(value):value;
 
 function deviceStore(win,playtest,onError,diagnose=()=>{}){
@@ -18,10 +20,10 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   const sources=[],locked=new Set(),unavailable=new Set(),issues=new Set(),copies=new Map();
   let fs,asyncFS=false,hydrated=false,mirror=null;
   const file={id:'fs'};
-  // Marks a game started while the device file was unreadable, on every
-  // launch until that file has been read and no other branch is left here.
-  const apartKey=key+'.apart';
-  let apart=false,fresh=false,marked=false;
+  // Kept for good once a game has started beside an unread file. `open` until
+  // that file is read again, `sides` holds every branch not being played.
+  const forkKey=key+'.apart';
+  let fork=null,apart=false,forked=false;
   let blocked=false,restoreError='',uncertain=false,initial=null;
   function unavailableNow(s,stage,error){
     unavailable.add(s.id);s.error=error||Error(stage);note(s.id+'_'+stage,error);
@@ -84,15 +86,15 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     }
     return rows;
   }
+  const stores=()=>sources.filter(s=>s.id!=='fs'&&!locked.has(s.id)&&!unavailable.has(s.id));
+  const rowOf=data=>({data,at:Date.now(),checksum:hash(JSON.stringify(data))});
   // Write and read back a separate recovery key BEFORE replacing a divergent
   // mirror or restoring a selection. Never let a quota failure erase the original.
   function retain(data){
     if(!data)return true;
-    const checksum=hash(JSON.stringify(data));
-    const row={data,at:Date.now(),checksum};
+    const row=rowOf(data),{checksum}=row;
     let kept=false;
-    for(const s of sources){
-      if(s.id==='fs'||locked.has(s.id)||unavailable.has(s.id))continue;
+    for(const s of stores()){
       try{
         const rows=history(s);
         if(rows.some(r=>r?.checksum===checksum&&JSON.stringify(r.data)===JSON.stringify(data))){kept=true;continue;}
@@ -103,6 +105,34 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     }
     return kept;
   }
+  function readFork(){
+    let found=null;
+    for(const s of sources){
+      if(s.id==='fs')continue;
+      try{
+        const saved=parse(s.get(forkKey)||'null');
+        if(!Array.isArray(saved?.sides))continue;
+        found??={open:false,sides:[]};
+        found.open||=saved.open;
+        for(const row of saved.sides){
+          remember(row);
+          if(!found.sides.some(r=>r.checksum===row.checksum))found.sides.push(row);
+        }
+      }catch(_){note(s.id+'_fork_read');}
+    }
+    return found;
+  }
+  function putFork(next){
+    const raw=JSON.stringify(next);
+    let kept=false;
+    for(const s of stores())try{s.put(forkKey,raw);if(s.get(forkKey)===raw)kept=true;}catch(_){note(s.id+'_fork_write');}
+    if(kept){fork=next;for(const row of next.sides)remember(row);}
+    return kept;
+  }
+  // Drop the copies that the played save, or another row, already continues.
+  const sidesOf=(played,rows)=>rows.filter((r,i)=>hasProgress(r.data)&&!continues(played,r.data)&&
+    !rows.some((x,j)=>j!==i&&continues(x.data,r.data)&&(j<i||!continues(r.data,x.data))));
+  const holds=data=>!!fork?.sides.some(r=>continues(r.data,data));
   function localCopies(){
     return [...copies.values()].filter(r=>hasProgress(r.data)).map(r=>({
       ...infoOf(r.data),at:r.data.savedAt||r.at,seconds:r.data.stats.all.seconds||0,
@@ -118,7 +148,8 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(!asyncFS||hydrated)return false;
     const early=win.poolMirrorRead;
     delete win.poolMirrorRead;
-    const limit=sources.some(s=>hasProgress(read(s)))?1200:4500;
+    // Progress beside an unread file says nothing about that file. Wait in full.
+    const limit=!readFork()&&sources.some(s=>hasProgress(read(s)))?1200:READ_MS;
     let timer;
     let result=await Promise.race([
       early?Promise.resolve(early.promise).catch(()=>null):request(fs,'readFile',{filePath:path,encoding:'utf8'},limit),
@@ -193,7 +224,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     timer??=setTimeout(flushMirror,400);
   }
   async function readFile(){
-    const r=await request(fs,'readFile',{filePath:path,encoding:'utf8'},3000);
+    const r=await request(fs,'readFile',{filePath:path,encoding:'utf8'},READ_MS);
     if(!r.ok&&missing(r.data))return null;
     if(!r.ok||typeof r.data?.data!=='string'){
       unavailableNow(file,'read',r.data);return undefined;
@@ -243,25 +274,41 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     try{s.put(key,raw);return verify(s,raw,encoded(read(s)));}
     catch(err){unavailableNow(s,'write',err);return false;}
   }
-  const mark=(list,v)=>{for(const s of list)try{s.put(apartKey,v);}catch(_){}};
   // Nothing else on the device holds progress. Play on the key-value copies and
   // leave the file out of this session: no writes, and no late read to reconcile.
   // The next launch that can read it compares both saves.
   function standApart(){
     const kv=sources.filter(s=>s.id!=='fs');
-    marked=kv.some(s=>{try{return !!s.get(apartKey);}catch(_){return false;}});
-    if(!unavailable.has('fs')||!kv.length||locked.size||unavailable.size>1||hasProgress(current)&&!marked)return;
-    apart=true;fresh=!hasProgress(current);
-    mark(kv,'1');
+    if(!unavailable.has('fs')||!kv.length||locked.size||unavailable.size>1||hasProgress(current)&&!fork)return;
+    apart=true;
     sources.splice(0,sources.length,...kv);
     asyncFS=false;unavailable.delete('fs');
+    fork={open:true,sides:fork?.sides||[]};
+    putFork(fork);
   }
-  // A branch started apart from the unread file may give way to a larger save
-  // the player picks, even though its own purchases are missing there.
-  const canRestore=(data,base=current)=>!base||canReplace(data,base)||
-    apart&&compareScore(saveScore(data),saveScore(base))>0;
+  // Saves that parted while the file was unread are branches of a known fork,
+  // not a conflict. Once both are kept the played one may go everywhere.
+  function settleFork(choices,played){
+    if(!fork)return;
+    const met=fork.open&&!apart?choices.map(rowOf):[],sides=sidesOf(current,[...fork.sides,...met]);
+    const found=sides.some(r=>!fork.sides.includes(r));
+    if(found&&!retain(current))return;
+    const next={open:apart||locked.has('fs')||unavailable.has('fs'),sides};
+    if(next.open===fork.open&&!found&&sides.length===fork.sides.length)return;
+    if(putFork(next))forked=sides.length>0&&(found||!played.some(d=>sameGame(d,current)));
+  }
+  // The other branch can always come back, since this one is kept beside it.
+  // Within one game an older copy still cannot replace a newer one.
+  function canRestore(data,base=current){
+    if(!base||canReplace(data,base))return true;
+    if(!fork)return false;
+    const known=fork.sides.filter(r=>sameGame(r.data,data));
+    return known.length?known.some(r=>continues(data,r.data)):!sameGame(data,base);
+  }
+  const yields=old=>retain(old)&&(canReplace(current,old)||holds(old));
   function load(){
-    const choices=[];
+    const choices=[],played=[];
+    fork=readFork();
     for(const s of sources){
       if(s.id!=='fs')try{history(s);}catch(_){note(s.id+'_history_read');}
       // Some bridges transiently report a missing key. Confirm before healing.
@@ -269,6 +316,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       if(d==null&&!locked.has(s.id))d=read(s);
       s.previous=encoded(d);
       if(d)choices.push(d);
+      if(d&&s.id!=='fs')played.push(d);
     }
     if(mirror)choices.push(mirror);
     if(win.poolRecoveredSave){
@@ -277,7 +325,10 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       delete win.poolRecoveredSave;
     }
     choices.sort((a,b)=>compareScore(saveScore(b),saveScore(a)));
-    current=choices.find(d=>choices.every(other=>canReplace(d,other)))||choices[0]||null;loaded=true;hadSave=hasHand(current);
+    // A pick always reaches every key-value store, but not an unread file. The
+    // score of a branch left there must not undo that pick.
+    const live=choices.filter(d=>hasProgress(d)&&(played.includes(d)||!holds(d))),from=live.length?live:choices;
+    current=from.find(d=>from.every(other=>canReplace(d,other)))||from[0]||null;loaded=true;hadSave=hasHand(current);
     initial=encoded(current);
     standApart();
     blocked=!hasProgress(current)&&(locked.size>0||unavailable.size>0);
@@ -285,14 +336,14 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     const raw=initial;
     if(!stillCurrent()){blocked=true;return current;}
     syncOK=sources.some(s=>s.previous===raw);
+    settleFork(choices,played);
     for(const s of sources){
       if(stale||locked.has(s.id)||s.previous===raw)continue;
       const old=parse(s.previous);
-      if(old&&hasProgress(old)&&(!retain(old)||!canReplace(current,old))){lock(s.id,'diverged');continue;}
+      if(old&&hasProgress(old)&&!yields(old)){lock(s.id,'diverged');continue;}
       if(!unavailable.has(s.id)&&write(s,raw))syncOK=true;
     }
-    if(mirror&&JSON.stringify(mirror)!==raw&&hasProgress(mirror)&&(!retain(mirror)||!canReplace(current,mirror)))lock('fs','diverged');
-    if(marked&&!apart&&!unavailable.size&&!locked.size)mark(sources.filter(s=>s.id!=='fs'),'');
+    if(mirror&&JSON.stringify(mirror)!==raw&&hasProgress(mirror)&&!yields(mirror))lock('fs','diverged');
     if(!mirror||JSON.stringify(mirror)!==raw)schedule(raw);
     return current;
   }
@@ -339,7 +390,8 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     return err?.name==='QuotaExceededError'?'本机存储额度不足，请清理后重试':
       '本机读写或回读核验失败，请重试';
   }
-  function restart(data){
+  // `others` are cloud branches the player saw and passed over.
+  function restart(data,others=[]){
     restoreError='';
     if(replaced||uncertain)return restoreFailure('请重新打开游戏核对进度');
     if(!loaded)load();
@@ -348,7 +400,11 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(blocked||locked.size||[...unavailable].some(id=>id!=='fs'||!asyncFS)||
       asyncFS&&(!hydrated||!fs.writeFile||file.previous===undefined))
       return restoreFailure('部分本机存档未能核实，请重新读取');
-    if(current&&!retain(current)){note('restore_copy');return restoreFailure('未能保留本机副本，已取消恢复');}
+    const sides=[...fork?.sides||[],...[...others,...current?[current]:[]].map(rowOf)];
+    if(current&&!retain(current)||
+      (fork||others.length)&&!putFork({open:!!fork?.open,sides:sidesOf(null,sides)})){
+      note('restore_copy');return restoreFailure('未能保留本机副本，已取消恢复');
+    }
     const raw=JSON.stringify({...data,savedAt:Date.now()}),changed=[];
     replaced=true;
     const rollback=()=>{
@@ -397,9 +453,9 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       return rollback();
     });
   }
-  return {hydrate,load,save,retryPeers,restart,canRestore,flushMirror,localCopies,localData,checkBackup:stillCurrent,checkBackupFile,
+  return {hydrate,load,save,retryPeers,restart,canRestore,holds,flushMirror,localCopies,localData,checkBackup:stillCurrent,checkBackupFile,
     get unsafe(){return blocked||replaced||uncertain||locked.size>0||unavailable.size>0||!!lastError||asyncFS&&!hydrated;},
-    get blocked(){return blocked;},get fresh(){return fresh;},get restoreError(){return restoreError;},
+    get blocked(){return blocked;},get fork(){return fork;},get forked(){return forked;},get restoreError(){return restoreError;},
     get backupBlocked(){return !loaded||blocked||stale||replaced||uncertain||locked.size>0||asyncFS&&!hydrated;},
     get current(){return current;},get hadSave(){return hadSave;},
     get ok(){return !lastError;},get lastError(){return lastError;},get storageLost(){return !!lastError;},

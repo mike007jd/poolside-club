@@ -81,4 +81,7 @@ function canReplace(next,prev){
     next.discount!==prev.discount&&!spent('discount'))return false;
   return (prev.boostTo||0)<=Math.max(next.boostTo||0,next.stats.all.meters||0);
 }
-module.exports={canReplace,validSave,hasHand,hasProgress,infoOf,saveScore,compareScore,covers};
+// openedAt is stamped once when a game begins and stays with every copy of it.
+const sameGame=(a,b)=>(a?.openedAt||0)===(b?.openedAt||0);
+const continues=(next,prev)=>sameGame(next,prev)&&canReplace(next,prev);
+module.exports={canReplace,sameGame,continues,validSave,hasHand,hasProgress,infoOf,saveScore,compareScore,covers};

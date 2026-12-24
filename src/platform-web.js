@@ -649,6 +649,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   if(device.backupBlocked)ui.toast('本机存档存在异常或分支，已暂停备份，请核对存档');
   else if(device.storageLost)ui.toast('本机存档尚未确认，正在重试保存');
   else if(device.unsafe)ui.toast('部分本机副本暂不可用，已保留原档');
+  else if(device.forked)ui.toast('找到两份本机进度，都已保留，可在「选择云存档」切换');
   if(!club.active&&hasProgress(loadedSave))backup();
   deferredAction=pendingAct==='archive'?null:validEarlyAction;
   flushDeferredAction();
