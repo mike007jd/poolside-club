@@ -199,9 +199,9 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   const encoded=d=>d===undefined?undefined:d===null?null:JSON.stringify(d);
   const knownOld=(s,raw)=>raw!=null&&raw!==s.previous&&(raw===s.prior||raw===initial);
   // First sight of a source that launch could not read: absent, the same, or a
-  // copy load() would have replaced, as when its last write never landed.
-  const catchesUp=(s,raw)=>s.previous===undefined&&
-    (raw===null||raw===initial||raw===encoded(current)||yields(parse(raw)));
+  // file whose last write never landed, still on an earlier copy of this game.
+  const catchesUp=(s,raw)=>s.previous===undefined&&(raw===null||raw===initial||raw===encoded(current)||
+    s.id==='fs'&&sameGame(current,parse(raw))&&yields(parse(raw)));
   function checkHead(s,raw){
     if(raw===undefined)return true; // unreadable, skip only this source
     if(raw===s.previous||raw===s.attempt){

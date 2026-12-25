@@ -462,6 +462,21 @@ module.exports=async function gate({bridge,seed,swim}){
     if(!blocked)assert(!(await hurry(()=>a.autoBackup(c.archive()))).ok);
     assert.equal(h.file,kept);d.close();
   });
+  // With every key-value read failing at launch the fork record is unknown too.
+  await test('forked device whose key-value stores answer late',async()=>{
+    const small=seed(60).data,big=seed(500).data;small.openedAt=1;big.openedAt=2;small.apart=true;
+    const h=host('',{file:raw(big)}),{tap}=h.b,ls=h.win.localStorage,get=[tap.getStorageSync,ls.getItem];
+    for(const id of ['ls','tap'])h.kv[id].set(key,raw(small));
+    let down=true;
+    const late=f=>k=>{if(down)throw Error('io');return f(k);};
+    tap.getStorageSync=late(get[0]);ls.getItem=late(get[1]);
+    let {d,c}=await h.open();assert.equal(c.read('all.meters'),500);
+    down=false;swim(c,30,'sprint');await settle(d);d.close();
+    for(const id of ['ls','tap'])assert.equal(h.kv[id].get(key),raw(small),id+' lost the other game');
+    ({d,c}=await h.open());await settle(d);
+    assert(d.localCopies().some(e=>e.metres===60&&d.canRestore(d.localData(e))));
+    assert(h.kv.tap.get(key+'.apart').includes(raw(small)),'the other game is not on record');d.close();
+  });
   await test('a second window after the first missed the file',async()=>{
     const h=host('',{file:raw(old)});
     for(const id of ['ls','tap'])h.kv[id].set(key,raw(old));
