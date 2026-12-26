@@ -17,7 +17,7 @@ export function renderBar({order:o,miss,next}){
       <i class="bar-view"></i>
       <div class="bar-cup">
         <i class="bar-shadow"></i>
-        <i class="bar-glass"></i><i class="bar-full"></i><i class="bar-drink"></i>
+        <svg class="bar-glass" viewBox="0 0 1 1" aria-hidden="true"></svg><i class="bar-full"></i><i class="bar-drink"></i>
         ${receipt?'':`<i class="bar-stream"></i><i class="bar-foam"></i>
           <span class="bar-range"></span><b class="bar-aim n">${Math.round(o.target*100)}%</b>`}
       </div>

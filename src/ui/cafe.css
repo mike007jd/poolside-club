@@ -4,11 +4,13 @@
 .bar-counter{--drink:#5ddfed;--surface:88.45%;overflow:hidden;border-radius:.6rem;background:#1d4350}
 .bar-view{position:absolute;inset:-1rem;background:#5398ac url(img/bar/shore.webp) center/cover;filter:blur(.46rem) brightness(.74)}
 .bar-counter::after{content:"";position:absolute;left:0;right:0;bottom:0;height:10.2%;background:linear-gradient(178deg,#d9a268,#96623d 47%,#51311f 100%);box-shadow:inset 0 .14rem #e1ae74}
-.bar-cup{position:absolute;z-index:1;left:50%;transform:translateX(-50%);height:100%;aspect-ratio:1;top:0;pointer-events:none}
+.bar-cup{position:absolute;z-index:1;left:50%;transform:translateX(-50%);height:100%;width:max-content;top:0;pointer-events:none}
 .bar-cup>i{position:absolute;display:block}
 .bar-shadow{bottom:1.4%;left:20%;width:60%;height:10.7%;background:radial-gradient(ellipse,rgba(20,10,5,.8),rgba(20,10,5,.23) 45%,transparent 71%)}
-.bar-glass,.bar-full,.bar-drink{inset:0;background:transparent 50%/100% no-repeat}
-.bar-glass{background-image:url(img/bar/empty.webp)}
+/* 杯子的正方形随高度缩放，出杯后仍由 SVG 的 viewBox 撑开宽度。 */
+.bar-glass,.bar-full,.bar-drink{top:0;left:0;height:100%;background:transparent 50%/100% no-repeat}
+.bar-full,.bar-drink{width:100%}
+.bar-glass{position:relative;display:block;width:auto;background-image:url(img/bar/empty.webp)}
 .bar-full{clip-path:inset(var(--surface) 0 0);visibility:hidden}
 .bar-drink{opacity:0}
 .recipe-tide .bar-full{background-image:url(img/bar/tide_pour.webp)}
@@ -23,7 +25,7 @@
 .recipe-latte{--drink:#ad6534}
 .recipe-tea{--drink:#93a94a}
 .bar-counter.filled .bar-full{visibility:visible}
-.bar-counter.served .bar-glass,.bar-counter.served .bar-full{display:none}
+.bar-counter.served .bar-glass,.bar-counter.served .bar-full{visibility:hidden}
 .bar-counter.served .bar-drink{opacity:1;animation:serve-drink .42s ease-out}
 .bar-foam{opacity:0;top:var(--surface);left:50%;width:var(--rim);height:6%;border-radius:50%;
   background:radial-gradient(ellipse,#fff9 0,#fff1 29%,transparent 53%,#fff7 78%),var(--drink);
