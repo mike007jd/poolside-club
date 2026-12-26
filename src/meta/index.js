@@ -327,7 +327,7 @@ function createClub(host={},preview=false){
         if(offer('swim_sponsor'))settlement.sponsor=0;
       }
     }
-    settlement.interstitial=!s.drill&&!s.event&&!videoWait()&&!offer('leave_break');
+    settlement.interstitial=!s.drill&&!s.event&&!offer('leave_break');
     save();return {...settlement};
   }
 
@@ -824,22 +824,12 @@ function createClub(host={},preview=false){
     }
     return null;
   }
-  // On TapTap the first minute delays forced interstitials; voluntary rewarded videos stay open.
-  function videoWait(){
-    const delay=host.firstVideoDelay;
-    if(!d.openedAt||!delay)return 0;
-    const t=now();
-    // Rebase a future start once so the countdown keeps moving after a clock correction.
-    if(d.openedAt>t){d.openedAt=t;profile.touch();}
-    return Math.max(0,Math.ceil((d.openedAt+delay-t)/1000));
-  }
   // Plays an ad through host.showAd. Only an explicit `true` completion pays.
   async function watch(id,arg={}){
     arg={...arg};
     const why=offer(id,arg);
     if(why)return {ok:false,reason:why,reward:null};
     const type=D.PLACEMENT[id].type;
-    if(type==='interstitial'&&videoWait())return {ok:false,reason:'opening',reward:null};
     pending=true;
     let rolled=false;
     try{
@@ -996,7 +986,7 @@ function createClub(host={},preview=false){
     // Views.
     wallet:()=>(roll(),{coins:d.coins,tickets:d.tickets,ticketCap:TICKET_CAP,vip:ads.vip,vipAds:Math.min(D.VIP_ADS,ads.rewarded),
       vipNeed:D.VIP_ADS,level:level.level()}),
-    venues,session,badges,videoWait,milestones,claimMilestone,waterReward,
+    venues,session,badges,milestones,claimMilestone,waterReward,
     // `reward` is the next tier's; `due` is what a claim pays now, every reached tier added up.
     achievements:()=>achievements.list().map(({pending,...a})=>({...a,reward:payable(a.reward),due:pending.map(payable).reduce((n,r)=>
       ({coins:n.coins+(r.coins||0),xp:n.xp+(r.xp||0),items:r.item?n.items.concat(r.item):n.items}),{coins:0,xp:0,items:[]})})),

@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {fresh}=require('../tools/economy.cjs');
+const {firstMinute,deviceNote}=require('../src/platform/first-minute.js');
 const {createClub}=require('../src/meta/index.js');
 const {dock,kick}=require('../src/turn.js');
 
@@ -76,22 +77,37 @@ function fingers(){
   assert.deepEqual(s.arms.map(a=>a.power),[.69,1.25]);
 }
 
+function minute(){
+  let t=0,round=false,note=null;
+  const start=(played,over={})=>firstMinute({read:()=>note,write:ms=>{note=ms;},roundDone:()=>round,played,now:()=>t,...over});
+  const play=(m,ms)=>{for(m.beat();ms>0;ms-=100){t+=100;m.beat();}};
+  let m=start(false);assert.equal(note,0);
+  play(m,59900);round=true;assert(!m.open());
+  play(m,100);assert(m.open());round=false;assert(!m.open());round=true;
+  // Time away is not play, a frozen WebView cannot jump ahead, and a restart resumes the count.
+  note=null;m=start(false);play(m,30000);m.rest();t+=3600000;m.beat();assert.equal(m.ms,30000);
+  t+=3600000;m.beat();assert.equal(m.ms,34000);m.rest();
+  m=start(true);assert.equal(m.ms,34000);assert(!m.open());
+  // A save from before this rule passes. A cloud save restored on a new device does not.
+  note=null;assert(start(true).open());
+  note=null;start(false);assert(!start(true).open());
+  const broken=()=>{throw Error('denied');};
+  m=start(false,{read:broken,write:broken});play(m,59900);assert(!m.open());play(m,100);assert(m.open());
+  const kept={},win={get localStorage(){throw Error('denied');},tap:{getStorageSync:k=>kept[k]??'',setStorageSync:(k,v)=>{kept[k]=v;}}};
+  const n=deviceNote(win,'k');assert.equal(n.read(),null);n.write(0);assert.equal(n.read(),'0');
+}
 async function offers(visit){
   let saved,now=1700000000000,done;
-  const calls=[];
-  const host={now:()=>now,load:()=>saved,save:x=>{saved=x;},firstVideoDelay:60000,
+  const calls=[],gate={held:true};
+  const host={now:()=>now,load:()=>saved,save:x=>{saved=x;},adReady:()=>!gate.held,
     showAd:id=>{calls.push(id);return new Promise(r=>{done=r;});}};
-  const rollback=createClub(host);
-  now-=3600000;assert.equal(rollback.videoWait(),60);
-  now+=1000;assert.equal(rollback.videoWait(),59);
-  now+=3599000;assert.equal(rollback.videoWait(),0);
-  saved=null;const c=createClub(host);
-
-  assert.equal(c.videoWait(),60);
-  // Voluntary opt-in rewarded ads work immediately during videoWait; only forced interstitials wait.
+  const c=createClub(host);
+  // Nothing on TapTap offers a video in the first minute, and a direct call is refused too.
   assert(c.signIn());assert.equal(c.coins,30);
-  now+=59000;
-  const again=createClub(host);assert.equal(again.videoWait(),1);
+  assert.equal(c.offer('signin_double'),'unavailable');
+  assert.equal((await c.watch('signin_double')).reason,'unavailable');assert.equal(calls.length,0);
+  now+=60000;gate.held=false;
+  const again=createClub(host);
   assert(!again.offer('signin_double'));
   let request=again.watch('signin_double');done(true);assert((await request).ok);
   assert.equal(calls.length,1);
@@ -99,18 +115,17 @@ async function offers(visit){
   assert.equal((await again.watch('signin_double')).reason,'cap');
   {
     const {VERSION}=require('../src/meta/profile.js');
-    let s2={v:VERSION,openedAt:now,stats:{all:{visits:5}}},n2=now;
-    const h2={now:()=>n2,load:()=>s2,save:x=>{s2=x;},firstVideoDelay:60000,showAd:()=>true};
+    let s2={v:VERSION,openedAt:now,stats:{all:{visits:5}}},n2=now,open=false;
+    const h2={now:()=>n2,load:()=>s2,save:x=>{s2=x;},adReady:()=>open,showAd:()=>true};
     const c2=createClub(h2);
     assert(c2.admit('sunset'));c2.track('time',{dt:200,moving:true});
     assert.equal(c2.leave().interstitial,false);
-    assert.equal((await c2.watch('leave_break')).reason,'opening');
-    n2+=60000;assert.equal(c2.videoWait(),0);
+    assert.equal((await c2.watch('leave_break')).reason,'unavailable');
+    n2+=60000;open=true;
     assert(c2.admit('sunset'));c2.track('time',{dt:200,moving:true});
     assert.equal(c2.leave().interstitial,true);
     assert((await c2.watch('leave_break')).ok);
   }
-  now+=1000;assert.equal(again.videoWait(),0);
   again.setHand('female');
   const t=visit(again,{host});
   assert.equal(t.layer('base').d.tickets,3);
@@ -142,7 +157,7 @@ async function offers(visit){
   assert(resumed.admit('sunset','sprint'));resumed.track('distance',{meters:9});assert.equal(resumed.offer('swim_find'),'none');
 }
 module.exports=async visit=>{
-  fingers();
+  fingers();minute();
   for(const hz of [60,90,120]){
     for(const lag of [0,1/hz,.1])for(const lead of [2,3])combo(hz,lead,lag);
     assert(combo(hz,4)>combo(hz,0));

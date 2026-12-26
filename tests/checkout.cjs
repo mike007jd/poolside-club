@@ -8,16 +8,16 @@ const {checkout}=require('../src/app/model.js');
 const flush=()=>new Promise(setImmediate);
 
 module.exports=async function testCheckout(visit){
-  function fixture(coins,{data={},ads=true,wait=0}={}){
+  function fixture(coins,{data={},ads=true,held=false}={}){
     let time=Date.UTC(2026,11,14,14),resolve,save={v:VERSION,hand:'female',tickets:3,day:dayOf(time),coins,...data};
-    const calls=[],host={now:()=>time,load:()=>save,save:x=>save=x,random:()=>0,firstVideoDelay:wait};
+    const calls=[],gate={held},host={now:()=>time,load:()=>save,save:x=>save=x,random:()=>0,adReady:()=>!gate.held};
     if(ads)host.showAd=id=>{calls.push(id);return new Promise(done=>resolve=done);};
     const c=createClub(host),t=visit(c,{host:{now:host.now}});
     const panel=()=>t.layer('panel').d,pop=()=>t.layer('pop')?.d;
     const item=id=>c.shop().items.find(x=>x.id===id);
     const shop=id=>{t.press('open','shop');t.press('slot',item(id).slot);t.press('preview',id);};
     const confirm=()=>t.press('cover',pop()?.token);
-    return {c,t,panel,pop,item,shop,calls,confirm,tap:t.press,finish:async ok=>{resolve(ok);await flush();},
+    return {c,t,gate,panel,pop,item,shop,calls,confirm,tap:t.press,finish:async ok=>{resolve(ok);await flush();},
       wait:ms=>time+=ms,reload:()=>createClub(host)};
   }
   {
@@ -100,8 +100,11 @@ module.exports=async function testCheckout(visit){
     assert(!off.pop()&&!off.calls.length&&!off.panel().items.some(i=>i.cover));
   }
   {
-    // Voluntary opt-in rewarded video is NOT blocked by firstVideoDelay (which gates forced interstitials only).
-    const a=fixture(75,{wait:60000});a.shop('jade_ring');a.tap('buy','jade_ring');a.confirm();
+    // The first minute on TapTap holds back every video entry, voluntary ones included.
+    const a=fixture(75,{held:true});a.shop('jade_ring');a.tap('buy','jade_ring');
+    assert(!a.pop()&&!a.calls.length&&!a.panel().items.some(i=>i.cover));
+    assert.equal((await a.c.watch('shop_gap')).reason,'unavailable');assert(!a.calls.length);
+    a.gate.held=false;a.shop('jade_ring');a.tap('buy','jade_ring');a.confirm();
     assert.equal(a.calls.length,1);
     await a.finish(false);a.confirm();assert.equal(a.calls.length,2);
   }

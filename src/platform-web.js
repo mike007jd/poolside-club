@@ -13,6 +13,7 @@ const {createClub}=require('./meta/index.js');
 const {deviceStore,createArchive,hasProgress}=require('./platform/archive.js');
 const {createAssets}=require('./platform/assets.js');
 const {createAds}=require('./platform/ads.js');
+const {firstMinute,deviceNote}=require('./platform/first-minute.js');
 const {createAnalytics}=require('./platform/analytics.js');
 const {createCompetitionHost}=require('./platform/competition.js');
 const {listenApp}=require('./platform/native.js');
@@ -96,7 +97,20 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     window.launchError('本机存档未能核实，已保护原档。轻点重新读取');
     return;
   }
-  const club=createClub({openedAt:early?.openedAt,load:()=>loadedSave,save:device.save,confirmSave:device.flushMirror,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
+  // TapTap 首次启动的前 60 秒和第一趟不出任何广告入口，见 platform/first-minute.js。
+  const intro=firstMinute({...deviceNote(window,'poolside.club.intro'),played:loadedSave?.stats?.all?.visits>0,
+    roundDone:()=>club.read('all.meters')>=25||!club.active&&club.read('all.visits')>0});
+  let adsOpen=false;
+  const adsHeld=()=>!playtest&&!!window.tap&&!adsOpen;
+  const adReady=type=>!adsHeld()&&ads.ready(type);
+  const club=createClub({openedAt:early?.openedAt,load:()=>loadedSave,save:device.save,confirmSave:device.flushMirror,serializes:true,showAd:(...a)=>!adsHeld()&&ads.show(...a),adReady,adFailure:ads.failure},preview);
+  adsOpen=intro.open();
+  // 只在大厅或水里开放，不在玩家正看着的弹窗、面板和结算页里临时冒出视频按钮。
+  function openAds(){
+    if(adsOpen||!intro.open())return;
+    const {panel,pop,loading}=app.view;
+    if(!panel&&!pop&&!loading)adsOpen=true;
+  }
   const seedDay=loadedSave?.house?.firstDay||(Number.isFinite(loadedSave?.openedAt)&&loadedSave.openedAt>0?Math.floor((loadedSave.openedAt+28800000)/86400000):null);
   analytics??=createAnalytics({
     tap:window.tap,enabled:false,version,playtest,storage:preview?null:undefined,win:window,seedFirstDay:seedDay,deferInit:true
@@ -274,7 +288,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     ui.setSafeArea?.(safe);
     ui.setCapsule(readCapsule(window,safe));
   }
-  let entered=false,warming=false,checkDayAt=0,video=ads.ready(),worldStartAt=performance.now(),bootSettled=false,galleryOpened=false;
+  let entered=false,warming=false,checkDayAt=0,video=adReady(),worldStartAt=performance.now(),bootSettled=false,galleryOpened=false;
   function milestone(stage){
     performance.mark('pool:'+stage);
     analytics.event('load',{stage,ms:Math.round(performance.now())});
@@ -380,11 +394,13 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(off||paused)return;
     const delta=last>0?(ms-last)*.001:0;
     let d=Math.min(.12,delta);last=ms;
+    if(club.hand)intro.beat();
     if(ms>=checkDayAt){
       checkDayAt=ms+1000;
       if(report)checkDay();
       // Some WebViews inject the video bridge after the first menu has mounted.
-      if(video!==ads.ready()){video=ads.ready();app.refresh();}
+      openAds();
+      if(video!==adReady()){video=adReady();app.refresh();}
     }
     analytics.tick(delta,game.s.stage==='swim'&&game.s.mode!=='idle');
     sound.step(d);
@@ -442,7 +458,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(off)return;
     const stop=lost||hidden()||ads.busy||game.s.portrait;
     if(stop===paused)return;
-    if(stop){paused=true;window.cancelAnimationFrame(raf);player.dismiss();sound.pause();app.interrupt();game.cancel();club.flush();analytics.flush();uiPointers.clear();keys.clear();}
+    if(stop){paused=true;intro.rest();window.cancelAnimationFrame(raf);player.dismiss();sound.pause();app.interrupt();game.cancel();club.flush();analytics.flush();uiPointers.clear();keys.clear();}
     else{
       paused=false;last=0;
       // A video may still be settling its claim against yesterday's ledger.
@@ -619,9 +635,9 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     const costTime=sceneReported?Math.round(performance.now()):reportInteractive(report);
     sceneReported=true;
     if(openingScreen==='new'){
-      analytics.event('game_cover',{cover_ms:costTime,returning:false,screen:'new',video:ads.ready()});
+      analytics.event('game_cover',{cover_ms:costTime,returning:false,screen:'new',video:adReady()});
     }else{
-      analytics.event('game_menu',{menu_ms:costTime,returning:true,screen:openingScreen,video:ads.ready()});
+      analytics.event('game_menu',{menu_ms:costTime,returning:true,screen:openingScreen,video:adReady()});
     }
     observeOffers?.();
   }

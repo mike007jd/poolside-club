@@ -20,7 +20,6 @@ async function simulate({minutes=15,days=4,kind='casual',seed=1,accept=.35,fill=
   const choice=rng(seed*137),cafe=rng(seed*317),supply=rng(seed*41),plan=PLAYERS[kind](rng(seed));
   const navigation=rng(seed*10213),orders=rng(seed*7919),merchandise=rng(seed*5479),menu=()=>navigation()<reach;
   const rows=[];
-  w.host.firstVideoDelay=60000;
   c.setHand('female');
   for(let day=0;day<days;day++){
     w.wait((origin+day*86400000-w.now)/1000);
@@ -41,7 +40,7 @@ async function simulate({minutes=15,days=4,kind='casual',seed=1,accept=.35,fill=
       return end;
     };
     async function offer(id,arg={}){
-      if(remaining()<seconds+2||c.videoWait()||c.offer(id,arg))return false;
+      if(remaining()<seconds+2||w.now-origin<60000||c.offer(id,arg))return false;
       log.offers++;(log.funnel[id]??={offers:0,requests:0,shown:0,completed:0}).offers++;
       if(choice()>=accept)return false;
       return (await c.watch(id,arg)).ok;
