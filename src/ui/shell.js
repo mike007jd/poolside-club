@@ -8,7 +8,6 @@
 // 图片都在 img/ 下，由 ui.css 用相对路径引用，脚本里不出现图片地址。
 import {el,esc,countFrame,motion,compact} from './dom.js';
 import {icon} from './icons.js';
-import {progressMotion} from './progress-motion.js';
 import {renderPortrait} from './screens/popups.js';
 
 export {motion,countFrame,runCounts} from './dom.js';
@@ -93,16 +92,18 @@ export function createUI(root,emit=()=>{},changed){
   root.innerHTML='<div class="pc-layer" data-layer="base"></div><div class="pc-layer" data-layer="panel"></div><div class="pc-layer" data-layer="pop"></div><div class="toasts"></div>';
   const layers={};
   root.querySelectorAll('[data-layer]').forEach(n=>layers[n.dataset.layer]=n);
-  const progress=progressMotion(layers);
+  // The swimmer selector needs no panel animations. The club attaches them on takeover.
+  let progress;
   const toasts=root.querySelector('.toasts');
   let turn=null,portraitOn=false;
   let pouring=null,armed=null,x=0,y=0,source=null,inClick=null,guard=null;
   const guarded=e=>!!guard&&performance.now()<guard.until&&Math.hypot((e.clientX||0)-guard.x,(e.clientY||0)-guard.y)<=48;
   function syncInert(){
     const pop=!!layers.pop.firstElementChild;
-    layers.pop.toggleAttribute('inert',portraitOn);
-    layers.panel.toggleAttribute('inert',portraitOn||pop);
-    layers.base.toggleAttribute('inert',portraitOn||pop||!!layers.panel.firstElementChild);
+    const inert=(node,on)=>on?node.setAttribute('inert',''):node.removeAttribute('inert');
+    inert(layers.pop,portraitOn);
+    inert(layers.panel,portraitOn||pop);
+    inert(layers.base,portraitOn||pop||!!layers.panel.firstElementChild);
   }
   root.addEventListener('pointerdown',e=>{
     if(e.isPrimary){
@@ -146,6 +147,7 @@ export function createUI(root,emit=()=>{},changed){
   });
   return {
     root,offersChanged:changed,
+    useProgressMotion(factory){progress=factory(layers);},
     /**
      * 宿主右上角菜单胶囊的位置（TapTap：tap.getMenuButtonBoundingClientRect() 的返回值，单位是 CSS 像素）。
      * 界面据此让出右上角；不调用时按 88×34、离安全区上、右各 16 估。没有胶囊的平台传 null。
@@ -209,7 +211,7 @@ export function createUI(root,emit=()=>{},changed){
         }
       }
       // Only the front layer accepts input or exposes buttons to assistive technology.
-      if(layer!=='base'){syncInert();progress(layer,node,old,again);}
+      if(layer!=='base'){syncInert();progress?.(layer,node,old,again);}
       changed?.();
     },
     /** 竖屏提示：on 为真时盖住整个界面（包括面板和弹窗），横回来再收起。 */

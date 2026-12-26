@@ -475,6 +475,10 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   return {hydrate,load,save,retryPeers,restart,canRestore,flushMirror,localCopies,localData,checkBackup:stillCurrent,checkBackupFile,
     get unsafe(){return blocked||replaced||uncertain||locked.size>0||unavailable.size>0||!!lastError||asyncFS&&!hydrated;},
     get blocked(){return blocked;},get forked(){return forked;},get restoreError(){return restoreError;},
+    get canPreviewOffline(){
+      return blocked&&!current&&!locked.size&&!unavailable.has('ls')&&unavailable.size>0&&
+        sources.some(s=>s.id==='ls'&&s.previous===null);
+    },
     get backupBlocked(){return !loaded||blocked||stale||replaced||uncertain||locked.size>0||asyncFS&&!hydrated;},
     get current(){return current;},get hadSave(){return hadSave;},
     get ok(){return !lastError;},get lastError(){return lastError;},get storageLost(){return !!lastError;},

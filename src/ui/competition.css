@@ -125,7 +125,7 @@
 .race-tip{position:absolute;top:8rem;left:50%;transform:translateX(-50%);font-size:1.45rem;padding:.68rem 1.3rem;background:var(--plate2);border-radius:.4rem;white-space:nowrap}
 .race-tip:empty{display:none}
 .finished .race-tip{top:65%;font-weight:850;font-size:2.5rem;letter-spacing:.4rem;animation:pc-fade .16s ease-out}
-.learn-sides{position:absolute;inset:54% 17% auto}
+.learn-sides{position:absolute;top:54%;right:17%;left:17%}
 .learn-sides i{position:absolute;width:4rem;height:4rem;border-radius:50%;border:.12rem solid rgba(255,255,255,.7);
   text-align:center;font:700 1.6rem/3.7rem var(--font);background:var(--plate);animation:learn-pull 1.65s infinite ease-in-out}
 .learn-sides i:nth-child(2){right:0;animation-delay:-.825s}

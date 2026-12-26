@@ -10,6 +10,27 @@ const SUBMIT_LIMIT=5,DISPLAY_LIMIT=100;
 const BACKOFF_MS=30000,VIEW_WAIT_MS=2500;
 const OUTBOX_KEY='poolside.boards.outbox.v1';
 const validScore=n=>Number.isSafeInteger(n)&&n>0;
+const periodOf=(scope,day)=>scope==='daily'?day:scope==='weekly'?weekOf(day):0;
+const confirms=(item,value)=>validScore(value)&&(item.time?value<=item.score:value>=item.score);
+function scoreValue(raw){
+  const value=typeof raw==='string'&&/^[1-9]\d*$/.test(raw)?Number(raw):raw;
+  return validScore(value)?value:0;
+}
+function accepted(row){
+  return !!row&&typeof row==='object'&&!Array.isArray(row)&&!row.error&&row.ok!==false&&row.success!==false&&
+    [row.code,row.errCode,row.errorCode,row.errno].every(code=>code==null||code===0||code==='0');
+}
+function submittedRows(res,scores){
+  if(!accepted(res))return null;
+  const rows=Object.keys(res).length?res.results:[];
+  if(!Array.isArray(rows)||rows.some(row=>!scores.some(s=>s.leaderboardId===row?.leaderboardId)))return null;
+  return rows;
+}
+function coversPeriod(item,token,start,end){
+  if(item.scope==='always')return true;
+  const range=typeof token==='string'&&/^(\d{10})-(\d{10})$/.exec(token);
+  return !!range&&Number(range[1])<=Math.floor(Math.min(start,end)/1000)&&Math.floor(Math.max(start,end)/1000)<=Number(range[2]);
+}
 function readOutbox(win,storage){
   let raw=null;
   if(storage)try{raw=storage.getItem(OUTBOX_KEY);}catch(_){}
@@ -33,18 +54,25 @@ function writeOutbox(win,storage,map){
   }catch(_){}
 }
 function scoreRow(s){
-  if(!s||!validScore(s.score))return null;
+  const value=scoreValue(s?.score);
+  if(!value)return null;
   const user=s.user||{};
   const display=typeof s.rankDisplay==='string'?s.rankDisplay.trim().slice(0,16):'';
-  return {rank:validScore(s.rank)?s.rank:0,...(display?{display}:{}),value:s.score,name:cleanName(user.name)||'泳友',
+  return {rank:scoreValue(s.rank),...(display?{display}:{}),value,name:cleanName(user.name)||'泳友',
     photo:cleanAvatar(user.avatar?.smallUrl||user.avatar?.url)};
 }
-function request(start){
+function request(start,timeout=7000){
   return new Promise(resolve=>{
     const finish=result=>{clearTimeout(timer);resolve(result);};
-    const timer=setTimeout(()=>finish(null),7000);
+    const timer=setTimeout(()=>finish(null),timeout);
     try{
-      const promise=start(res=>finish(res||{}),()=>finish(null));
+      const promise=start(res=>{
+        // Some WebViews encode the entire callback, including score lists, as JSON.
+        if(typeof res==='string'&&res.trim()[0]==='{'){
+          try{res=JSON.parse(res);}catch(_){return finish(null);}
+        }
+        finish(res==null||res===''?{}:res);
+      },()=>finish(null));
       if(promise?.catch)promise.catch(()=>finish(null));
     }catch(_){finish(null);}
   });
@@ -56,7 +84,7 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate='',event=()=>{
     return manager;
   }
   const available=id=>!!leaderboards[id]&&typeof get()?.loadLeaderboardScores==='function';
-  const call=(method,params)=>request((onSuccess,onFailure)=>get()[method]({...params,callback:{onSuccess,onFailure}}));
+  const call=(method,params,timeout)=>request((onSuccess,onFailure)=>get()[method]({...params,callback:{onSuccess,onFailure}}),timeout);
   const query=id=>({leaderboardId:leaderboards[id],collection:'public'});
   const canOpen=id=>!!leaderboards[id]&&typeof get()?.openLeaderboard==='function';
   function waitUploads(){
@@ -125,6 +153,26 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate='',event=()=>{
       outbox[item.id]={period:item.period,scope:item.scope,score:item.score,day:item.day};
     }
   }
+  async function receipt(item,rows,start){
+    if(!rows)return null;
+    if(rows.length){
+      const hits=rows.filter(row=>row.leaderboardId===item.leaderboardId);
+      if(!hits.length)return 0; // Keep partial batches eligible for a later submit.
+      if(hits.length!==1||!accepted(hits[0]))return null;
+      const {scoreResult,periodToken}=hits[0];
+      if(periodToken!=null&&!coversPeriod(item,periodToken,start,now()))return null;
+      if(scoreResult!=null&&!accepted(scoreResult))return null;
+      if(scoreResult?.rawScore!=null)return scoreValue(scoreResult.rawScore)||null;
+    }
+    // Only an empty success can trigger one current-account read. Do not call
+    // personal() here: it waits for the very upload we are confirming.
+    if(typeof get()?.loadCurrentPlayerLeaderboardScore!=='function'||periodOf(item.scope,dayOf(now()))!==item.period)return null;
+    const own=await call('loadCurrentPlayerLeaderboardScore',query(item.id),2000);
+    if(!accepted(own)||!accepted(own.currentUserScore)||own.leaderboard?.id!==item.leaderboardId||
+      !coversPeriod(item,own.leaderboard.period?.periodToken,start,now()))return null;
+    const value=scoreValue(own.currentUserScore.score);
+    return confirms(item,value)?value:null;
+  }
   function submit(standings,day){
     if(!Object.keys(leaderboards).length||typeof get()?.submitScores!=='function')return Promise.resolve(false);
     // Retain the best of a burst of orders, even if the host hasn't acknowledged
@@ -151,13 +199,13 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate='',event=()=>{
     let outboxDirty=false;
     for(const {id,time,period:scope} of BOARDS){
       const leaderboardId=leaderboards[id];
-      const period=scope==='daily'?day:scope==='weekly'?weekOf(day):0;
+      const period=periodOf(scope,day),current=periodOf(scope,today);
       const saved=outbox[id];
       if(saved){
-        const expired=!validScore(saved.score)||(saved.scope==='daily'&&saved.period!==today)||(saved.scope==='weekly'&&saved.period!==weekOf(today));
+        const expired=!validScore(saved.score)||saved.period!==current;
         if(expired){delete outbox[id];outboxDirty=true;}
       }
-      const validCur=(scope==='daily'&&day!==today||scope==='weekly'&&period!==weekOf(today))?0:standings[id];
+      const validCur=period===current?standings[id]:0;
       const queued=outbox[id];
       let score=validScore(validCur)?validCur:0,usePeriod=period,useDay=day;
       if(queued&&validScore(queued.score)&&(!score||queued.period===period&&(time?queued.score<score:queued.score>score))){
@@ -173,34 +221,33 @@ function createCompetitionHost(win,{leaderboards={},shareTemplate='',event=()=>{
     }
     if(outboxDirty)saveOutbox();
     if(!batch.length)return true;
-    const ready=batch.filter(item=>(backoff.get(item.id)||0)<=ts);
+    const ready=batch.filter(item=>{
+      const wait=backoff.get(item.id);
+      return wait?.period!==item.period||wait.until<=ts;
+    });
     let count=0,dirty=false;
     for(let i=0;i<ready.length;i+=SUBMIT_LIMIT){
       // Recheck the clock between requests, including a timeout over midnight.
-      const current=dayOf(now());
-      const items=ready.slice(i,i+SUBMIT_LIMIT).filter(x=>!x.period||x.period===(x.scope==='weekly'?weekOf(current):current));
+      const start=now(),current=dayOf(start);
+      const items=ready.slice(i,i+SUBMIT_LIMIT).filter(x=>x.period===periodOf(x.scope,current));
       if(!items.length)continue;
       const scores=items.map(({leaderboardId,score})=>({leaderboardId,score}));
-      const res=await call('submitScores',{scores});
-      if(!Array.isArray(res?.results)){
-        const until=now()+BACKOFF_MS;
-        for(const item of items){
-          backoff.set(item.id,until);
-          queueOutbox(item);dirty=true;
-          try{event('leaderboard_submit',{board:item.id,score:item.score,ok:false});}catch(_){}
-        }
-        continue;
-      }
-      for(const item of items){
-        const raw=res.results.find(r=>r?.leaderboardId===item.leaderboardId)?.scoreResult?.rawScore;
+      const rows=submittedRows(await call('submitScores',{scores}),scores);
+      const rawScores=await Promise.all(items.map(item=>receipt(item,rows,start)));
+      const end=now();
+      for(const [index,item] of items.entries()){
+        const raw=rawScores[index],active=item.period===periodOf(item.scope,dayOf(end));
         // The server returns the best after this submission. A worse value is
         // not confirmation of our record and must remain eligible for a retry.
-        const ok=validScore(raw)&&!(item.time?raw>item.score:raw<item.score);
+        const ok=active&&confirms(item,raw);
         try{event('leaderboard_submit',{board:item.id,score:item.score,ok});}catch(_){}
-        if(!ok){queueOutbox(item);dirty=true;continue;}
+        if(active&&!ok){
+          if(raw==null)backoff.set(item.id,{period:item.period,until:end+BACKOFF_MS});
+          queueOutbox(item);dirty=true;continue;
+        }
         backoff.delete(item.id);
         if(outbox[item.id]){delete outbox[item.id];dirty=true;}
-        sent.set(item.id,{period:item.period,score:raw});count++;
+        if(ok){sent.set(item.id,{period:item.period,score:raw});count++;}
       }
     }
     if(dirty)saveOutbox();

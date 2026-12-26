@@ -27,7 +27,7 @@ function entry(config,playtest,dev){
 async function script(contents,{minify=true,globalName,dir=src,define}={}){
   dir=fs.realpathSync(dir);
   const out=await esbuild.build({...common,define,stdin:{contents,resolveDir:dir,sourcefile:'boot.js',loader:'js'},
-    format:'iife',globalName,target:'es2020',minify,metafile:true,
+    format:'iife',globalName,target:'es2019',minify,metafile:true,
     outdir:'/dist',outbase:dir,entryNames:'game',assetNames:'[dir]/[name]',loader:{...imageLoaders,'.wasm':'binary'}});
   const js=out.outputFiles.find(f=>f.path==='/dist/game.js');
   const files=out.outputFiles.filter(f=>f!==js).map(f=>({path:path.relative('/dist',f.path),contents:f.contents}));
@@ -36,9 +36,13 @@ async function script(contents,{minify=true,globalName,dir=src,define}={}){
 }
 // 首屏和附加面板各一份样式。两份都以 ui/ 为基准编译，写入页面时改为相对页面的路径。
 async function styles({minify=true,dir=src,files=['ui','screens','competition']}={}){
-  const out=await esbuild.build({...common,minify,external:['*.webp','*.png','*.jpg','*.jpeg','*.gif','*.svg','*.avif'],
+  // Without CSS targets esbuild folds even explicit screen edges into inset. Older
+  // WebViews then collapse the entire menu, leaving the launch background on top.
+  const out=await esbuild.build({...common,minify,target:['chrome61','safari11','ios11'],external:['*.webp','*.png','*.jpg','*.jpeg','*.gif','*.svg','*.avif'],
     stdin:{contents:files.map(f=>"@import './ui/"+f+".css';").join('\n'),resolveDir:dir,sourcefile:'ui-bundle.css',loader:'css'}});
-  return out.outputFiles[0].text;
+  const css=out.outputFiles[0].text;
+  if(/[;{]\s*(?:inset|translate|rotate|scale)\s*:/.test(css))throw Error('Use explicit edges and transform functions for older WebViews');
+  return css;
 }
 function packedJSON(value){
   const bytes=Buffer.from(JSON.stringify(value));
@@ -105,7 +109,7 @@ function threeScript(portraits=false){
     RawShaderMaterial, RepeatWrapping, Scene, Texture, Vector2, Vector3, Vector4,
     WebGLRenderTarget${portraits?', WebGLRenderer':''} } from 'three/src/${portraits?'Three':'Three.Core'}.js'`;
   return esbuild.buildSync({...common,stdin:{contents,resolveDir:root},format:'iife',
-    globalName:'PoolThree',target:'es2020',minify:true}).outputFiles[0].text;
+    globalName:'PoolThree',target:'es2019',minify:true}).outputFiles[0].text;
 }
 function three(){
   return require('node:vm').runInNewContext(threeScript()+';PoolThree');

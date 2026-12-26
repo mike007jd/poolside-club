@@ -2551,6 +2551,36 @@ async function testScreens(){
     }
     return t.layer(t.view.pop?'pop':t.view.panel?'panel':'base').markup;
   }
+  // A day-one swimmer can leave before the first 25 m, just after it, or
+  // after unlocking the companion at 50 m. All paths use the actual result controls.
+  for(const ads of [true,false])for(const metres of [6,27,52]){
+    const box=store(c,ads?{showAd:()=>true}:{}),club=createClub(box.host),events=[];
+    const host={now:c.now,event:(k,v)=>events.push([k,v])};
+    const t=visit(club,{screens,host});
+    t.press('confirm-swimmer','female');t.press('join','sunset');
+    t.stroke(.27);t.advance(2);club.track('distance',{meters:metres});
+    t.press('pause');t.press('leave');t.press('leave-now');
+    assert.equal(t.view.panel,'result');
+    const result=check(t,'first exit '+metres);
+    assert.equal((result.match(/data-act="business"/g)||[]).length,metres>=25?1:0);
+    assert.equal(result.includes('data-arg="escort"'),metres>=50);
+    assert.equal(result.includes('data-act="swim-sponsor"'),!!t.layer('panel').d.sponsor);
+    assert(result.includes('data-act="claim-result"'));
+    if(metres>=50){
+      t.press('business');assert.equal(t.view.panel,'business');
+      const token=t.layer('panel').d.orderToken;
+      t.press('serve',token);t.press('serve',token);
+      assert.equal(club.business().served,1);
+      assert.deepEqual(events.filter(([k])=>k==='business').map(([,v])=>v.action),['open','book']);
+      t.press('close');
+    }
+    t.press('claim-result');t.ok();
+    const reloaded=visit(createClub(box.host),{screens,host});
+    const lobby=check(reloaded,'first return '+metres);
+    assert.equal(lobby.includes('米迎客'),metres<25);
+    assert.equal(lobby.includes('去接待'),metres===27);
+    assert.equal(events.filter(([k,v])=>k==='business'&&v.source==='arrival').length,0);
+  }
   for(const ads of [true,false]){
     const box=store(c,ads?{showAd:()=>true}:{});
     box.data={v:SAVE,coins:2000,stats:SEASONED};

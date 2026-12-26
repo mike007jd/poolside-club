@@ -77,26 +77,40 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     else pendingIssues.push([stage,error]);
   }
   const pendingIssues=[];
-  const device=deviceStore(window,playtest,err=>{
+  const openDevice=()=>deviceStore(window,playtest,err=>{
     diagnose(err?.name==='QuotaExceededError'?'quota':'write',err);
     if(!storageWarned&&device.storageLost&&uiReady){
       storageWarned=true;
       uiReady.toast('这台设备存不上档，退出后进度可能不保留',{ic:'settings'});
     }
   },diagnose);
-  let hydrateMs=-1;
-  if(!preview){
+  let device=openDevice(),hydrateMs=-1,loadedSave=null,temporary=false;
+  while(!preview){
     const start=performance.now();
     await device.hydrate();
     hydrateMs=Math.round(performance.now()-start);
-  }
-  const loadedSave=preview?null:device.load();
-  if(device.blocked){
+    loadedSave=device.load();
+    if(!device.blocked)break;
+    // Keep every lock intact. Only the existing read-only venue preview may open
+    // without a verified profile. Retry reads all mirrors again in this page.
     device.close();
-    early?.connect(()=>window.location.reload());
-    root.remove();
-    window.launchError('本机存档未能核实，已保护原档。轻点重新读取');
-    return;
+    const gate=document.createElement('div');
+    gate.className='pc';gate.style.zIndex='210';
+    const previewAllowed=device.canPreviewOffline;
+    const prompt=UI.renderLoadFail({title:'暂时无法读取存档',
+      text:previewAllowed?'已保护原档。你可以重新读取，或先去落日湾试游。试游不消耗泳券，也不保存进度。':'本机存档未能核实，已保护原档。请稍后重新读取。',
+      act:'retry-save',ok:'重新读取',cancelAct:'try-pool',cancel:previewAllowed?'不存档试游':''});
+    gate.appendChild(prompt);document.body.appendChild(gate);
+    temporary=await new Promise(resolve=>{
+      gate.onclick=event=>{
+        const action=event.target.closest('[data-act]')?.dataset.act;
+        if(action)resolve(previewAllowed&&action==='try-pool');
+      };
+    });
+    gate.remove();
+    if(!temporary){device=openDevice();continue;}
+    preview='sunset';report=false;loadedSave=null;
+    early?.ui.show('pop',null);
   }
   const club=createClub({openedAt:early?.openedAt,load:()=>loadedSave,save:device.save,confirmSave:device.flushMirror,serializes:true,get firstVideoDelay(){return !playtest&&window.tap?60000:0;},showAd:ads.show,adReady:ads.ready,adFailure:ads.failure},preview);
   const seedDay=openedDay(loadedSave);
@@ -190,6 +204,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(game.s.stage!=='swim')keys.clear();
   }
   const ui=early?.ui||UI.createUI(root,action,observeOffers);
+  ui.useProgressMotion(require('./ui/progress-motion.js').progressMotion);
   uiReady=ui;
   const pendingPress=early?.waitPress?.();
   if(pendingPress)await pendingPress;
@@ -214,12 +229,12 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   }
   const autoRestorePending=opening?.pending?.[0]==='auto-restore';
   const mirrorRestorePending=opening?.pending?.[0]==='mirror-restore';
-  const pendingAct=opening?.pending?.[0];
+  const pendingAct=temporary?null:opening?.pending?.[0];
   const bayState=openingScreen==='lobby'?club.venues().find(v=>v.id==='sunset'):null;
   const actualEntry=openingScreen==='resume'?'resume':bayState?.voyage?'voyage':bayState?.pass?'pass':club.freeEntry?'free':club.tickets>0?'ticket':'topup';
   const free=entry=>['voyage','pass','free'].includes(entry);
   const joinAllowed=openingScreen==='lobby'&&pendingAct==='join'&&(!free(opening?.entry)||free(actualEntry));
-  const validEarlyAction=opening?.pending&&(
+  const validEarlyAction=!temporary&&opening?.pending&&(
     openingScreen==='new'&&!autoRestorePending&&!mirrorRestorePending&&pendingAct!=='join'&&pendingAct!=='resume'&&pendingAct!=='topup'||
     pendingAct==='archive'||joinAllowed||
     openingScreen==='lobby'&&pendingAct==='topup'&&actualEntry==='topup'||
@@ -646,7 +661,8 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(opening?.invitation)invited(opening.invitation);
     listeners.push(listenApp(window.tap,invited,away=>{hostHidden=away;visibility('host_hide');},flushExit,hostHidden));
   }
-  if(device.backupBlocked)ui.toast('本机存档存在异常或分支，已暂停备份，请核对存档');
+  if(temporary)ui.toast('正在试游，本次不保存进度');
+  else if(device.backupBlocked)ui.toast('本机存档存在异常或分支，已暂停备份，请核对存档');
   else if(device.storageLost)ui.toast('本机存档尚未确认，正在重试保存');
   else if(device.unsafe)ui.toast('部分本机副本暂不可用，已保留原档');
   else if(device.forked)ui.toast('找到两份本机进度，都已保留，可在「选择云存档」切换');

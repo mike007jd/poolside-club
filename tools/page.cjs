@@ -9,7 +9,7 @@ const {VIP_ADS,LAST_FREE_DAY}=require('../src/meta/ads.js');
 // A WebView's local file server need not provide HTTP compression. Keep the UI in
 // the first navigation. Unpack the stylesheet and asset index as data.
 function stylesheet(css,assets={}){
-  const {outputFiles}=esbuild.buildSync({write:false,bundle:true,minify:true,format:'iife',globalName:'PoolPage',target:'es2020',
+  const {outputFiles}=esbuild.buildSync({write:false,bundle:true,minify:true,format:'iife',globalName:'PoolPage',target:'es2019',
     stdin:{resolveDir:__dirname,contents:`
       const inflate=require('../libs/tiny-inflate.js');
       function decode([encoded,size]){
@@ -47,8 +47,35 @@ function stylesheet(css,assets={}){
 // from a save are trusted here. Keep <head> free of synchronous native bridge IPC so the
 // first frame never waits on storage or file-system round trips; mirror recovery runs after paint.
 function opening(key,fileName,version,venues,club,vipAds,lastFreeDay){
-  if(typeof window.WeakRef==='undefined')window.WeakRef=class{constructor(v){this._v=v;}deref(){return this._v;}};
-  if(typeof window.FinalizationRegistry==='undefined')window.FinalizationRegistry=class{register(){}unregister(){return false;}};
+  // The game uses Three.Core without its WebGL renderer. No global strong-reference shim.
+  if(typeof globalThis==='undefined')window.globalThis=window;
+  if(typeof queueMicrotask!=='function')window.queueMicrotask=fn=>Promise.resolve().then(fn);
+  if(!Object.fromEntries)Object.fromEntries=entries=>{
+    const out={};
+    for(const [key,value] of entries)
+      Object.defineProperty(out,key,{configurable:true,writable:true,enumerable:true,value});
+    return out;
+  };
+  if(!Array.prototype.flat)Object.defineProperty(Array.prototype,'flat',{
+    writable:true,configurable:true,value(depth=1){
+      const out=[];
+      this.forEach(value=>{
+        if(depth>0&&Array.isArray(value))value.flat(depth-1).forEach(item=>out.push(item));
+        else out.push(value);
+      });
+      return out;
+    }
+  });
+  if(!Array.prototype.flatMap)Object.defineProperty(Array.prototype,'flatMap',{
+    writable:true,configurable:true,value(fn,scope){
+      return this.map(fn,scope).flat();
+    }
+  });
+  if(!Promise.prototype.finally)Object.defineProperty(Promise.prototype,'finally',{
+    writable:true,configurable:true,value(done){
+      return this.then(v=>Promise.resolve(done()).then(()=>v),e=>Promise.resolve(done()).then(()=>{throw e;}));
+    }
+  });
   let saved;
   const venue=new URLSearchParams(location.search).get('venue');
   const preview=venues.includes(venue);
@@ -86,11 +113,15 @@ function opening(key,fileName,version,venues,club,vipAds,lastFreeDay){
     image.src=src;
     if(image.complete)finish();
   })));
-  window.launchError=text=>{
+  window.launchError=(text,retryInPlace)=>{
     if(document.getElementById('launch-error'))return;
     const retry=document.createElement('button');
     retry.id='launch-error';retry.textContent=text;
-    retry.onclick=()=>location.reload();
+    retry.onclick=()=>{
+      if(!retryInPlace)return location.reload();
+      retry.remove();
+      retryInPlace();
+    };
     document.body.appendChild(retry);
   };
 }
@@ -99,7 +130,7 @@ function page({title,playtest,version='',assets,css,opening:menu,js,club,world,d
   const setup=[storageKey(playtest),fileName,VERSION,VENUES.map(v=>v.id),club,VIP_ADS,LAST_FREE_DAY];
   const bay={venue:VENUES[0].name,photo:assets.card_sunset_0?.url};
   const start=club?'PoolShell.opening(PoolPage.decode('+packedJSON({club,world,defaults,bay,playtest,version})+'));':js;
-  const bootstrap=esbuild.transformSync('('+opening+')(...'+JSON.stringify(setup)+');',{target:'es2020',minify:true,charset:'utf8'}).code;
+  const bootstrap=esbuild.transformSync('('+opening+')(...'+JSON.stringify(setup)+');',{target:'es2019',minify:true,charset:'utf8'}).code;
   // One navigation request carries the functioning menus. Nothing in this page depends on Three.
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -109,9 +140,9 @@ function page({title,playtest,version='',assets,css,opening:menu,js,club,world,d
 <style>
 html,body,canvas,#launch{display:block;margin:0;width:100%;height:100%;overflow:hidden;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 body{background:#071c23}
-canvas{position:absolute;inset:0;cursor:grab}
+canvas{position:absolute;top:0;left:0;cursor:grab}
 canvas:active{cursor:grabbing}
-#launch{position:absolute;inset:0;background:linear-gradient(116deg,#071c29,#104955);background-size:cover;background-position:center}
+#launch{position:absolute;top:0;left:0;background:linear-gradient(116deg,#071c29,#104955);background-size:cover;background-position:center}
 #launch-error{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:16px 24px;z-index:200;border:0;border-radius:6px;color:white;background:#05131bf0;font:600 18px sans-serif}
 </style></head>
 <body><div id="launch"></div>

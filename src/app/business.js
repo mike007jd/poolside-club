@@ -53,7 +53,8 @@ function operations({club,open,close,top,ad,say,buzz,chime,record,ranking,submit
     const target=current(b);
     const sales=target?.board==='turnover',gap=target?target.score+1-(sales?b.sales:b.likes):0;
     const best=gap>0&&(orders.find(o=>(sales?o.coins:o.likes)>=gap)||orders[sales?2:1]);
-    const choice=orders.find(o=>o.id===p.choice)||best||orders.filter(o=>!o.need).at(-1)||orders[0];
+    const ready=orders.filter(o=>!o.need);
+    const choice=orders.find(o=>o.id===p.choice)||best||ready[ready.length-1]||orders[0];
     const arg={day:b.day,served:b.served,id:choice.id},goal={day:b.day,goal:b.target?.goal};
     const orderToken=[arg.id,arg.day,arg.served].join(':'),goalToken='goal:'+b.day+':'+goal.goal,openingToken='opening:'+b.day;
     p.quote=arg;p.goal=goal;p.orderToken=orderToken;p.goalToken=goalToken;p.openingToken=openingToken;

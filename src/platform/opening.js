@@ -43,15 +43,16 @@ function opening({club,world,defaults,bay,playtest,version=''}){
   const savedHint=window.poolSavedHint||null;
   const returningCover=!window.poolFirstVisit&&!!savedHint;
   if(!window.poolFirstVisit&&!returningCover){
-    fetchClub().then(start=>start(),err=>{
+    const open=()=>fetchClub().then(start=>start()).catch(err=>{
       const preview=!!new URLSearchParams(window.location.search).get('venue');
       if(!preview&&!playtest){
         const a=createAnalytics({tap:window.tap,enabled:true,version,playtest,win:window});
         const msg=cleanErr(err);
         a.event('game_error',{source:'opening_club',reason:'network',venue:'',stage:'boot',fatal:true,...(msg?{err_msg:msg}:{})});
       }
-      window.launchError('泳社载入失败，轻点重试');
+      window.launchError('泳社载入失败，轻点重试',open);
     });
+    open();
     return;
   }
   const root=document.createElement('div');
@@ -84,7 +85,16 @@ function opening({club,world,defaults,bay,playtest,version=''}){
     handoff=true;
     early.context??=lazyContext(window);
     document.getElementById('launch-error')?.remove();
-    Promise.resolve(start(early)).catch(()=>{handoff=false;});
+    // A synchronous initialization error used to leave the selector locked forever.
+    Promise.resolve().then(()=>start(early)).catch(err=>{
+      handoff=false;
+      if(connected)return;
+      emitEvent('game_error',{source:'opening_club',reason:'startup',venue:'',stage:'cover',fatal:false,err_msg:cleanErr(err)});
+      if(pending){
+        pending.start=null;
+        ui.show('pop',UI.renderLoadFail({title:'泳社暂未打开',text:'请稍后重试。',cancel:'返回'}));
+      }else window.launchError('泳社载入失败，轻点重试',()=>launchClub(start));
+    });
   }
   function sendHide(reason){
     if(connected||hideSent)return;
@@ -420,7 +430,7 @@ function opening({club,world,defaults,bay,playtest,version=''}){
       const msg=cleanErr(err);
       emitEvent('game_error',{source:'opening_club',reason:'network',venue:'',stage:'boot',fatal:true,...(msg?{err_msg:msg}:{})});
       resolveConsent();
-      window.launchError('泳社载入失败，轻点重试');
+      window.launchError('泳社载入失败，轻点重试',loadReturningClub);
     });
   }
   loadReturningClub();

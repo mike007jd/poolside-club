@@ -12,8 +12,8 @@ function nextFrame(win){
 }
 async function poster(win,report){
   const image=new win.Image();
-  image.src=report.photo;
-  await image.decode();
+  if(typeof image.decode==='function'){image.src=report.photo;await image.decode();}
+  else await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=report.photo;});
   // Let the "saving" button state paint before compositing the 1280x720 canvas.
   await nextFrame(win);
   const w=1280,h=720,left=64,right=w-left;

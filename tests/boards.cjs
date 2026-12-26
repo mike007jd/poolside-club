@@ -33,10 +33,87 @@ async function placings(day){
   network.available=()=>false;assert.equal(read().state,'local');
 }
 
+async function receipts(leaderboards){
+  // Sunday, 1 second before both Beijing day and week roll over.
+  const before=Date.UTC(2026,11,27,15,59,59);
+  const token=ms=>Math.floor(ms/1000)-86399+'-'+Math.floor(ms/1000);
+  const row=(id,rawScore)=>({leaderboardId:leaderboards[id],scoreResult:{rawScore}});
+  const self=(id,score,periodToken=token(before))=>JSON.stringify({
+    leaderboard:{id:leaderboards[id],period:{periodToken}},currentUserScore:{score}
+  });
+  function setup(reply,account){
+    const calls={writes:[],reads:[],events:[]};
+    let now=before;
+    const manager={
+      submitScores({scores,callback}){
+        calls.writes.push(scores);
+        if(typeof reply==='function')return reply(callback);
+        callback.onSuccess(reply);
+      },
+      loadCurrentPlayerLeaderboardScore({leaderboardId,collection,callback}){
+        calls.reads.push([leaderboardId,collection]);
+        if(typeof account==='function')return account(callback);
+        callback.onSuccess(account);
+      }
+    };
+    const host=createCompetitionHost({tap:{getLeaderboardManager:()=>manager}},
+      {leaderboards,now:()=>now,event:(name,e)=>calls.events.push([name,e.board,e.ok])});
+    return {...calls,submit:values=>host.submit(values,dayOf(now)),tick:()=>{now+=1000;}};
+  }
+  const scores={daily:100,sprint:25000,lake:48000};
+  const good=setup(JSON.stringify({results:[row('lake','47000'),row('daily','101'),row('sprint',24000)]}));
+  assert(await good.submit(scores));assert(await good.submit(scores));
+  assert.equal(good.writes.length,1);assert.equal(good.reads.length,0);
+  const idOnly={results:[{leaderboardId:leaderboards.sprint}]};
+  for(const [reply,account,ok] of [
+    [idOnly,undefined,false],[idOnly,self('sprint',25001),false],
+    [{},self('lake',24000),false],[undefined,self('sprint','24000'),true],
+    [{results:[]},{leaderboard:{id:leaderboards.sprint},scores:[{score:21000}]},false],
+    [idOnly,cb=>cb.onFailure(1),false],[idOnly,self('sprint','25000'),true]
+  ]){
+    const probe=setup(reply,account);
+    assert.equal(await probe.submit({sprint:25000}),ok);
+    assert.equal(await probe.submit({sprint:25000}),ok);
+    assert.equal(probe.writes.length,1);
+    assert.deepEqual(probe.reads,[[leaderboards.sprint,'public']]);
+    assert.deepEqual(probe.events,[['leaderboard_submit','sprint',ok]]);
+  }
+  const hit=row('sprint',24000);
+  for(const reply of [
+    '{bad',false,{success:false,results:[hit]},{results:[{...hit,errCode:1}]},
+    {results:[hit,row('sprint',27000)]},{results:[row('sprint','2.4e4')]},
+    {results:[hit,row('lake',24000)]},{errorCode:1,results:[]},
+    cb=>cb.onFailure(1),()=>{throw Error('adapter');},()=>Promise.reject(Error('host'))
+  ]){
+    const probe=setup(reply,self('sprint',24000));
+    assert(!await probe.submit({sprint:25000}));assert(!await probe.submit({sprint:25000}));
+    assert.equal(probe.writes.length,1);assert.equal(probe.reads.length,0);
+    assert.equal(probe.events.length,1);
+  }
+  for(const id of ['daily','turnover','week','praise']){
+    const mark={[id]:100},old=token(before-86400000);
+    const stale=setup({results:[{...row(id,110),periodToken:old}]},self(id,110));
+    assert(!await stale.submit(mark));assert.equal(stale.reads.length,0);
+    assert(!await setup({},self(id,110,old)).submit(mark));
+    assert(!await setup({},self(id,110,'')).submit(mark));
+    assert(!await setup({},self(id,99)).submit(mark));
+    assert(await setup({},self(id,110)).submit(mark));
+    const crossing=setup(cb=>{crossing.tick();cb.onSuccess({results:[row(id,110)]});});
+    assert(!await crossing.submit(mark));
+    assert(await crossing.submit({[id]:1}));
+    assert.deepEqual(crossing.writes.map(batch=>batch[0].score),[100,1]);
+    const retry=setup(cb=>cb.onFailure(1));
+    assert(!await retry.submit(mark));retry.tick();assert(!await retry.submit({[id]:1}));
+    assert.deepEqual(retry.writes.map(batch=>batch[0].score),[100,1]);
+  }
+  console.log('Verified JSON receipts, current-account bound confirmation, timed records, rejections and Beijing period changes');
+}
+
 module.exports=async function boards(visit){
   const leaderboards=Object.fromEntries(BOARDS.map(b=>[b.id,'board-'+b.id]));
   const day=dayOf(Date.now()),w=fresh({start:Date.now()}),calls=[],batches=[];
   await placings(day);
+  await receipts(leaderboards);
   const standings={daily:621,week:515,sprint:25903,lake:45671,chain:44,turnover:135,praise:3};
   let skip='board-week',failure=false;
   const self={rank:831,rankDisplay:'800+',score:25903,user:{openid:'private',name:'测试'}};

@@ -71,7 +71,7 @@ function validRecord(event,{score,splits}=event){
   if(!Number.isSafeInteger(score)||score<=0)return false;
   if(event.id==='daily')return score>=MIN_RACE_METRES*10&&score<=MAX_DAILY_SCORE;
   const minimum=Math.floor(STEP*1000/MAX_SPEED);
-  if(!Array.isArray(splits)||splits.length!==event.meters/STEP||splits.at(-1)!==score)return false;
+  if(!Array.isArray(splits)||splits.length!==event.meters/STEP||splits[splits.length-1]!==score)return false;
   for(let i=0;i<splits.length;i++){
     if(!Number.isSafeInteger(splits[i])||splits[i]-(splits[i-1]||0)<minimum)return false;
   }
@@ -154,9 +154,9 @@ function tick(s,previous,dt){
       r.splits.push(time);next+=STEP;
     }
     r.done=s.distance>=r.meters;
-    r.elapsed=r.done?r.splits.at(-1)/1000:elapsed;
+    r.elapsed=r.done?r.splits[r.splits.length-1]/1000:elapsed;
     r.ghostMeters=ghostDistance(r);
-    r.score=r.done?r.splits.at(-1):Math.round(r.elapsed*1000);
+    r.score=r.done?r.splits[r.splits.length-1]:Math.round(r.elapsed*1000);
   }
 }
 module.exports={MAX_SPEED,MIN_RACE_METRES,validRecord,EVENTS,BOARDS,MEDALS,DAY_SECONDS,HIT,CENTER,course,targetFor,medalTarget,ghostDistance,activeTarget,better,medal,scoreText,begin,collect,canKick,push,tick};

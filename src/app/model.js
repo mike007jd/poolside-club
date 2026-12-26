@@ -84,6 +84,7 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
   const w=club.wallet(),l=club.level(),b=club.badges(),ads=adsOn(club);
   const mail=club.mailbox().alert;
   const counter=club.business();
+  const learning=!counter.stamps&&!counter.served&&!counter.ready&&!counter.quiet&&!club.settings.quiet;
   const venues=club.venues().map(v=>venue(club,v,thumb)),on=venues.find(v=>v.id===selected)||venues[0];
   const cap=l.level>=l.max;
   return {
@@ -96,7 +97,9 @@ function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
     badges:{checkin:!!b.signin||!!club.logbook?.().due,tasks:b.tasks+b.chests,achievements:b.achievements,rank:club.season?.().due>0?1:0,shop:club.wish()?.need===0,locker:0,club:club.houseReady(),settings:0},
     chest:chest(club,now),boost:boost(club),
     tickets:club.offer('tickets')?0:PLACEMENT.tickets.reward.tickets,
-    business:{waiting:counter.available,ready:counter.ready||!!counter.target?.ready||counter.voyage},
+    business:{waiting:counter.available,ready:counter.ready||!!counter.target?.ready||counter.voyage,
+      remaining:learning&&!counter.available&&counter.metres>0?counter.until:0,
+      welcome:learning&&counter.available>0&&club.lesson==='shore'},
     banner:mail?{text:mail.name+(mail.due?'的回礼':'来信了'),mail:mail.face}:null,
     // 「+」只在真有获取途径时才有意义：金币是免费宝箱，泳券是看广告补券。
     topup:topupButtons(club,w,ads),
@@ -377,7 +380,7 @@ function levelPop(club,list,thumb=()=>''){
   const top=list[list.length-1].level,first=list[0].level;
   const sum=sumRewards(list.map(x=>x.reward));
   const unlocked=club.venues().filter(v=>!v.signedOpen&&v.unlockLevel>=first&&v.unlockLevel<=top);
-  const next=unlocked.at(-1);
+  const next=unlocked[unlocked.length-1];
   return {kind:'levelup',title:'泳社升级',from:first-1,level:top,rewards:rewards(club,sum),
     venue:next&&{id:next.id,name:next.name,thumb:thumb(next.id)},
     unlocks:unlocked.map(v=>'新场馆开放 · '+v.name)};

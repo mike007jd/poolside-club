@@ -71,12 +71,12 @@ export function renderArchive(d){
   const page=(arg,label,off)=>btn(label,{act:'select',arg,kind:'plain',disabled:off||!!d.pending,cls:'save-page'});
   const list=d.entries.slice(start,start+4).map((e,i)=>`<button class="tap save-tab" ${d.confirming||d.pending?'disabled':''} data-act="select" data-arg="${start+i}" aria-pressed="${selected===e}">
     <b>${source(e)} · ${start+i+1}</b><span class="n">Lv.${num(e.level)} · ${num(e.metres)} m</span></button>`).join('');
-  const note=label||d.error||(d.active?'请先离馆结算':d.warning|| (d.unsafe?'本机进度或权益尚未核实，已暂停备份':
+  const note=!selected&&(label||d.error)?'可随时返回，本机存档不变':label||d.error||(d.active?'请先离馆结算':d.warning|| (d.unsafe?'本机进度或权益尚未核实，已暂停备份':
     selected?.lower?'本机进度更高或权益不同，已保护':selected?'恢复前自动保留本机副本':'相册照片仅保存在本机'));
   const message=save?(selected?.kind==='manual'?'将替换右侧手动档，自动档不变。':'创建手动档，自动备份不会覆盖它。'):
     '保留本机副本后，恢复右侧进度并重新打开游戏。';
   const node=el(board({cls:'archive',title:d.confirming?save?'确认手动备份':'确认恢复进度':'选择云存档',
-    tools:btn('刷新',{act:'refresh',ic:'refresh',kind:'plain',disabled:!!d.pending}),
+    tools:btn(d.error?'重试':'刷新',{act:'refresh',ic:'refresh',kind:'plain',disabled:!!d.pending}),
     body:`<div class="save-wrap">
       <section><div class="save-side">
         <div class="save-line"><b>当前本机</b>${d.local?.at?`<time>${time(d.local)}</time>`:''}</div>

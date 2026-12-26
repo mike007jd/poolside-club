@@ -19,7 +19,11 @@ async function decode(blob,texture,readKtx2){
     }catch(_){/* Some WebViews cannot decode WebP as a bitmap. */}
   }
   const image=new Image(),url=URL.createObjectURL(source);
-  try{image.src=url;await image.decode();return image;}
+  try{
+    if(typeof image.decode==='function'){image.src=url;await image.decode();}
+    else await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=url;});
+    return image;
+  }
   finally{URL.revokeObjectURL(url);}
 }
 

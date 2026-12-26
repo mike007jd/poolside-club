@@ -20,7 +20,12 @@ export function renderResult(d){
     d.venue.id==='reef'?'<button class="tap photo-goto" data-act="nature">观海手记 ›</button>':
     invitation||(d.desk?`<button class="tap photo-goto desk-link" data-act="business">${esc(d.desk.title)} ›<small>${esc(d.desk.note)}</small></button>`:
     d.ready?'<button class="tap photo-goto" data-act="club">去泳社领取 ›</button>':'');
-  const actions=[btn('回到泳馆',{kind:d.sponsor||d.escorted?'plain':'main',act:'claim-result',size:'lg',wide:!d.sponsor&&!d.escorted})];
+  // The day-one companion invitation occupies the photo link after 50 m.
+  // Keep the counter reachable without dropping that invitation or a video offer.
+  const counter=!!(invitation&&d.desk&&!trip&&!d.letter&&d.venue.id!=='reef');
+  const bonus=d.sponsor||d.escorted;
+  const actions=[btn('回到泳馆',{kind:bonus||counter?'plain':'main',act:'claim-result',size:'lg',wide:!bonus||counter})];
+  if(counter)actions.push(btn(bonus?'去营业台':d.desk.title,{kind:bonus?'plain':'main',act:'business',size:'lg',wide:true}));
   if(d.escorted)actions.push(btn('给小满调一杯',{act:'lemonade',size:'lg',wide:true}));
   else if(d.sponsor)actions.push(btn('视频再领',{ad:'swim_sponsor',act:'swim-sponsor',size:'lg',wide:true,sub:icon('coin')+'+'+num(d.sponsor)}));
   return runCounts(el(board({
@@ -35,7 +40,7 @@ export function renderResult(d){
     <div class="res-xp">${icon('xp')}<b class="n">+${num(d.xp)}</b>
       <span class="res-lv"><b class="n">Lv.${L.from<L.level?L.from+' → ':''}${L.level}</b><span class="bar"><i class="bar-fill" style="width:${pct(L.xp,L.xpNext)};--from:${pct(L.start,L.xpNext)}"></i></span></span></div>
   </div>
-  <div class="res-acts">${actions.join('')}</div>
+  <div class="res-acts${actions.length===3?' res-three':''}">${actions.join('')}</div>
 </div>`
   })));
 }

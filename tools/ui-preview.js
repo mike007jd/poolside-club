@@ -6,6 +6,7 @@
 //   still=1 关掉动画（截图用）；t=毫秒 把所有动画暂停在这一刻（逐帧看动效）；press=选择器 给匹配的元素加按下态。
 // 点击任何按钮都会飘出它上报的动作名，部分动作在这里做了最小的串联，方便走查。
 import * as UI from './ui/index.js';
+import {progressMotion} from './ui/progress-motion.js';
 import * as FX from './ui/fixtures.js';
 
 const q=new URLSearchParams(location.search);
@@ -19,6 +20,7 @@ reset();
 
 const stage=document.getElementById('stage'),bgEl=document.getElementById('bg');
 const ui=UI.createUI(document.getElementById('ui'),onAct);
+ui.useProgressMotion(progressMotion);
 const venueOf=id=>F.venues.find(v=>v.id===id)||F.venues[0];
 const lobbyData=()=>{const d=F.lobby;d.selected=S.venue;return d;};
 const hudData=()=>{const d=F.hud,v=venueOf(S.venue);d.venue={id:v.id,name:v.name,length:v.length,loop:v.loop};d.lap.length=v.length;d.lap.value=Math.min(d.lap.value,v.length);return d;};

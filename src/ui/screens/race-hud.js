@@ -90,7 +90,7 @@ const LESSONS={
   hold:['按住水面，开始蛙泳划臂','hold one'],
   release:['双圈重合时松手，蹬腿加速',''],
   again:['再按住划臂，接上下一次蹬腿','hold one'],
-  pause:['游完一趟！点左上暂停，离馆领奖','']
+  pause:['游完一趟！点左上暂停，离馆接待客人','']
 };
 const KEYS={
   alternate:'交替按 A 和 D，开始游泳',left:'再按 A，换左手',right:'再按 D，换右手',
