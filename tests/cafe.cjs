@@ -73,12 +73,22 @@ async function verify(visit){
     assert(t.layer('panel').d.miss&&!club.clubhouse().cups);
     t.press('pour','down');t.advance(31);t.app.interrupt();t.advance(410);t.press('pour','up');
     assert(!club.clubhouse().cups);
-    t.press('pour','down');t.advance(1);t.press('pour','up');t.advance(Math.round(hold*60)-1);t.press('pour','down');
+    // 轻触松手也停，下一次按下不能把上一次的量当成成绩。
+    const frames=Math.round(hold*60);
+    t.press('pour','down');t.advance(1);t.press('pour','up');t.advance(frames-1);
+    t.press('pour','down');
+    assert(!club.clubhouse().cups&&!t.layer('panel').d.order.receipt);
+    t.advance(frames);t.press('pour','cancel');t.press('pour','up');
+    assert(!club.clubhouse().cups);
+    // 按住期间的重复按下、合成 click 不能提前出杯。只认主动松手一次。
+    t.press('pour','down');t.advance(frames);t.press('pour','down');t.press('pour');
+    assert(!club.clubhouse().cups);
+    t.press('pour','up');t.press('pour','up');
     assert(club.clubhouse().perfect===1&&t.layer('panel').d.order.receipt.coins===30);
     t.press('close');t.press('drink','beam');appWorld.wait(86400);t.advance(3);
     assert.equal(t.view.panel,'club');
   }
-  console.log('Verified all four drink recipes, optional tips, double taps, interruption, sponsorship and midnight');
+  console.log('Verified all four drink recipes, optional tips, hold and release, interruption, sponsorship and midnight');
 }
 module.exports=verify;
 if(require.main===module)verify().catch(e=>{console.error(e);process.exitCode=1;});

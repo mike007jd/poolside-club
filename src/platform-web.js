@@ -459,7 +459,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(off)return;
     const stop=lost||hidden()||ads.busy||game.s.portrait;
     if(stop===paused)return;
-    if(stop){paused=true;window.cancelAnimationFrame(raf);player.dismiss();sound.pause();app.interrupt();game.cancel();club.flush();analytics.flush();uiPointers.clear();keys.clear();}
+    if(stop){paused=true;window.cancelAnimationFrame(raf);player.dismiss();sound.pause();ui.resetPress();app.interrupt();game.cancel();club.flush();analytics.flush();uiPointers.clear();keys.clear();}
     else{
       paused=false;last=0;
       // A video may still be settling its claim against yesterday's ledger.

@@ -105,6 +105,39 @@ export function createUI(root,emit=()=>{},changed){
     inert(layers.panel,portraitOn||pop);
     inert(layers.base,portraitOn||pop||!!layers.panel.firstElementChild);
   }
+  // 只在倒饮料时跟踪按下它的那根手指或按键。失焦、换面板时解绑。
+  const pourEvents=['pointerup','pointercancel','lostpointercapture','keyup','blur'];
+  function startPour(tap,id){
+    pouring={tap,id};
+    for(const type of pourEvents)window.addEventListener(type,release,true);
+    document.addEventListener('visibilitychange',release);
+    emit('pour','down',tap);
+  }
+  function endPour(phase){
+    if(!pouring)return;
+    const {tap}=pouring;pouring=null;
+    for(const type of pourEvents)window.removeEventListener(type,release,true);
+    document.removeEventListener('visibilitychange',release);
+    if(phase&&root.contains(tap))emit('pour',phase,tap);
+  }
+  function release(e){
+    if(!pouring)return;
+    if(e.type==='visibilitychange'){if(document.hidden)endPour('cancel');return;}
+    if(e.type==='blur'){
+      if(e.target===window||(e.target===pouring.tap&&typeof pouring.id==='string'))endPour('cancel');
+      return;
+    }
+    if((e.type==='keyup'?e.key:e.pointerId)!==pouring.id)return;
+    if(e.type==='keyup')e.preventDefault();
+    endPour(e.type==='pointerup'||e.type==='keyup'?'up':'cancel');
+  }
+  root.addEventListener('keydown',e=>{
+    if((e.key!==' '&&e.key!=='Enter')||e.altKey||e.metaKey||e.ctrlKey)return;
+    const tap=e.target.closest('[data-act="pour"]');
+    if(!tap||tap.disabled)return;
+    e.preventDefault();
+    if(!e.repeat&&!pouring)startPour(tap,e.key);
+  });
   root.addEventListener('pointerdown',e=>{
     if(e.isPrimary){
       if(guarded(e)){armed=null;return;}
@@ -112,27 +145,22 @@ export function createUI(root,emit=()=>{},changed){
     }
     const tap=e.target.closest('[data-act="pour"]');
     if(!tap||tap.disabled||pouring||!e.isPrimary||e.button!==0)return;
-    tap.setPointerCapture(e.pointerId);pouring={tap,id:e.pointerId};
-    emit('pour','down',tap);
+    try{tap.setPointerCapture(e.pointerId);}catch{/* 旧内核仍由窗口接收松手 */}
+    startPour(tap,e.pointerId);
   });
   root.addEventListener('pointermove',e=>{
     if(e.isPrimary&&armed?.dataset.placement&&Math.hypot(e.clientX-x,e.clientY-y)>10)armed=null;
   });
-  function release(e){
-    if(e.type==='pointercancel'&&e.isPrimary)armed=null;
-    if(e.pointerId!==pouring?.id)return;
-    const {tap}=pouring;pouring=null;
-    if(root.contains(tap))emit('pour',e.type==='pointerup'?'up':'cancel',tap);
-  }
-  for(const type of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(type,release);
+  root.addEventListener('pointercancel',e=>{if(e.isPrimary)armed=null;});
   root.addEventListener('click',e=>{
     const t=e.target.closest('[data-act]');
     // A touch release can synthesize a click on the new button underneath a replaced panel.
     // Only the button the player actually pressed can consume that click. Keyboard activation has detail 0.
     if(e.detail){
       const pressed=armed;armed=null;
-      if(guarded(e)||t!==pressed||t?.dataset.act==='pour')return;
+      if(guarded(e)||t!==pressed)return;
     }
+    if(t?.dataset.act==='pour')return;
     if(t&&root.contains(t)&&!t.disabled){
       for(const n of toasts.querySelectorAll('.toast-warn'))n.remove();
       source=null;
@@ -147,6 +175,7 @@ export function createUI(root,emit=()=>{},changed){
   });
   return {
     root,offersChanged:changed,
+    resetPress(){armed=null;endPour();},
     useProgressMotion(factory){progress=factory(layers);},
     /**
      * 宿主右上角菜单胶囊的位置（TapTap：tap.getMenuButtonBoundingClientRect() 的返回值，单位是 CSS 像素）。
@@ -179,7 +208,7 @@ export function createUI(root,emit=()=>{},changed){
       old?._cleanup?.();
       host.textContent='';
       if(layer==='panel'){
-        pouring=null;
+        endPour();
         root.classList.toggle('has-panel',!!node);
         if(node&&(!again||node.classList.contains('print')||node.classList.contains('full-card')))toasts.textContent='';
       }

@@ -3,6 +3,7 @@ import {board,btn,gain} from '../parts.js';
 import {faceArt} from '../art.js';
 
 const level=q=>(88.45-61.34*q).toFixed(2)+'%';
+const releaseHint='液面到亮线时松手';
 export function renderBar({order:o,miss,next}){
   const receipt=o.receipt;
   const offer=o.extra?btn('接团购',{act:'group',ad:'group_order',sub:o.cups+' 杯 '+gain('coin',o.extra,'+')}):'';
@@ -11,7 +12,7 @@ export function renderBar({order:o,miss,next}){
     btn('按住倒入',{act:'pour',wide:true,cls:'pour-key'});
   const detail=receipt?'小费 '+gain('coin',receipt.coins,'+')+(receipt.extra?'<span>团购 '+gain('coin',receipt.coins*o.cups,'+')+'</span>':' · 已到账'):
     '小费 '+gain('coin',o.tip,'+')+' <span>正中再得 '+gain('coin',o.bonus,'+')+'</span>';
-  const title=receipt?(receipt.extra?'团购已送达':receipt.perfect?'正好 · 完美出杯':'调饮完成'):miss||'液面到亮线时松手';
+  const title=receipt?(receipt.extra?'团购已送达':receipt.perfect?'正好 · 完美出杯':'调饮完成'):miss||releaseHint;
   const body=`<section class="bar-wrap">
     <div class="bar-counter ${cx('recipe-'+o.id,receipt&&'served')}" style="--aim-y:${level(o.target)};--spread:${(o.tolerance*122.68).toFixed(2)}%">
       <i class="bar-view"></i>
@@ -58,8 +59,5 @@ export function updatePour(node,portion,prompt,zone){
   if(e._rim!==rim){e._rim=rim;e.cup.style.setProperty('--rim',rim);}
   if(e.read)setText(e.read,Math.round(portion*100)+'%');
   setText(e.label,prompt||'按住倒入');
-  if(e.hint){
-    if(prompt)setText(e.hint,prompt==='轻点停下'?'液面到亮线时再点一下':'液面到亮线时松手');
-    else if(e.hint.textContent==='液面到亮线时再点一下')setText(e.hint,'液面到亮线时松手');
-  }
+  if(e.hint&&flowing)setText(e.hint,releaseHint);
 }

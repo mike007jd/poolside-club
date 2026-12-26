@@ -47,14 +47,15 @@ function createBar({s,club,open,close,top,ad,buzz,record,say,sound,refresh,paint
     const p=top();
     if(expired(p)||p.order.receipt)return;
     if(phase==='cancel'){cancel();return;}
-    if(p.start==null){
-      if(phase==='up')return;
-      p.start=s.clock;p.tapped=phase!=='down';p.ready=false;
+    if(phase==='down'&&p.start==null){
+      p.start=s.clock;p.ready=false;
       if(s.ambient)stop=sound.play?.('pour',.91);
-      paint(0,p.tapped?'轻点停下':'松手停下');
+      paint(0,'松手停下');
       return;
     }
-    if(phase==='up'&&s.clock-p.start<.25){p.tapped=true;paint(portion(p),'轻点停下');return;}
+    if(phase!=='up'||p.start==null)return;
+    // 误触也随松手断流，不能暗中切到再点一次才停。
+    if(s.clock-p.start<.25){cancel();return;}
     finish(p,portion(p));
   }
   function frame(){
@@ -63,7 +64,7 @@ function createBar({s,club,open,close,top,ad,buzz,record,say,sound,refresh,paint
     const level=portion(p),zone=Math.abs(p.order.target-level)<=p.order.tolerance;
     if(level>=1-1e-6){finish(p,1);return;}
     if(zone&&!p.ready){p.ready=true;buzz('light');}
-    paint(level,p.tapped?'轻点停下':'松手停下',zone);
+    paint(level,'松手停下',zone);
   }
   const actions={
     close(){end();close();},
