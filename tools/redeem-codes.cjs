@@ -10,7 +10,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {CATALOG,ITEMS}=require('../src/meta/shop.js');
-const {ACTIVE_CAMPAIGNS,MAX_COINS,MAX_TICKETS,decode,generateBatch}=require('../src/meta/redeem.js');
+const {ACTIVE_CAMPAIGNS,PUBLIC_PROMOS,MAX_COINS,MAX_TICKETS,decode,generateBatch}=require('../src/meta/redeem.js');
 
 function arg(name){
   const i=process.argv.indexOf('--'+name);
@@ -75,6 +75,11 @@ if(verifyTarget){
 }
 
 const batch=Number(arg('batch'));
+const reserved=Object.values(PUBLIC_PROMOS).find(row=>row.batch===batch);
+if(reserved){
+  console.error('批次 '+batch+' 已登记为社区福利 '+reserved.id+'，请使用原库存，禁止重复生成。');
+  process.exit(1);
+}
 const count=Number(arg('count')||1500);
 const seed=Number(arg('seed')||1);
 const outFile=arg('out');

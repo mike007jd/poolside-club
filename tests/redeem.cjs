@@ -52,6 +52,23 @@ module.exports=function testRedeem(visit){
   const promo=Redeem.decode('pool 2026',{promos:{[promoHash]:{batch:31,reward:{coins:80}}}});
   assert(promo&&promo.public&&promo.batch===31&&promo.reward.coins===80);
 
+  // Public inventory is fixed by digest. No plaintext or replacement codes in tests.
+  const entries=Object.entries(Redeem.PUBLIC_PROMOS);
+  const rewards=[{coins:100},{tickets:2},{coins:200,tickets:2}];
+  for(let n=0;n<24;n++){
+    const batch=200+n,id='reserve-'+String(n+1).padStart(2,'0');
+    const matches=entries.filter(([,v])=>v.id===id||v.batch===batch);
+    assert.equal(matches.length,1);
+    const [digest,row]=matches[0];
+    assert.match(digest,/^[a-f0-9]{64}$/);
+    assert.deepEqual(row,{batch,id,reward:rewards[n%3]});
+    assert(!Redeem.ACTIVE_CAMPAIGNS.has(batch));
+  }
+  for(const batch of [200,223]){
+    assert.throws(()=>execFileSync(process.execPath,[path.join(__dirname,'../tools/redeem-codes.cjs'),
+      '--batch',String(batch),'--coins','100','--count','1'],{stdio:'pipe'}),/已登记为社区福利/);
+  }
+
   // 2. Batch generation yields unique TapTap-ready codes.
   const batchCodes=Redeem.generateBatch({batch:7,coins:150,tickets:2},2000,19);
   assert.equal(batchCodes.length,2000);

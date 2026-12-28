@@ -17,7 +17,33 @@ const MAX_TICKETS=10;
 // Explicit whitelist of active campaign batches allowed on clients (blocks arbitrary forged batches/giant packs).
 const ACTIVE_CAMPAIGNS=Object.freeze(new Set([1,2,3,4,5,6,7,8,9,10,11,12,21,31]));
 // Optional SHA-256 hex -> { id, batch, reward } map for public promo codes (no plaintext codes in client bundle).
-const PUBLIC_PROMOS=Object.freeze({});
+// Each reserved batch accepts one exact community code. Never add these batches to ACTIVE_CAMPAIGNS.
+const PUBLIC_PROMOS=Object.freeze({
+  'd375ea8bd1558f3dd3efcd56e1c4e7a2c20b798c0e1af982cf6b0eac9366063a':{id:'reserve-01',batch:200,reward:{coins:100}},
+  'c0c3221ee1d0d8b350af5dfd946e10655f8af3cb8b57244bf129a2162d5727c8':{id:'reserve-02',batch:201,reward:{tickets:2}},
+  'bcbf27a8fe6bacece19d208784372fead0e413fd3c1d29babd68a869f34e96ae':{id:'reserve-03',batch:202,reward:{coins:200,tickets:2}},
+  'f638cd281ba576dff306bc1abc30a843035f61d6b8c8dca766345ac9b5fd1902':{id:'reserve-04',batch:203,reward:{coins:100}},
+  '26137d729421f18de70aecb090583d05fc38f44f126d6dd3fda6acc4fa8415d5':{id:'reserve-05',batch:204,reward:{tickets:2}},
+  '174b3fdd5e2d773859d555520db5f5dbb9e88f3c53a0d34d21147fc3e5c393f6':{id:'reserve-06',batch:205,reward:{coins:200,tickets:2}},
+  'd9f5e0fb8195af8ff51242839497432c11f7400c7d527912f894ed5346b4ff23':{id:'reserve-07',batch:206,reward:{coins:100}},
+  '99607506916454988e6be14fb5b43fc74553c2f5f1856800de863a30990c7e2d':{id:'reserve-08',batch:207,reward:{tickets:2}},
+  '19c1d7873e66900d50125b1495d2a0c79944abc6b87d0aebc36aa5fdde0c565e':{id:'reserve-09',batch:208,reward:{coins:200,tickets:2}},
+  '861d7b72c8f444dd026d1042aefa0226d1e977d31e4036549c19fd0abd0d728e':{id:'reserve-10',batch:209,reward:{coins:100}},
+  '201dc00bf98e16e70e182844d3892fb9603e103e14fd79de65b34c40c8de176f':{id:'reserve-11',batch:210,reward:{tickets:2}},
+  'd77b399c6fd33023812280f207c97e0d3e034799f7ce9b7ac208b2fee568b7f9':{id:'reserve-12',batch:211,reward:{coins:200,tickets:2}},
+  '948745dcabddecb897cef1642c558b2d956b06b76c863a89f8cfb653fb8e05b6':{id:'reserve-13',batch:212,reward:{coins:100}},
+  '8cfd23c1744cd21ee2d91acca6cd7c20427f49948b4b79b8abfecf9eb58eabee':{id:'reserve-14',batch:213,reward:{tickets:2}},
+  'f8123a61ffbd392d77186a75abd4cf11a72bb3eb8755b9b3552a0f2505ebdf8f':{id:'reserve-15',batch:214,reward:{coins:200,tickets:2}},
+  'ed0360db01b62a7e13f05edab42ed57451789b09a2b7444971775d9fff2c12b5':{id:'reserve-16',batch:215,reward:{coins:100}},
+  'c1ebea003ef174844bc9b148d338e095c916035aab9c2d1c9a2a635b7a869bea':{id:'reserve-17',batch:216,reward:{tickets:2}},
+  '4de7ecf7499937b81172a5fb39045bb77f6b651304b5e1fa55557f3bf8844981':{id:'reserve-18',batch:217,reward:{coins:200,tickets:2}},
+  '26646de62bdb62e7cd743e0fbc14a8ace3c1d5e45c9ec31ddaf0cf0d28198840':{id:'reserve-19',batch:218,reward:{coins:100}},
+  '64d16c23f8521e30efdbde2025846e54a841c048bc9c06f03266ae6bbafa07e8':{id:'reserve-20',batch:219,reward:{tickets:2}},
+  '6071e08fcae9b75395ef654bd77ea1dbc860b7ab481a906e59c422fe18183d29':{id:'reserve-21',batch:220,reward:{coins:200,tickets:2}},
+  'ac55fdee6bc8e64d298e8bed147e3cc8dd9494ed7f3f64854adcb70e998a6d19':{id:'reserve-22',batch:221,reward:{coins:100}},
+  '3b8b865a4f7d6238deaf99130cd4b0151cb2fa81bf0795f0ebf3ca8248ec846a':{id:'reserve-23',batch:222,reward:{tickets:2}},
+  'efc9a70812203c1dcb72bcd4ee6b50d13cccf65bb0c556cfd955d3701cf2a212':{id:'reserve-24',batch:223,reward:{coins:200,tickets:2}},
+});
 const K1=0x6b2f9a3d,K2=0x9e3779b1,K3=0x85ebca6b,K4=0xc2b2ae35;
 
 // Minimal pure-JS SHA-256 (UTF-8 ASCII/Latin safe for normalized promo codes) usable synchronously in browsers & Node.
