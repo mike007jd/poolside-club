@@ -4,7 +4,7 @@
 const {canArchive,isTapHost,keyboardDefault,readCapsule,readSafeArea,safeAreaProbe}=require('./environment.js');
 const {lazyContext,resumeContext}=require('./audio-context.js');
 const {loadScript}=require('./scripts.js');
-const {listenApp,request}=require('./native.js');
+const {listenApp,request,missing}=require('./native.js');
 const {afterPaint,reportInteractive}=require('./launch.js');
 const {createAnalytics}=require('./analytics.js');
 const UI=require('../ui/shell.js');
@@ -140,14 +140,24 @@ function opening({club,world,defaults,bay,playtest,version=''}){
     return best;
   }
   function syncMirrors(includeLS){
-    const list=[],add=r=>{const d=parseSave(r);if(d?.v===cfg.version)list.push(d);};
+    const list=[],add=r=>{const d=parseSave(r);if(d?.v===cfg.version)list.push(d);return d;};
     if(window.poolRecoveredSave)add(window.poolRecoveredSave);
     if(includeLS)try{add(window.localStorage.getItem(cfg.key));}catch(_){}
     try{add(window.tap?.getStorageSync?.(cfg.key));}catch(_){}
     const base=window.tap?.env?.USER_DATA_PATH;
     let fs;if(base)try{fs=window.tap.getFileSystemManager?.();}catch(_){}
-    if(fs?.readFileSync)try{add(fs.readFileSync(base+'/'+cfg.fileName,'utf8'));}catch(_){}
-    return {list,fs,base,add};
+    let check=false;
+    if(fs?.readFileSync){
+      const path=base+'/'+cfg.fileName;
+      let absent=false;
+      try{
+        const raw=fs.readFileSync(path,'utf8');
+        absent=raw==null;
+        if(!absent)check=!add(raw);
+      }catch(e){absent=missing(e);}
+      if(absent)try{check=fs.readFileSync(path+'.previous','utf8')!=null;}catch{}
+    }
+    return {list,fs,base,add,check};
   }
   function readAsyncMirror(fs,fp,ms,cb){
     const read=window.poolMirrorRead??={promise:request(fs,'readFile',{filePath:fp,encoding:'utf8'},4500)
@@ -197,19 +207,27 @@ function opening({club,world,defaults,bay,playtest,version=''}){
     }
     probed=true;
     // Mirror checks run after first paint so synchronous native bridge IPC never delays FCP.
-    const {list,fs,base,add}=syncMirrors(false);
+    const {list,fs,base,add,check}=syncMirrors(false);
     const syncBest=bestSave(list);
     if(syncBest&&applyMirrorSave(syncBest))return true;
+    if(check){enter(['mirror-restore']);return true;}
     const finish=()=>{const b=bestSave(list);flushConsent(b?b.settings?.analytics!==false:true);probeCloud();};
     if(base&&fs?.readFile&&!fs.writeFileSync){
-      readAsyncMirror(fs,base+'/'+cfg.fileName,2000,reply=>{
+      const path=base+'/'+cfg.fileName;
+      readAsyncMirror(fs,path,2000,async reply=>{
         if(connected||handoff)return;
         if(reply?.ok&&typeof reply.data==='string'){
           const saved=parseSave(reply.data);
+          if(!saved&&!pending)return enter(['mirror-restore']);
           if(saved){
             if(!pending&&applyMirrorSave(saved))return;
             add(saved);
           }
+        }else if(!pending&&missing(reply?.error)){
+          // Only the full storage reader can decide whether this copy is safe.
+          const copy=await request(fs,'readFile',{filePath:path+'.previous',encoding:'utf8'},1000);
+          if(connected||handoff||pending)return;
+          if(copy.ok&&typeof copy.data?.data==='string')return enter(['mirror-restore']);
         }
         if(!pending)finish();
       });

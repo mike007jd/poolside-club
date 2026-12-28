@@ -9,6 +9,7 @@ const {saveScore,hasProgress,validSave,canReplace,infoOf}=require('./save-safety
 const NAME='poolside_club_v'+VERSION;
 const MANUAL=NAME+'_manual',AUTO=[NAME+'_auto_1',NAME+'_auto_2'];
 const policy=createArchivePolicy({legacy:[NAME],manual:MANUAL,automatic:AUTO});
+const activeHosts=new WeakSet();
 const kind=name=>policy.kind(name)||'legacy';
 const SIZE_LIMIT=1024*1024;
 const AUTO_GAP_MS=65000,CLOUD_SETTLE_MS=4000,PULLED_KEY='poolside.pulled';
@@ -32,9 +33,9 @@ function details(a){
   const at=archiveTimeMs(a,Number(meta?.savedAt));
   // Preserve SDK fields used by policy.plan/verify/confirm. Never retain the
   // host's mutable object, and never substitute parsed metadata for extra.
-  const {name,uuid,fileId,modifiedTime,createdTime,extra,saveSize}=a;
+  const {name,uuid,fileId,modifiedTime,createdTime,updatedAt,updateTime,createdAt,createTime,extra,saveSize}=a;
   const named=typeof name==='string'&&!!name.trim();
-  return {name,uuid,fileId,modifiedTime,createdTime,extra,saveSize,kind:kind(name),at,meta,past,
+  return {name,uuid,fileId,modifiedTime,createdTime,updatedAt,updateTime,createdAt,createTime,extra,saveSize,kind:kind(name),at,meta,past,
     invalid:!named||!validArchiveRef(a)||saveSize>SIZE_LIMIT,
     future:meta?.v>VERSION||named&&!name.startsWith(NAME+'_')&&name!==NAME};
 }
@@ -50,14 +51,17 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
   const canRestore=(data,base=device.current)=>device.canRestore?device.canRestore(data,base):!base||canReplace(data,base);
   if(!online&&!device.localCopies)return null;
   let manager,fs,busy=false,last=-Infinity,lastLooked=-Infinity,backoffUntil=0,lastUploadedHash='';
+  const seenUuids=new Set();
+  const incomplete=rows=>[...seenUuids].some(id=>!rows.some(r=>r.uuid===id));
   let backupTimer=null,backupDue=0,disposed=false;
   const fault=(stage,message)=>{diagnose(stage);return problem(stage,message);};
   async function operation(work){
-    if(busy)return problem('busy','正在核对存档，请稍后刷新');
+    if(busy||online&&activeHosts.has(tap))return problem('busy','正在核对存档，请稍后刷新');
     busy=true;
+    if(online)activeHosts.add(tap);
     try{return await work();}
     catch(e){return fault(e?.stage||'cloud_access',e?.stage?e.message:'暂时无法读取云存档');}
-    finally{busy=false;}
+    finally{busy=false;if(online)activeHosts.delete(tap);}
   }
   async function list(){
     if(!online)throw problem('unsupported','当前环境无法连接 TapTap 云存档');
@@ -70,8 +74,10 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       throw problem('cloud_list','未取到云存档列表，请重试');
     // Keep malformed records as explicit blockers for every write, without
     // preventing the picker from inspecting the other valid files.
-    return r.data.saves.filter(a=>typeof a?.name!=='string'||!a.name.trim()||/^poolside_club_v\d+/.test(a.name))
+    const rows=r.data.saves.filter(a=>typeof a?.name!=='string'||!a.name.trim()||/^poolside_club_v\d+/.test(a.name))
       .map(a=>details(a||{})).sort((a,b)=>b.at-a.at);
+    for(const r of rows)if(!r.invalid&&policy.kind(r.name))seenUuids.add(r.uuid);
+    return rows;
   }
   async function temp(run){
     const filePath=tap.env.USER_DATA_PATH+'/swim_'+Date.now()+'_'+Math.random().toString(36).slice(2)+'.json';
@@ -110,7 +116,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       else errors.push({...result,at:row.at});
     }
     const best=verified.find(v=>verified.every(other=>canReplace(v.data,other.data)));
-    const conflict=['name','uuid','fileId'].some(key=>rows.length!==new Set(rows.map(r=>r[key])).size)||
+    const conflict=incomplete(rows)||['name','uuid','fileId'].some(key=>rows.length!==new Set(rows.map(r=>r[key])).size)||
       verified.length>0&&!best;
     const entry=confirmedView(best?.entry||verified[0]?.entry||rows.find(r=>r.future),rows);
     return {rows,verified,entry,errors,conflict};
@@ -198,7 +204,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
       const keep=slots.length===2&&!canReplace(slots[0].data,slots[1].data)?slots[1]:slots[0];
       let plan;
       try{
-        plan=policy.plan(rows,automatic?{kind:'auto',keep:keep?.entry}:{kind:'manual',expected:expected?.manualRef??null});
+        plan=policy.plan(rows,automatic?{kind:'auto',keep:keep?.entry,seenUuids}:{kind:'manual',expected:expected?.manualRef??null,seenUuids});
       }catch{return conflict();}
       const {target}=plan;
       const past=target?[target.fileId,...target.past].slice(0,16):[];
@@ -227,6 +233,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
         if(!result.ok)return fault('cloud_upload','未能确认备份，请刷新云端记录');
         last=Date.now();backoffUntil=0;
         const after=await list();
+        if(incomplete(after))return conflict();
         let saved;
         try{saved=plan.confirm(result.data,after);}catch{return conflict();}
         const check=await verifyDownload(saved);
@@ -257,7 +264,7 @@ function createArchive(tap,device,{event=()=>{},session=null,onRemoteNewer=null,
     if(disposed||!online||typeof getSnapshot!=='function')return;
     if(backupTimer){clearTimeout(backupTimer);backupTimer=null;backupDue=0;}
     const result=await autoBackup(getSnapshot());
-    if(result.reason==='busy'||result.reason==='cooldown'||result.stage==='limit')scheduleBackup(getSnapshot);
+    if(result.reason==='busy'||result.stage==='busy'||result.reason==='cooldown'||result.stage==='limit')scheduleBackup(getSnapshot);
     return result;
   }
   function checkRemote(getSnapshot){

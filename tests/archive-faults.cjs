@@ -59,6 +59,73 @@ module.exports=async function faults({bridge,seed,swim}){
     try{await run();}catch(e){failures.push(name+' '+e.stack.split('\n').slice(0,5).join(' '));}
   }
   for(const async of [false,true]){
+    await test('denied is never missing '+async,async()=>{
+      const h=host(null,async);
+      h.values.fs=raw(old);
+      const denied={errno:1300002,errCode:1300013,errMsg:'no such file'};
+      if(async){
+        const read=h.b.fs.readFile;
+        h.b.fs.readFile=o=>o.filePath===path?o.fail(denied):read(o);
+      }else h.b.fs.readFileSync=()=>{throw denied;};
+      const {d,c}=await h.open();
+      c.setHand('female');swim(c,20);await d.flushMirror();
+      assert.equal(h.values.fs,raw(old));
+      assert.equal(JSON.parse(h.values.ls).stats.all.meters,20);
+      d.close();
+    });
+    for(const fault of ['truncate','missing','corrupt-copy','other-writer']){
+      await test('only file '+async+' '+fault,async()=>{
+        const b=bridge(),files=b.files,prev=path+'.previous',prior=raw(old),other=raw(seed(9000).data);
+        files.set(path,prior);
+        let fail=true;
+        const write=(p,v)=>{
+          if(p===prev&&fail){
+            if(fault==='other-writer')files.set(path,other);
+            if(fault==='corrupt-copy')v=v.slice(0,44);
+          }
+          if(p===path&&fail){
+            if(fault==='missing')files.delete(path);
+            else files.set(path,v.slice(0,44));
+            throw {errno:1300005};
+          }
+          files.set(p,v);
+        };
+        if(async)b.fs.writeFile=o=>{try{write(o.filePath,o.data);o.success();}catch(e){o.fail(e);}};
+        else Object.assign(b.fs,{readFileSync:p=>files.get(p)??null,writeFileSync:write});
+        const boot=async()=>{
+          const d=deviceStore({tap:b.tap,localStorage:{getItem:()=>null,setItem(){throw quota();}}});
+          await d.hydrate();d.load();return d;
+        };
+        const d=await boot();
+        const grown=structuredClone(old);grown.stats.all.meters+=50;
+        d.save(grown);await d.flushMirror();assert(!d.ok);d.close();
+        if(fault==='other-writer'){assert.equal(files.get(path),other);return;}
+        if(fault==='corrupt-copy')assert.equal(files.get(path),prior);
+        else assert.equal(files.get(prev),prior);
+        // If a second interrupted write happens while using the previous file,
+        // the sole good bytes must still survive.
+        const retry=await boot();
+        assert.deepEqual(retry.current,old);
+        retry.save(grown);await retry.flushMirror();retry.close();
+        fail=false;
+        const back=await boot();
+        assert.deepEqual(back.current,old);
+        back.save(grown);await back.flushMirror();assert(back.ok);back.close();
+        const last=await boot();assert.equal(last.current.stats.all.meters,130);last.close();
+      });
+    }
+    await test('new device, both keys full '+async,async()=>{
+      const h=host(null,async);
+      assert((await createArchive(h.b.tap,{}).upload(null,{data:old})).ok);
+      h.fault.tap=h.fault.ls='quota';
+      const {a,d}=await h.open();
+      assert((await a.autoRestore()).ok,d.restoreError);
+      assert.equal(h.reloads,1);d.close();
+      const next=await h.open();
+      assert.equal(next.c.read('all.meters'),80);
+      assert.equal(next.c.wallet().vipAds,14);
+      next.d.close();
+    });
     await test('VIP pending '+async,async()=>{
       const h=host(old,async),{d,c,a}=await h.open();
       Object.assign(h.fault,{ls:'quota',tap:'quota',fs:'quota'});

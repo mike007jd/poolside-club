@@ -1,24 +1,17 @@
 'use strict';
 const {storageKey,VERSION}=require('../meta/profile.js');
-const {request}=require('./native.js');
+const {request,missing}=require('./native.js');
 const {hash}=require('../meta/calendar.js');
 const {validSave,hasHand,hasProgress,saveScore,compareScore,covers,canReplace,sameGame,continues,infoOf}=require('./save-safety.js');
 const saveFileName=playtest=>(playtest?'poolside_playtest_v':'poolside_club_v')+VERSION+'.json';
-// Only a file known to be absent may be written. Never add a code whose
-// meaning is unconfirmed: the unread file could still hold the player's save.
-// Some bridges pass the numeric codes as strings.
-function missing(e){
-  const code=e?.errno??e?.errCode??e?.code;
-  if(code!=null)return ['1300002','1301112','ENOENT'].includes(String(code));
-  return /\benoent\b|\bno such file\b|\bfile (?:not found|does not exist)\b/i.test(String(e?.errMsg??e?.message??e??''));
-}
 const parse=value=>typeof value==='string'?JSON.parse(value):value;
 
 function deviceStore(win,playtest,onError,diagnose=()=>{}){
   const key=storageKey(playtest),tap=win?.tap,path=tap?.env?.USER_DATA_PATH+'/'+saveFileName(playtest);
   const sources=[],locked=new Set(),unavailable=new Set(),issues=new Set(),copies=new Map();
   let fs,asyncFS=false,hydrated=false,mirror=null;
-  const file={id:'fs'};
+  const file={id:'fs'},previousPath=path+'.previous';
+  let damaged; // exact missing/truncated primary while the previous file is in use
   // Kept for good once a game has started beside an unread file: `sides` holds
   // every branch not being played. The fork is `open` until that file is read.
   // Each save carries that mark itself, since a separate one could fail alone.
@@ -41,6 +34,44 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     return false;
   }
   function clearError(){lastError=null;warned=false;return true;}
+  // Never substitute an older file for a read error, another schema or a newer game.
+  function needsPrevious(raw){
+    if(damaged!==undefined)return raw===damaged;
+    if(loaded)return false;
+    if(raw==null)return true;
+    if(typeof raw!=='string')return false;
+    try{JSON.parse(raw);return false;}catch{return true;}
+  }
+  function recover(raw,backup){
+    if(backup==null)return raw;
+    let data;
+    try{data=parse(backup);}catch{}
+    if(!validSave(data)){lock('fs','invalid');return raw;}
+    damaged=raw;
+    return backup;
+  }
+  function readSync(name){
+    try{return fs.readFileSync(name,'utf8')??null;}
+    catch(e){if(!missing(e))throw e;return null;}
+  }
+  function syncFile(){
+    const raw=readSync(path);
+    return needsPrevious(raw)?recover(raw,readSync(previousPath)):raw;
+  }
+  // Before replacing the only durable file keep its previous bytes. Never rewrite
+  // the backup used for recovery. If another key already holds the new snapshot
+  // and has been read back, it protects the write without extra file traffic.
+  const needsCopy=raw=>file.previous!=null&&damaged===undefined&&
+    !sources.some(s=>s!==file&&s.previous===raw&&!unavailable.has(s.id)&&!locked.has(s.id));
+  function putFile(_,raw){
+    if(damaged!==undefined&&readSync(path)!==damaged)throw Error('file changed');
+    if(needsCopy(raw)){
+      fs.writeFileSync(previousPath,file.previous,'utf8');
+      if(readSync(previousPath)!==file.previous)throw Error('previous readback');
+      if(readSync(path)!==file.rawPrevious)throw Error('file changed');
+    }
+    fs.writeFileSync(path,raw,'utf8');
+  }
   try{
     const ls=win.localStorage;
     if(ls)sources.push({id:'ls',get:k=>ls.getItem(k),put:(k,v)=>ls.setItem(k,v),remove:k=>ls.removeItem(k)});
@@ -50,8 +81,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   if(tap?.env?.USER_DATA_PATH&&tap.getFileSystemManager){
     try{fs=tap.getFileSystemManager();}catch(e){unavailableNow(file,'open',e);}
     if(fs?.readFileSync&&fs.writeFileSync){
-      sources.push({id:'fs',get:()=>{try{return fs.readFileSync(path,'utf8');}catch(e){if(!missing(e))throw e;return null;}},
-        put:(_,v)=>fs.writeFileSync(path,v,'utf8'),remove:()=>fs.unlinkSync?.(path)});
+      sources.push(Object.assign(file,{get:syncFile,put:putFile,remove:()=>fs.unlinkSync?.(path)}));
     }else if(fs?.readFile)asyncFS=true;
     else if(fs?.writeFile||fs?.writeFileSync)lock('fs','unreadable');
   }
@@ -62,28 +92,27 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(!validSave(d)){lock(id,d?.v>VERSION?'future':'invalid');return null;}
     return d;
   }
-  function readRaw(source,expected){
-    let raw;
-    try{raw=source.get(key);}catch(e){unavailableNow(source,'read',e);return undefined;}
-    if(raw==null||source.id==='tap'&&raw===''){unavailable.delete(source.id);return null;}
+  function comparable(source,raw,expected){
+    if(raw==null||source.id==='tap'&&raw==='')return null;
     if(typeof raw==='string'){
-      if(expected!=null&&raw===expected){unavailable.delete(source.id);return expected;}
-      if(source.previous!=null&&(raw===source.previous||source.rawPrevious!=null&&raw===source.rawPrevious)){
-        unavailable.delete(source.id);return source.previous;
-      }
-      if(source.attempt!=null&&raw===source.attempt){unavailable.delete(source.id);return source.attempt;}
-      if(source.prior!=null&&raw===source.prior){unavailable.delete(source.id);return source.prior;}
-      if(initial!=null&&raw===initial){unavailable.delete(source.id);return initial;}
+      if(raw===expected||raw===source.attempt||raw===source.prior||raw===initial)return raw;
+      if(raw===source.previous||raw===source.rawPrevious)return source.previous;
     }
     const d=decode(source.id,raw);
-    if(locked.has(source.id))return undefined;
-    unavailable.delete(source.id);
-    return encoded(d);
+    return locked.has(source.id)?undefined:encoded(d);
+  }
+  function readRaw(source,expected){
+    try{
+      const value=comparable(source,source.get(key),expected);
+      if(value!==undefined)unavailable.delete(source.id);
+      return value;
+    }catch(e){unavailableNow(source,'read',e);return undefined;}
   }
   function read(source){
     try{
-      const d=decode(source.id,source.get(key));
+      const raw=source.get(key),d=decode(source.id,raw);
       if(locked.has(source.id))return undefined;
+      if(!loaded)source.rawPrevious=d&&typeof raw==='string'?raw:encoded(d);
       unavailable.delete(source.id);
       return d;
     }catch(e){unavailableNow(source,'read',e);return undefined;}
@@ -192,10 +221,19 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     }
     if(!result?.ok){
       const error=result?.error||result?.data;
-      if(missing(error))file.previous=null;
-      else unavailableNow(file,error?'read':'timeout',error);
-      return false;
+      if(!missing(error)){unavailableNow(file,error?'read':'timeout',error);return false;}
+      raw=null;
     }
+    if(raw===undefined){lock('fs','read');return false;}
+    if(needsPrevious(raw)){
+      try{raw=recover(raw,await readBytes(previousPath));}
+      catch(e){
+        if(raw!==null)lock('fs','parse');
+        else unavailableNow(file,'read',e);
+        return false;
+      }
+    }
+    if(raw===null){file.previous=null;return false;}
     if(typeof raw!=='string'){lock('fs','read');return false;}
     mirror=decode('fs',raw);
     if(mirror){file.previous=JSON.stringify(mirror);file.rawPrevious=raw;}
@@ -211,8 +249,9 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   // previous is confirmed. An interrupted verification may have committed
   // attempt, or left previous in place. Never write through an unknown head.
   function confirmed(s,raw){
-    if(s.previous!==raw)s.prior=s.previous;
-    s.previous=raw;s.rawPrevious=raw;s.attempt=undefined;s.error=null;unavailable.delete(s.id);
+    if(s===file&&raw===s.attempt)damaged=undefined;
+    if(s.previous!==raw){s.prior=s.previous;s.rawPrevious=raw;}
+    s.previous=raw;s.attempt=undefined;s.error=null;unavailable.delete(s.id);
   }
   const encoded=d=>d===undefined?undefined:d===null?null:JSON.stringify(d);
   const knownOld=(s,raw)=>raw!=null&&raw!==s.previous&&(raw===s.prior||raw===initial);
@@ -255,20 +294,19 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   }
   // A forked launch waited 4.5 s for this file and may have to switch it. For
   // everyone else a file slower than 3 s stays out until the next launch.
-  async function readFile(expected){
-    const r=await request(fs,'readFile',{filePath:path,encoding:'utf8'},fork?4500:3000);
+  async function readBytes(filePath){
+    const r=await request(fs,'readFile',{filePath,encoding:'utf8'},fork?4500:3000);
     if(!r.ok&&missing(r.data))return null;
-    if(!r.ok||typeof r.data?.data!=='string'){
-      unavailableNow(file,'read',r.data);return undefined;
-    }
-    const raw=r.data.data;
-    if(expected!=null&&raw===expected)return expected;
-    if(file.previous!=null&&(raw===file.previous||file.rawPrevious!=null&&raw===file.rawPrevious))return file.previous;
-    if(file.attempt!=null&&raw===file.attempt)return file.attempt;
-    if(file.prior!=null&&raw===file.prior)return file.prior;
-    if(initial!=null&&raw===initial)return initial;
-    const data=decode('fs',raw);
-    return data?JSON.stringify(data):undefined;
+    if(!r.ok||typeof r.data?.data!=='string')throw r.data||Error('mirror read');
+    return r.data.data;
+  }
+  async function readFile(expected){
+    let raw;
+    try{
+      raw=await readBytes(path);
+      if(needsPrevious(raw))raw=recover(raw,await readBytes(previousPath));
+    }catch(e){unavailableNow(file,'read',e);return undefined;}
+    return comparable(file,raw,expected);
   }
   // Cloud staging may outlive a local write. A failing read alone must not
   // suppress backup, but an independent file revision still vetoes it.
@@ -291,6 +329,21 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
           if(!syncOK)report(Error(stale?'storage changed':'mirror read'));
           return false;
         }
+        if(damaged!==undefined||needsCopy(pending)){
+          const old=file.previous,expected=damaged===undefined?file.rawPrevious:damaged;
+          try{
+            if(damaged===undefined){
+              const copy=await request(fs,'writeFile',{filePath:previousPath,data:old,encoding:'utf8'},5000);
+              if(!copy.ok||await readBytes(previousPath)!==old)throw copy.data||Error('previous readback');
+            }
+            if(await readBytes(path)!==expected||!stillCurrent())throw Error('file changed');
+          }catch(e){
+            unavailableNow(file,'write',e);
+            if(!syncOK)report(e);
+            return false;
+          }
+        }
+        if(!pending||stale||uncertain)return false;
         const raw=pending;pending=null;file.attempt=raw;
         const r=await request(fs,'writeFile',{filePath:path,data:raw,encoding:'utf8'},5000);
         const mirrorOK=r.ok&&verify(file,raw,await readFile(raw));
@@ -354,20 +407,9 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     for(const s of sources){
       if(s.id!=='fs')try{history(s);}catch(_){note(s.id+'_history_read');}
       // Some bridges transiently report a missing key. Confirm before healing.
-      let rawStr,d;
-      const pull=()=>{
-        try{
-          rawStr=s.get(key);
-          const v=decode(s.id,rawStr);
-          if(locked.has(s.id))return undefined;
-          unavailable.delete(s.id);
-          return v;
-        }catch(e){unavailableNow(s,'read',e);return undefined;}
-      };
-      d=pull();
-      if(d==null&&!locked.has(s.id))d=pull();
+      let d=read(s);
+      if(d==null&&!locked.has(s.id))d=read(s);
       s.previous=encoded(d);
-      s.rawPrevious=d&&typeof rawStr==='string'?rawStr:s.previous;
       if(d)choices.push(d);
       if(d&&s.id!=='fs')played.push(d);
     }
@@ -455,11 +497,12 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(blocked||locked.size||[...unavailable].some(id=>id!=='fs'||!asyncFS)||
       asyncFS&&(!hydrated||!fs.writeFile||file.previous===undefined))
       return restoreFailure('部分本机存档未能核实，请重新读取');
-    if(current&&!retain(current)||
-      fork&&hasProgress(current)&&!putFork({...fork,sides:sidesOf(null,[...fork.sides,rowOf(current)])})){
+    const fresh=!hasProgress(current);
+    if(current&&!retain(current)&&!fresh||
+      fork&&!fresh&&!putFork({...fork,sides:sidesOf(null,[...fork.sides,rowOf(current)])})){
       note('restore_copy');return restoreFailure('未能保留本机副本，已取消恢复');
     }
-    const raw=stamp(data),changed=[];
+    const raw=stamp(data),changed=[],full=new Map();
     replaced=true;
     const rollback=()=>{
       for(const [s,prior] of changed){
@@ -479,16 +522,25 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     for(const s of sources){
       changed.push([s,s.previous]);
       if(!write(s,raw)){
+        // A fresh device can recover through another verified store. Skip only
+        // a quota-limited key whose empty (or unplayed) contents stayed unchanged.
+        if(s.id!=='fs'&&fresh&&s.error?.name==='QuotaExceededError'&&
+          readRaw(s)===s.previous&&!locked.has(s.id)){
+          full.set(s,s.previous);changed.pop();s.attempt=undefined;
+          continue;
+        }
         note('restore_write');restoreError=restoreWriteError(s.error);return rollback();
       }
     }
     function reload(){
-      if(!stillCurrent()||sources.some(s=>unavailable.has(s.id)||locked.has(s.id)||s.previous!==raw))
+      if(!changed.length&&file.previous!==raw)return restoreFailure('本机存储额度不足，请清理后重试');
+      if(!stillCurrent()||sources.some(s=>unavailable.has(s.id)||locked.has(s.id)||
+        s.previous!==(full.has(s)?full.get(s):raw)))
         return restoreFailure('本机存档已变化，请重新核对');
       try{win.location.reload();return true;}
       catch(_){note('reload');return restoreFailure('重新打开失败，请重试');}
     }
-    if(!asyncFS)return changed.length&&reload()||rollback();
+    if(!asyncFS)return reload()||rollback();
     schedule(raw);
     return flushMirror().then(async ok=>{
       if(ok&&file.previous===raw&&reload())return true;

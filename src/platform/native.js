@@ -48,4 +48,15 @@ function request(api,method,params={},ms=10000){
     catch(e){fail(e);}
   });
 }
-module.exports={listenApp,request};
+// Only a file known to be absent may be written. Never add a code whose
+// meaning is unconfirmed: the unread file could still hold the player's save.
+// Some bridges pass the numeric codes as strings.
+function missing(e){
+  const codes=[e?.errno,e?.errCode,e?.code].filter(c=>c!=null);
+  if(codes.length){
+    const actual=codes.filter(c=>c!==0&&c!=='0');
+    return actual.length>0&&actual.every(c=>['1300002','1301112','ENOENT'].includes(String(c)));
+  }
+  return /\benoent\b|\bno such file\b|\bfile (?:not found|does not exist)\b/i.test(String(e?.errMsg??e?.message??e??''));
+}
+module.exports={listenApp,request,missing};

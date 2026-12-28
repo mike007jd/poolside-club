@@ -9,7 +9,7 @@ function bridge(){
   let seq=0;
   const fs={
     writeFile(d){files.set(d.filePath,d.data);d.success({});},
-    readFile(d){d.success({data:files.get(d.filePath)});},
+    readFile(d){if(files.has(d.filePath))d.success({data:files.get(d.filePath)});else d.fail({errno:1300002});},
     unlink(d){files.delete(d.filePath);d.success({});}
   };
   function write(d){
@@ -85,6 +85,17 @@ async function policyBoundary(){
 }
 async function safety(){
   await policyBoundary();
+  const peer=bridge(),first=createArchive(peer.tap,{}),another=createArchive(peer.tap,{});
+  const results=await Promise.all([first.autoBackup(seed(60)),another.autoBackup(seed(70))]);
+  assert.equal(peer.updates.length,1);
+  assert.equal(results[1].stage,'busy');
+  const knownEntry=peer.saves[0];
+  knownEntry.updatedAt=1788888123456;delete knownEntry.modifiedTime;
+  assert.equal((await first.read()).entry.at,knownEntry.updatedAt);
+  peer.saves.length=0;
+  assert.equal((await first.read()).canUpload,false);
+  assert(!(await first.upload(null,seed(120))).ok);
+  assert.equal(peer.updates.length,1);
   await require('./archive-faults.cjs')({bridge,seed,swim});
   await require('./save-gate.cjs')({bridge,seed,swim});
   const b=bridge(),issues=[];

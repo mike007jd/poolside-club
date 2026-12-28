@@ -235,7 +235,7 @@ module.exports=async function gate({bridge,seed,swim}){
   for(const mode of ['unknown','hang'])await test('smaller old save with more rights '+mode,async()=>{
     const small=seed(600).data;
     delete small.transactions;Object.assign(small,{coins:900,tickets:0});small.ads.rewarded=17;
-    delete small.ads.freeEntry;small.house.firstDay-=8;small.shop.owned.sea_glass=1;
+    delete small.ads.freeEntry;small.house.firstDay=require('../src/meta/ads.js').LAST_FREE_DAY;small.shop.owned.sea_glass=1;
     const h=host(mode,{file:raw(small)});
     let {d,c,a}=await h.open();c.setHand('male');swim(c,400);swim(c,400);await settle(d);d.close();
     h.mode='';
@@ -542,6 +542,8 @@ module.exports=async function gate({bridge,seed,swim}){
     // An unlisted code never counts as a missing file, whatever its message says.
     for(const [error,known] of [[{errno:1300002},1],[{errCode:1300002},1],[{errno:1301112},1],[{code:'ENOENT'},1],
       [{errno:'1300002'},1],[{errCode:'1301112',errMsg:'readFile:fail'},1],[{errno:'1300013',errMsg:'no such file'},0],[{errno:'13000020'},0],
+      [{errno:0,errCode:1300002},1],[{errno:'0',errCode:'1301112',code:'ENOENT'},1],
+      [{errno:1300002,errCode:1300013,errMsg:'no such file'},0],[{errno:'1301112',code:'EIO'},0],[{errno:0,errMsg:'no such file'},0],
       [{errMsg:'readFile:fail no such file or directory'},1],[{errMsg:'file does not exist'},1],[Error('ENOENT: open'),1],
       [{errno:1300013,errMsg:'no such file or directory'},0],[{errCode:-1,errMsg:'file not found'},0],[{errMsg:'readFile:fail'},0]]){
       const h=host('');h.b.fs.readFile=d=>h.file==null?d.fail(error):d.success({data:h.file});

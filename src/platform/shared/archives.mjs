@@ -1,6 +1,5 @@
 // Generated from @h5games/modules/storage. Run tools/sync-archives.mjs in H5GameModules from the game root.
 export class ArchivePolicyError extends Error {
-    issue;
     constructor(issue) {
         super('archive:' + issue);
         this.issue = issue;
@@ -9,21 +8,50 @@ export class ArchivePolicyError extends Error {
 const text = (s) => typeof s === 'string' && s.trim() !== '';
 export function validArchiveRef(value) {
     const r = value;
-    return text(r?.uuid) && text(r?.fileId);
+    return text(r === null || r === void 0 ? void 0 : r.uuid) && text(r === null || r === void 0 ? void 0 : r.fileId);
 }
 export function sameArchive(a, b) {
     if (a == null || b == null)
         return a == null && b == null;
     return validArchiveRef(a) && a.uuid === b.uuid && a.fileId === b.fileId;
 }
-// TapTap timestamps are seconds. Older game-specific fallbacks are milliseconds.
+// TapTap timestamps are normally seconds, though legacy aliases may arrive in milliseconds.
 export function archiveTimeMs(row, fallback = 0) {
-    for (const value of [row.modifiedTime, row.createdTime]) {
-        const ms = Number(value) * 1000;
-        if (Number.isFinite(ms) && ms > 0)
-            return ms;
+    for (const value of [
+        row.modifiedTime,
+        row.updatedAt,
+        row.updateTime,
+        row.createdTime,
+        row.createdAt,
+        row.createTime,
+    ]) {
+        const num = Number(value);
+        if (Number.isFinite(num) && num > 0) {
+            return num > 1e11 ? Math.floor(num) : Math.floor(num * 1000);
+        }
     }
     return Number.isFinite(fallback) && fallback > 0 ? fallback : 0;
+}
+/**
+ * Deduplicates archive rows sharing the same UUID by keeping the entry with the
+ * newest timestamp while preserving first-seen ordering across distinct UUIDs.
+ */
+export function dedupeArchiveEntries(rows) {
+    const order = [];
+    const byUuid = new Map();
+    for (const row of rows) {
+        if (!validArchiveRef(row))
+            continue;
+        const prev = byUuid.get(row.uuid);
+        if (!prev) {
+            order.push(row.uuid);
+            byUuid.set(row.uuid, { ...row });
+        }
+        else if (archiveTimeMs(row) >= archiveTimeMs(prev)) {
+            byUuid.set(row.uuid, { ...row });
+        }
+    }
+    return order.map((id) => byUuid.get(id));
 }
 // History pointers are hints only. Never construct a cross-slot download or
 // present a pointer as playable until the game has decoded the returned file.
@@ -64,7 +92,7 @@ export function createArchivePolicy(layout) {
         const rows = [];
         let incomplete = false;
         for (const item of raw) {
-            if (!text(item?.name)) {
+            if (!text(item === null || item === void 0 ? void 0 : item.name)) {
                 incomplete = true;
                 continue;
             }
@@ -88,7 +116,15 @@ export function createArchivePolicy(layout) {
         return JSON.stringify(rows.map(r => JSON.stringify([r.name, r.uuid, r.fileId, archiveTimeMs(r), r.extra])).sort());
     }
     function plan(raw, intent) {
+        var _a;
         const rows = list(raw, true);
+        if (intent.seenUuids && intent.seenUuids.size > 0) {
+            const present = new Set(rows.map((r) => r.uuid));
+            for (const uuid of intent.seenUuids) {
+                if (!present.has(uuid))
+                    throw new ArchivePolicyError('incomplete');
+            }
+        }
         const names = intent.kind === 'manual' ? [manual] : automatic;
         const candidates = rows.filter(r => names.includes(r.name));
         const remaining = [...names];
@@ -121,12 +157,12 @@ export function createArchivePolicy(layout) {
                 }
             }
         }
-        const name = target?.name ?? remaining[0];
+        const name = (_a = target === null || target === void 0 ? void 0 : target.name) !== null && _a !== void 0 ? _a : remaining[0];
         if (!name)
             throw new ArchivePolicyError('ambiguous');
         const before = signature(rows);
-        const uuid = target?.uuid;
-        const oldFileId = target?.fileId;
+        const uuid = target === null || target === void 0 ? void 0 : target.uuid;
+        const oldFileId = target === null || target === void 0 ? void 0 : target.fileId;
         const occupied = new Set(rows.map(r => r.uuid));
         return {
             name,
