@@ -38,11 +38,13 @@ export function renderPodium(d){
   const label=place?(d.rank?.score&&d.rank.score!==d.value?'最佳':'全服')+placeText({place}):
     d.rank?.state==='pending'?'待同步':d.rank?.state==='error'?'重新同步':'排行榜';
   const rank=btn(label,{act:'standings',kind:'plain',arg:d.id,ic:'rank',size:d.escort?'sm':''});
+  const firstDesk=d.escort&&d.desk?.first;
   const actions=d.escort?[]:[rank];
   if(d.valid)actions.push(btn('战报',{act:'report',kind:'plain',ic:'camera'}));
   if(d.sponsor)actions.push(btn('视频再领',{act:'sponsor',ad:'race_sponsor',kind:'plain',sub:gain('coin',d.sponsor,'+')}));
   actions.push(btn('再游一次',{act:'race',arg:d.id,ic:'refresh',kind:d.escort?'plain':'main',wide:!d.escort}));
-  if(d.escort)actions.push(btn('陪小满游 25 米',{act:'training',arg:'escort',wide:true}));
+  if(firstDesk)actions.push(btn(d.desk.title,{act:'business',wide:true,cls:'finish-service',sub:esc(d.desk.note)}));
+  else if(d.escort)actions.push(btn('陪小满游 25 米',{act:'training',arg:'escort',wide:true}));
   const earnings=`${gain('coin',d.coins+(d.bonus||0),'+')} ${gain('xp',d.xp,'+')} ${d.ticket?gain('ticket',1,'+'):''}`;
   const extras=[d.bonus?'含赞助 +'+d.bonus:d.first?'含首场 +30':'',d.milestone?'周奖 +'+d.milestone:''].filter(Boolean).join('<br>');
   const next=d.season&&d.seasonDue?
@@ -63,7 +65,8 @@ export function renderPodium(d){
       <div class="finish-gain${d.ticket?' refill':''}">${earnings}${extras?`<span class="finish-extra">${extras}</span>`:''}</div>
       <div class="finish-links">
         ${next}
-        ${d.desk?`<button class="tap finish-week" data-act="business"><span>${icon('buoy')}${esc(d.desk.title)} ${icon('next')}</span><small>${esc(d.desk.note)}</small></button>`:
+        ${firstDesk?`<button class="tap finish-week" data-act="training" data-arg="escort"><span>${icon('buoy')}陪小满游 25 米 ${icon('next')}</span><small>免券陪游</small></button>`:
+          d.desk?`<button class="tap finish-week" data-act="business"><span>${icon('buoy')}${esc(d.desk.title)} ${icon('next')}</span><small>${esc(d.desk.note)}</small></button>`:
           `<button class="tap finish-week" data-act="club">${clubLink}</button>`}
       </div>
     </div>

@@ -80,11 +80,14 @@ function boost(club){
   if(club.boostLeft)return {state:'ready',mult,meters:club.boostLeft};
   return club.offer('swim_boost')?null:{state:'ad',mult,meters};
 }
+function learningBusiness(club,counter){
+  return !counter.stamps&&!counter.served&&!counter.ready&&!counter.quiet&&!club.settings.quiet;
+}
 function lobby(club,{selected,thumb=()=>'',now=Date.now(),player=null}={}){
   const w=club.wallet(),l=club.level(),b=club.badges(),ads=adsOn(club);
   const mail=club.mailbox().alert;
   const counter=club.business();
-  const learning=!counter.stamps&&!counter.served&&!counter.ready&&!counter.quiet&&!club.settings.quiet;
+  const learning=learningBusiness(club,counter);
   const venues=club.venues().map(v=>venue(club,v,thumb)),on=venues.find(v=>v.id===selected)||venues[0];
   const cap=l.level>=l.max;
   return {
@@ -425,5 +428,5 @@ function topup(club,kind){
   return {kind:kind==='ticket'?'ticket':'coin',offers};
 }
 
-module.exports={returnGoal,avatar,lobby,chest,boost,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,checkout,
+module.exports={returnGoal,avatar,lobby,learningBusiness,chest,boost,hud,hudTask,achievementFx,pause,result,wardrobe,achievements,tasks,checkin,swimmer,settings,gear,checkout,
   rewardPop,gearPop,levelPop,topup,rewards,sumRewards,adsOn,adReason,clock,untilTomorrow,untilNextWeek,BARE,UNWORN,funding};

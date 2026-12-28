@@ -63,6 +63,9 @@
 .finish-gain.refill .gain{font-size:1.5rem}
 .finish-extra{white-space:nowrap;line-height:1.2}
 .finish-actions .btn{min-width:10rem}
+.finish-actions .finish-service{flex-direction:column;gap:.3rem}
+.finish-service .sub{margin:0;font:600 1.2rem/1 var(--font);font-size:max(1.2rem,11px)}
+.finish-service .sub::before{display:none}
 .report .board-body{align-items:center;justify-content:center}
 .report-image{height:100%;aspect-ratio:16/9;max-width:66%;padding:2rem;gap:1rem}
 .report-acts{flex-direction:column;max-width:20rem;color:var(--tx2)}

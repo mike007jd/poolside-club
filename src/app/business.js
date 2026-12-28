@@ -26,7 +26,9 @@ function operations({club,open,close,top,ad,say,buzz,chime,record,ranking,submit
     if(target&&b.available)return {title:'追第 '+target.rank+' 名',note:'待接待 '+b.available+' 位'};
     if(b.ready||b.target?.ready)return {title:'领取营业礼',note:b.opening?.item?g.name:'接待奖励已达成'};
     if(!b.available)return null;
-    return {title:'接待 '+b.available+' 位客人',note:g&&!b.gift?'开张领'+g.name:'去营业台'};
+    const title='接待 '+b.available+' 位客人';
+    if(M.learningBusiness(club,b))return {title,first:true,note:'每游 '+b.unit+' 米，新增 1 位客人'};
+    return {title,note:g&&!b.gift?'开张领'+g.name:'去营业台'};
   }
   function giftHint(item){
     const index=GIFTS.indexOf(item);
@@ -44,8 +46,9 @@ function operations({club,open,close,top,ad,say,buzz,chime,record,ranking,submit
     if(source==='rank')pursuit=goal||null;
     const target=current(b);
     const showGifts=b.ready||b.target?.ready||source==='arrival'&&!b.available;
+    const ordersFirst=source==='voyage'||source==='rewards'||source==='cafe'&&b.available;
     club.noticeBusiness();
-    open('business',{tab:!target&&showGifts&&!['voyage','rewards'].includes(source)?'gifts':'orders'});
+    open('business',{tab:!target&&showGifts&&!ordersFirst?'gifts':'orders'});
     log('open',{source});
   }
   function screen(p){

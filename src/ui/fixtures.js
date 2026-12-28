@@ -216,6 +216,9 @@ const finish={venue:'sunset',meters:50,strokes:46,speed:3.02,chain:23,coins:43,x
   event:{id:'sprint',name:events[1].selected.name,day,score:28670,previous:29813,valid:true,tier:2,record:true,
     first:true,prize:38,stamps:2,kicks:1,form:{kick:2,strong:37,winded:0,rushed:3}}};
 export const podium={rewards:lobby.rewards,place:'1000+',...Cup.podium(mock,finish,thumb),sponsor:85};
+const firstSwim=createClub({now:()=>now,load:()=>({v:VERSION,hand:'female',day,
+  stats:{all:{meters:finish.meters},day:{meters:finish.meters}}})});
+export const firstDesk=operations({club:firstSwim}).link();
 export const report={...Cup.report(mock,'sprint',thumb,player,finish),canSave:true};
 const mailbox=createClub({now:()=>now,load:()=>({v:VERSION,day,hand:'male',tickets:5,coins:12540,
   letters:Object.fromEntries(LETTERS.map(({face},i)=>[face,{day:i===1?day+1:day-1,done:i>=3?day:null,claimed:i>=4}]))})});

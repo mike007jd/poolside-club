@@ -2540,6 +2540,7 @@ async function testScreens(){
     for(const layer of ['base','panel','pop']){
       const n=t.layer(layer);
       if(!n)continue;
+      assert(!n.markup.includes('ic-missing'),where+' '+layer+': missing icon');
       const text=n.markup.replace(/<svg[\s\S]*?<\/svg>/g,'');
       assert(!/undefined|NaN|\[object |null/.test(text),where+' '+layer+': '+(text.match(/.{0,60}(undefined|NaN|\[object |null).{0,40}/)||[''])[0]);
       for(const m of text.matchAll(/data-act="([^"]*)"(?:[^>]*?data-arg="([^"]*)")?/g)){
@@ -2550,6 +2551,45 @@ async function testScreens(){
       }
     }
     return t.layer(t.view.pop?'pop':t.view.panel?'panel':'base').markup;
+  }
+  // The default first swim ends on the podium, not the free-swim result.
+  for(const ads of [true,false]){
+    const box=store(c,ads?{showAd:()=>true}:{}),club=createClub(box.host),tickets=club.tickets;
+    const t=visit(club,{screens,host:{now:c.now}});
+    t.s.water.tick=()=>{};
+    t.press('first-swim');t.advance(3000,true);
+    assert.equal(t.view.panel,'podium');
+    const finish=check(t,'first sprint');
+    assert.match(finish,/<button class="[^"]*btn-main[^"]*" data-act="business"/);
+    assert.equal((finish.match(/data-act="business"/g)||[]).length,1);
+    assert(finish.includes('接待 2 位客人')&&finish.includes('每游 25 米，新增 1 位客人'));
+    assert(finish.includes('data-act="training" data-arg="escort"')&&finish.includes('免券陪游'));
+    for(const act of ['standings','report','race','rewards','see-island'])assert(finish.includes('data-act="'+act+'"'));
+    assert.equal(finish.includes('data-act="sponsor"'),ads);
+    t.press('business');
+    assert.equal(t.layer('panel').d.tab,'orders');
+    assert(check(t,'first order').includes('直接接待'));
+    const {orderToken,choice}=t.layer('panel').d,before=club.coins;
+    t.press('serve',orderToken);t.press('serve',orderToken);
+    assert.equal(club.business().served,1);assert.equal(club.coins,before+choice.coins);
+    assert.equal(t.layer('panel').d.tab,'gifts');
+    assert(check(t,'first gift').includes('data-act="prize"'));
+    t.press('close');
+    assert.match(check(t,'after first order'),/<button class="[^"]*btn-main[^"]*" data-act="training"/);
+    assert.equal(club.tickets,tickets);
+    if(ads)continue;
+    t.press('training','escort');t.press('begin');t.advance(3200,true);
+    t.press('lemonade');
+    const o=club.order('beam');
+    t.press('pour','down');t.advance(Math.round((.18+o.duration*(o.target-.05))*60));t.press('pour','up');
+    t.press('next');
+    assert.match(check(t,'cafe price'),/dialog-cost[^\n]*ic-coin[^\n]*90/);
+    const coins=club.coins;
+    t.press('cancel');
+    assert(check(t,'save the coins').includes('营业台还有 2 位客人'));
+    t.press('cancel');
+    assert.equal(t.view.base,'lobby');assert(!t.view.panel&&!t.view.pop);
+    assert.equal(club.coins,coins);assert.equal(club.tickets,tickets);
   }
   // A day-one swimmer can leave before the first 25 m, just after it, or
   // after unlocking the companion at 50 m. All paths use the actual result controls.

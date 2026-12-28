@@ -241,8 +241,8 @@ const SCREENS={
     return {panel:UI.renderEvents(d)};
   }},
   podium:{name:'完赛',states:['','escort','noads','wish','wish-ready','wish-guest','first','tomorrow','today'],view(st){
-    if(st==='escort')Object.assign(F.podium,{escort:true,sponsor:90,seasonDue:60});
     F.podium.island=['first','today','tomorrow'].includes(st)?st:'';
+    if(st==='escort')Object.assign(F.podium,{escort:true,sponsor:90,island:'first',desk:F.firstDesk});
     if(st==='noads')F.podium.sponsor=0;
     if(st.startsWith('wish'))F.podium.wish={...F.wish,need:st==='wish'?F.wish.need:0};
     if(st==='wish-guest')Object.assign(F.podium,{coins:252,xp:100,milestone:200,ticket:true,wish:{...F.wish,need:82},welcome:'小满的姐姐',invitation:'接待 +80 金币'});

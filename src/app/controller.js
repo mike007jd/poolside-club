@@ -928,11 +928,17 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
         const cafe=bar.openingUpgrade();
         const farewell=()=>{
           panels=[];club.dismiss();arrival=false;host.backup?.();
-          pop('renderConfirm',{title:'小满 · 明天见',face:'beam',text:'明天，换我在鲸歌岛的灯塔下等你。一起潜下去找海龟吧！',ok:'选馆游泳',cancel:'去营业台',act:'lobby'},
+          const waiting=club.business().available;
+          const text='明天，换我在鲸歌岛的灯塔下等你。一起潜下去找海龟吧！';
+          const invite={title:'小满 · 明天见',face:'beam',text};
+          if(waiting){
+            pop('renderConfirm',{...invite,text:'营业台还有 '+waiting+' 位客人等你。'+text,ok:'去营业台',cancel:'选馆游泳',act:'business'},
+              {business(){desk.enter('cafe');},cancel(){}});
+          }else pop('renderConfirm',{...invite,ok:'选馆游泳',cancel:'去营业台',act:'lobby'},
             {lobby(){},cancel(){desk.enter('result');}});
         };
         if(!cafe){farewell();return;}
-        pop('renderConfirm',{title:'开张 · 海风咖啡吧',text:'修好饮品吧，明天就能营业。'+cafe.next+'。',cost:{amount:cafe.cost},ok:'开张',cancel:'先攒着',act:'build'},
+        pop('renderConfirm',{title:'开张 · 海风咖啡吧',text:'修好饮品吧，明天就能营业。'+cafe.next+'。',cost:{kind:'coin',amount:cafe.cost},ok:'开张',cancel:'先攒着',act:'build'},
           {cancel:farewell,build(){
             if(!club.upgrade('cafe',cafe.cost)){say('设施状态已更新');return;}
             record('club',{action:'upgrade',facility:'cafe',level:1,coins:cafe.cost});
