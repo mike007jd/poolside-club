@@ -1,0 +1,9 @@
+{
+  "root": "poolside-club",
+  "maxBytes": 30000000,
+  "tapdb": "jxc66y3ociiqcv25",
+  "readySelector": "[data-act=first-swim]:enabled",
+  "versionFromPackage": true,
+  "required": ["getTapDBDataAnalysisManager", "createRewardedVideoAd"],
+  "forbidden": ["poolside-frame-stepper", "模拟激励广告", "模拟 TapTap 账号"]
+}

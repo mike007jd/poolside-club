@@ -136,11 +136,21 @@ async function main(){
   console.log('  TapTap H5 横屏激励视频已接入，投放由宿主和后台控制');
   console.log('  TapTap 公开榜单 '+Object.keys(tap.leaderboards).length+'/'+require('./src/race.js').BOARDS.length+'，分享模板'+(tap.shareTemplate?'已通过':'未启用'));
 
-  fs.rmSync(ZIP,{force:true});
-  execFileSync('zip',['-r','-X','-q','-9','-n','.webp:.mp3:.bin',path.basename(ZIP),NAME,'-x','*.DS_Store','*/._*'],{cwd:DIST});
-  const zipSize=fs.statSync(ZIP).size;
-  console.log(ZIP,mb(zipSize),zipSize+' 字节');
-  if(zipSize>ZIP_TARGET)throw Error('zip 超过项目的 '+mb(ZIP_TARGET)+' 包体目标');
-  if(zipSize>ZIP_WARN)console.warn('zip 超过 '+mb(ZIP_WARN)+' 预警线，剩余空间 '+mb(ZIP_TARGET-zipSize));
+  const {checkZip}=await import('./tools/h5-preflight.mjs');
+  await require('./tests/archive-safety.cjs')();
+  await require('./tests/analytics.cjs')();
+  const staging=fs.mkdtempSync(path.join(DIST,'.package-'));
+  try{
+    const stagedZip=path.resolve(staging,path.basename(ZIP));
+    execFileSync('zip',['-r','-X','-q','-9','-n','.webp:.mp3:.bin',stagedZip,NAME,'-x','*.DS_Store','*/._*'],{cwd:DIST});
+    const zipSize=fs.statSync(stagedZip).size;
+    if(zipSize>ZIP_TARGET)throw Error('zip 超过项目的 '+mb(ZIP_TARGET)+' 包体目标');
+    if(zipSize>ZIP_WARN)console.warn('zip 超过 '+mb(ZIP_WARN)+' 预警线，剩余空间 '+mb(ZIP_TARGET-zipSize));
+    checkZip(stagedZip);
+    fs.renameSync(stagedZip,ZIP);
+    console.log(ZIP,mb(zipSize),zipSize+' 字节');
+  }finally{
+    fs.rmSync(staging,{recursive:true,force:true});
+  }
 }
 main().catch(err=>{console.error(err);process.exitCode=1;});
