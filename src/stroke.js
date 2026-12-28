@@ -4,11 +4,14 @@ const {bend,sweep}=require('./arm.js');
 const {fingers}=require('./digits.js');
 const {displacement}=require('./reef-route.js');
 const {toPool,gate,pulse:bump}=require('./turn.js');
-function curve(nodes,t,out){
+function curve(nodes,t,out,settle=false){
   let j=1;while(j<nodes.length-1&&t>nodes[j][0])j++;
   const a=nodes[j-1],b=nodes[j],m=nodes[Math.max(j-2,0)],n=nodes[Math.min(j+1,nodes.length-1)];
   const u=Math.min(1,Math.max(0,(t-a[0])/(b[0]-a[0]))),q=u*u;
-  const span=b[0]-a[0],lead=(q*u-2*q+u)*span/(b[0]-m[0]),tail=(q*u-q)*span/(n[0]-a[0]);
+  // A pull can end in an arbitrarily long glide or restart immediately.
+  // Match the velocity of both end keys to that stationary pose.
+  const span=b[0]-a[0],lead=settle&&m===a?0:(q*u-2*q+u)*span/(b[0]-m[0]);
+  const tail=settle&&n===b?0:(q*u-q)*span/(n[0]-a[0]);
   const c=3*q-2*u*q,p=out||new Array(a.length-1);
   for(let k=1;k<a.length;k++)p[k-1]=a[k]+c*(b[k]-a[k])+lead*(b[k]-m[k])+tail*(n[k]-a[k]);
   return p;
@@ -126,10 +129,11 @@ function crawl(s,a,other,brace,d,relax,out){
   // A lone tap still begins its catch immediately and the impulse is unchanged.
   const overlap=gate(.35,.59,other)*(1-gate(.864,.988,other));
   const t=a.phase-.046*bump(a.phase/.31)*overlap,bank=s.bank*a.side,deep=s.depth;
-  const p=curve(frames,t,out);
+  const p=curve(frames,t,out,true);
   if(deep&&t>hip[0]&&t<glide[0]){
     const q=curve(under,t,underWork);
-    for(let j=0;j<9;j++)p[j]+=deep*(q[j]-p[j]);
+    const blend=deep*gate(hip[0],.515,t)*gate(glide[0],.862,t);
+    for(let j=0;j<9;j++)p[j]+=blend*(q[j]-p[j]);
   }
   const load=bump((t-.026)/.443),lift=gate(.421,.596,t)*(1-gate(.756,.94,t))*(1-deep);
   const reach=gate(.802,.978,t)+gate(.22,0,t);
@@ -140,13 +144,17 @@ function crawl(s,a,other,brace,d,relax,out){
   p[1]-=.083*load*a.draw;
   p[6]+=lead+.014*relax*sin(d);
   p[7]-=.061*effort*load+.046*a.draw*load;
-  p[3]+=.024*cos(d*.72)*relax-lead;
-  p[4]+=.075*a.draw*load+.019*sin(d*1.26)*relax;
-  p[5]+=.26*bank+.036*sin(d)*relax;
+  // The upper arm loads first. The wrist gives under pressure, then
+  // unrolls after the elbow has started its recovery.
+  const pressure=bump((t-.105)/.32)*(.63+.37*a.draw);
+  const release=bump((t-.497)/.251)*(1-deep);
+  p[3]+=.024*cos(d*.72)*relax-lead-.057*pressure;
+  p[4]+=.075*a.draw*load+.019*sin(d*1.26)*relax+.084*release;
+  p[5]+=.26*bank+.036*sin(d)*relax-.095*pressure+.092*release;
   const x=.182*cos(bank)+.004*relax*sin(d);
   const chest=-.115+.146*sin(bank)-.018*s.dive-.028*deep;
-  const y=chest+(.024-chest)*lift+(.023*(1-s.dive)+.005*cos(d*1.3))*relax;
-  const z=-.237-.025*bank+.028*reach+.011*brace+.012*lift+.004*relax*sin(d*.84);
+  const y=chest+(.024-chest)*lift+(.023*(1-s.dive)+.005*cos(d*1.3))*relax+.012*release;
+  const z=-.237-.025*bank+.028*reach+.011*brace+.012*lift+.004*relax*sin(d*.84)-.017*bump((t-.235)/.318);
   return sweep(p,x,y,z);
 }
 // A hand that is still behind the head comes around the outside of the
@@ -163,7 +171,7 @@ function guide(p,target,w){
 }
 function pose(s,i){
   const a=s.arms[i],t=a.phase,side=a.side;
-  const d=s.time*1.32+side*.71,relax=Math.max(0,1-7.8*Math.min(t,1-t));
+  const d=s.time*1.32+side*.71,relax=gate(.128,0,Math.min(t,1-t));
   const other=s.arms[1-i].phase,brace=s.scull?1:bump(other/.63)*relax;
   const bank=s.bank*side;
   const p=Array.isArray(a.pose)&&a.pose.length===12?a.pose:new Array(12);
@@ -176,7 +184,12 @@ function pose(s,i){
       for(let k=0;k<12;k++)p[k]=src[k];
     }else if(!s.scull)crawl(s,a,other,brace,d,relax,p);
     else{
-      curve(sculling,t,p);
+      curve(sculling,t,p,true);
+      // The elbows lead the in-sweep. The wrists follow, then turn
+      // edge-on with the fingers for the forward glide.
+      p[6]+=.017*bump((t-.17)/.226);
+      p[7]+=.014*bump((t-.109)/.227);
+      p[5]+=.084*bump((t-.223)/.154)-.062*bump((t-.419)/.14);
       // Hands glide just below eye level, then lift with the head on the next catch.
       p[1]+=.003*cos(d)*relax-.086*s.dive;
       p[7]-=.069*s.dive;
@@ -199,6 +212,17 @@ function pose(s,i){
     // Fingertip contact is shared by the two scans, 181 and 193 mm long.
     if(s.club.ledger.hand==='female')turn[2]+=.012*contact;
     turn[7]+=s.y*(1-.59*contact)+side*.027*s.streamline;
+    if(contact){
+      // Hold the scanned fingertips at a fixed point on the wall while
+      // the head closes the gap. Keep the elbow free to absorb the load.
+      const lock=gate(.441,.504,tt)*gate(.68,.594,tt);
+      const hold=pivot[2];
+      const reach=s.venue.length/2+s.heading*s.z-.712;
+      turn[0]+=lock*(hold[1]+side*s.heading*(s.entry.x-s.x)-turn[0]);
+      turn[1]+=lock*(hold[2]-turn[1]);
+      turn[2]+=lock*(hold[3]+reach+(s.club.ledger.hand==='female'?.012:0)-turn[2]);
+      for(let j=3;j<6;j++)turn[j]+=lock*(hold[j+1]-turn[j]);
+    }
     if(mix===1){for(let k=0;k<9;k++)p[k]=turn[k];}
     else guide(p,turn,mix);
   }

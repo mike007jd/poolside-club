@@ -2,6 +2,7 @@
 // Each digit owns a local pose. Metacarpal abduction, opposition and flexion
 // have different phase offsets; the last joint trails the middle phalanx.
 const {sin,PI}=Math;
+const {gate}=require('./turn.js');
 const bump=t=>t>0&&t<1?sin(PI*t)**2:0;
 const relax=[.153,.204,.304,.388],fan=[.094,.016,-.067,-.167];
 const lead=[.044,.026,.012,0],linger=[0,.019,.047,.069];
@@ -11,11 +12,12 @@ function fingers(s,i,brace,contact){
   const bones=a.bones;
   const reach=side===s.touchSide?s.touch:s.scull&&!s.turn ? .96-.47*bump((t-.08)/.4) : s.streamline+contact;
   const grip=a.draw*.065+.055*(a.power-.79);
-  const floating=Math.max(0,1-6.2*Math.min(t,1-t));
+  const floating=gate(.161,0,Math.min(t,1-t));
   const flutter=1.79*time+side*1.14;
   const rest=s.turn?s.tuck:0;
   const glide=s.scull?0:Math.min(1,s.speed)*floating;
   const loose=1-.76*Math.max(brace,glide);
+  const cup=s.scull?bump((t-.121)/.26):bump((t-.131)/.287);
   for(let f=0;f<4;f++){
     const o=f*5;
     const idle=relax[f]+(.086+.02*f)*sin(flutter-f*.773)+.039*sin(3.71*time+.81*f+side);
@@ -32,7 +34,7 @@ function fingers(s,i,brace,contact){
       const release=bump((q-.484-linger[f])/.33);
       const sweep=bump((q-.285-lead[f])/.247);
       const soft=bump((q-.815-linger[f]*.35)/.174);
-      const curl=(.367+.077*f+grip)*gather+(.58+.088*f)*release+.147*sweep+.207*soft;
+      const curl=(.367+.077*f+grip)*gather+(.58+.088*f)*release+.147*sweep+.207*soft+.087*cup;
       const flex=(.086+curl)*FLEX[j]*(.78+.081*f);
       const extend=(j===0?.134:.034)*(level+dorsal);
       const arch=j===0?.035*f*trail:.0;
@@ -55,6 +57,12 @@ function fingers(s,i,brace,contact){
   // Relax the thumb by the index as the hand takes the load. Leave room
   // between them at rest and let it open again on the way out.
   bones[23]=side*((-.082+.038*bump(t/.216)-.28*flex-.095*Math.max(brace,glide)-.083*rest)*(1-reach)-.156*reach);
-  bones[24]=side*(.075+.38*flex+.112*reach);
+  bones[24]=side*(.075+.38*flex*(1-reach)+.112*reach);
+  // The stroke clock stops on an open turn. Blend from the actual
+  // fingers at that instant even if a kick interrupted the catch.
+  if(s.turn&&s.turn<.29){
+    const source=s.entry.fingers[i],w=gate(0,.29,s.turn);
+    for(let j=0;j<25;j++)bones[j]=source[j]+w*(bones[j]-source[j]);
+  }
 }
 module.exports={fingers};

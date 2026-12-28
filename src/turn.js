@@ -17,8 +17,9 @@ function enter(s){
   // Sample once so a settings change during a pause cannot flip a half-finished turn.
   const h=s.heading,calm=!!s.club.ledger.calm;
   s.mode='turn';s.turn=0;
-  s.entry={z:s.z*h,advance:s.advance,speed:s.speed,number:s.lengths+1,calm,open:!!s.scull||calm};
+  s.entry={x:s.x,z:s.z*h,advance:s.advance,speed:s.speed,number:s.lengths+1,calm,open:!!s.scull||calm};
   s.entry.approach=s.arms.map(a=>a.pose.slice());
+  s.entry.fingers=s.arms.map(a=>a.bones.slice());
   if(!s.scull&&s.arms.length){
     // The more extended arm takes the final pull or touches on an open turn.
     s.entry.front=s.arms[0].pose[2]>s.arms[1].pose[2]?-1:1;
@@ -46,6 +47,7 @@ function stepTurn(s,dt,emit,drive=0){
   if(old<.54&&t>=.54)emit(e.open?'dip':'tumble',.83);
   if(old<dock&&t>=dock){
     s.lengths=e.number;s.advance=0;
+    e.plantX=s.x;
     emit('plant',.96);
   }
   if(t<dock){

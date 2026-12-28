@@ -2,7 +2,6 @@
 const {gate,kick,dock}=require('./turn.js');
 const {curve}=require('./stroke.js');
 const {PI,sin,cos,hypot,sqrt}=Math;
-const thigh=.438,shin=.423;
 // Distance from the end wall, height, and knee flexion in the sagittal plane.
 // On the roll the lower legs follow the hips. On contact the soles stay fixed
 // while hip motion opens the knee.
@@ -28,12 +27,21 @@ function joints(s,side,out){
   const y=y0+.016*scissor+(s.y+.54)*.44*gate(dock,2.1,t);
   const a=a0+.046*scissor,b=b0+.014*scissor;
   const hip=out?out.hip:[0,0,0],k=out?out.knee:[0,0,0],ankle=out?out.ankle:[0,0,0];
+  // The eye still sways over planted feet. Project both lengths into
+  // the sagittal plane after the knee takes up half that lateral travel.
+  const lock=((s.entry.plantX??s.x)-s.x)*s.heading*gate(2.17,2,t);
+  const thigh=sqrt(.438**2-(dx*.22+.5*lock)**2),shin=sqrt(.423**2-(dx*.07-.5*lock)**2);
   hip[0]=dx;hip[1]=y;hip[2]=x;
-  k[0]=dx*1.22;k[1]=y+thigh*sin(a);k[2]=x+thigh*cos(a);
-  ankle[0]=dx*1.15;ankle[1]=k[1]+shin*sin(a+b);ankle[2]=k[2]+shin*cos(a+b);
+  k[0]=dx*1.22+.5*lock;k[1]=y+thigh*sin(a);k[2]=x+thigh*cos(a);
+  ankle[0]=dx*1.15+lock;ankle[1]=k[1]+shin*sin(a+b);ankle[2]=k[2]+shin*cos(a+b);
   const wall=.081+.069*gate(kick,kick+.263,t);
   ankle[1]+=(-.421+.045*side-ankle[1])*opening;
-  ankle[2]+=(Math.max(wall,x-.849)-ankle[2])*opening;
+  // Leave the toes behind as the hips accelerate, then take up the last
+  // few degrees of extension without snapping through a straight knee.
+  const rise=ankle[1]-y,limit=sqrt(Math.max(0,(thigh+shin-.004)**2-rise*rise));
+  const excess=Math.max(0,x-wall-limit+.06);
+  const follow=excess<.12?excess*excess/.24:excess-.06;
+  ankle[2]+=(wall+follow-ankle[2])*opening;
   const d=ankle[2]-x,h=ankle[1]-y,l=Math.max(.055,hypot(d,h));
   const reach=(thigh*thigh-shin*shin+l*l)/(2*l),height=sqrt(Math.max(0,thigh*thigh-reach*reach));
   k[1]=y+(h*reach-d*height)/l;k[2]=x+(d*reach+h*height)/l;
@@ -88,8 +96,11 @@ function makeKick(T,add){
       if(!show)continue;
       const {hip,knee,ankle}=joints(s,side,poseOut);
       place(s,upper,hip,knee);place(s,shorts,hip,knee);place(s,lower,knee,ankle);
-      const angle=.16+1.74*gate(.49,1.41,s.turn)+.48*gate(kick,2.1,s.turn);
-      tip[0]=ankle[0]+.026*side;tip[1]=ankle[1]+.204*sin(angle);tip[2]=Math.max(.021,ankle[2]+.204*cos(angle));
+      // The ball of the foot is at 90% of its length, about 29 mm thick.
+      // Keep its pad on the wall through heel lift, then point the toes.
+      const flex=gate(kick,kick+.263,s.turn);
+      const angle=.16+1.699*gate(.49,1.41,s.turn)+(.372+.072*flex)*flex+.23*gate(2.05,2.19,s.turn);
+      tip[0]=ankle[0]+.026*side;tip[1]=ankle[1]+.204*sin(angle);tip[2]=ankle[2]+.204*cos(angle);
       place(s,foot,ankle,tip);
     }
   };

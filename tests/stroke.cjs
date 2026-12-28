@@ -6,6 +6,31 @@ const {LOWER,UPPER,FOREARM,WRIST}=require('../src/arm.js');
 const {probe}=require('../src/stroke.js');
 const {frustum,palmRange}=require('../src/visibility.js');
 const {cameraYaw,cameraPitch}=require('../src/turn.js');
+const {makeKick}=require('../src/kick.js');
+
+function checkKick(T){
+  const legs=[];
+  const animate=makeKick(T,g=>{const mesh=new T.Mesh(g);legs.push(mesh);return mesh;});
+  const point=new T.Vector3();
+  return s=>{
+    animate(s);
+    for(let i=0;i<8;i+=4){
+      const foot=legs[i+3];
+      if(!foot.visible)continue;
+      assert(Math.abs(legs[i].scale.z-.438)<1e-6&&Math.abs(legs[i+2].scale.z-.423)<1e-6,'蹬腿时保持腿长');
+      if(s.turn<1.52||s.turn>1.98)continue;
+      assert(Math.abs(foot.position.x-s.entry.plantX-(i?1:-1)*.115*s.heading)<1e-6,'蹬壁脚不能随视点滑动');
+      foot.updateMatrixWorld();
+      const pos=foot.geometry.attributes.position;
+      let gap=Infinity;
+      for(let j=0;j<pos.count;j++){
+        point.fromBufferAttribute(pos,j).applyMatrix4(foot.matrixWorld);
+        gap=Math.min(gap,s.venue.length/2+s.heading*point.z);
+      }
+      assert(Math.abs(gap)<.001,'前掌贴墙到蹬出 '+gap);
+    }
+  };
+}
 
 // Compare the cheap joint bounds with actual skinned vertices on both
 // sides of the surface. A clipped triangle must miss one common plane.
@@ -68,15 +93,16 @@ function fingerBounds(T,{geometry,palette,mesh}){
   const p=new T.Vector3(),q=new T.Vector3();
   return s=>{
     mesh.updateMatrixWorld();
-    let gap=Infinity,low=Infinity;
+    let gap=Infinity,low=Infinity,x=0,y=0;
     for(const i of tip){
       p.fromBufferAttribute(position,i);q.copy(p);
       p.applyMatrix4(palette[rig.getX(i)]).lerp(q.applyMatrix4(palette[rig.getY(i)]),rig.getZ(i));
       p.applyMatrix4(mesh.matrixWorld);
-      gap=Math.min(gap,s.venue.length/2+s.heading*p.z);
+      const distance=s.venue.length/2+s.heading*p.z;
+      if(distance<gap){gap=distance;x=p.x;y=p.y;}
       low=Math.min(low,p.y);
     }
-    return {gap,low};
+    return {gap,low,x,y};
   };
 }
 
@@ -97,6 +123,7 @@ module.exports=function stroke(T,swimmer,rigs,type,source){
   game.standby();
   const checkView=visibility(T,rigs,source);
   const tip=rigs.map(r=>fingerBounds(T,r));
+  const checkFeet=checkKick(T);
   let high=0,catchWater=0,entries=0,turn=false,tuck=false,glide=false;
   for(let i=0;i<1900;i++){
     if(i%25===0&&!s.turn){
@@ -107,6 +134,7 @@ module.exports=function stroke(T,swimmer,rigs,type,source){
     if(s.turn)turn=true;
     if(turn&&!s.turn)break;
     swimmer.update(s);
+    if(s.turn)checkFeet(s);
     if(i%67===0)checkView(s);
     for(const [j,a] of s.arms.entries()){
       const p=a.pose,{palette}=rigs[j];
@@ -155,7 +183,19 @@ module.exports=function stroke(T,swimmer,rigs,type,source){
       s.race=race.begin(race.course('sprint',1));s.heading=-1;s.body=s.yaw=Math.PI;s.lengths=1;
     }
     s.advance=24;s.distance=25*s.lengths+s.advance;s.speed=1.95;
-    for(let frame=0;frame<90&&s.turn<.549&&s.touch<1;frame++)game.tick(1/60);
+    const held=[];
+    for(let frame=0;frame<90&&s.turn<.581&&s.touch<1;frame++){
+      game.tick(1/60);
+      if(s.turn<.504)continue;
+      swimmer.update(s);
+      for(const [i,a] of s.arms.entries()){
+        if(mode!=='breast'&&a.side!==s.entry.front)continue;
+        const pt=tip[i](s);
+        held[i]??=pt;
+        assert(Math.abs(pt.gap)<.001&&Math.hypot(pt.x-held[i].x,pt.y-held[i].y)<.001,
+          type+' '+mode+' 转身支撑期指尖滑动 '+JSON.stringify(pt));
+      }
+    }
     swimmer.update(s);
     assert(mode==='finish'?s.touch===1:s.turn>=.549);
     for(const [i,a] of s.arms.entries()){

@@ -28,7 +28,9 @@ void main(){
     n.yz=mat2(cos(a),-sign(p.z)*sin(a),sign(p.z)*sin(a),cos(a))*n.yz;
   }
   if(k>=10.&&k<30.){
-    float t=time*(k>19.?.92:5.45)+p.x*2.2;
+    // Offset each animal's stroke by its scale, which stays constant
+    // while the world coordinates move with the swimmer.
+    float t=time*(k>19.?.92:5.45)+p.x*2.2+length(world[0].xyz)*9.;
     float tail=max(0.,.25-p.x);
     float y=sin(t)*tail*tail*.107;
     p.y+=y;
@@ -44,19 +46,19 @@ void main(){
   }
   if(k==32.&&p.x<-.7)p.z+=.096*sin(time*1.51+p.x*2.3)*(-p.x-.7);
   if(k>=40.&&k<50.){
-    float beat=sin(time*2.26-1.56*uv.y);
+    float beat=sin(time*2.26-1.56*uv.y+11.*length(world[0].xyz));
     p.xz*=1.+.126*beat;
     if(k>40.)p.xz+=uv.y*vec2(sin(time*1.47-uv.y*4.),cos(time*1.75-uv.y*6.))*.093;
     else p.y*=1.-.19*beat;
   }
   if(k==61.){
-    float flap=sin(8.7*time-1.65*uv.y)*smoothstep(-.29,.87,sin(time*1.37+world[3].x*.1));
+    float flap=sin(8.7*time-1.65*uv.y+world[3].y*2.)*smoothstep(-.29,.87,sin(time*1.37+world[3].x*.1));
     float angle=.69*flap-.13;
     p.y+=abs(p.z)*sin(angle);p.z*=cos(angle);
     n.yz=mat2(cos(angle),-sign(p.z)*sin(angle),sign(p.z)*sin(angle),cos(angle))*n.yz;
   }
   if(k>=50.&&k<60.){
-    float phase=time*11.2+p.x*19.+world[3].x;
+    float phase=time*11.2+p.x*19.+16.*length(world[0].xyz);
     float bend=max(.0,.042-p.x);
     p.z+=.74*bend*bend*sin(phase);
     n.x+=n.z*bend*(1.48*sin(phase)-14.06*bend*cos(phase));

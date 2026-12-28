@@ -62,15 +62,30 @@ attribute vec3 position,normal;
 attribute float part;
 varying vec3 P,N,rest;
 flat varying int kind;
+mat2 hinge(float a){
+  return mat2(cos(a),sin(a),-sin(a),cos(a));
+}
 void main(){
   vec3 p=position,n=normal;
   float z=p.z, side=sign(p.x);
-  float a=.194*side*sin(pupilBeat)-.095*(1.+side*cos(pupilBeat-.54))*smoothstep(.78,1.06,z);
-  a*=smoothstep(.51,.88,z);
-  mat2 kick=mat2(cos(a),sin(a),-sin(a),cos(a));
-  p.yz=vec2(-.14,.55)+kick*(p.yz-vec2(-.14,.55));
-  n.yz=kick*n.yz;
-  p.y+=.012*sin(2.8*now+z*4.)+.018*sin(now*3.1)*(1.-smoothstep(.06,.25,abs(z)));
+  // Chain in bind space from the toes back towards the hip. The lower
+  // leg trails the thigh at the top of the kick, then the ankle releases.
+  if(part==7.){
+    float drive=side*sin(pupilBeat);
+    mat2 ankle=hinge(.126*side*cos(pupilBeat-.91)*smoothstep(1.07,1.17,z));
+    mat2 knee=hinge(-.168*(1.+side*cos(pupilBeat-.19))*smoothstep(.77,.91,z));
+    mat2 hip=hinge((.197*drive+.036)*smoothstep(.51,.65,z));
+    p.yz=vec2(-.151,1.12)+ankle*(p.yz-vec2(-.151,1.12));
+    p.yz=vec2(-.156,.84)+knee*(p.yz-vec2(-.156,.84));
+    p.yz=vec2(-.124,.55)+hip*(p.yz-vec2(-.124,.55));
+    n.yz=hip*knee*ankle*n.yz;
+  }
+  // Transfer the kick through the pelvis, keeping the board and grip rigid.
+  float load=smoothstep(-.31,.46,z);
+  mat2 roll=hinge(.067*sin(pupilBeat-.26)*load);
+  p.xy=vec2(0.,-.09)+roll*(p.xy-vec2(0.,-.09));
+  n.xy=roll*n.xy;
+  p.y+=.012*sin(2.8*now+max(z,-.31)*4.)+.018*sin(now*3.1)*(1.-smoothstep(.06,.25,abs(z)));
   P=(modelMatrix*vec4(p,1.)).xyz;N=mat3(modelMatrix)*n;rest=position;kind=int(part);
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`;

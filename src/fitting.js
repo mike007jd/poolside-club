@@ -19,14 +19,15 @@ function fittingView(pool){
   const roll=(nails?1.03:.82)+pronation;
   // Relax the last two knuckles as the wrist turns towards the light.
   for(let i=0;i<4;i++){
-    const k=5*i,fold=.018*Math.sin(1.94*t-.33*i)+.13*Math.max(0,pronation);
+    const k=5*i,lag=t-.029*i,fold=.018*Math.sin(1.94*lag-.33*i)+.13*Math.max(0,pronation);
     b[k]=.046+.021*i+fold;
-    b[k+1]=.081+.031*i+1.21*fold;
-    b[k+2]=.041+.016*i+.62*fold;
-    b[k+3]=side*SPREAD[i];
+    b[k+1]=.081+.031*i+1.21*fold-.008*Math.cos(1.94*lag-.33*i);
+    b[k+2]=.041+.016*i+.62*fold-.006*Math.cos(1.94*lag-.33*i);
+    b[k+3]=side*SPREAD[i]*(1-.36*fold);
     b[k+4]=side*(i-1.5)*.018;
   }
-  b[20]=.133;b[21]=.109;b[22]=.074;b[23]=side*.052;b[24]=side*.131;
+  const grip=.023*Math.sin(1.42*t-.35)+.044*Math.max(0,pronation);
+  b[20]=.133+grip;b[21]=.109+.68*grip;b[22]=.074+.41*grip;b[23]=side*(.052-grip);b[24]=side*(.131+grip);
   const flare=(nails?1.09:1.26)+.035*feather,down=-.188+.04*Math.sin(1.81*t);
   const x=nails?.102:-.036,y=.367+lift,z=.371;
   const P=arm.pose;

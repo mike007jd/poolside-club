@@ -1,5 +1,6 @@
 'use strict';
 const PI=Math.PI;
+const {gate}=require('./turn.js');
 const {attribute}=require('./world.js');
 const {LOWER,FOREARM,WRIST}=require('./arm.js');
 // Mirror the common geometry in bind
@@ -134,7 +135,7 @@ function makeSwimmer(T,add,source,mirrorOnGPU=false){
       const show=!hidden&&(!s.fitting||p.length>0);
       mesh.visible=show;
       if(!show)continue;
-      const rest=s.turn?0:Math.max(0,1-6.2*Math.min(a.phase,1-a.phase))*(1-s.touch)*Math.max(0,1-s.speed);
+      const rest=s.turn?0:gate(.161,0,Math.min(a.phase,1-a.phase))*(1-s.touch)*Math.max(0,1-s.speed);
       hand.move(p,s.y,a.bones,rest,s.streamline);
       mesh.position.set(s.x,s.y,s.z);
       mesh.rotation.set(-PI*s.somersault,-s.body,s.twist,'YXZ');
