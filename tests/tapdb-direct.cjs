@@ -54,12 +54,24 @@ module.exports=async function(){
     initialize({fail}){fail({errno:1001});},logEvent(){}})}}]){
     const s=session(cfg);s.a.event('game_cover');s.retry();await next();assert.equal(s.sent.length,0);s.a.close();
   }
-  const c=session({fetch:opts=>new Promise((_,reject)=>opts.signal.addEventListener('abort',reject))});
+  const c=session({storage,fetch:opts=>new Promise((_,reject)=>opts.signal.addEventListener('abort',reject))});
   for(let i=0;i<12;i++)c.a.event('load',{stage:'hydrate',ms:i});
   c.retry();await next();assert.equal(c.sent.length,3);
   c.a.setEnabled(false);await next();
   assert.equal(c.sent.length,3);assert(c.sent.every(x=>x.opts.signal.aborted));
+  assert(!raw.get('poolside.tapdb.install.v1')&&!raw.get('poolside.analytics.v1'));
+  assert.equal(c.a.status.direct,false);
+  assert.equal(c.a.status.failures,0,'aborted requests do not revive diagnostics');
+  c.a.setEnabled(true);c.retry();await next();
+  assert.equal(c.sent.length,4);
+  assert.equal(c.sent[3].name,'game_day');
+  assert.notEqual(c.sent[3].device_id,device_id);
   c.a.close();
+  const loading=session({storage});
+  loading.retry();loading.a.setEnabled(false);await next();
+  assert.equal(loading.sent.length,0);
+  assert(!raw.get('poolside.tapdb.install.v1')&&!raw.get('poolside.analytics.v1'));
+  loading.a.close();
   let late;
   const d=session({tap:{getTapDBDataAnalysisManager:()=>({
     initialize({success}){success();},

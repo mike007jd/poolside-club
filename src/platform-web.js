@@ -55,15 +55,15 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     return openingScreen;
   }
   function emitError(source,reason,fatal,err,venue='',stage=''){
-    const err_msg=cleanErr(err);
+    if(!analytics?.enabled)return;
     if(source==='runtime'||source==='promise'){
-      const key=source+'|'+err_msg;
+      const key=source+'|'+cleanErr(err);
       if(seenRuntimeErrors.size>=5||seenRuntimeErrors.has(key))return;
       seenRuntimeErrors.add(key);
     }
     analytics?.event('game_error',{
       source,reason,venue:venue||game?.s?.venue?.id||'',stage:stage||currentStage(),fatal:!!fatal,
-      ...(source==='storage'?hostError(err):err_msg?{err_msg}:{})
+      ...(source==='storage'?hostError(err):{})
     });
   }
   const ads=createAds({win:window,event:(...a)=>analytics?.event(...a),
@@ -124,8 +124,11 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   analytics??=createAnalytics({
     tap:window.tap,enabled:false,version,playtest,storage:preview?null:undefined,win:window,seedFirstDay:seedDay,deferInit:true
   });
-  analytics.setEnabled(report&&club.settings.analytics!==false);
-  for(const [stage,error] of pendingIssues)emitError('storage',stage,false,error);
+  if(!preview&&(device.analyticsDisabled||early?.analyticsDisabled))club.setSetting('analytics',false);
+  if(!club.settings.analytics)analytics.setEnabled(false);
+  else if(report)analytics.setEnabled(true);
+  else analytics.close();
+  for(const [stage,error] of pendingIssues.splice(0))emitError('storage',stage,false,error);
   if(hydrateMs>=0)analytics.event('load',{stage:'hydrate',ms:hydrateMs});
   let sessionStore;
   try{sessionStore=window.sessionStorage;}catch(_){sessionStore={getItem(){throw Error();},setItem(){throw Error();}};}
@@ -271,7 +274,10 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   app=createApp({club,game,ui,screens,view:render,sound,host:{
     choice:early?.choice,firstArrival:()=>early&&!revealed?(opening.since??performance.now()):undefined,
     library,event:analytics.event,photos,archive,openArchive:pendingAct==='archive',backup,shortcuts:preview?null:shortcuts(window),
-    version,setAnalytics:on=>analytics.setEnabled(report&&!!on),
+    version,setAnalytics:on=>{
+      if(!on)seenRuntimeErrors.clear();
+      analytics.setEnabled(report&&!!on);
+    },
     elapsedSeconds:()=>analytics.sessionSeconds,
     menuReported:openingScreen!=='new',
     gameStartSent:(openingScreen==='new'&&!!early?.gameStartSent)||!!early?.returningStartSent||earlyReturningStart,
@@ -767,8 +773,7 @@ function boot(config){
     if(report){
       try{
         const a=config.early?.analytics||createAnalytics({tap:window.tap,enabled:true,version:config.version||'',playtest:!!config.playtest,win:window});
-        const err_msg=cleanErr(error);
-        a.event('game_error',{source:'boot',reason:error?.needsWebGL?'webgl2':'network',venue:venue?.id||'',stage:'boot',fatal:true,...(err_msg?{err_msg}:{})});
+        a.event('game_error',{source:'boot',reason:error?.needsWebGL?'webgl2':'network',venue:venue?.id||'',stage:'boot',fatal:true});
       }catch(_){}
     }
     window.launchError(error.needsWebGL?'需要 WebGL 2，轻点重新打开':'场馆载入失败，轻点重试');

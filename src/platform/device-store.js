@@ -9,7 +9,7 @@ const parse=value=>typeof value==='string'?JSON.parse(value):value;
 function deviceStore(win,playtest,onError,diagnose=()=>{}){
   const key=storageKey(playtest),tap=win?.tap,path=tap?.env?.USER_DATA_PATH+'/'+saveFileName(playtest);
   const sources=[],locked=new Set(),unavailable=new Set(),issues=new Set(),copies=new Map();
-  let fs,asyncFS=false,hydrated=false,mirror=null;
+  let fs,asyncFS=false,hydrated=false,mirror=null,analyticsDisabled=false;
   const file={id:'fs'},previousPath=path+'.previous';
   let damaged; // exact missing/truncated primary while the previous file is in use
   // Kept for good once a game has started beside an unread file: `sides` holds
@@ -420,6 +420,8 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       if(d)choices.push(d);
       delete win.poolRecoveredSave;
     }
+    // Capture opt-outs before healing less advanced copies from the chosen save.
+    analyticsDisabled=choices.some(d=>d.settings.analytics===false);
     choices.sort((a,b)=>compareScore(saveScore(b),saveScore(a)));
     // A pick always reaches every key-value store, but not an unread file. The
     // score of a branch left there must not undo that pick.
@@ -560,6 +562,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     });
   }
   return {hydrate,load,save,retryPeers,restart,canRestore,flushMirror,localCopies,localData,checkBackup:stillCurrent,checkBackupFile,
+    get analyticsDisabled(){return analyticsDisabled;},
     get unsafe(){return blocked||replaced||uncertain||locked.size>0||unavailable.size>0||!!lastError||asyncFS&&!hydrated;},
     get blocked(){return blocked;},get forked(){return forked;},get restoreError(){return restoreError;},
     get canPreviewOffline(){

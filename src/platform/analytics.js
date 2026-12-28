@@ -9,6 +9,8 @@ const RETRY_MS=[450,1600,5000];
 const MAX_PENDING=64;
 const ACTIVE_WINDOW_MS=20000;
 const THRESHOLDS=[30,90,180,300,600,900,1800];
+const INSTALL_KEY='poolside.tapdb.install.v1';
+const ERROR_FIELDS={source:'string',reason:'string',venue:'string',stage:'string',fatal:'boolean',err_code:'number'};
 const RESERVED='tapdb_taptap_id';
 const KEY_RE=/^[a-z][a-z0-9_]{0,63}$/;
 const CRITICAL=/^(?:game_(?:day|error|hide|start|cover|menu|live)|webgl_context_|ad_(?:finished|failed|skipped)|milestone)/;
@@ -42,6 +44,15 @@ function writeTapJSON(tap,key,value){
   if(typeof tap?.setStorageSync!=='function')return;
   try{tap.setStorageSync(key,JSON.stringify(value));}catch(_){}
 }
+function removeKey(store,key,remove,get,put){
+  if(!store)return;
+  try{
+    store[remove](key);
+    if(!store[get]?.(key))return;
+  }catch(_){}
+  // Some hosts lack removeStorageSync or silently ignore it.
+  try{store[put](key,'');}catch(_){}
+}
 function mergePersisted(a,b){
   if(!a)return b||null;
   if(!b)return a;
@@ -72,15 +83,15 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
   const persistedLS=st?readJSON(st,storeKey):null;
   const persistedTap=useTapStore?readTapJSON(tap,storeKey):null;
   const persisted=mergePersisted(persistedLS,persistedTap);
-  const savedAllowed=saved?.settings?.analytics!==false;
-  const sessionStart=now();
+  const savedAllowed=savedLS?.settings?.analytics!==false&&savedTap?.settings?.analytics!==false;
+  let sessionStart=now();
   const initialDay=dayOf(sessionStart);
-  const firstDay=validDay(persisted?.firstDay)?persisted.firstDay
+  let firstDay=validDay(persisted?.firstDay)?persisted.firstDay
     :validDay(seedFirstDay)?seedFirstDay
     :validDay(saved?.house?.firstDay)?saved.house.firstDay
     :Number.isFinite(saved?.openedAt)&&saved.openedAt>0?dayOf(saved.openedAt)
     :initialDay;
-  const sessionIndex=(Number.isSafeInteger(persisted?.sessionIndex)&&persisted.sessionIndex>=0?persisted.sessionIndex:0)+1;
+  let sessionIndex=(Number.isSafeInteger(persisted?.sessionIndex)&&persisted.sessionIndex>=0?persisted.sessionIndex:0)+1;
   let lastGameDay=validDay(persisted?.lastGameDay)?persisted.lastGameDay:null;
   let dayOneSent=!!persisted?.dayOneSent;
   let allow=!!enabled&&savedAllowed;
@@ -119,7 +130,8 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
     state='loading';
     loadDirect().then(create=>{
       if(id!==epoch||!allow)return;
-      direct=create({win,version,storage:st,limit:MAX_PENDING,channel,failure});
+      direct=create({win,version,storage:st,installKey:INSTALL_KEY,limit:MAX_PENDING,channel,
+        failure:(stage,err)=>{if(id===epoch)failure(stage,err);}});
       if(direct)ready();
       else {state='unavailable';pending.length=0;}
     }).catch(()=>{
@@ -138,15 +150,20 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
       state='unavailable';pending.length=0;return;
     }
     state='waiting';
-    timer=win.setTimeout(()=>{state='idle';init();},delay);
+    const id=epoch;
+    timer=win.setTimeout(()=>{if(id===epoch&&state==='waiting'){state='idle';init();}},delay);
   }
 
-  function cleanProps(props){
+  function cleanProps(name,props){
     const out={};
     if(props&&typeof props==='object'&&!Array.isArray(props)){
       for(const [k,v] of Object.entries(props)){
         if(k===RESERVED||!KEY_RE.test(k))continue;
         const t=typeof v;
+        if(name==='game_error'){
+          // String fields identify internal categories. No free-form text.
+          if(ERROR_FIELDS[k]!==t||t==='string'&&v&&!KEY_RE.test(v))continue;
+        }
         if(t==='boolean')out[k]=v;
         else if(t==='string')out[k]=v.slice(0,256);
         else if(t==='number'&&Number.isFinite(v))out[k]=Object.is(v,-0)?0:v;
@@ -183,7 +200,7 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
   }
   function event(name,properties={}){
     if(!allow||state==='unavailable'||state==='closed'||!name||typeof name!=='string')return;
-    const w=wireName(name),item={eventName:w,properties:cleanProps(properties),timestamp:now(),sequence:sequence++};
+    const w=wireName(name),item={eventName:w,properties:cleanProps(w,properties),timestamp:now(),sequence:sequence++};
     if(state==='ready')send(item);
     else if(pending.length<MAX_PENDING)pending.push(item);
     else if(CRITICAL.test(w)){const i=pending.findIndex(x=>!CRITICAL.test(x.eventName));if(i>=0){pending.splice(i,1);pending.push(item);}}
@@ -204,7 +221,7 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
       dayOneSent=true;dirty=true;
       event('game_day_one',{source});
     }
-    if(dirty)persist();
+    if(dirty&&allow)persist();
   }
   function init(){
     if(!allow||state!=='idle')return;
@@ -236,15 +253,28 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
       if(ret&&typeof ret.then==='function')ret.then(onSuccess,onFail);
     }catch(err){onFail(err?.errno!=null?err:{errno:1003});}
   }
+  function stop(){
+    allow=false;epoch++;consentEpoch++;
+    win?.clearTimeout?.(timer);
+    pending.length=0;direct?.cancel();direct=manager=null;
+    state='idle';
+  }
   function setEnabled(next){
     if(state==='closed')return;
-    allow=!!next;
-    if(!allow){
-      consentEpoch++;direct?.cancel();
-      pending.length=0;
-      if(state==='waiting'||state==='loading'){epoch++;win?.clearTimeout?.(timer);state='idle';}
+    if(!next){
+      stop();
+      attempts=sequence=engagedSec=nextThreshold=diagnostics.failures=0;
+      lastActiveAt=-Infinity;diagnostics.last=null;
+      sessionStart=firstDay=lastGameDay=null;sessionIndex=0;
+      persistedOnce=launchChecked=dayOneSent=false;
+      for(const key of playtest?[storeKey]:[storeKey,INSTALL_KEY]){
+        removeKey(st,key,'removeItem','getItem','setItem');
+        if(useTapStore)removeKey(tap,key,'removeStorageSync','getStorageSync','setStorageSync');
+      }
       return;
     }
+    allow=true;
+    if(sessionStart===null){sessionStart=now();firstDay=dayOf(sessionStart);sessionIndex=1;}
     if(!persistedOnce)persist();
     if(state==='idle')init();
     else if(!launchChecked&&state==='ready'){
@@ -253,7 +283,7 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
     }
   }
   function markActive(){
-    lastActiveAt=now();
+    if(allow)lastActiveAt=now();
   }
   function tick(dt,swimming){
     if(!allow||state==='unavailable'||state==='closed'||dt<=0||dt>1)return;
@@ -265,16 +295,17 @@ function createAnalytics({tap,enabled=true,version='',channel='taptap_h5',playte
     }
   }
   function close(){
-    setEnabled(false);win?.clearTimeout?.(timer);state='closed';
+    stop();state='closed';
   }
-  if(allow&&!deferInit)init();
+  if(!savedAllowed)setEnabled(false);
+  else if(allow&&!deferInit)init();
   return {
     init,event,setEnabled,markActive,tick,checkDay,flush(){},close,
     get available(){return allow&&state!=='unavailable'&&state!=='closed';},
     get status(){return {state,attempts,direct:!!direct,...diagnostics};},
     get enabled(){return allow;},
     get engagedSeconds(){return Math.floor(engagedSec);},
-    get sessionSeconds(){return Math.max(0,Math.floor((now()-sessionStart)/1000));}
+    get sessionSeconds(){return !allow?0:Math.max(0,Math.floor((now()-sessionStart)/1000));}
   };
 }
 module.exports={createAnalytics,dateInt,ACTIVE_WINDOW_MS,THRESHOLDS,MAX_PENDING};

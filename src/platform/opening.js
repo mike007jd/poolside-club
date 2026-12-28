@@ -14,10 +14,6 @@ function script(url,name){
   let task;
   return ()=>task??=loadScript(url,name).catch(e=>{task=null;throw e;});
 }
-function cleanErr(err){
-  const raw=typeof err==='string'?err:err?.message||String(err||'');
-  return raw.replace(/[\r\n\t]+/g,' ').trim().slice(0,80);
-}
 function renderReturningCover(savedHint,bay,archive){
   const venue=bay?.venue||'落日湾',mode=savedHint.entry||(savedHint.active?'resume':'ticket');
   const [act,arg,label,sub]=mode==='resume'?['resume','','继续游泳','上次泳局已保留，点按即可续游']
@@ -43,12 +39,11 @@ function opening({club,world,defaults,bay,playtest,version=''}){
   const savedHint=window.poolSavedHint||null;
   const returningCover=!window.poolFirstVisit&&!!savedHint;
   if(!window.poolFirstVisit&&!returningCover){
-    const open=()=>fetchClub().then(start=>start()).catch(err=>{
+    const open=()=>fetchClub().then(start=>start()).catch(()=>{
       const preview=!!new URLSearchParams(window.location.search).get('venue');
       if(!preview&&!playtest){
         const a=createAnalytics({tap:window.tap,enabled:true,version,playtest,win:window});
-        const msg=cleanErr(err);
-        a.event('game_error',{source:'opening_club',reason:'network',venue:'',stage:'boot',fatal:true,...(msg?{err_msg:msg}:{})});
+        a.event('game_error',{source:'opening_club',reason:'network',venue:'',stage:'boot',fatal:true});
       }
       window.launchError('泳社载入失败，轻点重试',open);
     });
@@ -61,7 +56,7 @@ function opening({club,world,defaults,bay,playtest,version=''}){
   const keyboard=keyboardDefault(window),archive=!playtest;
   let analytics=null,consent=null;
   const earlyQueue=[];
-  const stats=()=>analytics??=createAnalytics({tap:window.tap,enabled:!playtest,version,playtest,win:window,deferInit:true});
+  const stats=()=>analytics??=createAnalytics({tap:window.tap,enabled:!playtest&&consent!==false,version,playtest,win:window,deferInit:true});
   function emitEvent(name,props){
     if(consent===true&&!connected&&!handoff){
       const a=stats();
@@ -72,7 +67,11 @@ function opening({club,world,defaults,bay,playtest,version=''}){
   function flushConsent(allowed=true){
     if(consent!==null)return;
     consent=!!allowed;
-    if(!consent){earlyQueue.length=0;return;}
+    if(!consent){
+      earlyQueue.length=0;
+      if(!connected&&!handoff)stats().setEnabled(false);
+      return;
+    }
     if(connected||handoff)return;
     const a=stats();
     while(earlyQueue.length){const [n,p]=earlyQueue.shift();a.event(n,p);}
@@ -86,10 +85,10 @@ function opening({club,world,defaults,bay,playtest,version=''}){
     early.context??=lazyContext(window);
     document.getElementById('launch-error')?.remove();
     // A synchronous initialization error used to leave the selector locked forever.
-    Promise.resolve().then(()=>start(early)).catch(err=>{
+    Promise.resolve().then(()=>start(early)).catch(()=>{
       handoff=false;
       if(connected)return;
-      emitEvent('game_error',{source:'opening_club',reason:'startup',venue:'',stage:'cover',fatal:false,err_msg:cleanErr(err)});
+      emitEvent('game_error',{source:'opening_club',reason:'startup',venue:'',stage:'cover',fatal:false});
       if(pending){
         pending.start=null;
         ui.show('pop',UI.renderLoadFail({title:'泳社暂未打开',text:'请稍后重试。',cancel:'返回'}));
@@ -170,7 +169,7 @@ function opening({club,world,defaults,bay,playtest,version=''}){
   function resolveConsent(){
     if(consent!==null||playtest)return;
     const {list,fs,base,add}=syncMirrors(true);
-    const finish=()=>{const b=bestSave(list);flushConsent(b?b.settings?.analytics!==false:true);};
+    const finish=()=>{flushConsent(list.every(d=>d.settings?.analytics!==false));};
     if(base&&fs?.readFile&&!fs.writeFileSync){
       readAsyncMirror(fs,base+'/'+cfg.fileName,800,reply=>{
         if(reply?.ok&&typeof reply.data==='string')add(reply.data);
@@ -191,10 +190,9 @@ function opening({club,world,defaults,bay,playtest,version=''}){
     fetchClub().then(start=>{
       if(pending!==trip||connected||handoff)return;
       trip.start=start;resume();
-    },err=>{
+    },()=>{
       if(pending!==trip||connected||handoff)return;
-      const msg=cleanErr(err);
-      emitEvent('game_error',{source:'opening_club',reason:'network',venue:'',stage:'cover',fatal:false,...(msg?{err_msg:msg}:{})});
+      emitEvent('game_error',{source:'opening_club',reason:'network',venue:'',stage:'cover',fatal:false});
       resolveConsent();
       ui.show('pop',UI.renderLoadFail({title:'泳社载入中断',text:'请检查网络后重试。',cancel:''}));
     });
@@ -211,7 +209,7 @@ function opening({club,world,defaults,bay,playtest,version=''}){
     const syncBest=bestSave(list);
     if(syncBest&&applyMirrorSave(syncBest))return true;
     if(check){enter(['mirror-restore']);return true;}
-    const finish=()=>{const b=bestSave(list);flushConsent(b?b.settings?.analytics!==false:true);probeCloud();};
+    const finish=()=>{flushConsent(list.every(d=>d.settings?.analytics!==false));probeCloud();};
     if(base&&fs?.readFile&&!fs.writeFileSync){
       const path=base+'/'+cfg.fileName;
       readAsyncMirror(fs,path,2000,async reply=>{
@@ -298,14 +296,13 @@ function opening({club,world,defaults,bay,playtest,version=''}){
     task.then(start=>{
       if(pending!==trip||connected||handoff)return;
       trip.start=start;resume();
-    },err=>{
+    },()=>{
       if(pending!==trip||connected||handoff)return;
-      const msg=cleanErr(err);
       if(returningVenue&&!early.returningStartSent){
         early.returningStartSent=true;
         emitEvent('game_start',{enter_ms:Math.round(trip.since),entry:action[0],venue:action[0]==='join'?'sunset':'',mode:'free',returning:true});
       }
-      emitEvent('game_error',{source:'opening_club',reason:'network',venue:firstVenue||returningVenue?'sunset':'',stage:'cover',fatal:false,...(msg?{err_msg:msg}:{})});
+      emitEvent('game_error',{source:'opening_club',reason:'network',venue:firstVenue||returningVenue?'sunset':'',stage:'cover',fatal:false});
       resolveConsent();
       ui.show('pop',UI.renderLoadFail({title:'泳社载入中断',text:'请检查网络后重试。',cancel:'返回'}));
     });
@@ -353,7 +350,7 @@ function opening({club,world,defaults,bay,playtest,version=''}){
         resume();
       }
       else if(act==='retry'){
-        emitEvent('game_error',{source:'opening_club',reason:'retry',venue:!returningCover&&pending.action?.[0]==='first-swim'?'sunset':'',stage:'cover',fatal:false,err_msg:'retry'});
+        emitEvent('game_error',{source:'opening_club',reason:'retry',venue:!returningCover&&pending.action?.[0]==='first-swim'?'sunset':'',stage:'cover',fatal:false});
         enter(pending.action);
       }
       return;
@@ -397,7 +394,7 @@ function opening({club,world,defaults,bay,playtest,version=''}){
   };
   const winEv=(on,t,f,o)=>window[(on?'add':'remove')+'EventListener'](t,f,o);
   const vvEv=on=>window.visualViewport?.[(on?'add':'remove')+'EventListener']('resize',layout);
-  const early={choice,ui,get analytics(){return analytics;},fetchWorld,openedAt:Date.now(),gameStartSent:false,
+  const early={choice,ui,get analytics(){return analytics;},get analyticsDisabled(){return consent===false;},fetchWorld,openedAt:Date.now(),gameStartSent:false,
     waitPress(){return pressing?new Promise(resolve=>pressWaiters.push(resolve)):null;},
     connect(handler,offers){
     connected=true;unlisten();clearTimeout(ot);clearTimeout(pressTimer);flushPressWaiters();
@@ -442,11 +439,10 @@ function opening({club,world,defaults,bay,playtest,version=''}){
       clubStart=start;
       if(pending){pending.start=start;resume();}
       else if(reported&&!blocked()&&!pressing)launchClub(start);
-    },err=>{
+    },()=>{
       clubLoading=false;
       if(connected||handoff||pending)return;
-      const msg=cleanErr(err);
-      emitEvent('game_error',{source:'opening_club',reason:'network',venue:'',stage:'boot',fatal:true,...(msg?{err_msg:msg}:{})});
+      emitEvent('game_error',{source:'opening_club',reason:'network',venue:'',stage:'boot',fatal:true});
       resolveConsent();
       window.launchError('泳社载入失败，轻点重试',loadReturningClub);
     });

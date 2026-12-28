@@ -158,15 +158,75 @@ async function verify(){
   })};
   const tog=createAnalytics({tap:toggleTap,enabled:true,version:'1.0.0',storage:memStore(),now:()=>clockMs});
   tog.event('game_cover',{cover_ms:100,returning:false,screen:'new',video:true});
+  const oldAck=toggleAck;
   tog.setEnabled(false);
-  toggleAck();
+  oldAck();
   assert.equal(toggleLogged.length,0,'disabling clears pending queue before flush');
   tog.event('game_menu',{menu_ms:120,returning:true,screen:'lobby',video:true});
   assert.equal(toggleLogged.length,0);
   tog.setEnabled(true);
   tog.event('game_menu',{menu_ms:125,returning:true,screen:'lobby',video:true});
+  oldAck();
+  assert.equal(toggleLogged.length,0);
+  toggleAck();
   assert.deepEqual(toggleLogged.map(x=>x[0]),['game_day','game_menu']);
   for(const [n,p] of toggleLogged)validate(n,p);
+
+  // Raw errors never reach the host, even via the pre-init FIFO or a legacy caller.
+  {
+    const store=memStore();
+    const sent=[];
+    const tap={getTapDBDataAnalysisManager:()=>({
+      initialize({success}){ack=success;},
+      logEvent({eventName,properties}){sent.push([eventName,properties]);}
+    })};
+    const a=createAnalytics({tap,storage:store,now:()=>clockMs});
+    const props={source:'storage',reason:'fs_read',venue:'',stage:'boot',fatal:false,
+      err_msg:'private path',err_code:1300013,message:'private',stack:'private',detail:'private'};
+    a.event('game_error',props);ack();
+    a.event('game_error',{...props,err_code:'private',reason:'private /test/path',fatal:'private'});
+    assert(!JSON.stringify(sent).includes('private'));
+    assert.equal(sent[1][1].err_code,1300013);
+    assert.equal(sent[1][1].reason,'fs_read');
+    assert(!('err_code' in sent[2][1]));
+    for(const [n,p] of sent)validate(n,p);
+    a.markActive();a.tick(1,true);
+    assert.equal(a.engagedSeconds,1);
+    a.setEnabled(false);
+    assert.equal(a.engagedSeconds,0);
+    assert(!store.map.has('poolside.analytics.v1'));
+    const before=clockMs;
+    clockMs+=86400000;
+    a.markActive();a.setEnabled(true);ack();a.tick(1,true);
+    assert.equal(a.engagedSeconds,0);
+    assert.equal(sent.at(-1)[0],'game_day');
+    assert.equal(sent.at(-1)[1].session_index,1);
+    assert.equal(sent.at(-1)[1].return_day,0);
+    assert.equal(sent.at(-1)[1].seconds_in_session,0);
+    a.close();
+    assert(store.map.has('poolside.analytics.v1'),'ordinary close retains enabled session');
+    clockMs=before;
+  }
+  // A saved opt-out on either mirror wins. Erase only analytics, including
+  // on hosts with missing, broken, or ineffective removal APIs.
+  for(const localAllowed of [true,false])for(const remove of ['ok','missing','throws','ignored']){
+    const key='poolside.club.v1',meta='poolside.analytics.v1',id='poolside.tapdb.install.v1';
+    const local=memStore({[key]:{v:4,settings:{analytics:localAllowed},coins:50},[meta]:{sessionIndex:57},[id]:'private'});
+    const native=memStore({[key]:{v:4,settings:{analytics:!localAllowed},coins:51},[meta]:{sessionIndex:50},[id]:'private'});
+    const tap={...makeTap(),getStorageSync:native.getItem,setStorageSync:native.setItem,
+      removeStorageSync:{ok:native.removeItem,throws:()=>{throw Error('storage');},ignored:()=>{}}[remove]};
+    const before=reads;
+    const a=createAnalytics({tap,win:{localStorage:local}});
+    assert.equal(a.enabled,false);assert.equal(reads,before);
+    for(const store of [local,native]){
+      assert(!store.getItem(meta)&&!store.getItem(id));
+      assert.equal(JSON.parse(store.getItem(key)).coins,store===local?50:51);
+    }
+    a.setEnabled(true);ack();
+    assert.equal(JSON.parse(native.getItem(meta)).sessionIndex,1);
+    a.setEnabled(false);
+    assert(!native.getItem(meta)&&!local.getItem(meta));
+  }
 
   // 5. Active-only game_engaged thresholds (30, 90, 180, 300, 600, 900, 1800) with 20s idle cutoff.
   logged.length=0;

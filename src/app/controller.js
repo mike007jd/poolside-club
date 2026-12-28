@@ -49,7 +49,6 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   const record=host.event||(()=>{});
   const perfNow=()=>typeof performance!=='undefined'&&performance.now?Math.round(performance.now()):0;
   const elapsed=()=>Math.max(0,Math.round(host.elapsedSeconds?.()??0));
-  const shortErr=e=>String(e?.message||e||'').replace(/\s+/g,' ').trim().slice(0,80);
   const startedNew=!club.hand&&!club.active;
   const isMenuReported=()=>typeof host.menuReported==='function'?!!host.menuReported():!!host.menuReported;
   let menuSent=false,gameStartSent=!!host.gameStartSent,lessonReplay=false;
@@ -73,8 +72,8 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
     gameStartSent=true;
     record('game_start',{enter_ms:perfNow(),entry,venue:venueId||'',mode:mode||'free',returning:!startedNew});
   }
-  function emitError(source,reason,venueId,stage,fatal,err){
-    record('game_error',{source,reason,venue:venueId||'',stage:stage||'',fatal:!!fatal,err_msg:shortErr(err)});
+  function emitError(source,reason,venueId,stage,fatal){
+    record('game_error',{source,reason,venue:venueId||'',stage:stage||'',fatal:!!fatal});
   }
   let msWholeDist=-1,msLengths=-1,msSceneAt=-10,msSighting=null,msInTurn=false,msTap=null;
   let allSwimMilestones=false;
@@ -434,7 +433,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       const stage=what.split(':')[0],venueId=steps[0]?.[0]?.id||s.venue.id||'';
       const errReason=error?.needsWebGL?'webgl2':reason==='timeout'?'timeout':'network';
       endLoading(reason);
-      emitError('ready',errReason,venueId,stage,!!error?.needsWebGL,error||reason);
+      emitError('ready',errReason,venueId,stage,!!error?.needsWebGL);
       if(error?.needsWebGL){
         pop('renderLoadFail',{title:'无法开启 3D 画面',text:'游戏需要 WebGL 2。请尝试重新打开游戏，或更新系统和浏览器。',act:'cancel',ok:'返回'},
           {cancel:cancelPreparation});
@@ -445,7 +444,7 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
       if(host.suspended&&host.suspended()){retry=again;refresh();return;}
       const text=what.startsWith('fitting:')||what==='camera'?'资源没有取到，检查网络后再试一次。':'场馆没有取到，检查网络后再试一次。';
       pop('renderLoadFail',{title:'载入失败',text,ok:'重试',cancel:'取消',act:'retry'},
-        {retry(){emitError('ready','retry',venueId,stage,false,'');again();},cancel:cancelPreparation});
+        {retry(){emitError('ready','retry',venueId,stage,false);again();},cancel:cancelPreparation});
       refresh();
     }
     (function next(){

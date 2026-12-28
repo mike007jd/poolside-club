@@ -2,7 +2,6 @@
 // Mobile H5 fallback for confirmed bridge unavailability. Its local install
 // UUID is intentionally unrelated to cloud saves, TapTap accounts and ads.
 const {isTapHost}=require('./environment.js');
-const KEY='poolside.tapdb.install.v1';
 const APP_ID='jxc66y3ociiqcv25';
 function uuid(crypto){
   if(crypto.randomUUID)return crypto.randomUUID();
@@ -11,21 +10,21 @@ function uuid(crypto){
   const s=Array.from(b,n=>n.toString(16).padStart(2,'0')).join('');
   return [s.slice(0,8),s.slice(8,12),s.slice(12,16),s.slice(16,20),s.slice(20)].join('-');
 }
-function installId(storage,crypto){
+function installId(storage,crypto,key){
   try{
-    const saved=storage?.getItem(KEY);
+    const saved=storage?.getItem(key);
     if(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(saved))return saved;
   }catch{}
   const id=uuid(crypto);
-  try{storage?.setItem(KEY,id);}catch{}
+  try{storage?.setItem(key,id);}catch{}
   return id;
 }
-function directSender({win,version,storage,fields,limit,channel,failure}){
+function directSender({win,version,storage,installKey,fields,limit,channel,failure}){
   if(!fields||!version||!win?.fetch||!win.crypto?.getRandomValues||!isTapHost(win))return null;
   const ua=win.navigator?.userAgent||'';
   const os=/Android/i.test(ua)?'Android':/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&win.navigator.maxTouchPoints>1)?'iOS':'';
   if(!os)return null;
-  const device_id=installId(storage,win.crypto);
+  const device_id=installId(storage,win.crypto,installKey);
   const queue=[],controllers=new Set();
   let active=0;
   async function post({eventName:name,properties:source,timestamp}){

@@ -538,6 +538,24 @@ module.exports=async function gate({bridge,seed,swim}){
     const h=host('unknown');h.b.tap.getStorageSync=()=>{throw Error('io');};
     assert((await h.open()).blocked,'a second unreadable source is not an empty one');
   });
+  for(const source of ['fs','ls','tap'])await test('analytics mirror '+source,async()=>{
+    const played=JSON.parse(raw(old)),disabled=JSON.parse(raw(old));
+    disabled.settings.analytics=false;
+    played.settings.analytics=true;played.level.xp++;
+    const h=host('',{file:raw(source==='fs'?disabled:played)});
+    for(const side of ['ls','tap'])h.kv[side].set(key,raw(source===side?disabled:played));
+    const {d,c}=await h.open();
+    assert.equal(d.analyticsDisabled,true);
+    c.setSetting('analytics',false);
+    await settle(d);
+    for(const text of [h.file,h.kv.ls.get(key),h.kv.tap.get(key)]){
+      const save=JSON.parse(text);
+      assert.equal(save.settings.analytics,false);
+      assert.equal(save.level.xp,played.level.xp);
+      assert.equal(save.coins,played.coins);
+    }
+    d.close();
+  });
   await test('error codes',async()=>{
     // An unlisted code never counts as a missing file, whatever its message says.
     for(const [error,known] of [[{errno:1300002},1],[{errCode:1300002},1],[{errno:1301112},1],[{code:'ENOENT'},1],
@@ -554,16 +572,16 @@ module.exports=async function gate({bridge,seed,swim}){
       if(!known){assert.equal(h.issues[0][0],'fs_read');assert.equal(h.issues[0][1],error);}
       d.close();
     }
-    // The numeric code survives on its own: the direct channel drops messages.
+    // Only numeric codes can go to either analytics channel.
     for(const [error,fields] of [
-      [{errno:1300013,errMsg:'readFile:fail\npermission denied '+'x'.repeat(99)},{err_code:1300013,err_msg:('readFile:fail permission denied '+'x'.repeat(99)).slice(0,80)}],
-      [{errCode:'1301000'},{err_code:1301000}],[{errno:-1,errCode:7,errMsg:'io'},{err_code:-1,err_msg:'errCode 7 io'}],
-      [{code:'EACCES',message:'denied'},{err_msg:'EACCES denied'}],
-      [{errMsg:"open '/data/user/0/a b/save.json' failed"},{err_msg:"open '<path>' failed"}],
-      [{errMsg:'readFile:fail open tapfile://usr/u_1024/save.json: denied'},{err_msg:'readFile:fail open <path>: denied'}],
-      [{errMsg:'open /Users/Alice Smith/save.json failed'},{err_msg:'open <path> failed'}],
-      [{errMsg:'open C:\\Users\\Alice Smith\\save.json'},{err_msg:'open <path>'}],
-      [Error('bridge'),{err_msg:'bridge'}],[undefined,{}],[{},{}]]){
+      [{errno:1300013,errMsg:'readFile:fail\npermission denied '+'x'.repeat(99)},{err_code:1300013}],
+      [{errCode:'1301000'},{err_code:1301000}],[{errno:-1,errCode:7,errMsg:'io'},{err_code:-1}],
+      [{code:'EACCES',message:'denied'},{}],
+      [{errMsg:"open '/data/user/0/a b/save.json' failed"},{}],
+      [{errMsg:'readFile:fail open tapfile://usr/u_1024/save.json: denied'},{}],
+      [{errMsg:'open /Users/Alice Smith/save.json failed'},{}],
+      [{errMsg:'open C:\\Users\\Alice Smith\\save.json'},{}],
+      [Error('bridge'),{}],[undefined,{}],[{},{}]]){
       assert.deepEqual(hostError(error),fields);
       validate('game_error',{source:'storage',reason:'fs_read',venue:'',stage:'boot',fatal:false,...hostError(error)});
     }
