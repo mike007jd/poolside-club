@@ -4,7 +4,7 @@ const {createDevice}=require('./device.js');
 const {decode,install,dropImage,evict,restoreImage}=require('./bitmap.js');
 const {readKtx2}=require('./ktx2.js');
 const {chooseTier}=require('./platform/quality.js');
-const {billboards}=require('./billboards.js');
+const {billboards,markSlot}=require('./billboards.js');
 const S=require('./shaders.js');
 const {COUNT}=require('./ripples.js');
 const {FOREARM}=require('./arm.js');
@@ -632,15 +632,6 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
     const obj=new T.Mesh(g,sprayMat);obj.frustumCulled=false;
     spray.add(obj);
     let pool,epoch,cursor=0,last=-Infinity,maxSlot=0,ring=0;
-    function addDirty(attr,lo,hi){
-      const ranges=attr.dirtyRanges||(attr.dirtyRanges=[]);
-      const item=attr.itemSize,off=lo*item,len=(hi-lo+1)*item;
-      if(ranges.length>=4){
-        let a=off,b=off+len;
-        for(let i=0;i<ranges.length;i++){a=Math.min(a,ranges[i][0]);b=Math.max(b,ranges[i][0]+ranges[i][1]);}
-        ranges.length=0;ranges.push([a,b-a]);
-      }else ranges.push([off,len]);
-    }
     return field=>{
       const now=unis.now.value;
       if(pool!==field||epoch!==field.epoch){
@@ -653,8 +644,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
       }
       const end=field.births;
       if(cursor!==end){
-        let scan=0,spanLo=-1,spanHi=-1;
-        const flush=()=>{if(spanLo>=0){addDirty(born,spanLo,spanHi);addDirty(vel,spanLo,spanHi);spanLo=spanHi=-1;}};
+        let scan=0;
         for(let i=Math.max(cursor,end-COUNT);i<end;i++){
           const a=field.particles[i%COUNT];
           while(scan<COUNT&&now-bornArr[scan*4+3]<=1.22)scan++;
@@ -664,10 +654,8 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
           velArr[k]=a.vx;velArr[k+1]=a.vy;velArr[k+2]=a.vz;velArr[k+3]=a.radius;
           if(slot>=maxSlot)maxSlot=slot+1;
           last=Math.max(last,a.birth);
-          if(spanLo>=0&&slot===spanHi+1)spanHi=slot;
-          else{flush();spanLo=spanHi=slot;}
+          markSlot(born,slot);markSlot(vel,slot);
         }
-        flush();
         vel.needsUpdate=born.needsUpdate=true;cursor=end;
       }
       while(maxSlot>0&&now-bornArr[(maxSlot-1)*4+3]>1.22)maxSlot--;

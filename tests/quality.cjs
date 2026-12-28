@@ -95,19 +95,33 @@ function mobileBudget(){
   assert.deepEqual(changes,[low]);
   run(15,5);
   assert(b.limit>=400000&&b.limit<low);
-  assert.deepEqual(changes,[low,b.limit]);
+  const floor=b.limit;
+  assert.deepEqual(changes,[low,floor]);
   assert.deepEqual([b.mode,b.fps,hints],['auto',30,0]);
   run(15,10);assert.equal(hints,1);
+  assert.deepEqual(changes,[low,floor,low]);
+  assert(b.halted&&!b.verified);
   b.reset('high',60);run(15,15);
   assert.equal(b.limit,1280*720);
   assert(b.limit>initial);
   b.reset('high',30);assert.equal(b.limit,1280*720);
   assert.equal(createBudget('high',60,{}).limit,1920*1080);
   b.reset('eco',30);run(15,15);
-  assert.equal(b.limit,low);assert.equal(changes.length,2);
+  assert.equal(b.limit,low);assert.equal(changes.length,3);
   // A previous hint never disables adaptation after switching back to Auto.
   b.reset('auto',60);assert.equal(b.limit,initial);
-  run(20,10);assert.equal(changes.length,4);assert.equal(hints,1);
+  run(20,10);assert.deepEqual(changes,[low,floor,low,low,initial]);assert.equal(hints,1);
+  // A low-memory phone starts at LOW. Only keep FLOOR if it improves delivery.
+  for(const fps of [20,60]){
+    const budget=createBudget('auto',60,{userAgent:'Android',deviceMemory:3});
+    assert.equal(budget.limit,low);
+    let time=0;
+    for(;time<3000;time+=50)budget.sample(time);
+    assert.equal(budget.limit,floor);
+    for(;time<10000;time+=1000/fps)budget.sample(time);
+    assert.equal(budget.limit,fps===20?low:floor);
+    assert.equal(budget.verified,fps===60);
+  }
 }
 function preferences(){
   const {bufferSize}=require('../src/resolution.js');

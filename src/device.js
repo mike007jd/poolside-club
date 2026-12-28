@@ -3,7 +3,8 @@
 // unlit fullscreen passes. Three still owns transforms, poses and geometry.
 // Keep program layouts, vertex bindings and texture units across passes.
 const {frustum}=require('./visibility.js');
-const {dropImage}=require('./bitmap.js');
+const {dropImage,install}=require('./bitmap.js');
+const {readKtx2}=require('./ktx2.js');
 const {context}=require('./context.js');
 function createDevice(T,canvas){
   // Only the final fullscreen triangle goes to the canvas. Scene depth
@@ -454,6 +455,15 @@ function createDevice(T,canvas){
   function needsUpload(tex){
     return !!(tex?.image&&!tex.isRenderTargetTexture&&(!images.has(tex)||images.get(tex).version!==tex.version));
   }
+  function setSkipLevels(n){
+    const next=n>0?Math.floor(n):0;
+    // Reduced ASTC storage cannot grow in place. Reuse the original bytes,
+    // releasing old handles before the next frame allocates any larger ones.
+    if(next<skipLevels)for(const [tex,rec] of images){
+      if(rec.skip>next&&tex.asset instanceof Uint8Array)install(tex,tex.asset,readKtx2(tex.asset));
+    }
+    skipLevels=next;
+  }
   function uploadTexture(tex){
     if(gl.isContextLost()||!needsUpload(tex))return false;
     sample(tex,12);
@@ -480,7 +490,7 @@ function createDevice(T,canvas){
   const api={domElement:canvas,setView,setRenderTarget,clear,discardDepth,copy,render,fullscreen,compile,
     needsUpload,uploadTexture,uploadGeometry,prepareTarget,dispose,reset,
     hasTexture(tex){return images.has(tex);},
-    setSkipLevels(n){skipLevels=n>0?Math.floor(n):0;},
+    setSkipLevels,
     get astc(){return !!astc;},
     get renderer(){return rendererName;},
     get frame(){return frame;},

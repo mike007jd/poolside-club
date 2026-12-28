@@ -19,4 +19,16 @@ function glow(T,geometry,material){
   mesh.frustumCulled=false;
   return mesh;
 }
-module.exports={billboards,glow};
+// Adjacent slot writes share a buffer upload. Bound the number of WebGL calls
+// when expired droplets leave holes or the particle ring wraps around.
+function markSlot(attr,slot){
+  const size=attr.itemSize,off=slot*size;
+  const ranges=attr.dirtyRanges||(attr.dirtyRanges=[]),last=ranges[ranges.length-1];
+  if(last&&last[0]+last[1]===off){last[1]+=size;return;}
+  if(ranges.length<4){ranges.push([off,size]);return;}
+  let lo=off,hi=off+size;
+  for(const [start,length] of ranges){lo=Math.min(lo,start);hi=Math.max(hi,start+length);}
+  ranges.length=1;
+  ranges[0][0]=lo;ranges[0][1]=hi-lo;
+}
+module.exports={billboards,glow,markSlot};

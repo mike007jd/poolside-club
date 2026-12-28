@@ -234,7 +234,7 @@ function createBudget(mode,fps,device={}){
         verified=true;
       }else{
         halted=true;
-        if(prev>LOW&&auto===LOW){
+        if(prev>auto){
           auto=prev;
           clearSamples();
           resize?.();

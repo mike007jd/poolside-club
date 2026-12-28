@@ -3,7 +3,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 const {createClub}=require('../src/meta/index.js');
 const {createGame}=require('../src/game-core.js');
 const {makeWater}=require('../src/ripples.js');
+const {markSlot}=require('../src/billboards.js');
 module.exports=function verifyWater(){
+  const attr={itemSize:4};
+  for(const slot of [0,2,3])markSlot(attr,slot);
+  assert.deepEqual(attr.dirtyRanges,[[0,4],[8,8]]);
+  attr.dirtyRanges.length=0;
+  for(const slot of [539,0,2,4,6])markSlot(attr,slot);
+  assert.deepEqual(attr.dirtyRanges,[[0,540*4]]);
   const kernel=fs.readFileSync(__dirname+'/../libs/ripples.wasm');
   const pair=[null,kernel].map(bytes=>{
     const game=createGame({play(){},layers(){},stop(){}},createClub({},'sunset'));

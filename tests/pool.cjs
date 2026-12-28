@@ -42,6 +42,45 @@ function cancelCompile(){
   device.dispose();
 }
 
+// Returning to HD retires only reduced ASTC images. The compressed bytes
+// stay shared and the full chain is allocated only on the next upload.
+function promoteAstc(){
+  const {Texture,Vector3}=require('../tools/bundle.cjs').three();
+  const {readKtx2}=require('../src/ktx2.js');
+  const {createDevice}=require('../src/device.js');
+  const sizes=[],live=new Set();
+  const gl=new Proxy({
+    getExtension:key=>key==='WEBGL_compressed_texture_astc',isContextLost:()=>false,
+    createTexture(){const t={};live.add(t);return t;},
+    deleteTexture(t){assert(live.delete(t));},
+    texStorage2D(_t,_n,_fmt,w,h){sizes.push([w,h]);}
+  },{get:(obj,key)=>obj[key]??(()=>{})});
+  const device=createDevice({Vector3},{getContext:()=>gl});
+  function load(key){
+    const tex=new Texture();
+    tex.asset=require('node:fs').readFileSync(__dirname+'/../assets/astc/'+key+'.ktx2');
+    tex.image=readKtx2(tex.asset);
+    assert(device.uploadTexture(tex));
+    return tex;
+  }
+  device.setSkipLevels(1);
+  const bay=load('bay'),light=load('light_sunset'),source=bay.asset;
+  assert.deepEqual(sizes,[[1024,256],[1024,1024]]);
+  assert.equal(live.size,3); // Includes device fallback.
+  device.setSkipLevels(0);
+  assert(device.hasTexture(light)&&!device.hasTexture(bay));
+  assert.equal(live.size,2);
+  assert.equal(bay.asset,source);
+  assert(bay.image.mipmaps.every(level=>level.data.buffer===source.buffer));
+  assert(device.uploadTexture(bay));
+  assert.deepEqual(sizes.at(-1),[2048,512]);
+  assert.equal(live.size,3);
+  device.setSkipLevels(1);device.setSkipLevels(0);
+  assert(!device.needsUpload(bay)&&!device.needsUpload(light));
+  device.dispose();
+  assert.equal(live.size,0);
+}
+
 // A late context restore must neither revive a departed venue nor
 // overwrite a larger image that arrived while the decode was running.
 async function restoring(){
@@ -89,6 +128,7 @@ async function restoring(){
 // Real pool loader with an isolated browser surface. No GPU or network needed.
 module.exports=async function verify(){
   cancelCompile();
+  promoteAstc();
   await restoring();
   const {js}=await script("module.exports=require('./platform/pool.js');",{globalName:'pool'});
   for(const mode of ['world','hands','crossing','late','mineral','entry','cancel','packed']){
