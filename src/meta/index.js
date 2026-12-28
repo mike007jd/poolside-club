@@ -474,9 +474,9 @@ function createClub(host={},preview=false){
     d.signin.bonus=mult===1?{coins:reward.coins,tickets:reward.tickets}:null;
     return {day:c.day,reward,island};
   }
-  function signIn(mult=1){
+  function signIn(){
     if(!atDesk())return null;
-    const out=takeSignIn(mult);
+    const out=takeSignIn();
     if(out)save();
     return out;
   }
@@ -837,7 +837,7 @@ function createClub(host={},preview=false){
     }
     return null;
   }
-  // On TapTap the first minute delays forced interstitials; voluntary rewarded videos stay open.
+  // Extra interstitial cooldown. The TapTap host gates all ad types by foreground time and progress.
   let startedAt=Infinity;
   function videoWait(){
     const delay=host.firstVideoDelay;

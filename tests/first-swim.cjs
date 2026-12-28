@@ -88,8 +88,9 @@ async function offers(visit){
   saved=null;const c=createClub(host);
 
   assert.equal(c.videoWait(),60);
-  // Voluntary opt-in rewarded ads work immediately during videoWait; only forced interstitials wait.
-  assert(c.signIn());assert.equal(c.coins,30);
+  // Only a completed watch can double the regular sign-in. This test host permits
+  // rewarded ads immediately; the TapTap host gates both types through adReady.
+  assert(c.signIn(2));assert.equal(c.coins,30);
   now+=59000;
   const again=createClub(host);assert.equal(again.videoWait(),1);
   assert(!again.offer('signin_double'));
