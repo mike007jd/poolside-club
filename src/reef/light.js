@@ -103,11 +103,11 @@ void main(){
     gl_FragColor=vec4(hdr(c),encodeDepth(P.y,d));return;
   }
   vec2 coord=Q.xz+Q.y*vec2(.32,.67);
-  vec3 tex=texture2D(mineral,coord*.16).rgb;
-  float facing=max(0.,dot(n,sun));
-  vec3 surface=C;
-  float ao=1.;
-  float rim=pow(1.-sat(dot(n,V)),3.);
+  mediump vec3 tex=texture2D(mineral,coord*.16).rgb;
+  mediump float facing=max(0.,dot(n,sun));
+  mediump vec3 surface=C;
+  mediump float ao=1.;
+  mediump float rim=pow(1.-sat(dot(n,V)),3.);
   if(kind==0.){
     vec3 sediment=texture2D(mineral,Q.xz*1.3).rgb;
     float wind=texture2D(waveMap,Q.xz*.093).g;
@@ -322,33 +322,48 @@ void main(){
     surface*=.77+.51*tex.r+.26*cos(Tex.x*98.+Tex.y*81.);
     ao=.58+.42*Tex.y;
   }
-  vec3 amb=mix(vec3(.15,.167,.142),vec3(.49,.632,.773),n.y*.5+.5);
+  mediump vec3 amb=mix(vec3(.15,.167,.142),vec3(.49,.632,.773),n.y*.5+.5);
   vec2 lightPos=.5+(Q.xz-Q.y*vec2(.35,-.77)/.65)/76.;
-  float shade=0.;
+  mediump float shade=0.;
   if(max(abs(lightPos.x-.5),abs(lightPos.y-.5))<.497){
-    vec2 t=lightPos*2048.,f=fract(t),cell=(floor(t)+.5)/2048.;
-    vec3 wx=vec3(.5*(1.-f.x)*(1.-f.x),.5+f.x-f.x*f.x,.5*f.x*f.x);
-    vec3 wy=vec3(.5*(1.-f.y)*(1.-f.y),.5+f.y-f.y*f.y,.5*f.y*f.y);
-    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-      float w=(x<0?wx.x:x>0?wx.z:wx.y)*(y<0?wy.x:y>0?wy.z:wy.y);
-      float height=(.5-texture2D(solar,cell+vec2(float(x),float(y))/2048.).r)*48.;
-      shade+=w*smoothstep(.063,.223,height-Q.y);
+    if(mirror>.5){
+      float height=(.5-texture2D(solar,lightPos).r)*48.;
+      shade=smoothstep(.063,.223,height-Q.y);
+    }else if(qualityTier>.5){
+      vec2 t=lightPos*solarSize-.5,f=fract(t),cell=(floor(t)+.5)/solarSize;
+      vec4 h=(.5-vec4(
+        texture2D(solar,cell).r,
+        textureOffset(solar,cell,ivec2(1,0)).r,
+        textureOffset(solar,cell,ivec2(0,1)).r,
+        textureOffset(solar,cell,ivec2(1,1)).r))*48.;
+      mediump vec4 s4=smoothstep(.063,.223,h-Q.y);
+      shade=mix(mix(s4.x,s4.y,f.x),mix(s4.z,s4.w,f.x),f.y);
+    }else{
+      vec2 t=lightPos*solarSize,f=fract(t),cell=(floor(t)+.5)/solarSize;
+      float inv=1./solarSize;
+      vec3 wx=vec3(.5*(1.-f.x)*(1.-f.x),.5+f.x-f.x*f.x,.5*f.x*f.x);
+      vec3 wy=vec3(.5*(1.-f.y)*(1.-f.y),.5+f.y-f.y*f.y,.5*f.y*f.y);
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+        mediump float w=(x<0?wx.x:x>0?wx.z:wx.y)*(y<0?wy.x:y>0?wy.z:wy.y);
+        float height=(.5-texture2D(solar,cell+vec2(float(x),float(y))*inv).r)*48.;
+        shade+=w*smoothstep(.063,.223,height-Q.y);
+      }
     }
   }
-  float bounce=chart.x>0.?clamp(1.39*texture2D(indirectMap,chart).r-.16,.24,1.08):1.;
-  vec3 c=surface*ao*((.56-.18*shade)*amb*bounce+vec3(1.08,.99,.84)*facing*(1.-.94*shade));
+  mediump float bounce=chart.x>0.?clamp(1.39*texture2D(indirectMap,chart).r-.16,.24,1.08):1.;
+  mediump vec3 c=surface*ao*((.56-.18*shade)*amb*bounce+vec3(1.08,.99,.84)*facing*(1.-.94*shade));
   if(P.y<0.){
     vec2 ca=coord*.34;
     float below=reefShade.y-P.y;
     if(reefShade.w>.0&&below>0.){
       vec2 offset=P.xz-reefShade.xz+below*sun.xz/sun.y;
       float spread=reefShade.w+.14*below;
-      float shadow=1.-smoothstep(.18*spread,1.27*spread,length(offset));
+      mediump float shadow=1.-smoothstep(.18*spread,1.27*spread,length(offset));
       c*=1.-.68*shadow;
     }
-    vec3 wave=texture2D(waveMap,ca+vec2(.037,-.017)*now).rgb;
-    float flick=texture2D(waveMap,ca.yx*.68+.039*wave.rg+vec2(.025,.036)*now).b;
-    float pool=pow(sat(wave.b*.72+flick*.63),3.);
+    mediump vec3 wave=texture2D(waveMap,ca+vec2(.037,-.017)*now).rgb;
+    mediump float flick=texture2D(waveMap,ca.yx*.68+.039*wave.rg+vec2(.025,.036)*now).b;
+    mediump float pool=pow(sat(wave.b*.72+flick*.63),3.);
     c*=vec3(.78,1.22,1.23)*(.9+1.8*pool+.34*flick)*(1.-.39*shade);
     c+=vec3(.68,1.12,1.21)*pool*(.49+.58*facing)*(1.-.65*shade);
     if((kind>=9.&&kind<=14.)||kind==22.)c+=surface*vec3(.84,.34,.24)*(.79+.66*rim);
@@ -357,8 +372,8 @@ void main(){
     c*=.78+.22*smoothstep(.05,.77,P.y);
     // Salt haze builds behind the near waterline. Keep the first few
     // metres, the underwater pass and the moving night beam clear.
-    float air=1.-exp(-.0016*d-.000046*d*d);
-    float mist=.127*smoothstep(4.,21.,d)+.074*smoothstep(8.,52.,d);
+    mediump float air=1.-exp(-.0016*d-.000046*d*d);
+    mediump float mist=.127*smoothstep(4.,21.,d)+.074*smoothstep(8.,52.,d);
     if(night<.5)c=mix(c,vec3(.498,.615,.697),mist*(1.-.24*smoothstep(2.,11.,P.y)));
     c=mix(c,vec3(.369,.602,.771),air);
   }

@@ -135,16 +135,35 @@ function hudTask(club,seek='',focus=''){
   return t?{name:t.name,...taskProgress(t)}:null;
 }
 // session: club.session()；本次里程、趟数、金币以运营层为准。
-function hud(s,club,{session,task=null,hint=''}={}){
+// 可选 out 供泳中逐帧复用，避免 60 Hz 分配嵌套对象。
+function hud(s,club,{session,task=null,hint='',out=null}={}){
   const v=s.venue,p=s.pace,visit=session||club.session()||{meters:0,lengths:0,coins:0};
+  const sessionSpeed=visit.speed!=null?visit.speed:club.read('session.speed');
+  const gearName=s.scull?SCULL[s.scull.step]:p.winded?'岔气':GEARS[p.gear];
+  const distance=Math.floor(visit.meters+1e-7);
+  const lapValue=Math.min(v.length,Math.max(0,s.advance));
+  const best=Math.max(p.top,sessionSpeed);
+  const spm=Math.round(p.spm);
+  if(out){
+    const ov=out.venue,ol=out.lap,os=out.speed,op=out.pace;
+    ov.id=v.id;ov.name=v.name;ov.length=v.length;ov.loop=v.loop;
+    out.distance=distance;
+    ol.index=visit.lengths+1;ol.value=lapValue;ol.length=v.length;
+    out.coins=visit.coins;out.combo=s.chain;
+    os.value=s.speed;os.max=p.max;os.best=best;os.spm=spm;os.zone=p.zone;
+    op.gear=p.gear;op.gearName=gearName;op.breast=!!s.scull;
+    op.stamina=p.stamina;op.winded=p.winded;op.rhythm=p.rhythm;
+    out.task=task;out.hint=hint;
+    return out;
+  }
   return {
     venue:{id:v.id,name:v.name,length:v.length,loop:v.loop},
-    distance:Math.floor(visit.meters+1e-7),
-    lap:{index:visit.lengths+1,value:Math.min(v.length,Math.max(0,s.advance)),length:v.length},
+    distance,
+    lap:{index:visit.lengths+1,value:lapValue,length:v.length},
     coins:visit.coins,combo:s.chain,
-    speed:{value:s.speed,max:p.max,best:Math.max(p.top,club.read('session.speed')),spm:Math.round(p.spm),zone:p.zone},
+    speed:{value:s.speed,max:p.max,best,spm,zone:p.zone},
     // 挡位 0 滑行 1 巡航 2 加速 3 冲刺；stamina 0–1 是冲刺体力，winded 为岔气中，rhythm 0–1 是节奏。
-    pace:{gear:p.gear,gearName:s.scull?SCULL[s.scull.step]:p.winded?'岔气':GEARS[p.gear],breast:!!s.scull,
+    pace:{gear:p.gear,gearName,breast:!!s.scull,
       stamina:p.stamina,winded:p.winded,rhythm:p.rhythm},
     task,hint
   };

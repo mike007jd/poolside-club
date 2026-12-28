@@ -1,6 +1,6 @@
 // 界面审计的跑批：用本机 Chrome（无头）打开预览页，逐个视口、逐个画面量覆盖面积、查压线，并可顺手落盘截图。
 //   node tools/ui-preview-audit.cjs <预览地址> [--shots <目录>] [--json <文件>] [--only <界面>[,<界面>]] [--list]
-//   例：node tools/ui-preview-audit.cjs http://localhost:4173/ui-look-c/ --shots /Volumes/T5/out/poolside-club/ui-look-c/shots
+//   例：node tools/ui-preview-audit.cjs http://localhost:4173/ui-look-c/ --shots out/ui-look-c/shots
 // 需要全局装有 playwright（npm i -g playwright）和本机的 Google Chrome。量法见 tools/ui-preview-audit.js。
 'use strict';
 const fs=require('fs'),path=require('path');

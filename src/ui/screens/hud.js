@@ -69,7 +69,8 @@ function elements(node){
       lapFill:q('.hud-lap .bar-fill'),spdv:q('.spd-v'),spm:q('.spd-spm b'),
       ticks:ticks?[...ticks.children]:[],rhy:rhy?[...rhy.children]:[],res:q('.spd-res i'),
       combo,comboVal:combo?.querySelector('b'),comboLabel:combo?.querySelector('span'),
-      goal:q('.hud-goal'),find:q('.hud-find'),hint:q('.hud-hint'),fxL:q('.fx-l'),_n:-1,_b:-2,_k:-1};
+      goal:q('.hud-goal'),goalB:null,find:q('.hud-find'),hint:q('.hud-hint'),fxL:q('.fx-l'),
+      taskEl:null,taskName:null,taskVal:null,taskFill:null,_taskW:'',_n:-1,_b:-2,_k:-1};
     cache.set(node,e);
   }
   return e;
@@ -125,19 +126,21 @@ export function updateHud(node,d){
   const g=d.goal;
   if(e.goal&&g!==e.lastGoal){
     e.lastGoal=g;
-    if(!g)e.goal.textContent='';
-    else if(g.left&&e.goal.firstChild?.dataset.at===String(g.at))setText(e.goal.querySelector('b'),g.left);
-    else e.goal.innerHTML=g.left?
-      `<span data-at="${g.at}">${icon('gift')} 再游 <b class="n">${g.left}</b> 米 ${gain('coin',g.coins,'+')}</span>`:
-      `<span class="earned">${icon('check')} ${g.at} 米 · 上岸免费领 ${gain('coin',g.coins,'+')}</span>`;
+    if(!g){e.goal.textContent='';e.goalB=null;}
+    else if(g.left&&e.goal.firstChild?.dataset.at===String(g.at)&&e.goalB)setText(e.goalB,g.left);
+    else{
+      e.goal.innerHTML=g.left?
+        `<span data-at="${g.at}">${icon('gift')} 再游 <b class="n">${g.left}</b> 米 ${gain('coin',g.coins,'+')}</span>`:
+        `<span class="earned">${icon('check')} ${g.at} 米 · 上岸免费领 ${gain('coin',g.coins,'+')}</span>`;
+      e.goalB=g.left?e.goal.querySelector('b'):null;
+    }
   }
-  if(d.task&&e.fxL){
-    const t=e.fxL.querySelector('.fx-task');
-    if(t){
-      setText(t.querySelector('b'),d.task.name);
-      setText(t.querySelector('span'),taskText(d.task));
-      const fill=t.querySelector('.fx-line i'),w=pct(d.task.value,d.task.goal);
-      if(fill&&fill.style.width!==w)fill.style.width=w;
+  if(d.task&&e.taskEl){
+    if(e.taskName)setText(e.taskName,d.task.name);
+    if(e.taskVal)setText(e.taskVal,taskText(d.task));
+    if(e.taskFill){
+      const w=pct(d.task.value,d.task.goal);
+      if(e._taskW!==w){e._taskW=w;e.taskFill.style.width=w;}
     }
   }
   return changed;
@@ -170,8 +173,19 @@ export function hudFeedback(node,f,{sticky=false}={}){
     :f.kind==='task'?`<div class="fx fx-note fx-task fx-k-task"><b>${esc(f.name)}</b><span class="n">${taskText(f)}</span><i class="fx-line"><i style="width:${pct(f.value,f.goal)}"></i></i></div>`
     :`<div class="fx fx-mid fx-${say}">${esc(f.text)}</div>`);
   host.appendChild(n);
+  const cached=f.kind==='task'?elements(node):null;
+  if(cached){
+    cached.taskEl=n;
+    cached.taskName=n.querySelector('b');
+    cached.taskVal=n.querySelector('span');
+    cached.taskFill=n.querySelector('.fx-line i');
+    cached._taskW=pct(f.value,f.goal);
+  }
   if(!sticky){                         // sticky 只给预览截图用
-    const done=()=>n.remove(),calm=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+    const done=()=>{
+      n.remove();
+      if(cached&&cached.taskEl===n)cached.taskEl=cached.taskName=cached.taskVal=cached.taskFill=null;
+    },calm=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion:reduce)').matches;
     if(!calm)n.addEventListener('animationend',done);
     setTimeout(done,HOLD[f.kind]||1500);   // 略长于各自的动画，兼作减弱动效时的移除
   }

@@ -102,11 +102,11 @@ vec3 openSky(vec3 r){
 }
 `;
 const header=`
-vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
+mediump vec3 finishRoom(vec3 p,vec3 n,vec3 v,vec3 R,float k,float dist){
   if(dot(n,v)<0.)n=-n;
-  vec3 c=vec3(.0);
-  float nl=sat(dot(n,sun)),up=sat(n.y);
-  float rim=pow(1.-sat(dot(n,v)),3.);
+  mediump vec3 c=vec3(.0);
+  mediump float nl=sat(dot(n,sun)),up=sat(n.y);
+  mediump float rim=pow(1.-sat(dot(n,v)),3.);
   vec2 tc=T;
 `;
 const steel=`
@@ -304,14 +304,14 @@ const sandstone=`
   }
   vec3 toLamp=vec3(abs(p.x)-6.2,p.y-.8,mod(p.z+20.585,3.17)-1.585);
   float lamp=exp(-3.74*length(toLamp))*smoothstep(.13,.32,length(toLamp));
-  float sunlit=1.;
+  mediump float sunlit=1.;
   if(k==40.||k==49.){
     // The baked shadow is already subpixel on the distant cliffs.
     vec2 uv=lightUV(p+.05*n);
     if(all(lessThan(abs(uv-.5),vec2(.5)))&&abs(p.z)<19.)
       sunlit=1.-smoothstep(-p.z+.053,-p.z+.24,lightZ(uv));
-  }else if(k!=32.&&k!=33.)sunlit=shadow(p+.05*n);
-  float ao=1.;
+  }else if(k!=32.&&k!=33.)sunlit=mirror>.5?shadowFast(p+.05*n):shadow(p+.05*n);
+  mediump float ao=1.;
   if(k==40.||k==49.){
     // Weight by the actual face as well as the smoothed normal: a
     // rounded corner must not drag the top projection down the flank.
@@ -400,7 +400,7 @@ const sandstone=`
     nl=.22+.64*abs(dot(n,sun));
     c+=vec3(.119,.094,.028)*pow(sat(dot(-v,sun)),4.)*(.4+.6*tc.x);
   }
-  vec3 light=vec3(1.81,1.067,.581)*sunlit*(.86*nl+.26*up+.054);
+  mediump vec3 light=vec3(1.81,1.067,.581)*sunlit*(.86*nl+.26*up+.054);
   if(L.x>0.)ao*=clamp(1.29*texture2D(indirectMap,L).r-.06,.3,1.07);
   c*=ao*(vec3(.39,.277,.257)*(.51+.42*nl+.48*up)+light);
   c+=vec3(1.54,.533,.089)*lamp;
@@ -431,11 +431,11 @@ const sandstone=`
     }
   }
   c+=vec3(.45,.152,.038)*eventGlow*exp(-sq((p.z-eye.z+eventAge*4.3)*.38));
-  float vapor=exp(-max(.0,p.y)*.77)*(.53+.37*noise(wall*.31-now*.037));
-  float gorge=smoothstep(27.,63.,abs(p.z));
-  float haze=1.-exp(-.0026*dist-.0042*vapor*dist-.82*gorge);
+  mediump float vapor=exp(-max(.0,p.y)*.77)*(.53+.37*noise(wall*.31-now*.037));
+  mediump float gorge=smoothstep(27.,63.,abs(p.z));
+  mediump float haze=1.-exp(-.0026*dist-.0042*vapor*dist-.82*gorge);
   if(k==41.&&p.z>22.2&&p.y<2.6)c*=.66+.29*caustic(wall);
-  vec3 air=mix(vec3(.49,.276,.186),vec3(1.48,.641,.219),pow(sat(dot(-v,sun)),11.));
+  mediump vec3 air=mix(vec3(.49,.276,.186),vec3(1.48,.641,.219),pow(sat(dot(-v,sun)),11.));
   return mix(c,air,haze);
 `;
 // Compile only the active venue's material. Skin, gear and the three

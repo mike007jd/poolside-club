@@ -127,11 +127,13 @@ function makeSwimmer(T,add,source,mirrorOnGPU=false){
     return {hand,mesh};
   });
   function update(s){
+    const hidden=s.stage==='gallery'||s.photo?.hands===false;
     for(let i=0;i<2;i++){
       const {hand,mesh}=limbs[i];
       const a=s.arms[i],p=a.pose;
-      mesh.visible=!s.fitting||p.length>0;
-      if(!mesh.visible)continue;
+      const show=!hidden&&(!s.fitting||p.length>0);
+      mesh.visible=show;
+      if(!show)continue;
       const rest=s.turn?0:Math.max(0,1-6.2*Math.min(a.phase,1-a.phase))*(1-s.touch)*Math.max(0,1-s.speed);
       hand.move(p,s.y,a.bones,rest,s.streamline);
       mesh.position.set(s.x,s.y,s.z);

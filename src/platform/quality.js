@@ -56,14 +56,125 @@ function isMobile(device={}){
   return device.userAgentData?.mobile||/Android|iPhone|iPad|iPod/.test(device.userAgent)||
     (device.maxTouchPoints>1&&/^(MacIntel|iPhone|iPad|iPod)$/.test(device.platform));
 }
+// Automatic quality downgrade verification (ported from seabreeze-gym/src/world/pacing.ts):
+// requires >= 15% FPS gain (or recovery to the frame-rate target) after a step before
+// persisting/continuing, avoiding pointless resolution drops on CPU stalls.
+const downgradeRules={warmup:5,settle:15,window:1,windows:3,steps:2,fps:40,share:.9,spread:.1,lock:.85,gain:1.15};
+function autoDowngrade(rules=downgradeRules){
+  let settling=rules.warmup,windows=0,seconds=0,steps=0,slowRate=0,best=0,halted=false,check=null;
+  const gaps=[];
+  function reset(warmup=rules.warmup){
+    settling=Math.max(settling,warmup);
+    windows=seconds=slowRate=0;
+    gaps.length=0;
+  }
+  function sample(dt,hz,level){
+    if(!check&&(halted||steps>=rules.steps||level>=3))return;
+    if(!(dt>0)||dt>.5){reset(2);return;}
+    if(settling>0){settling-=dt;return;}
+    seconds+=dt;gaps.push(dt);
+    if(seconds<rules.window)return;
+    const fps=gaps.length/seconds;
+    const even=evenlyPaced(gaps,rules.share,rules.spread);
+    gaps.length=seconds=0;
+    best=Math.max(best,fps);
+    const limit=Math.min(rules.fps,hz*.8);
+    if(check){
+      check.total+=fps;
+      if(++check.windows<rules.windows)return;
+      const after=check.total/check.windows,before=check.before;
+      check=null;
+      if(after>=limit||after>=before*rules.gain)return 'keep';
+      halted=true;
+      return;
+    }
+    const slow=fps<limit&&!(even&&fps>=best*rules.lock);
+    windows=slow?windows+1:0;
+    slowRate=slow?slowRate+fps:0;
+    if(windows<rules.windows)return;
+    check={before:slowRate/windows,total:0,windows:0};
+    steps++;
+    windows=slowRate=0;
+    settling=rules.settle;
+    return 'down';
+  }
+  return {reset,sample,cancel(){check=null;},get steps(){return steps;},get exhausted(){return halted||steps>=rules.steps;}};
+}
+// 90 s thermal cool-down pacer (ported from fishing-park/src/ui/display.ts):
+// when a 60 fps session sustains choppy sub-42 fps misses across 5 consecutive 2 s windows,
+// step down to steady 30 fps for 90 s; reset() restores 60 fps immediately.
+const THERMAL_WINDOW_MS=2000,THERMAL_HOT_WINDOWS=5,THERMAL_COOLDOWN_MS=90000;
+class FramePacer{
+  constructor(onCoolChange){
+    this.due=0;this.lastDraw=-1;this.prevGap=0;this.winStart=0;
+    this.draws=0;this.slow=0;this.jitter=0;this.hotWindows=0;this.coolUntil=-1;
+    this.onCoolChange=onCoolChange;
+  }
+  get cooling(){return this.coolUntil>=0;}
+  reset(){
+    const wasCooling=this.cooling;
+    this.due=0;this.lastDraw=-1;this.prevGap=0;this.winStart=0;
+    this.draws=this.slow=this.jitter=this.hotWindows=0;this.coolUntil=-1;
+    if(wasCooling)this.onCoolChange?.(false);
+  }
+  _resetWindow(time){this.winStart=time;this.draws=this.slow=this.jitter=0;}
+  observe(time,limit){
+    if(limit!==60){
+      const wasCooling=this.cooling;
+      this.lastDraw=-1;this.prevGap=0;this.hotWindows=0;this.coolUntil=-1;
+      if(wasCooling)this.onCoolChange?.(false);
+      return;
+    }
+    if(this.coolUntil>=0){
+      if(time<this.coolUntil)return;
+      this.coolUntil=-1;this.hotWindows=0;this.lastDraw=time;this.prevGap=0;
+      this._resetWindow(time);
+      this.onCoolChange?.(false);
+      return;
+    }
+    const gap=time-this.lastDraw;
+    if(this.lastDraw<0||gap<=0||gap>800){
+      this.lastDraw=time;this.prevGap=0;this.hotWindows=0;this._resetWindow(time);
+      return;
+    }
+    this.lastDraw=time;this.draws++;
+    if(gap>24)this.slow++;
+    if(this.prevGap>0&&Math.abs(gap-this.prevGap)>8)this.jitter++;
+    this.prevGap=gap;
+    const elapsed=time-this.winStart;
+    if(elapsed>=THERMAL_WINDOW_MS){
+      const struggling=this.draws*1000<42*elapsed&&this.slow>this.draws*.4&&this.jitter>this.draws*.15;
+      this.hotWindows=struggling?this.hotWindows+1:0;
+      this._resetWindow(time);
+      if(this.hotWindows>=THERMAL_HOT_WINDOWS){
+        this.coolUntil=time+THERMAL_COOLDOWN_MS;
+        this.hotWindows=0;
+        this.onCoolChange?.(true);
+      }
+    }
+  }
+  draw(time,limit){
+    const active=limit===60&&this.coolUntil>=0&&time<this.coolUntil?30:limit;
+    const period=1000/active;
+    if(time+1<this.due)return false;
+    if(!this.due||time+1>=this.due+period)this.due=time;
+    this.due+=period;
+    this.observe(time,limit);
+    return true;
+  }
+}
+const GAIN_RATIO=1.15,CHECK_SETTLE_WINDOWS=2,CHECK_MEASURE_WINDOWS=2;
 function createBudget(mode,fps,device={}){
   const mobile=isMobile(device);
   // Handheld HD still renders more pixels than auto. Keep the cap fixed
   // across both frame-rate choices, including after an automatic downshift.
   const high=mobile?MOBILE_HD:FULL;
   let recommended=Math.min(recommendedLimit(device),mobile?MOBILE:FULL);
-  let auto=recommended,due=0,rate=0,start=null,last=0,frames=0,slow=0,notified=false,bestFps=0,gaps=[];
-  function clearSamples(){start=null;frames=slow=0;gaps=[];}
+  let auto=recommended,due=0,rate=0,start=null,last=0,frames=0,slow=0,slowRate=0,notified=false,bestFps=0;
+  let halted=false,verified=false,check=null;
+  const gaps=[];
+  const pacer=new FramePacer(device.onCoolChange);
+  function clearSamples(){start=null;frames=slow=slowRate=0;gaps.length=0;}
   function setRenderer(renderer){
     if(!renderer)return false;
     const next=Math.min(recommendedLimit({...device,renderer}),mobile?MOBILE:FULL);
@@ -72,25 +183,34 @@ function createBudget(mode,fps,device={}){
     return false;
   }
   function reset(quality,target){
-    if(mode!==quality)auto=recommended;
-    mode=quality;fps=target;rate=0;clearSamples();
+    if(mode!==quality){auto=recommended;halted=false;verified=false;}
+    check=null;
+    mode=quality;fps=target;rate=0;
+    pacer.reset();
+    clearSamples();
   }
-  // Advance the deadline, not the simulation. Preserve fractional refresh intervals.
+  // Advance the deadline, not the simulation. Preserve fractional refresh intervals,
+  // and engage 90 s 30 fps thermal cool-down on sustained jittery sub-42 fps misses.
   function draw(ms,behindPanel=false){
-    const target=behindPanel?15:fps;
+    const cooling=fps===60&&!behindPanel&&pacer.coolUntil>=0&&ms<pacer.coolUntil;
+    const target=behindPanel?15:cooling?30:fps;
     if(rate!==target){rate=target;due=ms;}
     if(ms<due-1)return false;
     const interval=1000/rate;
     if(ms-due>=interval)due=ms;
     due+=interval;
+    if(behindPanel){
+      pacer.lastDraw=-1;pacer.prevGap=0;pacer.hotWindows=0;pacer._resetWindow(ms);
+    }else pacer.observe(ms,fps);
     return true;
   }
-  // Require two consecutive slow seconds before reallocating render targets.
-  // Keep the lower budget across pauses so a marginal device never oscillates.
+  // Require two consecutive slow seconds before reallocating render targets, then
+  // verify measurable FPS gain (>=15%) so CPU stalls revert instead of blurring further.
   function sample(ms,resize){
-    const adaptive=mobile&&mode==='auto'&&auto>FLOOR;
+    const coolingNow=pacer.coolUntil>=0&&ms<pacer.coolUntil;
+    const adaptive=mobile&&mode==='auto'&&!halted&&(auto>FLOOR||!!check);
     if(notified&&!adaptive)return false;
-    if(start===null){start=last=ms;gaps=[];return false;}
+    if(start===null){start=last=ms;gaps.length=0;return false;}
     // An evenly paced refresh lock (e.g. Low Power Mode 30 Hz, 24/25/45/50 Hz)
     // cannot be relieved by shrinking the drawing buffer.
     const gap=ms-last;
@@ -100,14 +220,39 @@ function createBudget(mode,fps,device={}){
     const elapsed=ms-start;
     if(elapsed<(adaptive?1000:2000))return false;
     const actual=frames*1000/elapsed;
-    const capped=mobile&&isRefreshLock(actual,gaps,bestFps);
+    const capped=coolingNow||mobile&&isRefreshLock(actual,gaps,bestFps);
     if(actual>bestFps)bestFps=actual;
-    slow=!capped&&actual<fps*(adaptive ? .8 : .75)?slow+1:0;
-    frames=0;start=ms;gaps=[];
-    if(adaptive&&slow>=2){
+    frames=0;start=ms;gaps.length=0;
+    if(check&&mobile&&mode==='auto'){
+      if(capped)return false;
+      if(check.settle>0){check.settle--;return false;}
+      check.total+=actual;
+      if(++check.windows<CHECK_MEASURE_WINDOWS)return false;
+      const after=check.total/check.windows,before=check.before,prev=check.prev;
+      check=null;
+      if(after>=fps*.8||after>=before*GAIN_RATIO){
+        verified=true;
+      }else{
+        halted=true;
+        if(prev>LOW&&auto===LOW){
+          auto=prev;
+          clearSamples();
+          resize?.();
+        }
+      }
+      return false;
+    }
+    const isSlow=!capped&&actual<fps*(adaptive?.8:.75);
+    slow=isSlow?slow+1:0;
+    slowRate=isSlow?slowRate+actual:0;
+    if(adaptive&&auto>FLOOR&&slow>=2){
+      const before=slowRate/slow,prev=auto;
       auto=auto>LOW?LOW:FLOOR;
+      verified=false;
+      check={before,prev,settle:CHECK_SETTLE_WINDOWS,windows:0,total:0};
       clearSamples();
       resize?.();
+      return false;
     }
     // At a fixed budget, retain the existing three two-second windows.
     if(slow<3)return false;
@@ -115,7 +260,8 @@ function createBudget(mode,fps,device={}){
     return true;
   }
   return {draw,sample,clearSamples,reset,setRenderer,get mode(){return mode;},get fps(){return fps;},
+    get cooling(){return pacer.cooling;},get halted(){return halted;},get verified(){return verified;},
     get limit(){return mode==='auto'?auto:mode==='eco'?LOW:high;},
     ratio:dpr=>Math.min(2.6,Math.max(mode==='high'?2:1.15,dpr||1))};
 }
-module.exports={SCALES,validScale,QUALITIES,validQuality,validFps,createBudget,chooseTier,evenlyPaced};
+module.exports={SCALES,validScale,QUALITIES,validQuality,validFps,createBudget,chooseTier,evenlyPaced,autoDowngrade,downgradeRules,FramePacer};

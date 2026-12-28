@@ -18,30 +18,61 @@ function makeWater(bytes=typeof window==='undefined'?null:require('../libs/rippl
   const grid=(key,n=N*N)=>fast?new Float32Array(fast.memory.buffer,fast[key].value,n):new Float32Array(n);
   const height=grid('height'),velocity=grid('velocity'),froth=grid('foam'),drag=grid('drag',fast?9*N:N*N);
   const pixels=fast?new Uint8Array(fast.memory.buffer,fast.pixels.value,N*N*4):new Uint8Array(N*N*4);
+  const texels=new Uint32Array(pixels.buffer,pixels.byteOffset,N*N);
+  const calm=new Uint32Array(Uint8Array.of(128,128,128,0).buffer)[0];
+  texels.fill(calm,N,N*N-N);
   const buffers=[height,velocity,froth],tmp={x:0,y:0,z:0};
   const particles=Array.from({length:COUNT},()=>({birth:-32}));
-  let seed=6642,ptr=0,center=600,acc=0,revision=0,epoch=0,packed=false,flat=true;
+  let seed=6642,ptr=0,center=600,acc=0,revision=0,epoch=0;
+  // Inclusive/exclusive active row band [lo, hi). Calm rows outside [lo, hi) stay
+  // strictly zero, so simulation and texture packing skip them without changing output.
+  let lo=N,hi=0,paintedLo=N,paintedHi=0,packed=true,dirty=false;
   function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
   for(let z=0;z<drag.length/N;z++)for(let x=0;x<N;x++)
     drag[z*N+x]=clamp(Math.min(x,z,N-x-1,N-z-1)*.123,0,.955);
   function shift(z){
-    const c=Math.round(z*S),skip=(c-center)*N;
+    const c=Math.round(z*S),rows=c-center,skip=rows*N;
     if(!skip)return;
-    if(fast)fast.shift(skip);
-    else for(const buf of buffers){
-      if(skip>0){buf.copyWithin(0,skip);buf.fill(0,Math.max(0,buf.length-skip));}
-      else{buf.copyWithin(-skip,0);buf.fill(0,0,-skip);}
-    }
     center=c;
+    if(lo>=hi)return;
+    const prevLo=lo,prevHi=hi;
+    lo=Math.max(0,lo-rows);hi=Math.min(N,hi-rows);
+    if(lo>=hi){lo=N;hi=0;}
+    dirty=true;packed=false;
+    if(fast){fast.shift(skip);return;}
+    if(lo>=hi){
+      const s0=prevLo*N,e0=prevHi*N;
+      height.fill(0,s0,e0);velocity.fill(0,s0,e0);froth.fill(0,s0,e0);
+      return;
+    }
+    if(skip>0){
+      const srcStart=Math.max(prevLo,rows)*N,srcEnd=prevHi*N,dstStart=lo*N;
+      const zStart=Math.max(prevLo,hi)*N,zEnd=prevHi*N;
+      for(const buf of buffers){
+        buf.copyWithin(dstStart,srcStart,srcEnd);
+        if(zStart<zEnd)buf.fill(0,zStart,zEnd);
+      }
+    }else{
+      const srcStart=prevLo*N,srcEnd=Math.min(prevHi,N+rows)*N,dstStart=lo*N;
+      const zStart=prevLo*N,zEnd=Math.min(prevHi,lo)*N;
+      for(const buf of buffers){
+        buf.copyWithin(dstStart,srcStart,srcEnd);
+        if(zStart<zEnd)buf.fill(0,zStart,zEnd);
+      }
+    }
   }
   // A depression along the submerged finger line and a rim of displaced water.
   function impulse(x,z,r,amount,foam,vx,vz){
     if(Math.abs(amount)<.00001&&foam<.001)return;
-    flat=packed=false;
     const X=x*S+N*.5,Z=z*S-center+N*.5,R=r*S,ir=1/R;
+    const top=Math.max(1,Math.ceil(Z-R)),end=Math.min(N-1,Math.floor(Z+R)+1);
+    const left=Math.max(1,Math.ceil(X-R)),right=Math.min(N-2,Math.floor(X+R));
+    if(top>=end||left>right)return;
+    lo=Math.min(lo,top);hi=Math.max(hi,end);
+    dirty=true;packed=false;
     if(fast){seed=fast.impulse(X,Z,R,amount,foam,vx,vz,seed)>>>0;return;}
-    for(let j=Math.max(1,Math.ceil(Z-R));j<=Math.min(N-2,Z+R);j++){
-      for(let i=Math.max(1,Math.ceil(X-R));i<=Math.min(N-2,X+R);i++){
+    for(let j=top;j<end;j++){
+      for(let i=left;i<=right;i++){
         const dx=(i-X)*ir,dz=(j-Z)*ir,d=dx*dx+dz*dz;
         if(d>=1)continue;
         const k=i+j*N,response=(1-d)*(1-d);
@@ -153,45 +184,95 @@ function makeWater(bytes=typeof window==='undefined'?null:require('../libs/rippl
       spray(t,face,.68,2,true,.36*Math.cos(8*t),-.91*s.heading);
     }
   }
-  function advance(s){
+  function advance(s,finalStep){
     shift(s.z);hands(s);
     // Still sample the hands so the first catch has the correct velocity.
     // Until an impulse, a zero field stays zero and its GPU texture is current.
-    if(flat)return;
-    revision++;
-    if(fast){fast.advance();packed=true;return;}
-    for(let k=N;k<N*N-N;k++){
-      const lap=height[k-1]+height[k+1]+height[k-N]+height[k+N]-4*height[k];
-      velocity[k]=clamp((velocity[k]+.287*lap)*drag[k],-.024,.024);
+    if(lo>=hi){
+      if(dirty)revision++;
+      return;
     }
-    for(let k=N;k<N*N-N;k++){
-      height[k]=clamp((height[k]+velocity[k])*.982,-.049,.049);
+    revision++;
+    lo=Math.max(0,lo-1);hi=Math.min(N,hi+1);
+    const r0=Math.max(1,lo),r1=Math.min(N-1,hi);
+    // When most of the grid is active on the final substep, use the Wasm SIMD128
+    // rolling-row kernel (fused step+pack in L1 cache); otherwise step only the
+    // dirty rows and pack lazily once per render frame in texture().
+    if(fast&&finalStep&&r1-r0>=56){
+      fast.advance();
+      packed=true;dirty=false;
+      paintedLo=Math.max(1,lo-1)*N;paintedHi=Math.min(N-1,hi+1)*N;
+      return;
+    }
+    dirty=true;packed=false;
+    if(fast){
+      for(let j=r0;j<r1;j++){
+        const row=j*N,dRow=(j<8?j:j<N-8?8:N-1-j)*N;
+        for(let i=0;i<N;i++){
+          const k=row+i;
+          const lap=height[k-1]+height[k+1]+height[k-N]+height[k+N]-4*height[k];
+          const v=(velocity[k]+.287*lap)*drag[dRow+i];
+          velocity[k]=v<-.024?-.024:v>.024?.024:v;
+        }
+      }
+    }else{
+      const start=r0*N,end=r1*N;
+      for(let k=start;k<end;k++){
+        const lap=height[k-1]+height[k+1]+height[k-N]+height[k+N]-4*height[k];
+        const v=(velocity[k]+.287*lap)*drag[k];
+        velocity[k]=v<-.024?-.024:v>.024?.024:v;
+      }
+    }
+    const start=r0*N,end=r1*N;
+    for(let k=start;k<end;k++){
+      const h=(height[k]+velocity[k])*.982;
+      height[k]=h<-.049?-.049:h>.049?.049:h;
       froth[k]*=.934;
     }
   }
   function tick(s,dt){
     for(let i=0;i<2;i++)s.arms[i].pose=pose(s,i);
     acc+=dt;
-    while(acc>=1/60-1e-7){acc-=1/60;advance(s);}
+    while(acc>=1/60-1e-7){acc-=1/60;advance(s,acc<1/60-1e-7);}
   }
+  // Normals need one more row on each side. Pack lazily at most once per render
+  // frame, clearing only previously painted rows that have returned to calm.
   function texture(){
-    if(fast){
-      // Reset or an impulse between simulation steps can invalidate the
-      // texture. Normal advances already emitted it from the rolling rows.
-      if(!packed){fast.pack();packed=true;}
-      return center/S;
-    }
-    for(let k=N;k<N*N-N;k++){
-      const j=k*4;
-      pixels[j]=clamp(128+(height[k-1]-height[k+1])*(S*65),0,255);
-      pixels[j+1]=clamp(128+(height[k-N]-height[k+N])*(S*65),0,255);
-      pixels[j+2]=clamp(128+height[k]*2550,0,255);
-      pixels[j+3]=froth[k]*255;
+    if(!packed){
+      packed=true;dirty=false;
+      if(lo>=hi){
+        if(paintedLo<paintedHi)texels.fill(calm,paintedLo,paintedHi);
+        paintedLo=N;paintedHi=0;
+      }else{
+        const r0=Math.max(1,lo-1),r1=Math.min(N-1,hi+1);
+        const start=r0*N,end=r1*N;
+        if(paintedLo<start)texels.fill(calm,paintedLo,Math.min(start,paintedHi));
+        if(paintedHi>end)texels.fill(calm,Math.max(end,paintedLo),paintedHi);
+        paintedLo=start;paintedHi=end;
+        if(fast&&r1-r0>=64)fast.pack();
+        else for(let k=start;k<end;k++){
+          const j=k*4;
+          const r=128+(height[k-1]-height[k+1])*3120;
+          const g=128+(height[k-N]-height[k+N])*3120;
+          const b=128+height[k]*2550;
+          pixels[j]=r<0?0:r>255?255:r;
+          pixels[j+1]=g<0?0:g>255?255:g;
+          pixels[j+2]=b<0?0:b>255?255:b;
+          pixels[j+3]=froth[k]*255;
+        }
+      }
+    }else if(dirty){
+      dirty=false;
     }
     return center/S;
   }
   function reset(s){
-    height.fill(0);velocity.fill(0);froth.fill(0);packed=false;flat=true;
+    if(lo<hi){
+      const s0=lo*N,e0=hi*N;
+      height.fill(0,s0,e0);velocity.fill(0,s0,e0);froth.fill(0,s0,e0);
+    }
+    if(paintedLo<paintedHi)texels.fill(calm,paintedLo,paintedHi);
+    lo=N;hi=0;paintedLo=N;paintedHi=0;packed=true;dirty=false;
     for(const q of particles)q.birth=-32;
     epoch++;revision++;ptr=0;acc=0;center=Math.round(s.z*S);seed=6642;
     tick(s,0);

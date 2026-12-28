@@ -16,11 +16,20 @@ const LIFE={achievement:3.2,record:2.6,coin:1.3,combo:1.35};
 function createHud({club,ui,screens,host={},sound={},model:M}){
   const respond=swimFeedback({club,host,sound,screens});
   let hint='',goal=null,goalMetres=-1;
-  let node=null,shape='',fine='',base=null,busyUntil=0,task=null,taskAt=-1,rushedAt=0;
+  let node=null,hasShape=false,shVenue='',shTask='',shHint='',base=null,busyUntil=0,task=null,taskAt=-1,rushedAt=0;
+  let findDist=-1,findCoins=-1,findActive=false,findAt=-1,cachedFind=null;
+  let fFind='',fGoalAt=0,fDist=-1,fLapIdx=-1,fLapVal=-1,fSpdVal=-1,fSpdBest=-1,fSpm=-1,fZone='',fGear='',fWinded=false,fStam=-1,fRhy=-1,fCombo=-1,fCoins=-1,fTaskVal=-1;
+  let sessionBuf={};
+  const hudState={venue:{id:'',name:'',length:0,loop:false},distance:0,lap:{index:1,value:0,length:0},
+    coins:0,combo:0,speed:{value:0,max:0,best:0,spm:0,zone:''},
+    pace:{gear:0,gearName:'',breast:false,stamina:0,winded:false,rhythm:0},task:null,hint:'',find:null,goal:null};
+  const hudOpts={session:null,task:null,hint:'',out:hudState};
   const lanes={achievement:[],record:[],combo:[]},free={achievement:0,record:0,combo:0};
   const buzz=type=>{if(host.vibrate&&club.settings.vibrate)host.vibrate(type);};
   function reset(){
-    node=null;goal=null;goalMetres=-1;shape=fine='';base=null;busyUntil=0;task=null;taskAt=-1;rushedAt=0;
+    node=null;goal=null;goalMetres=-1;hasShape=false;shVenue=shTask=shHint='';base=null;busyUntil=0;task=null;taskAt=-1;rushedAt=0;
+    findDist=-1;findCoins=-1;findActive=false;findAt=-1;cachedFind=null;sessionBuf={};
+    fFind='';fGoalAt=0;fDist=-1;fLapIdx=-1;fLapVal=-1;fSpdVal=-1;fSpdBest=-1;fSpm=-1;fZone='';fGear='';fWinded=false;fStam=-1;fRhy=-1;fCombo=-1;fCoins=-1;fTaskVal=-1;
     for(const k in lanes){lanes[k].length=0;free[k]=0;}
   }
   function mount(s,d){
@@ -131,7 +140,7 @@ function createHud({club,ui,screens,host={},sound={},model:M}){
   }
   // 每帧调用一次（只在泳中）。
   function frame(s){
-    const session=club.session();
+    const session=club.session(sessionBuf);
     if(!session)return;
     if(club.ledger.zen&&!s.race&&!club.preview){
       if(!node){node=screens.renderZen();ui.show('base',node);}
@@ -158,22 +167,44 @@ function createHud({club,ui,screens,host={},sound={},model:M}){
     }
     const help=s.keyboard?(s.scull?'按住空格划臂 · 双圈重合时松开':'交替按 A / D · 同时按住双划'):
       s.scull?'按住划水 · 双圈重合时松手蹬腿':HINT;
-    const d=M.hud(s,club,{session,task,hint:s.time-s.styleAt<2.3?help:s.reef?reefHint(s):s.mode==='idle'?help:''});
+    hudOpts.session=session;hudOpts.task=task;
+    hudOpts.hint=s.time-s.styleAt<2.3?help:s.reef?reefHint(s):s.mode==='idle'?help:'';
+    const d=M.hud(s,club,hudOpts);
 
     // A video is never started by distance alone. Keep the control away from turns and dives.
     if(s.drill)d.hint=require('../training.js').hint(s);
-    d.find=!s.drill&&s.mode==='swim'&&s.depth<.1?club.waterReward():null;
+    if(!s.drill&&s.mode==='swim'&&s.depth<.1){
+      if(!findActive||d.distance!==findDist||d.coins!==findCoins||s.clock-findAt>=1||s.clock<findAt){
+        findActive=true;findDist=d.distance;findCoins=d.coins;findAt=s.clock;
+        cachedFind=club.waterReward();
+      }
+      d.find=cachedFind;
+    }else{
+      findActive=false;cachedFind=null;d.find=null;
+    }
     progress(d);
     // A diving instruction must go away as soon as the finger moves, even during a long achievement cue.
     if(node&&hint!==d.hint&&screens.updateHint)screens.updateHint(node,hint=d.hint);
-    const sig=d.venue.id+'|'+(d.task?d.task.name:'')+'|'+(s.mode==='idle'||!screens.updateHint?d.hint:'');
-    const state=(d.find?.token||'')+'|'+(d.goal?.at||0)+'|'+d.distance+'|'+d.lap.index+'|'+d.lap.value.toFixed(1)+'|'+d.speed.value.toFixed(1)+'|'+d.speed.best.toFixed(1)+'|'+
-      d.speed.spm+'|'+d.speed.zone+'|'+d.pace.gearName+'|'+d.pace.winded+'|'+d.pace.stamina.toFixed(2)+'|'+d.pace.rhythm.toFixed(2)+'|'+
-      d.combo+'|'+d.coins+'|'+(d.task?d.task.value:'');
-    if(!node||(sig!==shape&&(s.clock>=busyUntil||!shape))){
-      mount(s,d);shape=sig;fine=state;
-    }else if(state!==fine){
-      fine=state;if(screens.updateHud(node,d))ui.offersChanged?.();
+    const nextVenue=d.venue.id,nextTask=d.task?d.task.name:'',nextHint=s.mode==='idle'||!screens.updateHint?d.hint:'';
+    const shapeChanged=!hasShape||nextVenue!==shVenue||nextTask!==shTask||nextHint!==shHint;
+    const nFind=d.find?d.find.token:'',nGoalAt=d.goal?d.goal.at:0,nDist=d.distance,nLapIdx=d.lap.index;
+    const nLapVal=Math.round(d.lap.value*10),nSpdVal=Math.round(d.speed.value*10),nSpdBest=Math.round(d.speed.best*10);
+    const nSpm=d.speed.spm,nZone=d.speed.zone,nGear=d.pace.gearName,nWinded=d.pace.winded;
+    const nStam=Math.round(d.pace.stamina*100),nRhy=Math.round(d.pace.rhythm*100);
+    const nCombo=d.combo,nCoins=d.coins,nTaskVal=d.task?d.task.value:-1;
+    const fineChanged=nFind!==fFind||nGoalAt!==fGoalAt||nDist!==fDist||nLapIdx!==fLapIdx||nLapVal!==fLapVal||
+      nSpdVal!==fSpdVal||nSpdBest!==fSpdBest||nSpm!==fSpm||nZone!==fZone||nGear!==fGear||nWinded!==fWinded||
+      nStam!==fStam||nRhy!==fRhy||nCombo!==fCombo||nCoins!==fCoins||nTaskVal!==fTaskVal;
+    if(!node||(shapeChanged&&(s.clock>=busyUntil||!hasShape))){
+      mount(s,d);hasShape=true;shVenue=nextVenue;shTask=nextTask;shHint=nextHint;
+      fFind=nFind;fGoalAt=nGoalAt;fDist=nDist;fLapIdx=nLapIdx;fLapVal=nLapVal;
+      fSpdVal=nSpdVal;fSpdBest=nSpdBest;fSpm=nSpm;fZone=nZone;fGear=nGear;fWinded=nWinded;
+      fStam=nStam;fRhy=nRhy;fCombo=nCombo;fCoins=nCoins;fTaskVal=nTaskVal;
+    }else if(fineChanged){
+      fFind=nFind;fGoalAt=nGoalAt;fDist=nDist;fLapIdx=nLapIdx;fLapVal=nLapVal;
+      fSpdVal=nSpdVal;fSpdBest=nSpdBest;fSpm=nSpm;fZone=nZone;fGear=nGear;fWinded=nWinded;
+      fStam=nStam;fRhy=nRhy;fCombo=nCombo;fCoins=nCoins;fTaskVal=nTaskVal;
+      if(screens.updateHud(node,d))ui.offersChanged?.();
     }
     if(!club.preview&&screens.updateGuide){
       const mark=marker(s);

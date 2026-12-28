@@ -15,9 +15,9 @@ function createDevice(T,canvas){
   const bound=[],view=frustum(),center=new T.Vector3();
   const frameData=new Float32Array(28);
   const environment=[],transientDepth=[gl.DEPTH_ATTACHMENT];
-  let current,active,depth,write,blend,fbo,w,h,aniso,maxAniso,parallel,multi,astc,rendererName='',fallback,vertexArray;
+  let current,active,depth,write,blend,side,cw,fbo,w,h,aniso,maxAniso,parallel,multi,astc,rendererName='',fallback,vertexArray,skipLevels=0;
   function reset(){
-    current=null;depth=write=blend=fbo=null;active=-1;w=h=0;
+    current=null;depth=write=blend=side=cw=fbo=null;active=-1;w=h=0;
     vertexArray=null;
     bound.length=0;linking.clear();
     gl.depthFunc(gl.LEQUAL);
@@ -82,16 +82,18 @@ function createDevice(T,canvas){
     // ASTC from ktx2.js carries its own mip chain. One- and two-channel maps
     // were encoded with the other channels zeroed, so they read the same.
     const packed=image.mipmaps;
+    const skip=packed&&skipLevels>0&&tex.generateMipmaps&&packed.length>1?Math.min(skipLevels,packed.length-1):0;
+    const top=packed?packed[skip]:image;
     const format=packed?image.internalFormat:tex.format===T.RedFormat?gl.RED:tex.format===T.RGFormat?gl.RG:gl.RGBA;
     const storage=packed?format:tex.format===T.DepthFormat?gl.DEPTH_COMPONENT16:format===gl.RED?gl.R8:format===gl.RG?gl.RG8:gl.RGBA8;
-    const levels=!tex.generateMipmaps?1:packed?packed.length:1+Math.floor(Math.log2(Math.max(image.width,image.height)));
-    gl.texStorage2D(t,levels,storage,image.width,image.height);
+    const levels=!tex.generateMipmaps?1:packed?packed.length-skip:1+Math.floor(Math.log2(Math.max(image.width,image.height)));
+    gl.texStorage2D(t,levels,storage,top.width,top.height);
     gl.texParameteri(t,gl.TEXTURE_WRAP_S,tex.wrapS===T.RepeatWrapping?gl.REPEAT:gl.CLAMP_TO_EDGE);
     gl.texParameteri(t,gl.TEXTURE_WRAP_T,tex.wrapT===T.RepeatWrapping?gl.REPEAT:gl.CLAMP_TO_EDGE);
     gl.texParameteri(t,gl.TEXTURE_MAG_FILTER,tex.magFilter===T.NearestFilter?gl.NEAREST:gl.LINEAR);
     gl.texParameteri(t,gl.TEXTURE_MIN_FILTER,tex.minFilter===T.NearestFilter?gl.NEAREST:levels>1?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
     if(aniso&&tex.anisotropy>1&&levels>1)gl.texParameterf(t,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(tex.anisotropy,maxAniso));
-    const imageGL={handle,format,levels,packed:!!packed,version:tex.isRenderTargetTexture?tex.version:-1};
+    const imageGL={handle,format,levels,skip,packed:!!packed,version:tex.isRenderTargetTexture?tex.version:-1};
     return own(images,tex,imageGL,()=>forget(handle));
   }
   function sample(tex,unit){
@@ -110,7 +112,7 @@ function createDevice(T,canvas){
     }else if(rec.packed){
       // Leaves were premultiplied and every map flipped (if needed) before encoding.
       for(let i=0;i<rec.levels;i++){
-        const m=image.mipmaps[i];
+        const m=image.mipmaps[i+rec.skip];
         gl.compressedTexSubImage2D(t,i,0,0,m.width,m.height,rec.format,m.data);
       }
       if(tex.asset)dropImage(tex);
@@ -180,6 +182,15 @@ function createDevice(T,canvas){
         if(blend===1)gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
         else if(blend===2)gl.blendFunc(gl.ONE,gl.ONE);
         else gl.blendFuncSeparate(gl.ONE,gl.ONE,gl.ONE,gl.ZERO);
+      }
+    }
+    const nextSide=m.side??T.DoubleSide;
+    if(side!==nextSide){
+      side=nextSide;
+      if(side===T.DoubleSide)gl.disable(gl.CULL_FACE);
+      else{
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(side===T.BackSide?gl.FRONT:gl.BACK);
       }
     }
   }
@@ -252,6 +263,7 @@ function createDevice(T,canvas){
       }else{
         const array=u.size>1&&u.type===gl.FLOAT_VEC4&&!(cell.value instanceof Float32Array)?new Float32Array(4*u.size):null;
         const variable=name==='bones'||name==='flipX'||name==='alloy'||name==='transforms';
+        if(name==='flipX')p.flipX=cell;
         (variable?instance.values:values).push({cell,name,loc,type:u.type,array,
           last:NaN,x:NaN,y:NaN,z:NaN,w:NaN,frame:-1});
       }
@@ -311,6 +323,7 @@ function createDevice(T,canvas){
   function buffer(type,attr){
     const buf=gl.createBuffer(),a=attr.array;
     gl.bindBuffer(type,buf);gl.bufferData(type,a,attr.isInstancedBufferAttribute?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);
+    if(attr.dirtyRanges)attr.dirtyRanges.length=0;
     const format=a instanceof Float32Array?gl.FLOAT:a instanceof Uint32Array?gl.UNSIGNED_INT:
       a instanceof Int16Array?gl.SHORT:a instanceof Uint16Array?gl.UNSIGNED_SHORT:gl.UNSIGNED_BYTE;
     return {buf,attr,format,version:attr.version};
@@ -370,6 +383,10 @@ function createDevice(T,canvas){
       upload(p);
     }
     if((m.uniformsNeedUpdate||m!==lastMat)&&(p.instance.values.length||p.instance.textures.length))upload(p.instance);
+    if(side!==T.DoubleSide){
+      const nextCW=!!(p.flipX&&p.flipX.value<0);
+      if(cw!==nextCW)gl.frontFace((cw=nextCW)?gl.CW:gl.CCW);
+    }
     lastMat=m;m.uniformsNeedUpdate=false;
     if(p.modelMatrix)sendMatrix(p.modelMatrix,mesh.matrixWorld);
     const rec=geometries.get(g)||geometry(g);
@@ -379,7 +396,16 @@ function createDevice(T,canvas){
     for(const b of rec.updates){
       if(b.version===b.attr.version)continue;
       b.version=b.attr.version;
-      gl.bindBuffer(gl.ARRAY_BUFFER,b.buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,b.attr.array);
+      const a=b.attr.array,ranges=b.attr.dirtyRanges;
+      gl.bindBuffer(gl.ARRAY_BUFFER,b.buf);
+      if(ranges&&ranges.length){
+        const bpe=a.BYTES_PER_ELEMENT;
+        for(let i=0;i<ranges.length;i++){
+          const off=ranges[i][0],len=ranges[i][1];
+          gl.bufferSubData(gl.ARRAY_BUFFER,off*bpe,a.subarray(off,off+len));
+        }
+        ranges.length=0;
+      }else gl.bufferSubData(gl.ARRAY_BUFFER,0,a);
     }
     if(rec.index){
       const offset=first*g.index.array.BYTES_PER_ELEMENT;
@@ -453,6 +479,8 @@ function createDevice(T,canvas){
   }
   const api={domElement:canvas,setView,setRenderTarget,clear,discardDepth,copy,render,fullscreen,compile,
     needsUpload,uploadTexture,uploadGeometry,prepareTarget,dispose,reset,
+    hasTexture(tex){return images.has(tex);},
+    setSkipLevels(n){skipLevels=n>0?Math.floor(n):0;},
     get astc(){return !!astc;},
     get renderer(){return rendererName;},
     get frame(){return frame;},

@@ -83,11 +83,11 @@ void main(){
   float d=length(eye-P),k=floor(K+.5);
   vec3 n=normalize(N+vec3(.000001));
   if(dot(n,v)<0.)n=-n;
-  float facing=max(0.,dot(n,sun)),f=pow(1.-sat(dot(n,v)),2.4);
+  mediump float facing=max(0.,dot(n,sun)),f=pow(1.-sat(dot(n,v)),2.4);
   vec3 hv0=sun+v;
-  float gloss=pow(sat(dot(n,hv0*inversesqrt(max(1.e-12,dot(hv0,hv0))))),77.);
-  float pattern=noise(Q.xz*13.+Q.y*4.1);
-  vec3 base=C;
+  mediump float gloss=pow(sat(dot(n,hv0*inversesqrt(max(1.e-12,dot(hv0,hv0))))),77.);
+  mediump float pattern=noise(Q.xz*13.+Q.y*4.1);
+  mediump vec3 base=C;
   if(k==1.){
     // Thin golden seams around scutes, dark growth rings and irregular amber patches.
     vec2 pos=Q.xz*vec2(3.9,4.88)+vec2(.46,.013);
@@ -204,9 +204,9 @@ void main(){
     float strength=(.84+.12*night+.062*cos(beat))*exp(-d*.095);
     gl_FragColor=vec4(hdr(light*max(.0,g))*strength,encodeDepth(P.y,d));return;
   }
-  vec3 amb=mix(vec3(.122,.18,.2),vec3(.39,.52,.64),n.y*.5+.5);
-  vec3 c=base*(amb+vec3(1.08,.99,.92)*facing);
-  float wave=texture2D(waveMap,P.xz*.384+now*vec2(.017,-.014)+P.y*.08).b;
+  mediump vec3 amb=mix(vec3(.122,.18,.2),vec3(.39,.52,.64),n.y*.5+.5);
+  mediump vec3 c=base*(amb+vec3(1.08,.99,.92)*facing);
+  mediump float wave=texture2D(waveMap,P.xz*.384+now*vec2(.017,-.014)+P.y*.08).b;
   if(P.y<0.)c*=.84+.98*wave*wave;
   c+=vec3(.71,.89,1.)*(.57*gloss+.184*f);
   if(k>=50.&&k<52.)c+=base*.46;

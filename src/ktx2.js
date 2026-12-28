@@ -11,7 +11,7 @@ const ASTC={
   179:[0x93BB,10,10,false],180:[0x93DB,10,10,true],
   183:[0x93BD,12,12,false],184:[0x93DD,12,12,true]
 };
-function readKtx2(bytes){
+function readKtx2(bytes,skipLevels=0){
   const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),u32=o=>v.getUint32(o,true);
   // 老 WebView 没有 BigInt：64 位偏移按两个 32 位读，并拦住超安全整数范围。
   const u64=o=>{
@@ -45,6 +45,8 @@ function readKtx2(bytes){
     upperBound=offset;
     mipmaps.push({data:bytes.subarray(offset,offset+length),width:w,height:h});
   }
-  return {width,height,internalFormat,srgb,block:bx+'x'+by,mipmaps};
+  const skip=skipLevels>0?Math.min(count-1,Math.floor(skipLevels)):0;
+  const kept=skip>0?mipmaps.slice(skip):mipmaps;
+  return {width:kept[0].width,height:kept[0].height,internalFormat,srgb,block:bx+'x'+by,mipmaps:kept};
 }
 module.exports={readKtx2};

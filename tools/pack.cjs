@@ -116,9 +116,10 @@ async function gear(id,built){
   parts.push(grid(b.g.uv,14),Buffer.from(b.g.idx.buffer));
   return mesh(Buffer.concat(parts),parts[0].length,rows,{slot:b.slot,alloy:b.alloy,albedo:{type:'image/webp',size:b.image.length}});
 }
-const lod={wave:[224,224],bay:[1600,400],finish:[128,128],loggia:[512,512],dermis:[192,384],pores:[128,128],palazzo:[448,448],light_sunset:[1024,1024]};
+const lod={wave:[128,128],bay:[1024,256],finish:[96,96],loggia:[512,512],dermis:[128,256],pores:[96,96],palazzo:[256,256],light_sunset:[512,512]};
 // These temporary maps share the first swim download with the stroke sounds.
-const lodQuality={loggia:84,dermis:82,palazzo:80,light_sunset:65,bay:84};
+// Keep every draft genuinely smaller than its half-size fallback (ASTC replaces them right after paint).
+const lodQuality={wave:68,bay:55,finish:68,loggia:54,dermis:66,pores:68,palazzo:62,light_sunset:50};
 // 3D 贴图的发行尺寸、ASTC 块和半尺寸兜底都在 tools/tex.json，由共用贴图脚本离线生成（见 AGENTS.md）。
 // 这里只管界面卡片、手部底色和首次下水的低清草图。
 // 逐张搜出的最低质量（tools/squeeze.cjs 生成，和无损缩放后的图比结构相似度不低于阈值）。
@@ -143,8 +144,17 @@ function shipOptions(key,quality=QUALITY[key]??(key in NEAR?NEAR[key]:baseQualit
 // Re-encode a .webp master at build time only when it has a searched quality.
 const ships=key=>key in QUALITY;
 function texture(key,small=false){
-  // Keep the one-texel gutters around the lightmap charts even for the first frame.
-  const options=small?encoder(key,key in NEAR?NEAR[key]:lodQuality[key]||baseQuality(key)).concat('-resize',...lod[key].map(String)):shipOptions(key);
-  return fs.readFileSync(webp(sourceFile(key),options,key));
+  if(small){
+    // Temporary first-swim drafts use compact lossy WebP; if the pre-built half_* fallback is already smaller, reuse it.
+    const options=['-sharp_yuv','-m','6','-q',String(lodQuality[key]||65),'-resize',...lod[key].map(String)];
+    const draft=fs.readFileSync(webp(sourceFile(key),options,'low-'+key));
+    const half='assets/astc/'+key+'.webp';
+    if(fs.existsSync(half)){
+      const fb=fs.readFileSync(half);
+      if(fb.length<draft.length)return fb;
+    }
+    return draft;
+  }
+  return fs.readFileSync(webp(sourceFile(key),shipOptions(key),key));
 }
 module.exports={scene,hands,gear,texture,lod,lobbyTile,setCacheDir,shipOptions,baseQuality,sourceFile,ships,QUALITY,NEAR};

@@ -53,6 +53,11 @@ function lazyContext(win){
     if(closed||failed)return Promise.resolve(null);
     return new Promise(resolve=>waiters.push(resolve));
   }
+  function need(){
+    const c=real||materialize();
+    if(!c)throw Error();
+    return c;
+  }
   return {
     get state(){return closed?'closed':real?real.state:'suspended';},
     get currentTime(){return real?real.currentTime:0;},
@@ -63,8 +68,9 @@ function lazyContext(win){
     resume(){if(closed||failed)return Promise.resolve();wantResume=true;if(real)return real.resume();schedule();return wait().then(c=>c?.resume());},
     suspend(){wantResume=false;return real?.suspend?.()||Promise.resolve();},
     decodeAudioData(b,o,n){if(real)return real.decodeAudioData(b,o,n);const t=closed||failed?Promise.reject(Error()):wait().then(c=>{if(!c||closed)throw Error();return c.decodeAudioData(b);});return o||n?void t.then(o,n):t;},
-    createBufferSource(){const c=real||materialize();if(!c)throw Error();return c.createBufferSource();},
-    createGain(){const c=real||materialize();if(!c)throw Error();return c.createGain();},
+    createBufferSource(){return need().createBufferSource();},
+    createGain(){return need().createGain();},
+    createMediaElementSource(e){return need().createMediaElementSource(e);},
     close(){
       closed=true;clear();flush(null);
       if(real)return real.close();

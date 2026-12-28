@@ -6,7 +6,7 @@ const {VENUES,GALLERY,venue:findVenue}=require('../venues.js');
 const presets=require('../hands.js');
 const faces=require('../avatars.js');
 const {dayOf,weekOf,hourOf,nextDay}=require('./calendar.js');
-const {createProfile,obj,int,num,counters}=require('./profile.js');
+const {createProfile,SWIM_SAVE_INTERVAL,obj,int,num,counters}=require('./profile.js');
 const S=require('./stats.js'),A=require('./achievements.js'),T=require('./tasks.js');
 const G=require('./signin.js'),P=require('./shop.js'),L=require('./level.js'),D=require('./ads.js');
 const C=require('./competition.js'),H=require('./clubhouse.js');
@@ -84,7 +84,7 @@ function createClub(host={},preview=false){
   const now=()=>host.now?host.now():Date.now();
   const random=host.random||Math.random;
   let restored=false;
-  const profile=createProfile(host,{preview,normalize:raw=>{
+  const profile=createProfile(host,{preview,interval:SWIM_SAVE_INTERVAL,normalize:raw=>{
     const data=normalize(raw,host.defaultScale);
     restored=data.ads.freeEntry&&obj(raw.ads).freeEntry!==true;
     return data;
@@ -288,12 +288,17 @@ function createClub(host={},preview=false){
     stats.resetSession();save();return true;
   }
   const boostLeft=()=>Math.max(0,Math.ceil(d.boostTo-stats.get('all','meters')-1e-7));
-  function session(){
+  function session(out){
     if(!d.active)return null;
-    const g=k=>stats.get('session',k);
-    return {venue:d.active,meters:g('meters'),seconds:g('seconds'),lengths:g('lengths'),strokes:g('strokes'),
-      breaths:g('breaths'),notes:g('notes'),chain:g('chain'),speed:g('speed'),glides:g('glides'),...d.visit,
-      continuous:stats.continuous,trial:d.trial&&d.trial.item};
+    const dst=out||{};
+    const ss=d.stats.session||{};
+    dst.venue=d.active;
+    dst.meters=ss.meters||0;dst.seconds=ss.seconds||0;dst.lengths=ss.lengths||0;dst.strokes=ss.strokes||0;
+    dst.breaths=ss.breaths||0;dst.notes=ss.notes||0;dst.chain=ss.chain||0;dst.speed=ss.speed||0;dst.glides=ss.glides||0;
+    Object.assign(dst,d.visit);
+    dst.continuous=stats.continuous;
+    dst.trial=d.trial&&d.trial.item;
+    return dst;
   }
   // A valid free race can always get a player back into the water at zero tickets.
   const refillByRace=()=>!preview&&!ads.freeEntry&&!d.tickets;
@@ -336,6 +341,7 @@ function createClub(host={},preview=false){
     save();return {...settlement};
   }
 
+  const trackCtx={venue:'',night:false};
   // A sample contains distance, time and speed for a single simulation step. One
   // calendar check, reward calculation and task pass regardless of frame rate.
   function track(type,data={}){
@@ -344,7 +350,8 @@ function createClub(host={},preview=false){
     if(!d.visit.started&&(type==='pause'||type==='speed'||(sample||type==='time')&&!data.moving&&!data.meters))return;
     const t=now();
     roll(t);
-    const ctx={venue:d.active,night:hourOf(t)<5};
+    trackCtx.venue=d.active;trackCtx.night=hourOf(t)<5;
+    const ctx=trackCtx;
     if(!d.visit.started){
       if(d.visit.paid==='ticket')countTransaction('tickets');
       if(d.visit.paid==='pass')countTransaction('pass:'+d.active);
@@ -387,7 +394,8 @@ function createClub(host={},preview=false){
       if(data.mps!=null)stats.apply('speed',data,ctx);
     }else if(!distance)stats.apply(type,data,ctx);
     if(stats.changed||up)settle(up?['level']:[]);
-    profile.touch();
+    if(type==='length'||type==='note'||type==='pause'||added||up)save();
+    else profile.touch();
     if(added)return wildlife.book().count;
   }
 

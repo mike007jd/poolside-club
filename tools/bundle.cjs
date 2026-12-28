@@ -23,11 +23,31 @@ function entry(config,playtest,dev){
   if(!dev)return 'module.exports=early=>{'+mock+'return '+boot+';};';
   return 'const early=null;'+mock+"require('../tools/debug-handle.cjs')(()=>"+boot+');';
 }
+// Pack the SVG glyph map in src/ui/icons.js via PoolPage.decode when running inside the page shell.
+function packIconsPlugin(){
+  return {
+    name:'pack-icons',
+    setup(build){
+      build.onLoad({filter:/[/\\]src[/\\]ui[/\\]icons\.js$/},({path:file})=>{
+        const code=fs.readFileSync(file,'utf8');
+        const m=code.match(/const F='([^']+)';\nconst G=(\{[\s\S]*?\n\});/);
+        if(!m)return null;
+        const F=m[1];
+        const G=Function('F','return '+m[2])(F);
+        // Strip redundant trailing zeros in SVG coordinates (icon() already strips them on output).
+        for(const k of Object.keys(G))G[k]=G[k].replace(/(\d\.\d)00\b/g,'$1');
+        const packed='const G=PoolPage.decode('+packedJSON(G)+');';
+        return {contents:code.slice(0,m.index)+packed+code.slice(m.index+m[0].length),loader:'js'};
+      });
+    }
+  };
+}
 // 返回 {js, inputs, files}；files 是 JS 里 import 的图片（相对产物根目录的路径与内容）。
-async function script(contents,{minify=true,globalName,dir=src,define}={}){
+async function script(contents,{minify=true,globalName,dir=src,define,packIcons=false}={}){
   dir=fs.realpathSync(dir);
   const out=await esbuild.build({...common,define,stdin:{contents,resolveDir:dir,sourcefile:'boot.js',loader:'js'},
     format:'iife',globalName,target:'es2019',minify,metafile:true,
+    plugins:packIcons?[packIconsPlugin()]:[],
     outdir:'/dist',outbase:dir,entryNames:'game',assetNames:'[dir]/[name]',loader:{...imageLoaders,'.wasm':'binary'}});
   const js=out.outputFiles.find(f=>f.path==='/dist/game.js');
   const files=out.outputFiles.filter(f=>f!==js).map(f=>({path:path.relative('/dist',f.path),contents:f.contents}));
@@ -52,6 +72,26 @@ function sheetData(css,assets){
   const paths=css.replace(/url\((["']?)img\//g,'url($1ui/img/');
   return packedJSON([paths,assets]);
 }
+// Strip GLSL comments and redundant indentation/whitespace without altering
+// preprocessor lines, template interpolation boundaries, or clean single-spaced lines.
+function stripGlsl(s,firstQuasi){
+  // Strip /* ... */ block comments (keep a space if separating identifier chars).
+  let out=s.replace(/\/\*[\s\S]*?\*\//g,(m,off,str)=>{
+    const prev=str[off-1]||'',next=str[off+m.length]||'';
+    return /\w/.test(prev)&&/\w/.test(next)?' ':'';
+  });
+  // Strip // line comments (keep trailing newline).
+  out=out.replace(/\/\/[^\n]*/g,'');
+  // Trim trailing horizontal spaces before newlines.
+  out=out.replace(/[ \t]+\n/g,'\n');
+  // Trim leading indentation after newlines (and at start only for the first quasi).
+  out=out.replace(/\n[ \t]+/g,'\n');
+  if(firstQuasi)out=out.replace(/^[ \t]+/,'');
+  // Collapse blank lines and redundant internal spaces.
+  out=out.replace(/\n{2,}/g,'\n');
+  out=out.replace(/[ \t]{2,}/g,' ');
+  return out;
+}
 // The zip can be served without HTTP compression. Pack only long GLSL text
 // fragments. Keep the script itself a normal, directly executable JS file.
 function packShaders(source){
@@ -60,9 +100,12 @@ function packShaders(source){
   const parts=[],values=[];
   function collect(node){
     if(!node?.type||node.type==='TaggedTemplateExpression')return;
-    if(node.type==='TemplateElement'){
-      const s=node.value.cooked;
-      if(s?.length>150&&s.includes('\n')&&/(?:\b(?:float|vec[234]|uniform|varying|texture2D|mat[234]|void)\b|#include)/.test(s))parts.push(node);
+    if(node.type==='TemplateLiteral'){
+      node.quasis.forEach((q,idx)=>{
+        const s=q.value.cooked;
+        if(s?.length>150&&s.includes('\n')&&/(?:\b(?:float|vec[234]|uniform|varying|texture2D|mat[234]|void)\b|#include)/.test(s))parts.push({node:q,first:idx===0});
+      });
+      node.expressions.forEach(collect);
       return;
     }
     for(const child of Object.values(node)){
@@ -73,9 +116,9 @@ function packShaders(source){
   collect(tree);
   if(!parts.length)return source;
   let offset=0,js='';
-  for(const {start,end,value} of parts.sort((a,b)=>a.start-b.start)){
+  for(const {node:{start,end,value},first} of parts.sort((a,b)=>a.node.start-b.node.start)){
     js+=source.slice(offset,start)+'${PoolShaders['+values.length+']}';
-    values.push(value.cooked);
+    values.push(stripGlsl(value.cooked,first));
     offset=end;
   }
   return 'var PoolShaders=PoolPage.decode('+packedJSON(values)+');\n'+js+source.slice(offset);
@@ -122,8 +165,8 @@ async function worldScript({minify=true}={}){
 }
 async function bundle({config={},assets={},playtest=false,dev=false,minify=true}={}){
   const define={__TAPDB_URL__:JSON.stringify(config.directUrl||null)};
-  const [game,shell,css,compCss]=await Promise.all([script(entry(config,playtest,dev),{define,minify,globalName:dev?undefined:'PoolClub'}),
-    script("module.exports=require('./platform/opening.js');",{define,globalName:'PoolShell',minify}),
+  const [game,shell,css,compCss]=await Promise.all([script(entry(config,playtest,dev),{define,minify,globalName:dev?undefined:'PoolClub',packIcons:true}),
+    script("module.exports=require('./platform/opening.js');",{define,globalName:'PoolShell',minify,packIcons:true}),
     styles({minify,files:['ui','screens']}),styles({minify,files:['competition','archive']})]);
   // Generate first-visit options with the same wardrobe rules as the live menu.
   const club=require('../src/meta/index.js').createClub();

@@ -48,7 +48,7 @@
 
 ## 运行和校验
 
-需要 Node.js 22+、`cwebp`、`zip` 和支持 WebGL 2 的浏览器。先运行 `pnpm install --frozen-lockfile`。本机 `out` 链接到 T5，构建前确认已挂载。
+需要 Node.js 22+、`cwebp`、`zip` 和支持 WebGL 2 的浏览器。先运行 `pnpm install --frozen-lockfile`。
 
 | 命令 | 用途 |
 | --- | --- |

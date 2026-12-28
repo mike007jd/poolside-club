@@ -76,21 +76,43 @@ function createApp({club,game,ui,screens,view={},sound={},host={}}){
   function emitError(source,reason,venueId,stage,fatal,err){
     record('game_error',{source,reason,venue:venueId||'',stage:stage||'',fatal:!!fatal,err_msg:shortErr(err)});
   }
+  let msWholeDist=-1,msLengths=-1,msSceneAt=-10,msSighting=null,msInTurn=false,msTap=null;
+  let allSwimMilestones=false;
+  const syncAllSwimMilestones=()=>{
+    allSwimMilestones=sentMilestones.has('swim_25m')&&sentMilestones.has('swim_50m')&&
+      sentMilestones.has('first_turn')&&sentMilestones.has('first_lap')&&
+      sentMilestones.has('first_wall_kick')&&sentMilestones.has('first_duo')&&
+      sentMilestones.has('first_note')&&sentMilestones.has('first_sighting');
+  };
+  syncAllSwimMilestones();
   function emitMilestone(name,venueId=s.venue.id,metres=Math.floor(club.read('all.meters'))){
     if(preview||sentMilestones.has(name))return;
     sentMilestones.add(name);
+    syncAllSwimMilestones();
     record('milestone',{milestone:name,venue:venueId||'',level:club.level().level,metres:Math.max(0,Math.floor(metres||0)),elapsed_s:elapsed()});
   }
   function checkSwimMilestones(){
-    if(preview)return;
-    if(s.distance>=25&&!sentMilestones.has('swim_25m'))emitMilestone('swim_25m');
-    if(s.distance>=50&&!sentMilestones.has('swim_50m'))emitMilestone('swim_50m');
-    if(!sentMilestones.has('first_turn')&&club.read('all.turns')>=1)emitMilestone('first_turn');
-    if(!sentMilestones.has('first_lap')&&club.read('all.lengths')>=1)emitMilestone('first_lap');
-    if(!sentMilestones.has('first_wall_kick')&&(club.read('all.kicks')>=1||s.entry?.tap))emitMilestone('first_wall_kick');
+    if(preview||allSwimMilestones)return;
+    const wholeDist=Math.floor(s.distance),lengths=s.lengths,inTurn=s.mode==='turn',tap=s.entry?.tap||null;
+    const distChanged=wholeDist!==msWholeDist;
+    const lenChanged=lengths!==msLengths;
+    const turnChanged=inTurn!==msInTurn||tap!==msTap;
+    const noteChanged=s.sceneAt!==msSceneAt;
+    const sightChanged=s.sighting!==msSighting;
+    if(!distChanged&&!lenChanged&&!turnChanged&&!noteChanged&&!sightChanged&&s.pace.duoAt<0)return;
+    msWholeDist=wholeDist;msLengths=lengths;msInTurn=inTurn;msTap=tap;msSceneAt=s.sceneAt;msSighting=s.sighting;
+    if(distChanged){
+      if(s.distance>=25&&!sentMilestones.has('swim_25m'))emitMilestone('swim_25m');
+      if(s.distance>=50&&!sentMilestones.has('swim_50m'))emitMilestone('swim_50m');
+    }
+    if(lenChanged){
+      if(!sentMilestones.has('first_turn')&&club.read('all.turns')>=1)emitMilestone('first_turn');
+      if(!sentMilestones.has('first_lap')&&club.read('all.lengths')>=1)emitMilestone('first_lap');
+    }
+    if(turnChanged&&!sentMilestones.has('first_wall_kick')&&(tap||club.read('all.kicks')>=1))emitMilestone('first_wall_kick');
     if(!sentMilestones.has('first_duo')&&s.pace.duoAt>=0)emitMilestone('first_duo');
-    if(!sentMilestones.has('first_note')&&club.read('all.notes')>=1)emitMilestone('first_note');
-    if(!sentMilestones.has('first_sighting')&&club.read('all.sightings')>=1)emitMilestone('first_sighting');
+    if(noteChanged&&!sentMilestones.has('first_note')&&club.read('all.notes')>=1)emitMilestone('first_note');
+    if(sightChanged&&!sentMilestones.has('first_sighting')&&club.read('all.sightings')>=1)emitMilestone('first_sighting');
   }
   const LESSON_META={pull:['tap_done',1],pair:['pull_done',2],turn:['pair_done',3],shore:['turn_done',4]};
   s.onLesson=(from,to,meta)=>{

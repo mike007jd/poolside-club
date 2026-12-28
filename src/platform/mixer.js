@@ -22,7 +22,7 @@ function decodeBytes(ctx,bytes){
 
 // A single Web Audio graph for the page. Seeking and starting many media
 // elements for individual strokes can block WebKit for hundreds of ms.
-function createMixer(assets,win,context=openContext(win)){
+function createMixer(assets,win,context=openContext(win),{isExternalActive}={}){
   if(!context)return null;
   const clips=new Map(),loops=new Map(),voices=new Set();
   let closed=false,generation=0,bouncing=false,lastClockTime=-1,watchTimer=0;
@@ -30,7 +30,7 @@ function createMixer(assets,win,context=openContext(win)){
   function hasActive(){
     if(voices.size>0)return true;
     for(const l of loops.values())if(l.voice)return true;
-    return false;
+    return !!isExternalActive?.();
   }
   function bounce(){
     if(closed||bouncing||context.state!=='running'||typeof context.suspend!=='function'||typeof context.resume!=='function')return;
@@ -56,8 +56,14 @@ function createMixer(assets,win,context=openContext(win)){
   function onStateChange(){
     if(closed)return;
     lastClockTime=-1;
+    if(context.state==='interrupted'&&!win?.document?.hidden&&hasActive())resumeContext(context);
     if(context.state==='running'&&hasActive())ensureWatch();
     prevStateChange?.();
+  }
+  function syncWatch(){
+    if(closed)return;
+    if(context.state==='running'&&hasActive())ensureWatch();
+    else if(!hasActive())stopWatch();
   }
   try{if('onstatechange' in context||context.onstatechange===null)context.onstatechange=onStateChange;}catch(_){}
   function unlock(){
@@ -184,6 +190,13 @@ function createMixer(assets,win,context=openContext(win)){
     }
     if(!hasActive())stopWatch();
   }
+  function evict(keys){
+    for(const key of keys){
+      for(const v of voices)if(v.key===key)v.stop();
+      if(!loops.has(key)&&!clips.get(key)?.retryAt)clips.delete(key);
+    }
+    if(!hasActive())stopWatch();
+  }
   function dispose(){
     closed=true;stopWatch();stop();
     for(const key of loops.keys())pauseLoop(key,true);
@@ -191,6 +204,10 @@ function createMixer(assets,win,context=openContext(win)){
     try{if(context.onstatechange===onStateChange)context.onstatechange=prevStateChange;}catch(_){}
     context.close?.()?.catch?.(()=>{});
   }
-  return {unlock,play,stop,dispose,level,loop,pauseLoop,bounce,watch,warm(keys){if(!closed)keys.forEach(clip);}};
+  return {unlock,play,stop,dispose,level,loop,pauseLoop,evict,syncWatch,bounce,watch,
+    warm(keys){if(!closed)keys.forEach(clip);},
+    get context(){return context;},
+    get clipCount(){return clips.size;},
+    hasClip(key){return clips.has(key);}};
 }
 module.exports={createMixer};

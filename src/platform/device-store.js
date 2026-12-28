@@ -28,7 +28,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   function unavailableNow(s,stage,error){
     unavailable.add(s.id);s.error=error||Error(stage);note(s.id+'_'+stage,error);
   }
-  let replaced=false,lastError=null,hadSave=false,current=null,warned=false,loaded=false;
+  let replaced=false,lastError=null,hadSave=false,current=null,currentRaw=null,warned=false,loaded=false;
   function note(stage,error){
     if(issues.has(stage))return;
     issues.add(stage);diagnose(stage,error);
@@ -61,6 +61,24 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     try{d=parse(raw);}catch(_){lock(id,'parse');return null;}
     if(!validSave(d)){lock(id,d?.v>VERSION?'future':'invalid');return null;}
     return d;
+  }
+  function readRaw(source,expected){
+    let raw;
+    try{raw=source.get(key);}catch(e){unavailableNow(source,'read',e);return undefined;}
+    if(raw==null||source.id==='tap'&&raw===''){unavailable.delete(source.id);return null;}
+    if(typeof raw==='string'){
+      if(expected!=null&&raw===expected){unavailable.delete(source.id);return expected;}
+      if(source.previous!=null&&(raw===source.previous||source.rawPrevious!=null&&raw===source.rawPrevious)){
+        unavailable.delete(source.id);return source.previous;
+      }
+      if(source.attempt!=null&&raw===source.attempt){unavailable.delete(source.id);return source.attempt;}
+      if(source.prior!=null&&raw===source.prior){unavailable.delete(source.id);return source.prior;}
+      if(initial!=null&&raw===initial){unavailable.delete(source.id);return initial;}
+    }
+    const d=decode(source.id,raw);
+    if(locked.has(source.id))return undefined;
+    unavailable.delete(source.id);
+    return encoded(d);
   }
   function read(source){
     try{
@@ -180,7 +198,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     }
     if(typeof raw!=='string'){lock('fs','read');return false;}
     mirror=decode('fs',raw);
-    if(mirror)file.previous=JSON.stringify(mirror);
+    if(mirror){file.previous=JSON.stringify(mirror);file.rawPrevious=raw;}
     return !!mirror;
   }
 
@@ -194,13 +212,13 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   // attempt, or left previous in place. Never write through an unknown head.
   function confirmed(s,raw){
     if(s.previous!==raw)s.prior=s.previous;
-    s.previous=raw;s.attempt=undefined;s.error=null;unavailable.delete(s.id);
+    s.previous=raw;s.rawPrevious=raw;s.attempt=undefined;s.error=null;unavailable.delete(s.id);
   }
   const encoded=d=>d===undefined?undefined:d===null?null:JSON.stringify(d);
   const knownOld=(s,raw)=>raw!=null&&raw!==s.previous&&(raw===s.prior||raw===initial);
   // First sight of a source that launch could not read: absent, the same, or a
   // file whose last write never landed, still on an earlier copy of this game.
-  const catchesUp=(s,raw)=>s.previous===undefined&&(raw===null||raw===initial||raw===encoded(current)||
+  const catchesUp=(s,raw)=>s.previous===undefined&&(raw===null||raw===initial||raw===currentRaw||
     s.id==='fs'&&sameGame(current,parse(raw))&&yields(parse(raw)));
   function checkHead(s,raw){
     if(raw===undefined)return true; // unreadable, skip only this source
@@ -218,8 +236,8 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     if(stale)return false;
     for(const s of sources){
       if(locked.has(s.id))continue;
-      let raw=encoded(read(s));
-      if(raw===null||knownOld(s,raw))raw=encoded(read(s));
+      let raw=readRaw(s);
+      if(raw===null||knownOld(s,raw))raw=readRaw(s);
       if(!checkHead(s,raw))return false;
     }
     return true;
@@ -237,13 +255,19 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   }
   // A forked launch waited 4.5 s for this file and may have to switch it. For
   // everyone else a file slower than 3 s stays out until the next launch.
-  async function readFile(){
+  async function readFile(expected){
     const r=await request(fs,'readFile',{filePath:path,encoding:'utf8'},fork?4500:3000);
     if(!r.ok&&missing(r.data))return null;
     if(!r.ok||typeof r.data?.data!=='string'){
       unavailableNow(file,'read',r.data);return undefined;
     }
-    const data=decode('fs',r.data.data);
+    const raw=r.data.data;
+    if(expected!=null&&raw===expected)return expected;
+    if(file.previous!=null&&(raw===file.previous||file.rawPrevious!=null&&raw===file.rawPrevious))return file.previous;
+    if(file.attempt!=null&&raw===file.attempt)return file.attempt;
+    if(file.prior!=null&&raw===file.prior)return file.prior;
+    if(initial!=null&&raw===initial)return initial;
+    const data=decode('fs',raw);
     return data?JSON.stringify(data):undefined;
   }
   // Cloud staging may outlive a local write. A failing read alone must not
@@ -269,7 +293,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
         }
         const raw=pending;pending=null;file.attempt=raw;
         const r=await request(fs,'writeFile',{filePath:path,data:raw,encoding:'utf8'},5000);
-        const mirrorOK=r.ok&&verify(file,raw,await readFile());
+        const mirrorOK=r.ok&&verify(file,raw,await readFile(raw));
         if(!mirrorOK){
           if(!r.ok)unavailableNow(file,r.data?'write':'write_timeout',r.data);
           if(!syncOK)report(file.error||Error('mirror write'));
@@ -285,7 +309,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   }
   function write(s,raw){
     s.attempt=raw;
-    try{s.put(key,raw);return verify(s,raw,encoded(read(s)));}
+    try{s.put(key,raw);return verify(s,raw,readRaw(s,raw));}
     catch(err){unavailableNow(s,'write',err);return false;}
   }
   function openFork(){fork={open:true,sides:fork?.sides||[]};}
@@ -330,9 +354,20 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     for(const s of sources){
       if(s.id!=='fs')try{history(s);}catch(_){note(s.id+'_history_read');}
       // Some bridges transiently report a missing key. Confirm before healing.
-      let d=read(s);
-      if(d==null&&!locked.has(s.id))d=read(s);
+      let rawStr,d;
+      const pull=()=>{
+        try{
+          rawStr=s.get(key);
+          const v=decode(s.id,rawStr);
+          if(locked.has(s.id))return undefined;
+          unavailable.delete(s.id);
+          return v;
+        }catch(e){unavailableNow(s,'read',e);return undefined;}
+      };
+      d=pull();
+      if(d==null&&!locked.has(s.id))d=pull();
       s.previous=encoded(d);
+      s.rawPrevious=d&&typeof rawStr==='string'?rawStr:s.previous;
       if(d)choices.push(d);
       if(d&&s.id!=='fs')played.push(d);
     }
@@ -350,7 +385,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     const moved=played.some(d=>hasProgress(d)&&!holds(d));
     const live=choices.filter(d=>hasProgress(d)&&(!moved&&played.includes(d)||!holds(d))),from=live.length?live:choices;
     current=from.find(d=>from.every(other=>canReplace(d,other)))||from[0]||null;loaded=true;hadSave=hasHand(current);
-    initial=encoded(current);
+    initial=currentRaw=encoded(current);
     standApart();
     blocked=!hasProgress(current)&&(locked.size>0||unavailable.size>0);
     if(blocked||!current)return current||{};
@@ -384,7 +419,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     schedule(raw);
     if(stale)return report(Error('storage changed'));
     // Keep the in-memory head for backup and retries even when all writes fail.
-    current=parse(raw);
+    currentRaw=raw;current=parse(raw);
     if(syncOK)return clearError();
     if(!pending)return report(sources.find(s=>s.error)?.error||Error('storage unavailable'));
     lastError=Error('mirror pending');
@@ -394,7 +429,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
   // without advancing savedAt or replaying any game actions.
   function retryPeers(){
     if(!current||blocked||stale||uncertain||replaced||lastError)return;
-    const raw=JSON.stringify(current);
+    const raw=currentRaw||JSON.stringify(current);
     const behind=s=>!locked.has(s.id)&&(s.previous!==raw||unavailable.has(s.id));
     const repairFile=asyncFS&&fs.writeFile&&!writing&&!timer&&behind(file);
     if(!repairFile&&!sources.some(behind))return;
@@ -429,10 +464,10 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
     const rollback=()=>{
       for(const [s,prior] of changed){
         try{
-          const actual=encoded(read(s));
+          const actual=readRaw(s,raw);
           if(actual===raw){
             if(prior)s.put(key,prior);else s.remove(key);
-            if(encoded(read(s))!==prior)throw Error('rollback');
+            if(readRaw(s,prior)!==prior)throw Error('rollback');
           }else if(actual!==prior)throw Error('unknown head');
           confirmed(s,prior);
         }catch(_){uncertain=true;lock(s.id,'rollback');}
@@ -463,7 +498,7 @@ function deviceStore(win,playtest,onError,diagnose=()=>{}){
       if(actual===raw){
         confirmed(file,raw);
         if(current){
-          schedule(JSON.stringify(current));
+          schedule(currentRaw||JSON.stringify(current));
           if(!await flushMirror())uncertain=true;
         }else if((await request(fs,'unlink',{filePath:path})).ok&&await readFile()===null){
           confirmed(file,null);mirror=null;

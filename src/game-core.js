@@ -48,6 +48,17 @@ function createMotion(sound,s){
   let beatAt,beatHand,beatPointer,beatGap,beatRef,want,aim,sprinting,praised,strokeGap;
   // Report play events to the club for the venue on screen.
   const track=(type,data={})=>club.track(type,{venue:s.venue.id,...data});
+  const samplePayload={venue:'',meters:0,dt:0,moving:false,mps:null,drill:null};
+  const floatPayload={venue:'',seconds:0};
+  function trackSample(meters,dt,moving,mps,drill){
+    samplePayload.venue=s.venue.id;
+    samplePayload.meters=meters;
+    samplePayload.dt=dt;
+    samplePayload.moving=moving;
+    samplePayload.mps=mps;
+    samplePayload.drill=drill;
+    club.track('sample',samplePayload);
+  }
   function random(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
   function emit(key,gain=1,rate=1){if(s.ambient)sound.play(key,gain,rate);}
   function beads(side,count,emerging){
@@ -332,7 +343,7 @@ function createMotion(sound,s){
     }
     if(escort&&s.lengths){
       s.speed=0;training.escort(s,dt);
-      if(s.drill.done==null)track('sample',{meters:0,dt,moving:false,mps:0,drill:s.drill});
+      if(s.drill.done==null)trackSample(0,dt,false,0,s.drill);
       s.yaw=approach(s.yaw,.55,3,dt);
       s.y=approach(s.y,.15,4,dt);
       s.water.tick(s,dt);return;
@@ -441,11 +452,11 @@ function createMotion(sound,s){
     race.tick(s,oldDistance,dt);
     if(!s.scull&&t-previous>1.6)s.chain=0;
     const moving=s.speed>.23||s.mode==='turn';
-    if(s.started>=0)track('sample',{meters:s.distance-oldDistance,dt,moving,mps:s.mode==='swim'?s.speed:null,drill:s.drill});
+    if(s.started>=0)trackSample(s.distance-oldDistance,dt,moving,s.mode==='swim'?s.speed:null,s.drill);
     if(s.lengths!==oldLengths){
       // One length (a lap on the lake), timed in swim time from the previous one.
-      track('length',{seconds:lastWall||lengthAt==null?0:s.time-lengthAt});lengthAt=s.time;
       if(!escort&&!s.venue.loop&&!s.race?.done)track('turn');
+      track('length',{seconds:lastWall||lengthAt==null?0:s.time-lengthAt});lengthAt=s.time;
     }
     // Gear, stamina and the cues the interface shows.
     const stroking=s.mode==='swim'&&(s.arms[0].active||s.arms[1].active||t-previous<1.6);
@@ -535,7 +546,7 @@ function createMotion(sound,s){
     const resting=atEaves&&t-previous>.95&&pointers.size===0;
     s.stillness=approach(s.stillness,resting?1:0,resting?2.2:7,dt);
     floating=resting?floating+dt:0;
-    if(floating)track('float',{seconds:floating});
+    if(floating){floatPayload.venue=s.venue.id;floatPayload.seconds=floating;club.track('float',floatPayload);}
     if(s.stillness>.64&&s.quietAt<0){
       discover();s.quietAt=t;
     }

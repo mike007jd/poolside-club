@@ -32,7 +32,7 @@ async function main(){
   let outMounted=false;
   try{fs.statSync('out');outMounted=true;}catch(_){}
   if(!outMounted){
-    if(outArg<0)throw Error('out 指向 /Volumes/T5/out/poolside-club，外置盘未挂载');
+    if(outArg<0)throw Error('默认输出目录 out/ 不可用，请检查软链和磁盘挂载');
     pack.setCacheDir(path.join(DIST,'.texture-cache'));
   }
   const tap=release?tapConfig():{};
