@@ -664,7 +664,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
           velArr[k]=a.vx;velArr[k+1]=a.vy;velArr[k+2]=a.vz;velArr[k+3]=a.radius;
           if(slot>=maxSlot)maxSlot=slot+1;
           last=Math.max(last,a.birth);
-          if(slot===spanHi+1)spanHi=slot;
+          if(spanLo>=0&&slot===spanHi+1)spanHi=slot;
           else{flush();spanLo=spanHi=slot;}
         }
         flush();

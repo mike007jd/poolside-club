@@ -56,6 +56,17 @@ async function underwaterPlayback(){
   bank.dispose();
 }
 async function verify(){
+  // A late play() from before backgrounding must not silence the resumed deck.
+  const pendingStarts=[];
+  class Track{
+    play(){this.paused=false;return new Promise(resolve=>pendingStarts.push(resolve));}
+    pause(){this.paused=true;}
+  }
+  const stream=require('../src/platform/audio-stream.js').createAudioStream({url:k=>k},{Audio:Track});
+  stream.loop('bgm',.5);stream.pauseAll();stream.loop('bgm',.5);
+  assert.equal(pendingStarts.length,2);
+  for(const resolve of pendingStarts){resolve();await next();assert(stream.isActive());}
+  stream.dispose();
   await require('./mixer.cjs')();
   await underwaterPlayback();
   const sounds=[],removed=[],loads={},pending={};

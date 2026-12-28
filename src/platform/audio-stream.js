@@ -221,7 +221,8 @@ function createAudioStream(assets,win,context,{onFallback,onActiveChange}={}){
       deck.pending=task;
       task.then(()=>{
         if(deck.pending===task)deck.pending=null;
-        if(disposed||deck.version!==ver||!deck.active){pauseEl(deck);onActiveChange?.();return;}
+        if(disposed||!deck.active){pauseEl(deck);onActiveChange?.();return;}
+        if(deck.version!==ver)return;
         deck.blocked=false;
         finishStart(deck,ver,startPos,isNew);
       },err=>{
