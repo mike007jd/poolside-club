@@ -994,15 +994,30 @@ void main(){
   gl_FragColor=vec4(hdr(sum),1.);
 }
 `;
+const film=`
+mediump vec3 film(mediump vec3 x){
+  return clamp((x*(2.25*x+.058))/(x*(2.18*x+.67)+.151),.0,1.);
+}
+`;
+// mainMap stores sqrt(linear / 10). Retain the normal exposure and film curve
+// even when the driver's shader compiler cannot handle the full post pass.
+const basicFrag=`
+precision mediump float;
+uniform sampler2D mainMap;
+varying highp vec2 st;
+${film}
+void main(){
+  vec3 c=texture2D(mainMap,st).rgb;
+  gl_FragColor=vec4(pow(film(c*c*9.),vec3(.457)),1.);
+}
+`;
 const postFrag=root+`
 precision highp int;
 uniform sampler2D mainMap,glow,halation;
 uniform vec4 droplets[16], dropZones[8];
 uniform vec2 px;
 varying vec2 st;
-mediump vec3 film(mediump vec3 x){
-  return clamp((x*(2.25*x+.058))/(x*(2.18*x+.67)+.151),.0,1.);
-}
+${film}
 void main(){
   vec2 ratio=vec2(lens.x/lens.y,1.);
   vec2 center=(st-.5)*ratio;
@@ -1197,4 +1212,4 @@ void main(){
   gl_FragColor=vec4(hdr(c),1.);
 }
 `;
-module.exports={root,rainVert,rainFrag,contactVert,sprayVert,sprayFrag,triVert,skyVert,roomVert,roomFrag,shadowVert,architectureDepth,shadowFrag,skyFrag,waterFrag,softFrag,postFrag};
+module.exports={root,rainVert,rainFrag,contactVert,sprayVert,sprayFrag,triVert,skyVert,roomVert,roomFrag,shadowVert,architectureDepth,shadowFrag,skyFrag,waterFrag,softFrag,postFrag,basicFrag};

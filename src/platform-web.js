@@ -43,6 +43,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   // Construct analytics after hydration + device.load() so firstDay seeds from any recovered mirror save.
   let analytics=early?.analytics||null;
   let lost=false,lostStalled=false,lostAt=0,recovery,stall=0,restoreTimer=0,hostHidden=false,returning=false,contextEpoch=0,hideSent=false;
+  let drawIssue,restarting=false,basicReported=false;
   let openingScreen='boot',game=null,app=null,deferredAction=null;
   const hidden=()=>hostHidden||document.hidden;
   const seenRuntimeErrors=new Set();
@@ -66,7 +67,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     });
   }
   const ads=createAds({win:window,event:(...a)=>analytics?.event(...a),
-    blocked:()=>off||lost||hidden()||game.s.portrait,
+    blocked:()=>off||lost||!!drawIssue||hidden()||game.s.portrait,
     closed:()=>off,changed:adChanged,own:el=>el===screen||root.contains(el)});
   const sound=audioBank(assets,window,early?.context||lazyContext(window));
   let uiReady=null,storageWarned=false,newerNotified='';
@@ -188,10 +189,13 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   function action(act,arg,element,trusted){
     if(off||hidden())return;
     analytics.markActive();
-    if(lost){
-      if(act==='restart-graphics'&&!club.busy){
-        analytics.event('webgl_context_lost',{phase:'restart',stage:currentStage(),venue:game.s.venue.id,in_ad:!!ads.busy,epoch:contextEpoch});
-        window.location.reload();
+    if(lost||drawIssue){
+      if(lost&&act==='restart-graphics')restartGraphics();
+      if(drawIssue&&act==='retry-frame'&&!lost){
+        drawIssue.remove();drawIssue=null;
+        render.invalidate();
+        paint();
+        syncPause();
       }
       return;
     }
@@ -352,9 +356,24 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     if(budget.setRenderer?.(render.renderer.renderer))resizeCanvas();
   }
   function paint(){
-    if(lost||hidden()||app.coversPool&&(revealed||!club.hand))return;
-    classifyRenderer();
-    if(!render.draw(game.s))return;
+    if(lost||drawIssue||hidden()||app.coversPool&&(revealed||!club.hand))return;
+    try{
+      classifyRenderer();
+      if(!render.draw(game.s))return;
+    }catch(e){
+      if(lost||off)return;
+      // Keep the visit in memory and stop the race clock until a frame is visible.
+      drawIssue=UI.renderLoadFail({title:'泳池画面中断',text:'已暂停，重试后继续。',act:'retry-frame',ok:'重试显示'});
+      drawIssue.classList.add('pop-busy');
+      root.appendChild(drawIssue);
+      syncPause();
+      emitError('graphics','draw',false,'frame_failed');
+      return;
+    }
+    if(!basicReported&&render.renderer?.basic){
+      basicReported=true;
+      emitError('graphics','post',false,'basic_output');
+    }
     if(!revealed){
       revealed=true;screen.style.opacity='';
       performance.mark('pool:world');
@@ -452,7 +471,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
         ui.toast('画面有些卡顿，可在设置里调整画质或帧率',{ic:'settings'});
       }
     }
-    raf=window.requestAnimationFrame(tick);
+    if(!paused&&!off)raf=window.requestAnimationFrame(tick);
   }
   let adWait,adOverlay;
   function adChanged(){
@@ -468,7 +487,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   }
   function syncPause(){
     if(off)return;
-    const stop=lost||hidden()||ads.busy||game.s.portrait;
+    const stop=lost||!!drawIssue||hidden()||ads.busy||game.s.portrait;
     if(stop===paused)return;
     if(stop)intro.update(false);
     if(stop){paused=true;window.cancelAnimationFrame(raf);player.dismiss();sound.pause();ui.resetPress();app.interrupt();game.cancel();club.flush();analytics.flush();uiPointers.clear();keys.clear();}
@@ -571,6 +590,17 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
   listen(window,'pagehide',e=>{sendHide('pagehide');if(e.persisted)flushExit();else destroy();});
   // A WebView may evict its WebGL context behind a video or when switching apps.
   // Keep the visit, the running race and the original admission in memory.
+  async function restartGraphics(){
+    if(restarting||club.busy)return;
+    const epoch=contextEpoch;
+    restarting=true;
+    const saved=club.flush()||await club.retrySave().catch(()=>false);
+    restarting=false;
+    if(off||!lost||epoch!==contextEpoch||club.busy)return;
+    if(!saved){ui.toast('进度未保存，请稍后重试');return;}
+    analytics.event('webgl_context_lost',{phase:'restart',stage:currentStage(),venue:game.s.venue.id,in_ad:!!ads.busy,epoch});
+    window.location.reload();
+  }
   function stalled(){
     if(!lost||off)return;
     stall=0;lostStalled=true;
@@ -593,6 +623,7 @@ async function mount(assets,preview=false,{playtest=false,leaderboards,shareTemp
     lostAt=performance.now();
     analytics.event('webgl_context_lost',{phase:'lost',stage:currentStage(),venue:game.s.venue.id,in_ad:!!ads.busy,epoch:contextEpoch});
     if(lost){render.renderer?.releaseGPU();return;}
+    drawIssue?.remove();drawIssue=null;
     lost=true;lostStalled=false;syncPause();
     render.renderer?.releaseGPU();
     recovery=UI.renderBusy({text:'正在恢复泳池画面…'});

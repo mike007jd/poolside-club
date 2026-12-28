@@ -65,8 +65,15 @@ function createDevice(T,canvas){
     item.addEventListener('dispose',release);
     return data;
   }
-  function use(p){
-    if(current!==p){current=p;gl.useProgram(p.handle);}
+  function program(m){
+    const p=programs.get(m)||link(m);
+    if(!p.ready){
+      inspect(p,m);
+      if(!p.ready)return;
+    }else if(current!==p){
+      current=p;gl.useProgram(p.handle);
+    }
+    return p;
   }
   function bind(unit,handle){
     if(bound[unit]===handle)return;
@@ -143,7 +150,13 @@ function createDevice(T,canvas){
       gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,rt.width,rt.height);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,z);
     }
-    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('离屏缓冲创建失败');
+    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
+      if(z)gl.deleteRenderbuffer(z);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fbo=null);
+      gl.deleteFramebuffer(handle);
+      rt.texture.dispose();
+      throw Error('离屏缓冲创建失败');
+    }
     return own(targets,rt,handle,()=>{
       if(z)gl.deleteRenderbuffer(z);
       gl.deleteFramebuffer(handle);rt.texture.dispose();
@@ -238,8 +251,11 @@ function createDevice(T,canvas){
     if(!gl.getProgramParameter(id,gl.LINK_STATUS)){
       if(gl.isContextLost())return;
       const shaders=gl.getAttachedShaders(id)||[];
-      throw Error('着色器编译失败 '+(gl.getProgramInfoLog(id)||'')+' '+shaders.map(s=>gl.getShaderInfoLog(s)).join('\n'));
+      const error=Error('着色器编译失败 '+(gl.getProgramInfoLog(id)||'')+' '+shaders.map(s=>gl.getShaderInfoLog(s)).join('\n'));
+      m.dispose(); // A user retry must create a fresh program.
+      throw error;
     }
+    current=p;gl.useProgram(id);
     const attrs=p.attrs=[],values=p.values=[],textures=p.textures=[];
     // Only these cells can be changed by a per-mesh onBeforeRender.
     const instance=p.instance={values:[],textures:[]};
@@ -361,9 +377,8 @@ function createDevice(T,canvas){
   // A viewport triangle is generated from gl_VertexID. All fullscreen
   // passes share the empty VAO, independent of scene graphs and cameras.
   function fullscreen(m){
-    const p=programs.get(m)||link(m);
-    use(p);
-    if(!p.ready){inspect(p,m);if(!p.ready)return;}
+    const p=program(m);
+    if(!p)return;
     setup(m);upload(p);
     if(vertexArray)gl.bindVertexArray(vertexArray=null);
     gl.drawArrays(gl.TRIANGLES,0,3);
@@ -374,9 +389,8 @@ function createDevice(T,canvas){
     const first=g.drawRange.start;
     const count=Math.min(g.drawRange.count,(g.index||g.attributes.position).count-first);
     if(count<=0)return;
-    const p=programs.get(m)||link(m);
-    use(p);
-    if(!p.ready){inspect(p,m);if(!p.ready)return;}
+    const p=program(m);
+    if(!p)return;
     if(m!==lastMat){
       setup(m);
       if(p.viewMatrix)sendMatrix(p.viewMatrix,camera.matrixWorldInverse);
@@ -487,7 +501,19 @@ function createDevice(T,canvas){
     for(const buffer of environment)gl.deleteBuffer(buffer);
     gl.deleteTexture(fallback);
   }
+  const pixel=new Uint8Array(4);
+  function hasPicture(){
+    const x=gl.drawingBufferWidth,y=gl.drawingBufferHeight;
+    if(!x||!y)return false;
+    for(const u of [.5,.25,.75]){
+      pixel.fill(0);
+      gl.readPixels(x*u|0,y*u|0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+      if(pixel[0]||pixel[1]||pixel[2])return true;
+    }
+    return false;
+  }
   const api={domElement:canvas,setView,setRenderTarget,clear,discardDepth,copy,render,fullscreen,compile,
+    hasPicture,get lost(){return gl.isContextLost();},
     needsUpload,uploadTexture,uploadGeometry,prepareTarget,dispose,reset,
     hasTexture(tex){return images.has(tex);},
     setSkipLevels,

@@ -291,7 +291,8 @@ function createPool({screen,club,preview,assets,world,fetchWorld=()=>loadScript(
     // first draw allocates the new room's GPU textures and buffers.
     if(checkScenery)releaseScenery();
     if(checkGear)releaseGear();
-    render.draw(s);painted=true;
+    if(render.draw(s)===false)return false;
+    painted=true;
     return true;
   }
   function resize(...dims){pendingSize=dims;}

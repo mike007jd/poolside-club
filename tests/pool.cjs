@@ -3,6 +3,34 @@ const assert=require('node:assert/strict'),vm=require('node:vm');
 const {script}=require('../tools/bundle.cjs');
 const {BAY,GARDEN,BATHS,STATION,LAKE,CANYON,REEF}=require('../src/venues.js');
 
+function outputChecks(){
+  const {presentation}=require('../src/presentation.js');
+  let post=0,basic=0,reads=0,fail=false,black=false;
+  const renderer={lost:false,hasPicture(){reads++;return !black;}};
+  const screen=presentation(renderer,()=>{post++;if(fail)throw Error('link');},()=>{basic++;});
+  assert(screen.draw('gallery',0));
+  assert(screen.draw('gallery',16));
+  assert.equal(reads,1,'a stable scene must not read back each frame');
+  assert(screen.draw('swim',20));
+  assert.equal(reads,2);
+  fail=true;
+  assert(screen.draw('swim',30));
+  assert.deepEqual([post,basic,reads],[4,1,3],'link failure redraws only the final pass');
+  assert(screen.draw('swim',31));
+  assert.deepEqual([post,basic,reads],[4,2,3]);
+  screen.reset();fail=false;
+  assert(screen.draw('swim',40));
+  black=true;
+  assert.throws(()=>screen.draw('swim',3040),/未显示/);
+  assert(screen.basic);
+  black=false;
+  screen.invalidate();
+  assert(screen.draw('swim',3041));
+  renderer.lost=true;
+  assert.equal(screen.draw('swim',3050),false);
+  assert.deepEqual([post,basic,reads],[6,4,7],'retry draws without replaying a swimming frame');
+}
+
 // A cancelled precompile can still be owned by the browser's linker.
 function cancelCompile(){
   const {createDevice}=require('../src/device.js');
@@ -18,6 +46,11 @@ function cancelCompile(){
     deleteProgram:program=>deleted.push(program)
   },{get:(obj,key)=>obj[key]??(()=>{})});
   const device=createDevice({Vector3:class{}},{getContext:()=>gl});
+  gl.drawingBufferWidth=960;gl.drawingBufferHeight=540;
+  gl.readPixels=(x,y,w,h,f,t,out)=>out.set([0,0,x===240?1:0,255]);
+  assert(device.hasPicture(),'a dim pool with a black center still counts');
+  gl.readPixels=(x,y,w,h,f,t,out)=>out.set([0,0,0,255]);
+  assert(!device.hasPicture(),'alpha is always opaque on the pool canvas');
   const material={addEventListener(_,fn){release=fn;},removeEventListener(){}};
   device.compile(material);release();device.beginFrame();
   assert.equal(deleted.length,0);
@@ -127,6 +160,7 @@ async function restoring(){
 
 // Real pool loader with an isolated browser surface. No GPU or network needed.
 module.exports=async function verify(){
+  outputChecks();
   cancelCompile();
   promoteAstc();
   await restoring();

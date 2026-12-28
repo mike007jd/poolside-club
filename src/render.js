@@ -6,6 +6,7 @@ const {readKtx2}=require('./ktx2.js');
 const {chooseTier}=require('./platform/quality.js');
 const {billboards,markSlot}=require('./billboards.js');
 const S=require('./shaders.js');
+const {presentation}=require('./presentation.js');
 const {COUNT}=require('./ripples.js');
 const {FOREARM}=require('./arm.js');
 const {frustum,palmRange}=require('./visibility.js');
@@ -177,6 +178,8 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
     for(const m of upcoming.list)renderer.compile(m);
   }
   const [radiance,blur,post]=[S.softFrag(true),S.softFrag(false),S.postFrag].map(f=>mat(S.triVert,f,false));
+  const basic=mat(S.triVert,S.basicFrag,false);
+  const output=presentation(renderer,compose,()=>quad(basic,null));
   const emptyGeom=new T.BufferGeometry();
   const add=(geo,material)=>{const obj=new T.Mesh(geo,material);scene.add(obj);return obj;};
   let venue=null,architecture=[],trimRoom=null,reef,solarNight=-1;
@@ -827,7 +830,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
     renderer.discardDepth();
   }
   let lastFrame=null,backdrop=-1,revision=-1;
-  function invalidate(){backdrop=-1;lastFrame=null;}
+  function invalidate(){backdrop=-1;lastFrame=null;output.invalidate();}
   function pictures(all=false){
     return [...Object.values(textures),
       ...Object.values(swimmers).filter(s=>all||!s.paint.evicted).map(s=>s.paint.target),
@@ -835,6 +838,7 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
   }
   async function restore(){
     renderer.reset();
+    output.reset();
     // A restored context may no longer expose ASTC. Replace even queued
     // (not yet uploaded) compressed maps, but never the swimmer or gear.
     const keys=new Map(Object.entries(textures).map(([key,t])=>[t,key]));
@@ -927,6 +931,9 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
       }
       renderer.setRenderTarget(mainMap);renderer.render(spray,camera);
     }
+    return output.draw(s.stage,performance.now());
+  }
+  function compose(){
     unis.source.value=mainMap.texture;
     data.stepUV.set(4/W,0);quad(radiance,soft);
     unis.source.value=soft.texture;
@@ -959,6 +966,6 @@ function makeRenderer(T,canvas,textures,loadWorld,bay,fallback){
     return mark&&s.photo&&s.reef&&reef?reef.portrait(s,frame,mark):frame();
   }
   return {resize,draw,capture,lens:data.lens,prepareVenue,stageVenue,cancelStage,isReady,queueTexture,warmSwimmer,prepareReef,releaseReef,prepareSwimmer,prepareGear,releaseGear,setHand,setNail,setWear,invalidate,releaseGPU,restore,destroy,
-    get astc(){return renderer.astc;},get renderer(){return renderer.renderer;}};
+    get basic(){return output.basic;},get astc(){return renderer.astc;},get renderer(){return renderer.renderer;}};
 }
 module.exports={makeRenderer};
