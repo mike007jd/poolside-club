@@ -72,7 +72,7 @@
 
 [发行构建](tools/taptap.cjs)用 `taptap-cli` 只读核对厂商 537249 的应用 1157284 的榜单与分享模板。离线时使用已核实的[公开配置](tools/tap-public.json)。横屏 H5 包的根目录下只有一层游戏目录，入口为 `poolside-club/index.html`。
 
-[TapTap H5 激励视频](https://developer.taptap.cn/minigameapidoc/dev/api/ad/tap.createRewardedVideoAd/)始终随正式包接入。开关与广告位由 TapTap 后台管理，调整后无需重新构建。宿主提供接口且玩家满足领取条件时显示入口。[首次启动](https://developer.taptap.cn/minigameapidoc/tap-operation/operation-standards/minigame-ad-policy/)的前 60 秒只提示奖励和等待时间。普通浏览器无广告桥时隐藏视频入口，试玩包使用模拟视频。玩家主动点击后调用 `tap.createRewardedVideoAd({orientation:'landscape'})`，只在 `onClose` 明确返回 `isEnded === true` 时发奖。播放期间暂停游戏与音频，取消、报错、无填充或超时都能回到游戏。TapTap H5 不接插屏。[宿主适配](src/platform/ads.js)也支持通用 `PoolsideAds` 桥与 Google `adBreak`。
+[TapTap H5 激励视频](https://developer.taptap.cn/minigameapidoc/dev/api/ad/tap.createRewardedVideoAd/)始终随正式包接入。开关与广告位由 TapTap 后台管理，调整后无需重新构建。宿主提供接口且玩家满足领取条件时显示入口。[首次启动](https://developer.taptap.cn/minigameapidoc/tap-operation/operation-standards/minigame-ad-policy/)后，本机[前台游玩时间](src/platform/intro.js)须累计满 60 秒，且当前存档已游满 25 米或结束过一趟，才会开放视频。计时独立于云存档。加载中、弹窗或面板打开时、手指仍在屏幕上时，暂缓显示新入口。普通浏览器无广告桥时隐藏视频入口，试玩包使用模拟视频。玩家主动点击后调用 `tap.createRewardedVideoAd({orientation:'landscape'})`，只在 `onClose` 明确返回 `isEnded === true` 时发奖。播放期间暂停游戏与音频，取消、报错、无填充或超时都能回到游戏。TapTap H5 不接插屏。[宿主适配](src/platform/ads.js)也支持通用 `PoolsideAds` 桥与 Google `adBreak`。
 
 [激励点位表](src/meta/ads.js)定义单项上限、冷却和奖励。[运营层](src/meta/index.js)再检查进度和领取条件。选馆可领 3 张泳券、开启里程金币双倍、开金币宝箱或试游。休闲游从 8 米起每隔 50 米有一次水中惊喜，沿途还会提示已达成的泳程奖励。提示不暂停游泳。沉浸游、免打扰、泳赛和单馆预览不显示这些提示。接单、营业礼与巡游在当天实际游过 25 米后即可参与。心愿和设施补贴只补现有差额，购买或扩建仍需单独确认。看完 15 次激励视频赠 200 金币与 3 张泳券。2026-12-19（北京时间）及之前建档并已看满的老玩家保留永久免券。广告不直接奖励经验，额外金币不计入营业额和好评，不改变比赛成绩。
 

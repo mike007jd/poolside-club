@@ -76,6 +76,37 @@ function fingers(){
   assert.deepEqual(s.arms.map(a=>a.power),[.69,1.25]);
 }
 
+async function minute(){
+  const {createIntroClock}=require('../src/platform/intro.js');
+  let t=0,kept=null,round=false,requests=0;
+  const denied=()=>{throw Error('denied');};
+  const stores=[{getItem:()=>'0',setItem:denied},{getItem:()=>kept,setItem:(_,v)=>{kept=v;}}];
+  const start=()=>createIntroClock({key:'test',stores,now:()=>t});
+  let clock=start();
+  const play=ms=>{clock.update(true);for(;ms>0;ms-=100){t+=100;clock.update(true);}};
+  play(30000);clock.update(false);t+=3600000;clock.update(true);
+  assert.equal(clock.ms(),30000);
+  t+=3600000;clock.update(true);clock.update(false);
+  assert.equal(clock.ms(),34000);
+  clock=start();assert.equal(clock.ms(),34000);
+
+  const club=createClub({adReady:()=>clock.ready()&&round,showAd:()=>{requests++;return true;}});
+  assert(club.signIn());assert.equal(club.coins,30);
+  const blocked=async()=>{
+    assert.equal(club.offer('signin_double'),'unavailable');
+    assert.equal((await club.watch('signin_double')).reason,'unavailable');
+    assert.equal(requests,0);assert.equal(club.coins,30);
+  };
+  round=true;play(25900);await blocked();
+  round=false;play(100);assert(clock.ready());await blocked();
+  clock=start();assert(clock.ready());round=true;
+  assert((await club.watch('signin_double')).ok);
+  assert.equal(requests,1);assert.equal(club.coins,60);
+
+  clock=createIntroClock({key:'broken',stores:[{getItem:denied,setItem:denied}],now:()=>t});
+  play(59900);assert(!clock.ready());play(100);assert(clock.ready());
+}
+
 async function offers(visit){
   let saved,now=1700000000000,done;
   const calls=[];
@@ -157,5 +188,6 @@ module.exports=async visit=>{
     assert(wall(hz,2,{breast:true})>wall(hz,0,{breast:true}));
     console.log('After perfect push, glide / one / both',hz,glide,single,both);
   }
+  await minute();
   await offers(visit);
 };
