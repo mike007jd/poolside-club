@@ -115,6 +115,26 @@ export function createArchivePolicy(layout) {
     function signature(rows) {
         return JSON.stringify(rows.map(r => JSON.stringify([r.name, r.uuid, r.fileId, archiveTimeMs(r), r.extra])).sort());
     }
+    // A device may switch accounts or get a new revision while files are in flight.
+    // Only known corrupt bodies are skippable. Transport and schema errors propagate.
+    async function recover(rows, read, damaged, refresh) {
+        const before = signature(rows);
+        const good = [];
+        let bad;
+        for (const row of rows) {
+            try {
+                good.push({ row, data: await read(row) });
+            }
+            catch (e) {
+                if (!damaged(e))
+                    throw e;
+                bad = e;
+            }
+        }
+        if (rows.length && signature(await refresh()) !== before)
+            throw new ArchivePolicyError('changed');
+        return { good, bad };
+    }
     function plan(raw, intent) {
         var _a;
         const rows = list(raw, true);
@@ -146,7 +166,14 @@ export function createArchivePolicy(layout) {
             const keep = intent.keep;
             if (keep && !candidates.some(r => sameArchive(r, keep)))
                 throw new ArchivePolicyError('changed');
-            if (!remaining.length) {
+            // Reuse an explicitly decoded broken automatic slot even when creation
+            // would exceed quota. Never infer damage from a failed download.
+            if (intent.repair) {
+                target = candidates.find(r => sameArchive(r, intent.repair));
+                if (!target || sameArchive(target, keep))
+                    throw new ArchivePolicyError('changed');
+            }
+            else if (!remaining.length) {
                 if (keep)
                     target = candidates.find(r => !sameArchive(r, keep));
                 else {
@@ -182,5 +209,5 @@ export function createArchivePolicy(layout) {
             },
         };
     }
-    return { kind, list, plan };
+    return { kind, list, plan, recover };
 }

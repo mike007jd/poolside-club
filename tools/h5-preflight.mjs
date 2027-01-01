@@ -93,6 +93,10 @@ export function readZip(path, { root, maxBytes }) {
   return { files, size, total, sha256: createHash('sha256').update(buf).digest('hex') }
 }
 
+// A comment must stop at its first terminator, even if the following import is computed.
+const trivia = String.raw`(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n\r]*[\n\r])*`
+const dynamicImport = new RegExp(String.raw`\bimport${trivia}\(${trivia}(["'\x60])(\.{1,2}\/[^"'\x60$]+)\1${trivia}\)`, 'g')
+
 function checkWeb(files, config) {
   function asset(ref, from) {
     const value = ref.trim()
@@ -104,8 +108,10 @@ function checkWeb(files, config) {
     return dest
   }
   function css(text, from) {
-    for (const m of text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]+))\s*\)/gi))
+    const rules = text.replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const m of rules.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]+))\s*\)/gi))
       asset(m[1] ?? m[2] ?? m[3], from)
+    for (const m of rules.matchAll(/@import\s*(?:"([^"]*)"|'([^']*)')/gi)) asset(m[1] ?? m[2], from)
   }
   const html = files.get('index.html').toString()
   const attr = (tag, name) => {
@@ -164,7 +170,8 @@ function checkWeb(files, config) {
       } else new Script(source, { filename: name })
     } catch (e) { throw new Error('[h5-preflight] ' + name + ': ' + e.message) }
     // Vite emits backtick imports and SystemJS arrays for legacy builds.
-    for (const m of source.matchAll(/\bimport\s*\(\s*(["'\x60])(\.{1,2}\/[^"'\x60\s$]+)\1\s*\)/g)) asset(m[2], name)
+    // Annotations around the argument (including @vite-ignore) are trivia.
+    for (const m of source.matchAll(dynamicImport)) asset(m[2], name)
     for (const group of source.matchAll(/\bSystem\.register\(\s*\[([^\]]*)\]/g))
       for (const item of group[1].matchAll(/(["'\x60])(\.{1,2}\/[^"'\x60\s$]+)\1/g)) asset(item[2], name)
   }
